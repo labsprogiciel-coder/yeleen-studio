@@ -126,11 +126,34 @@ export async function advanceJob({ env, acct, accountId, origin, job }) {
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const unb64url = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0))
 
-/** Clé AES-GCM du webhook, dérivée de WEBHOOK_SECRET (HKDF) : distincte de la clé HMAC de l'ancienne forme. */
-async function sealKey(secret) {
+/**
+ * Clé AES-GCM tirée de WEBHOOK_SECRET (HKDF) pour un usage donné (`info`) : chaque usage a sa clé, distincte de la clé HMAC de
+ * l'ancienne forme du webhook. Un jeton d'un usage ne s'ouvre donc jamais dans un autre.
+ */
+async function sealKey(secret, info) {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'HKDF', false, ['deriveKey'])
-  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode('yeleen fal webhook v2') },
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode(info) },
     base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+}
+const WEBHOOK_INFO = 'yeleen fal webhook v2'
+
+/** Chiffre et authentifie `value` (JSON) avec la clé de l'usage `info` (AES-256-GCM, vecteur aléatoire) : jeton base64url opaque. */
+export async function seal(secret, info, value) {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await sealKey(secret, info), new TextEncoder().encode(JSON.stringify(value))))
+  const out = new Uint8Array(iv.length + ct.length)
+  out.set(iv)
+  out.set(ct, iv.length)
+  return b64url(out)
+}
+
+/** Ouvre un jeton de `seal` pour le même usage : sa valeur, ou undefined s'il est faux, retouché, trop long ou d'un autre secret ou usage. */
+export async function unseal(secret, info, token, max = 600) {
+  if (!secret || typeof token !== 'string' || token.length < 40 || token.length > max || !/^[\w-]+$/.test(token)) return undefined
+  try {
+    const raw = unb64url(token)
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, await sealKey(secret, info), raw.slice(12))))
+  } catch { return undefined }
 }
 
 /**
@@ -138,24 +161,14 @@ async function sealKey(secret) {
  * tirée de WEBHOOK_SECRET. L'adresse donnée à fal ne montre donc ni le compte ni la génération ; seule l'API sait l'ouvrir, et un
  * jeton fabriqué ou retouché ne s'ouvre pas (le contrôle d'intégrité de GCM échoue), comme un HMAC faux.
  */
-export async function sealWebhook(secret, accountId, jobId) {
-  const iv = crypto.getRandomValues(new Uint8Array(12))
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await sealKey(secret), new TextEncoder().encode(JSON.stringify([accountId, jobId]))))
-  const out = new Uint8Array(iv.length + ct.length)
-  out.set(iv)
-  out.set(ct, iv.length)
-  return b64url(out)
-}
+export const sealWebhook = (secret, accountId, jobId) => seal(secret, WEBHOOK_INFO, [accountId, jobId])
 
 /** Ouvre un jeton de `sealWebhook` : { accountId, jobId }, ou null s'il est faux, retouché ou d'un autre secret. */
 export async function openWebhook(secret, token) {
-  if (typeof token !== 'string' || !/^[\w-]{40,600}$/.test(token)) return null
-  try {
-    const raw = unb64url(token)
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, await sealKey(secret), raw.slice(12))
-    const [accountId, jobId] = JSON.parse(new TextDecoder().decode(plain))
-    return typeof accountId === 'string' && accountId && typeof jobId === 'string' && jobId ? { accountId, jobId } : null
-  } catch { return null }
+  const v = await unseal(secret, WEBHOOK_INFO, token)
+  if (!Array.isArray(v)) return null
+  const [accountId, jobId] = v
+  return typeof accountId === 'string' && accountId && typeof jobId === 'string' && jobId ? { accountId, jobId } : null
 }
 
 /**

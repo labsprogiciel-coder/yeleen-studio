@@ -22,7 +22,8 @@ import { higgsfieldClient } from './higgsfield.js'
 import { serveFile, uploadKey } from './storage.js'
 import { newReference, recheckTopup, topupView } from './topups.js'
 import { avatarUrl, ensureUser, getUser, markWelcomed } from './users.js'
-import { adminApp, isAdmin } from './admin.js'
+import { adminApp, admins, isAdmin } from './admin.js'
+import { templateUploadApp } from './adminTemplates.js'
 
 export { Account } from './account-do.js'
 
@@ -44,8 +45,9 @@ app.use('*', async (c, next) => {
   return cors({ origin: (o) => (allowed.includes(o) ? o : null), allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'], allowHeaders: ['content-type', 'range', 'authorization'], exposeHeaders: ['content-range', 'accept-ranges', 'content-length'] })(c, next)
 })
 
-// Garde : tout passe par ici sauf la santé, la Bibliothèque Yeleen et les vidéos à refaire (publiques), les fichiers (adresses non devinables, lus par <img> et <video> sans en-tête) et les webhooks.
-const OPEN = (p) => p === '/health' || p === '/catalog' || p === '/templates' || p.startsWith('/files/') || p.startsWith('/webhooks/')
+// Garde : tout passe par ici sauf la santé, la Bibliothèque Yeleen et les vidéos à refaire (publiques), les fichiers (adresses non devinables, lus par <img> et <video> sans en-tête), les webhooks
+// et le dépôt des fichiers de modèle par ticket (`/template-uploads/…`, le ticket tient lieu de jeton de session : voir adminTemplates.js).
+const OPEN = (p) => p === '/health' || p === '/catalog' || p === '/templates' || p.startsWith('/files/') || p.startsWith('/webhooks/') || p.startsWith('/template-uploads/')
 app.use('*', async (c, next) => {
   if (c.req.method === 'OPTIONS' || OPEN(c.req.path)) return next()
   if (c.env.ENV === 'dev' && !c.env.CLERK_ISSUER) { c.set('uid', 'demo'); await provision(c); return next() } // développement local seulement
@@ -765,6 +767,7 @@ app.post('/webhooks/payments', async (c) => {
   return c.json({ ok: true })
 })
 
+app.route('/template-uploads', templateUploadApp({ isAdminId: (env, uid) => admins(env).includes(uid) }))
 app.route('/admin', adminApp({ accountStub, paygate: (env) => paygate({ env }), providerCancel }))
 
 // Erreur imprévue dans une route : Hono la transforme en réponse 500 sans la relancer, donc l'enveloppe Sentry du Worker

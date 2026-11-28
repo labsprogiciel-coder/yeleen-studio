@@ -96,22 +96,37 @@ export const api = {
   /**
    * Dépose un fichier d'un modèle (vidéo d'exemple, source Genjutsu, fichier fixe d'une entrée), tel quel : il doit être déjà léger.
    * `role` : `video` | `source` | `input`. Rend { key, url, size, contentType, secs? } (secs : durée mesurée d'une source).
+   *
+   * En deux temps : un ticket de dépôt (demande ordinaire, jeton de session frais), puis le fichier envoyé à l'adresse du ticket, avec
+   * le ticket dans l'en-tête `authorization: Ticket …` et sans jeton de session. Un gros fichier sur une connexion lente met des
+   * minutes à arriver, bien plus que la vie du jeton de session (environ une minute) ; le ticket, lui, vaut au moins 30 minutes et un
+   * seul dépôt. API d'avant ce changement (route du ticket inconnue) ou sans WEBHOOK_SECRET (503 `uploads_not_configured`) :
+   * l'ancien dépôt direct, avec le jeton de session.
+   * `onProgress(loaded, total)` : avancement de l'envoi du fichier (octets), appelé pendant l'envoi.
    */
-  adminUploadTemplateFile: async (id, file, role, { retryWait = 1500 } = {}) => {
-    // Le stockage (R2) a répondu une erreur passagère (503 storage_error) : le fichier est renvoyé une fois, sous une clé neuve.
+  adminUploadTemplateFile: async (id, file, role, { retryWait = 1500, onProgress } = {}) => {
+    const type = file.type || 'application/octet-stream'
+    // Le stockage (R2) a répondu une erreur passagère (503 storage_error) : le fichier est renvoyé une fois, sous une clé neuve et
+    // avec un nouveau ticket (le premier peut avoir été consommé).
     for (let n = 0; ; n++) {
-      let res
+      let url
+      let headers = { 'content-type': type }
       try {
-        res = await fetch(`${BASE}/admin/templates/${enc(id)}/files?${new URLSearchParams({ role, name: file.name })}`, {
-          method: 'POST', body: file, headers: { 'content-type': file.type || 'application/octet-stream', ...(await authHeader()) },
-        })
-      } catch {
-        throw new ApiError(0, { error: 'unreachable' })
+        const tk = await post(`/admin/templates/${enc(id)}/uploads`, { role, type, size: file.size, name: file.name })
+        url = tk.url
+        headers = { ...headers, authorization: `Ticket ${tk.ticket}` }
+      } catch (e) {
+        // Route inconnue (404 sans code d'erreur de l'API, ou 405) : API d'avant ce changement ; tickets non configurés (503
+        // `uploads_not_configured`, développement local sans WEBHOOK_SECRET) : la route directe reste servie. Un 404 `not_found`
+        // (modèle supprimé) ou un autre refus (401, 403, 413…) remonte tel quel.
+        if (!(e instanceof ApiError && ((e.status === 404 && !e.body?.error) || e.status === 405 || (e.status === 503 && e.body?.error === 'uploads_not_configured')))) throw e
+        url = `${BASE}/admin/templates/${enc(id)}/files?${new URLSearchParams({ role, name: file.name })}`
+        headers = { ...headers, ...(await authHeader()) }
       }
-      const body = await res.json().catch(() => ({}))
-      if (res.ok) return body
-      if (n === 0 && res.status === 503 && body?.error === 'storage_error') { await new Promise((r) => setTimeout(r, retryWait)); continue }
-      throw new ApiError(res.status, body)
+      const { status, ok, body } = await sendBody(url, file, headers, onProgress)
+      if (ok) return body
+      if (n === 0 && status === 503 && body?.error === 'storage_error') { await new Promise((r) => setTimeout(r, retryWait)); continue }
+      throw new ApiError(status, body)
     }
   },
 }
@@ -132,6 +147,34 @@ async function postOrLegacy(path, body, legacy) {
     if (e instanceof ApiError && (e.status === 404 || e.status === 405)) return request(legacy())
     throw e
   }
+}
+
+/**
+ * POST du fichier `file` à `url` : { status, ok, body } (corps JSON, {} s'il est illisible). Avec `onProgress` et XMLHttpRequest
+ * (navigateur), l'envoi passe par XHR, seul à rendre l'avancement de l'envoi (`upload.onprogress`) ; sinon par fetch. Réseau coupé ou
+ * envoi interrompu : ApiError(0, unreachable), comme `request`.
+ */
+function sendBody(url, file, headers, onProgress) {
+  if (!onProgress || typeof XMLHttpRequest === 'undefined') {
+    return fetch(url, { method: 'POST', body: file, headers }).then(
+      async (res) => ({ status: res.status, ok: res.ok, body: await res.json().catch(() => ({})) }),
+      () => { throw new ApiError(0, { error: 'unreachable' }) },
+    )
+  }
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', url)
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v)
+    xhr.upload.onprogress = (e) => { try { onProgress(e.loaded, e.lengthComputable ? e.total : file.size) } catch { /* affichage seulement */ } }
+    xhr.onload = () => {
+      let body = {}
+      try { body = JSON.parse(xhr.responseText) ?? {} } catch { /* corps illisible */ }
+      if (!body || typeof body !== 'object') body = {}
+      resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, body })
+    }
+    xhr.onerror = xhr.onabort = xhr.ontimeout = () => reject(new ApiError(0, { error: 'unreachable' }))
+    xhr.send(file)
+  })
 }
 
 async function sendFile(path, file) {
