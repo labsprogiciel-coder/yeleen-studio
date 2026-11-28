@@ -580,6 +580,35 @@ test('publication et enregistrement concurrents : chacun n’écrit que sur la v
   } finally { t.restore() }
 })
 
+test('deux enregistrements concurrents partis de la même version : le second n’écrit rien (modèle, entrées, Genjutsu, photo) et rend 409', async () => {
+  const t = setup()
+  try {
+    const { id } = (await t.admin('/admin/templates', json('POST', { name: 'Course' }))).body.template
+    await t.admin(`/admin/templates/${id}`, json('PUT', seedance()))
+    const snapshot = () => ['templates', 'template_inputs', 'template_genjutsu', 'template_photos', 'template_revisions']
+      .map((table) => t.rows(`SELECT * FROM ${table} WHERE ${table === 'templates' ? 'id' : 'template_id'} = ? ORDER BY 1, 2`, id).map((r) => ({ ...r })))
+    // B lit la version, puis A enregistre en entier (même version de départ) juste avant le batch de B.
+    const batch = t.db.batch
+    let winner
+    t.db.batch = async (stmts) => {
+      t.db.batch = batch
+      winner = await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ name: 'Version A' })))
+      return batch(stmts)
+    }
+    const photoKey = `templates/${id}/p.jpg`
+    const loser = await t.admin(`/admin/templates/${id}`, json('PUT', { ...seedance({ name: 'Version B', inputs: [seedance().inputs[1]] }), photoKey }))
+    assert.equal(winner.status, 200)
+    const after = snapshot()
+    assert.deepEqual([loser.status, loser.body.error], [409, 'conflict'])
+    assert.equal(after[0][0].name, 'Version A')
+    assert.equal(after[1].length, seedance().inputs.length) // entrées de A, pas remplacées par celles de B
+    assert.equal(after[3].length, 0) // pas de photo écrite par B
+    // L'enregistrement suivant (version relue) passe.
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ name: 'Version C' })))).status, 200)
+    assert.equal(snapshot()[0][0].name, 'Version C')
+  } finally { t.restore() }
+})
+
 test('enregistrement et ordre atomiques : une requête refusée ne laisse rien à moitié écrit', async () => {
   const t = setup()
   try {

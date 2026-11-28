@@ -104,7 +104,7 @@ export default function TemplateEditor({ id, onBack }) {
       const r = await api.adminUploadTemplateFile(id, file, role, { onProgress, signal: ac.signal })
       done(r)
     } catch (e) {
-      if (!isAborted(e)) setUploadErr(`${file.name} : ${templateError(e).message}`)
+      if (!ac.signal.aborted && !isAborted(e)) setUploadErr(`${file.name} : ${templateError(e).message}`)
     } finally {
       if (aborts.current[slot] === ac) delete aborts.current[slot]
       setUploading(({ [slot]: _, ...u }) => u)

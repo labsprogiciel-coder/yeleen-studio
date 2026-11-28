@@ -59,8 +59,7 @@ export const GENJUTSU_FILES = [
 
 /* ——— Avancement d'un envoi ——— */
 
-/** Pourcentage envoyé (0 à 100, entier) d'un envoi { sent, total }. */
-export const uploadPercent = (p) => (p ? Math.min(100, Math.max(0, Math.round((p.sent / Math.max(1, p.total)) * 100))) : 0)
+export { uploadPercent } from './api.js' // pourcentage d'un envoi, partagé avec les emplacements de GenPanel
 /** Octets en mégaoctets, à la française (« 7,6 Mo »). */
 export const megabytes = (b) => `${(b / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`
 /** Délai avant la première estimation du temps restant : le débit des premières secondes n'est pas fiable. */

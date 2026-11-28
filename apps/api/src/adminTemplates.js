@@ -423,15 +423,18 @@ export function adminTemplatesApp() {
     const issues = templateIssues(data)
     if (t.published) issues.push(...await fileIssues(c.env.FILES, data))
     if (t.published && issues.length) return c.json({ error: 'invalid_template', issues }, 422) // publié : il doit rester utilisable
-    // Une seule transaction (batch). La première requête passe à la version suivante si la version et l'état publié sont encore ceux
-    // qui ont été contrôlés ; toutes les autres n'agissent qu'à cette version-là. Sinon rien n'est écrit (409 : modifié entre-temps,
-    // publié ou supprimé par un autre administrateur).
-    const mine = `EXISTS (SELECT 1 FROM template_revisions WHERE template_id = ?1 AND rev = ${rev + 1})`
+    // Une seule transaction (batch). La première requête passe à une version suivante propre à cette requête (pas de 1 en 1 : un pas
+    // tiré au hasard), si la version et l'état publié sont encore ceux qui ont été contrôlés ; toutes les autres n'agissent qu'à cette
+    // version-là. Un enregistrement concurrent parti de la même version ne peut donc pas l'atteindre : rien n'est écrit (409 : modifié
+    // entre-temps, publié ou supprimé par un autre administrateur). Avec « rev + 1 », le perdant aurait trouvé la version produite par
+    // le gagnant et écrit quand même.
+    const next = rev + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] >>> 8) // pas de 1 à 2^24 : reste un entier sûr (2^53) bien longtemps
+    const mine = `EXISTS (SELECT 1 FROM template_revisions WHERE template_id = ?1 AND rev = ${next})`
     const alive = `WHERE EXISTS (SELECT 1 FROM templates WHERE id = ?1) AND ${mine}`
     const g = data.genjutsu
     const [bump] = await db.batch([
-      db.prepare(`UPDATE template_revisions SET rev = rev + 1 WHERE template_id = ?1 AND rev = ?2
-        AND EXISTS (SELECT 1 FROM templates WHERE id = ?1 AND published = ?3)`).bind(t.id, rev, t.published ? 1 : 0),
+      db.prepare(`UPDATE template_revisions SET rev = ?4 WHERE template_id = ?1 AND rev = ?2
+        AND EXISTS (SELECT 1 FROM templates WHERE id = ?1 AND published = ?3)`).bind(t.id, rev, t.published ? 1 : 0, next),
       db.prepare(`UPDATE templates SET name = ?2, blurb = ?3, category = ?4, video_key = ?5, image = NULL, model_id = ?6, plans = ?7, resolution = ?8, ratio = ?9,
         sound = ?10, photo = NULL WHERE id = ?1 AND ${mine}`).bind(t.id, data.name, data.blurb, data.category, data.videoKey, data.modelId, JSON.stringify(data.plans),
         data.resolution, data.ratio, data.sound ? 1 : 0),

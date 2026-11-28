@@ -371,7 +371,9 @@ test('image d’exemple (Genjutsu) : rôle `photo` (images seulement), aller-ret
 })
 
 test('envoi : pourcentage, Mo, temps restant d’après le débit réel, caché les premières secondes', () => {
-  assert.deepEqual([uploadPercent({ sent: 0, total: 0 }), uploadPercent({ sent: 42, total: 100 }), uploadPercent({ sent: 7, total: 3 }), uploadPercent(null)], [0, 42, 100, 0])
+  assert.deepEqual([uploadPercent({ sent: 0, total: 0 }), uploadPercent({ sent: 42, total: 100 }), uploadPercent({ sent: 7, total: 3 }), uploadPercent(null)], [100, 42, 100, 0])
+  // 99 au plus tant qu'il reste des octets (l'arrondi ne donne pas « 100 % » / « Finalisation… » trop tôt) ; 100 seulement à la fin.
+  assert.deepEqual([uploadPercent({ sent: 995, total: 1000 }), uploadPercent({ sent: 999, total: 1000 }), uploadPercent({ sent: 1000, total: 1000 }), uploadPercent({ sent: 0, total: 1000 })], [99, 99, 100, 0])
   assert.equal(megabytes(7.6 * 1048576), '7,6 Mo')
   const MB = 1048576
   let p = uploadTick(null, { name: 'a.mp4', sent: 2 * MB, total: 20 * MB, now: 1000 })

@@ -8,7 +8,7 @@ import { useAssets } from '../lib/assets.jsx'
 import AssetModal from './cinema/AssetModal.jsx'
 import AssetThumb from './AssetThumb.jsx'
 import { useToast } from '../lib/toasts.jsx'
-import { api, apiEnabled } from '../lib/api.js'
+import { api, apiEnabled, uploadPercent } from '../lib/api.js'
 import MentionTextarea from './MentionTextarea.jsx'
 import PlanTabs from './PlanTabs.jsx'
 import { ROLE_LABEL, resolveMentions, tokenFor, tokensIn } from '../lib/mentions.js'
@@ -75,7 +75,7 @@ export function DropTile({ icon, label, accept, file, asset = null, onFile, disa
   const name = file?.name ?? asset?.name
   const shown = !file && asset // un asset sans fichier : son aperçu de bibliothèque
   const busy = Boolean(upload?.busy)
-  const p = busy && upload.progress ? Math.min(100, Math.round((upload.progress.sent / Math.max(1, upload.progress.total)) * 100)) : null
+  const p = busy && upload.progress ? uploadPercent(upload.progress) : null
   return (
     <>
       <div className={`ep-tile${name ? ' has' : ''}${thumb || shown ? ' pic' : ''}${busy ? ' busy' : ''}${p != null ? ' prog' : ''}`} style={thumb ? { backgroundImage: `url(${thumb})` } : undefined} aria-busy={upload ? busy : undefined}>
