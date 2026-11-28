@@ -220,7 +220,7 @@ const log = async (c, templateId, action, detail = null, actor = c.get('uid')) =
   }
 }
 /** Identifiant de la ligne du journal d'un enregistrement parti de la version `rev` (unique : voir PUT /admin/templates/:id). */
-const saveEvent = (t, rev) => `save:${t.id}:${rev}`
+const saveEvent = (t, rev) => `save:${t.id}:${t.created_at}:${rev}`
 /** L'erreur levée quand cet identifiant est déjà pris (D1 : « UNIQUE constraint failed: template_events.id … SQLITE_CONSTRAINT »). */
 const savedAlready = (e) => [e?.message, e?.cause?.message].some((m) => /UNIQUE constraint failed: template_events\.id\b/.test(m ?? ''))
 const roleOk = (role) => typeof role === 'string' && Object.hasOwn(TYPES, role)
@@ -429,13 +429,14 @@ export function adminTemplatesApp() {
     if (t.published && issues.length) return c.json({ error: 'invalid_template', issues }, 422) // publié : il doit rester utilisable
     // Une seule transaction (batch : tout ou rien, une requête qui échoue défait les autres). 1. La version passe de `rev` à `rev + 1`
     // si la version et l'état publié sont encore ceux qui ont été contrôlés. 2. Si la version vaut alors `rev + 1`, la ligne du journal
-    // de cet enregistrement est insérée sous un identifiant propre à sa version de départ (`save:<modèle>:<rev>`), par un
+    // de cet enregistrement est insérée sous un identifiant propre à sa version de départ (`save:<modèle>:<création>:<rev>`), par un
     // INSERT simple : la version ne passe à `rev + 1` que par un enregistrement parti de `rev`, qui a inséré cette ligne dans la même
     // transaction. Un enregistrement concurrent parti de la même version, arrivé après, trouve donc `rev + 1` et l'identifiant déjà
     // pris : contrainte UNIQUE, tout le batch est défait, rien n'est écrit (409). Si la version a encore bougé (ou si l'état publié a
     // changé, ou le modèle a disparu), la ligne n'est pas insérée et 3. aucune autre requête n'agit (toutes exigent `rev + 1`).
     // La version d'un identifiant survit à la suppression (elle ne repart jamais en arrière : un modèle recréé sous le même identifiant
-    // continue la numérotation, ses enregistrements ne heurtent pas les lignes du journal de l'ancien). Toutes les requêtes exigent
+    // continue la numérotation ; `created_at` dans l'identifiant en plus, si la ligne de version a quand même été perdue : ancienne
+    // version de l'API pendant un déploiement). Toutes les requêtes exigent
     // aussi le modèle chargé (même `created_at`) : un enregistrement parti de l'ancien modèle n'écrit jamais dans le nouveau.
     const next = rev + 1
     const born = Number(t.created_at)
@@ -488,8 +489,9 @@ export function adminTemplatesApp() {
       const issues = [...v.issues, ...await fileIssues(c.env.FILES, v)]
       if (issues.length) return c.json({ error: 'invalid_template', issues }, 422)
       // Publié seulement si la version contrôlée est toujours la dernière (rien n'est publié, même un instant, sinon).
-      const r = await db.prepare(`UPDATE templates SET published = 1 WHERE id = ?1
-        AND EXISTS (SELECT 1 FROM template_revisions WHERE template_id = ?1 AND rev = ?2)`).bind(t.id, rev).run()
+      // Et seulement le modèle contrôlé (même `created_at`) : pas un modèle recréé entre-temps sous le même identifiant.
+      const r = await db.prepare(`UPDATE templates SET published = 1 WHERE id = ?1 AND created_at = ?3
+        AND EXISTS (SELECT 1 FROM template_revisions WHERE template_id = ?1 AND rev = ?2)`).bind(t.id, rev, t.created_at).run()
       if (!r.meta?.changes) return (await templateRow(db, t.id)) ? conflict(c) : gone(c)
     } else await db.prepare('UPDATE templates SET published = 0 WHERE id = ?1').bind(t.id).run() // retrait : toujours permis
     await log(c, t.id, published ? 'publish' : 'unpublish')

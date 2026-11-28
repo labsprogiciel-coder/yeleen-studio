@@ -621,8 +621,9 @@ test('collision exacte : deux enregistrements partis de la même version, le sec
     assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', seedance()))).status, 200)
     const rev = () => t.rows('SELECT rev FROM template_revisions WHERE template_id = ?', id)[0].rev
     assert.equal(rev(), 1) // de 1 en 1 : aucun hasard
+    const { created_at } = t.rows('SELECT created_at FROM templates WHERE id = ?', id)[0]
     const updates = () => t.rows("SELECT id, actor, detail FROM template_events WHERE action = 'update' ORDER BY id").map((e) => ({ ...e }))
-    assert.deepEqual(updates(), [{ id: `save:${id}:0`, actor: 'user_admin', detail: '{"issues":1}' }]) // pas de vidéo d'exemple encore
+    assert.deepEqual(updates(), [{ id: `save:${id}:${created_at}:0`, actor: 'user_admin', detail: '{"issues":1}' }]) // pas de vidéo d'exemple encore
     const state = () => ['templates', 'template_inputs', 'template_genjutsu', 'template_photos', 'template_revisions']
       .map((table) => t.rows(`SELECT * FROM ${table} WHERE ${table === 'templates' ? 'id' : 'template_id'} = ? ORDER BY 1, 2`, id).map((r) => ({ ...r })))
     // B a lu la version 1 ; A, parti de la même version 1, est enregistré en entier juste avant le batch de B. Le batch de B est
@@ -645,7 +646,7 @@ test('collision exacte : deux enregistrements partis de la même version, le sec
     assert.equal(rev(), 2)
     assert.deepEqual(updates(), afterWinner.updates)
     assert.equal(t.rows('SELECT COUNT(*) AS n FROM template_events')[0].n, afterWinner.events)
-    assert.deepEqual(updates().map((e) => e.id), [`save:${id}:0`, `save:${id}:1`])
+    assert.deepEqual(updates().map((e) => e.id), [`save:${id}:${created_at}:0`, `save:${id}:${created_at}:1`])
     // Une autre erreur du batch n'est pas prise pour une collision (500, pas 409).
     t.db.failAt = 2
     assert.ok((await t.admin(`/admin/templates/${id}`, json('PUT', seedance()))).status >= 500)
@@ -676,7 +677,7 @@ test('modèle supprimé puis recréé sous le même identifiant : la version con
     assert.equal(rev(), 1) // la version survit à la suppression
     add(1) // même created_at (réensemencé dans la même seconde) : pas de collision avec le journal de l'ancien
     assert.equal((await t.admin('/admin/templates/re', json('PUT', seedance({ name: 'Deuxième' })))).status, 200)
-    assert.deepEqual(t.rows("SELECT id FROM template_events WHERE action = 'update' ORDER BY id").map((e) => e.id), ['save:re:0', 'save:re:1'])
+    assert.deepEqual(t.rows("SELECT id FROM template_events WHERE action = 'update' ORDER BY id").map((e) => e.id), ['save:re:1:0', 'save:re:1:1'])
     assert.deepEqual(names(), ['Deuxième'])
 
     // Un enregistrement chargé sur l'ancien modèle, dont le batch arrive après suppression + recréation (created_at différent).
@@ -705,6 +706,56 @@ test('modèle supprimé puis recréé sous le même identifiant : la version con
     // Le nouveau s'enregistre ensuite normalement.
     assert.equal((await t.admin('/admin/templates/re', json('PUT', seedance({ name: 'Encore' })))).status, 200)
     assert.deepEqual(names(), ['Encore'])
+  } finally { t.restore() }
+})
+
+test('ligne de version perdue (ancienne API pendant un déploiement), modèle recréé : les enregistrements repartent', async () => {
+  const t = setup()
+  try {
+    const add = (at) => t.db.raw.prepare(`INSERT INTO templates (id, name, blurb, category, video_key, image, model_id, plans, resolution, ratio, sound, photo, sort, published, created_at)
+      VALUES ('lo', 'lo', NULL, 'pub', '', NULL, 'seedance-2-5', '[{"text":"","dur":5}]', NULL, NULL, 1, NULL, 0, 0, ?)`).run(at)
+    add(1)
+    assert.equal((await t.admin('/admin/templates/lo', json('PUT', seedance()))).status, 200)
+    assert.equal((await t.admin('/admin/templates/lo', json('PUT', seedance()))).status, 200)
+    // Suppression à l'ancienne : la ligne de version part avec le modèle, le journal reste.
+    for (const table of ['template_inputs', 'template_genjutsu', 'template_photos', 'template_revisions', 'templates']) {
+      t.db.raw.prepare(`DELETE FROM ${table} WHERE ${table === 'templates' ? 'id' : 'template_id'} = 'lo'`).run()
+    }
+    add(2)
+    for (const name of ['Un', 'Deux']) assert.equal((await t.admin('/admin/templates/lo', json('PUT', seedance({ name })))).status, 200)
+    assert.equal(t.rows("SELECT name FROM templates WHERE id = 'lo'")[0].name, 'Deux')
+  } finally { t.restore() }
+})
+
+test('publication contrôlée puis modèle supprimé et recréé : le nouveau n\'est pas publié', async () => {
+  const t = setup()
+  try {
+    t.objects.set('templates/pb/v.mp4', { buf: new ArrayBuffer(1), type: 'video/mp4' })
+    t.objects.set('templates/x/decor.png', { buf: new ArrayBuffer(1), type: 'image/png' })
+    const add = (at, video) => t.db.raw.prepare(`INSERT INTO templates (id, name, blurb, category, video_key, image, model_id, plans, resolution, ratio, sound, photo, sort, published, created_at)
+      VALUES ('pb', 'pb', NULL, 'pub', ?, NULL, 'seedance-2-5', '[{"text":"","dur":5}]', NULL, NULL, 1, NULL, 0, 0, ?)`).run(video, at)
+    add(1, '')
+    assert.equal((await t.admin('/admin/templates/pb', json('PUT', seedance({ videoKey: 'templates/pb/v.mp4' })))).status, 200)
+    const batch = t.db.batch
+    const prepare = t.db.prepare
+    let armed = true
+    t.db.prepare = (sql) => {
+      if (armed && /SET published = 1/.test(sql)) {
+        armed = false
+        // Entre le contrôle et l'écriture : suppression puis recréation (brouillon invalide) sous le même identifiant.
+        for (const table of ['template_inputs', 'template_genjutsu', 'template_photos', 'templates']) {
+          t.db.raw.prepare(`DELETE FROM ${table} WHERE ${table === 'templates' ? 'id' : 'template_id'} = 'pb'`).run()
+        }
+        add(2, '')
+      }
+      return prepare.call(t.db, sql)
+    }
+    const r = await t.admin('/admin/templates/pb/publish', json('POST', { published: true }))
+    t.db.prepare = prepare
+    t.db.batch = batch
+    assert.equal(armed, false)
+    assert.equal(r.status, 409)
+    assert.equal(t.rows("SELECT published FROM templates WHERE id = 'pb'")[0].published, 0)
   } finally { t.restore() }
 })
 
