@@ -97,18 +97,22 @@ export const api = {
    * Dépose un fichier d'un modèle (vidéo d'exemple, source Genjutsu, fichier fixe d'une entrée), tel quel : il doit être déjà léger.
    * `role` : `video` | `source` | `input`. Rend { key, url, size, contentType, secs? } (secs : durée mesurée d'une source).
    */
-  adminUploadTemplateFile: async (id, file, role) => {
-    let res
-    try {
-      res = await fetch(`${BASE}/admin/templates/${enc(id)}/files?${new URLSearchParams({ role, name: file.name })}`, {
-        method: 'POST', body: file, headers: { 'content-type': file.type || 'application/octet-stream', ...(await authHeader()) },
-      })
-    } catch {
-      throw new ApiError(0, { error: 'unreachable' })
+  adminUploadTemplateFile: async (id, file, role, { retryWait = 1500 } = {}) => {
+    // Le stockage (R2) a répondu une erreur passagère (503 storage_error) : le fichier est renvoyé une fois, sous une clé neuve.
+    for (let n = 0; ; n++) {
+      let res
+      try {
+        res = await fetch(`${BASE}/admin/templates/${enc(id)}/files?${new URLSearchParams({ role, name: file.name })}`, {
+          method: 'POST', body: file, headers: { 'content-type': file.type || 'application/octet-stream', ...(await authHeader()) },
+        })
+      } catch {
+        throw new ApiError(0, { error: 'unreachable' })
+      }
+      const body = await res.json().catch(() => ({}))
+      if (res.ok) return body
+      if (n === 0 && res.status === 503 && body?.error === 'storage_error') { await new Promise((r) => setTimeout(r, retryWait)); continue }
+      throw new ApiError(res.status, body)
     }
-    const body = await res.json().catch(() => ({}))
-    if (!res.ok) throw new ApiError(res.status, body)
-    return body
   },
 }
 

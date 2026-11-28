@@ -323,6 +323,31 @@ test('dépôt de fichiers : rôle, type, longueur, tailles ; clé neuve sous tem
   } finally { t.restore() }
 })
 
+test('dépôt : erreur passagère de R2 renvoyée (corps en mémoire) ; échec persistant ou flux → 503 storage_error', async () => {
+  const t = setup()
+  try {
+    insert(t, 'pub')
+    const up = (q, body, type) => t.admin(`/admin/templates/pub/files?${q}`, { method: 'POST', headers: { 'content-type': type, 'content-length': String(body.length) }, body, duplex: 'half' })
+    const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0])
+    const put = t.bucket.put
+    let fails = 1
+    t.bucket.put = async (...args) => { if (fails-- > 0) throw new Error('put: We encountered an internal error. Please try again. (10001)'); return put(...args) }
+    const ok = await up('role=input', png, 'image/png')
+    assert.equal(ok.status, 201) // deuxième essai
+    assert.ok(t.objects.has(ok.body.key))
+    fails = 99
+    const ko = await up('role=input', png, 'image/png')
+    assert.deepEqual([ko.status, ko.body.error], [503, 'storage_error'])
+    assert.equal(t.rows("SELECT * FROM template_events WHERE action = 'upload'").length, 1)
+    // Gros dépôt en flux : un seul essai (le corps ne peut pas être relu), même réponse.
+    let calls = 0
+    t.bucket.put = async () => { calls++; throw new Error('put: internal error (10001)') }
+    const big = new Uint8Array(26 * 1024 * 1024)
+    const r = await up('role=source', big, 'video/mp4')
+    assert.deepEqual([r.status, r.body.error, calls], [503, 'storage_error', 1])
+  } finally { t.restore() }
+})
+
 test('forme publique : entrées des lignes (fichier fixe en adresse, sans clé) ou de l’ancienne forme ; aperçu publié ou non', async () => {
   const t = setup()
   try {

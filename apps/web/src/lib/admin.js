@@ -45,6 +45,8 @@ const MESSAGES = {
   forbidden: 'Accès réservé aux administrateurs.',
   unauthorized: 'Votre session a expiré. Reconnectez-vous, puis réessayez.',
   unreachable: 'Impossible de joindre le studio. Vérifiez votre connexion, puis réessayez.',
+  storage_error: 'Le stockage des fichiers n’a pas répondu. Réessayez dans un instant.',
+  storage_unavailable: 'Le stockage des fichiers n’est pas disponible sur cette API.',
   not_found: 'Introuvable : ce compte, cette génération ou cette recharge n’existe pas.',
   unknown_job: 'Génération introuvable sur ce compte.',
   reason_required: 'Indiquez un motif (3 caractères au moins).',

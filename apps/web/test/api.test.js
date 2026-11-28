@@ -53,3 +53,24 @@ test('autre erreur de la nouvelle route (refus, blocage, panne) : rendue telle q
     } finally { f.restore() }
   }
 })
+
+test('dépôt d’un fichier de modèle : un 503 storage_error est renvoyé une fois ; un second échec, ou une autre erreur, remonte', async () => {
+  const real = globalThis.fetch
+  const file = new Blob([new Uint8Array([1, 2, 3])], { type: 'video/mp4' })
+  file.name = 'clip.mp4'
+  const run = async (replies) => {
+    const calls = []
+    globalThis.fetch = async () => { const r = replies[calls.length] ?? replies.at(-1); calls.push(r); return new Response(JSON.stringify(r.body), { status: r.status }) }
+    try { return { out: await api.adminUploadTemplateFile('tpl', file, 'source', { retryWait: 0 }), calls } } catch (e) { return { err: e, calls } }
+  }
+  try {
+    const busy = { status: 503, body: { error: 'storage_error' } }
+    const ok = { status: 201, body: { key: 'templates/tpl/x.mp4' } }
+    let r = await run([busy, ok])
+    assert.deepEqual([r.out?.key, r.calls.length], ['templates/tpl/x.mp4', 2])
+    r = await run([busy, busy, ok])
+    assert.deepEqual([r.err?.status, r.err?.body?.error, r.calls.length], [503, 'storage_error', 2])
+    r = await run([{ status: 415, body: { error: 'unsupported_type' } }, ok])
+    assert.deepEqual([r.err?.status, r.calls.length], [415, 1])
+  } finally { globalThis.fetch = real }
+})
