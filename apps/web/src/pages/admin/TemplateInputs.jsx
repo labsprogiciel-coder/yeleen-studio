@@ -7,7 +7,7 @@ import { acceptFor, addInput, allowedAdds, inputTitle, patchInput, pseudoAsset, 
  * Section « Entrées » de l'éditeur (générateur vidéo) : une carte par entrée, dans l'ordre (les photos de départ `source` sont
  * montrées dans la carte de l'image créée qui s'en sert), et les boutons d'ajout de ce que le modèle accepte.
  */
-export default function TemplateInputs({ model, inputs, onChange, onPatch, upload, uploading, bare = false }) {
+export default function TemplateInputs({ model, inputs, onChange, onPatch, upload, uploading, onCancel, bare = false }) {
   const tokens = slotTokens(inputs)
   const cards = [...inputs].filter((i) => i.slot !== 'source').sort((a, b) => a.idx - b.idx)
   const adds = allowedAdds(model, inputs)
@@ -18,7 +18,7 @@ export default function TemplateInputs({ model, inputs, onChange, onPatch, uploa
       <h3 id="tm-in-t">Entrées <small>{model ? `selon ${model.name}` : ''}</small></h3>
       {!cards.length && <p className="tm-note">Aucune entrée : le modèle vidéo ne reçoit que le texte des plans.</p>}
       {cards.map((i) => (
-        <InputCard key={i.idx} input={i} inputs={inputs} token={tokens[i.idx]} onChange={onChange} onPatch={onPatch} upload={upload} uploading={Boolean(uploading?.[`input-${i.idx}`])} locked={locked} />
+        <InputCard key={i.idx} input={i} inputs={inputs} token={tokens[i.idx]} onChange={onChange} onPatch={onPatch} upload={upload} onCancel={onCancel} progress={uploading?.[`input-${i.idx}`] ?? null} locked={locked} />
       ))}
       {adds.length > 0 && (
         <div className="tm-adds">
@@ -35,7 +35,8 @@ const MODE_LABEL = { fixed: 'Fixe', user: 'À fournir', generated: 'Créée (Kre
 const KIND_ICON = { image: 'img', video: 'vid', audio: 'mus' }
 const ASK = { image: 'Photo de l’utilisateur', video: 'Vidéo de l’utilisateur', audio: 'Audio de l’utilisateur' }
 
-function InputCard({ input: i, inputs, token, onChange, onPatch, upload, uploading, locked }) {
+function InputCard({ input: i, inputs, token, onChange, onPatch, upload, onCancel, progress, locked }) {
+  const uploading = Boolean(progress) // envoi en cours : { sent, total }, l'anneau de la case le montre
   const modes = i.slot === 'start' || i.slot === 'end' ? ['fixed', 'user', 'generated'] : ['fixed', 'user']
   const src = i.mode === 'generated' && i.from != null ? inputs.find((s) => s.idx === i.from) : null
   const set = (patch) => onChange(patchInput(inputs, i.idx, patch))
@@ -50,6 +51,8 @@ function InputCard({ input: i, inputs, token, onChange, onPatch, upload, uploadi
           onFile={(f) => { if (!f) onPatch(i.idx, { file: null, url: null }) }}
           upload={{
             busy: uploading,
+            progress,
+            onCancel: onCancel ? () => onCancel(`input-${i.idx}`) : undefined,
             onFile: (f) => upload('input', f, `input-${i.idx}`, (r) => {
               // Un élément peut être une image ou une vidéo : la sorte suit le fichier déposé.
               const kind = i.slot === 'element' ? (f.type.startsWith('video/') ? 'video' : 'image') : i.kind

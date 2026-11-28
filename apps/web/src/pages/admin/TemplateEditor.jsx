@@ -8,16 +8,17 @@ import Icon from '../../lib/icons.jsx'
 import Menu from '../../components/Menu.jsx'
 import ModelLogo from '../../components/ModelLogo.jsx'
 import { logoFor } from '../../lib/modelLogos.js'
-import { api } from '../../lib/api.js'
+import { api, isAborted } from '../../lib/api.js'
 import { caurisLabel, cauris } from '../../lib/admin.js'
 import { categoryLabel } from '../../lib/templates.js'
 import {
-  ACCEPT, BLURB_MAX, CATEGORIES, GENJUTSU_LIMITS, GENJUTSU_RATIOS, GENJUTSU_TOOLS, NAME_MAX, capChips, draftIssues, durationsFor, framesRefsWarning, fromTemplate, planTabsState, pseudoAsset,
+  ACCEPT, BLURB_MAX, GENJUTSU_FILES, GENJUTSU_LIMITS, GENJUTSU_RATIOS, GENJUTSU_TOOLS, NAME_MAX, capChips, categoryInput, categoryOptions, draftIssues, durationsFor, etaText,
+  framesRefsWarning, fromTemplate, megabytes, planTabsState, pseudoAsset, uploadEta, uploadPercent, uploadTick,
   EDITOR_STEPS, draftAfterSave, isCategory, isDirty, issueStep, issueText, patchInput, soundChoice, stepIssueCounts, takesInputs, templateError, templatePrice, toPayload, unknownTokens, userNeeds,
 } from '../../lib/adminTemplates.js'
 import PlanTabs from '../../components/PlanTabs.jsx'
 import MentionTextarea from '../../components/MentionTextarea.jsx'
-import { PromptBox, RefTile } from '../../components/GenPanel.jsx'
+import { DropTile, PromptBox, RefTile } from '../../components/GenPanel.jsx'
 import { MAX_PLANS } from '../../lib/useGenSettings.js'
 import { TOKEN_PATTERN, tokenItems } from '../../lib/templateRun.js'
 import useTabKeys from '../../lib/useTabKeys.js'
@@ -25,7 +26,6 @@ import '../../styles/library.css' // aperçus AssetThumb (.at) des cases reprise
 import TemplateInputs from './TemplateInputs.jsx'
 import Switch from './Switch.jsx'
 
-const mo = (bytes) => `${(bytes / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`
 const fileName = (key) => (key ? key.split('/').pop() : '')
 
 /**
@@ -46,10 +46,12 @@ export default function TemplateEditor({ id, onBack }) {
   const [saving, setSaving] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [result, setResult] = useState(null) // { ok?, message, issues? }
-  const [uploading, setUploading] = useState({}) // envois en cours : { [emplacement]: true }
+  // Envois en cours : { [emplacement]: { name, sent, total, t0, s0 } } (voir uploadTick) ; `aborts` : de quoi les annuler.
+  const [uploading, setUploading] = useState({})
+  const aborts = useRef({})
   const [uploadErr, setUploadErr] = useState(null)
-  const [videoInfo, setVideoInfo] = useState(null) // { name, size } du dernier dépôt de la vidéo d'exemple
-  const [sourceInfo, setSourceInfo] = useState(null)
+  const [files, setFiles] = useState({}) // { [emplacement]: { key, name, size, measured? } } du dernier dépôt (vidéo, source, image)
+  const [others, setOthers] = useState([]) // tous les modèles (catégories déjà utilisées), lus une fois
   const [deleting, setDeleting] = useState(false)
   const [step, setStep] = useState(0) // étape affichée (Entrées, Plans) : état d'écran, hors brouillon
   const stepper = useRef(null)
@@ -60,6 +62,9 @@ export default function TemplateEditor({ id, onBack }) {
     api.adminTemplate(id).then((r) => apply(r.template)).catch((e) => setLoadErr(templateError(e).message))
   }
   useEffect(load, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { api.adminTemplates().then((r) => setOthers(r.templates ?? []), () => {}) }, [])
+  // Éditeur quitté : les envois en cours s'arrêtent (leur fichier ne serait rattaché à rien).
+  useEffect(() => () => { for (const ac of Object.values(aborts.current)) ac.abort() }, [])
 
   const dirty = Boolean(draft && saved && isDirty(draft, saved))
   // Quitter la page avec des changements non enregistrés (rechargement, liens de l'application, Précédent) : confirmation demandée.
@@ -88,15 +93,38 @@ export default function TemplateEditor({ id, onBack }) {
   // Un problème de la publication qui relève d'une étape : on l'affiche (et on ramène l'étape à l'écran).
   const goStep = (k) => { setStep(k); stepper.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }) }
 
+  // Dépôt d'un fichier : son avancement réel (octets envoyés) s'affiche dans l'emplacement ; « Annuler » l'arrête sans message.
   const upload = async (role, file, slot, done) => {
-    setUploading((u) => ({ ...u, [slot]: true }))
+    const ac = new AbortController()
+    aborts.current[slot] = ac
+    setUploading((u) => ({ ...u, [slot]: { name: file.name, sent: 0, total: file.size } }))
     setUploadErr(null)
+    const onProgress = (sent, total) => setUploading((u) => (u[slot] ? { ...u, [slot]: uploadTick(u[slot], { name: file.name, sent, total }) } : u))
     try {
-      const r = await api.adminUploadTemplateFile(id, file, role)
+      const r = await api.adminUploadTemplateFile(id, file, role, { onProgress, signal: ac.signal })
       done(r)
     } catch (e) {
-      setUploadErr(`${file.name} : ${templateError(e).message}`)
-    } finally { setUploading(({ [slot]: _, ...u }) => u) }
+      if (!isAborted(e)) setUploadErr(`${file.name} : ${templateError(e).message}`)
+    } finally {
+      if (aborts.current[slot] === ac) delete aborts.current[slot]
+      setUploading(({ [slot]: _, ...u }) => u)
+    }
+  }
+  const cancelUpload = (slot) => aborts.current[slot]?.abort()
+  const noteFile = (slot, f, r, extra = {}) => setFiles((x) => ({ ...x, [slot]: { key: r.key, name: f.name, size: r.size ?? f.size, ...extra } }))
+  // Ce qu'on sait du dernier dépôt d'un emplacement, seulement s'il est encore le fichier du brouillon (pas après ✕, rechargement…).
+  const fileOf = (slot, key) => (key && files[slot]?.key === key ? files[slot] : null)
+  const videoFile = fileOf('video', draft.videoKey)
+  // Fichiers d'un modèle Genjutsu : ce que chaque dépôt change dans le brouillon, et ce que ✕ efface.
+  const fileDone = {
+    source: (f, r) => { setG({ sourceKey: r.key, source: r.url, ...(r.secs ? { secs: Math.round(r.secs * 10) / 10 } : {}) }); noteFile('source', f, r, { measured: Boolean(r.secs) }) },
+    photo: (f, r) => { set({ photoKey: r.key, photo: r.url }); noteFile('photo', f, r) },
+    video: (f, r) => { set({ videoKey: r.key, video: r.url }); noteFile('video', f, r) },
+  }
+  const fileClear = {
+    source: () => setG({ sourceKey: '', source: null }),
+    photo: () => set({ photoKey: '', photo: null }),
+    video: () => set({ videoKey: '', video: null }),
   }
 
   // Après un enregistrement : la réponse devient la référence ; le brouillon n'est remplacé que s'il n'a pas changé pendant l'envoi.
@@ -160,37 +188,63 @@ export default function TemplateEditor({ id, onBack }) {
         <div className="tm-col">
           {uploadErr && <p className="adm-err" role="alert">{uploadErr}</p>}
 
-          <section className="adm-card tm-sec" aria-labelledby="tm-v-t">
-            <h3 id="tm-v-t">Vidéo d’exemple</h3>
-            <div className="tm-drop">
-              <span className="tm-thumb">{draft.video ? <video src={`${draft.video}#t=0.1`} muted playsInline preload="metadata" aria-hidden="true" /> : <Icon name="play" size={18} />}</span>
-              <div>
-                <b>{videoInfo?.name ?? (fileName(draft.videoKey) || 'Aucune vidéo')}</b>
-                {videoInfo && <span>{mo(videoInfo.size)}</span>}
-                <span className="tm-note">Montrée dans Modèles. Déposez un fichier déjà léger (20 Mo au plus) : il n’est pas recompressé.</span>
+          {gen ? (
+            <section className="adm-card tm-sec" aria-labelledby="tm-v-t">
+              <h3 id="tm-v-t">Vidéo d’exemple</h3>
+              <div className="tm-drop" aria-busy={Boolean(uploading.video)}>
+                <span className="tm-thumb">{draft.video ? <video src={`${draft.video}#t=0.1`} muted playsInline preload="metadata" aria-hidden="true" /> : <Icon name="play" size={18} />}</span>
+                <div>
+                  <b>{uploading.video?.name ?? videoFile?.name ?? (fileName(draft.videoKey) || 'Aucune vidéo')}</b>
+                  {uploading.video ? <UploadProgress p={uploading.video} onCancel={() => cancelUpload('video')} /> : (
+                    <>
+                      {videoFile && <span>{megabytes(videoFile.size)}</span>}
+                      <span className="tm-note">Montrée dans Modèles. Déposez un fichier déjà léger (20 Mo au plus) : il n’est pas recompressé.</span>
+                    </>
+                  )}
+                </div>
+                <FileButton accept={ACCEPT.video} progress={uploading.video} label={draft.videoKey ? 'Remplacer' : 'Déposer'}
+                  onFile={(f) => upload('video', f, 'video', (r) => fileDone.video(f, r))} />
               </div>
-              <FileButton accept={ACCEPT.video} busy={Boolean(uploading.video)} label={draft.videoKey ? 'Remplacer' : 'Déposer'}
-                onFile={(f) => upload('video', f, 'video', (r) => { set({ videoKey: r.key, video: r.url }); setVideoInfo({ name: f.name, size: r.size ?? f.size }) })} />
-            </div>
-          </section>
+            </section>
+          ) : (
+            <section className="adm-card tm-sec" aria-labelledby="tm-f-t">
+              <h3 id="tm-f-t">Fichiers du modèle</h3>
+              <div className="tm-tri">
+                {GENJUTSU_FILES.map((x) => {
+                  const key = x.slot === 'source' ? draft.genjutsu.sourceKey : x.slot === 'photo' ? draft.photoKey : draft.videoKey
+                  const url = x.slot === 'source' ? draft.genjutsu.source : x.slot === 'photo' ? draft.photo : draft.video
+                  const busy = uploading[x.slot]
+                  return (
+                    <div key={x.slot} className="tm-tri-c">
+                      <DropTile icon={x.icon} label={x.label} accept={x.accept}
+                        asset={key ? { id: `tpl-${x.slot}`, kind: x.kind, name: fileOf(x.slot, key)?.name ?? fileName(key), url } : null}
+                        onFile={(f) => { if (!f) fileClear[x.slot]() }}
+                        upload={{ busy: Boolean(busy), progress: busy ?? null, onCancel: () => cancelUpload(x.slot), onFile: (f) => upload(x.slot, f, x.slot, (r) => fileDone[x.slot](f, r)) }} />
+                      <span className="tm-note">{busy ? busy.name : x.note}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )}
 
           <section className="adm-card tm-sec" aria-labelledby="tm-p-t">
             <h3 id="tm-p-t">Présentation</h3>
-            <div className="tm-grid">
-              <label className="adm-field"><span>Nom</span><input value={draft.name} maxLength={NAME_MAX} onChange={(e) => set({ name: e.target.value })} /></label>
-              <CategoryField value={draft.category} onChange={(category) => set({ category })} />
-            </div>
+            <label className="adm-field"><span>Nom</span><input value={draft.name} maxLength={NAME_MAX} onChange={(e) => set({ name: e.target.value })} /></label>
             <label className="adm-field">
               <span>Phrase au survol <small>({draft.blurb.length}/{BLURB_MAX})</small></span>
               <input value={draft.blurb} maxLength={BLURB_MAX} onChange={(e) => set({ blurb: e.target.value })} placeholder="Ex. : Ta bouteille surgit d’une vague de glaçons." />
             </label>
+            <CategoryField value={draft.category} options={categoryOptions(others, draft.category)} onChange={(category) => set({ category })} />
           </section>
 
           <section className="adm-card tm-sec" aria-labelledby="tm-m-t">
-            <h3 id="tm-m-t">Modèle et réglages</h3>
-            <div className="adm-seg tm-kind" role="radiogroup" aria-label="Fabrication">
-              <button type="button" role="radio" aria-checked={gen} onClick={() => set({ kind: 'generator' })}>Générateur vidéo</button>
-              <button type="button" role="radio" aria-checked={!gen} onClick={() => set({ kind: 'genjutsu' })}>Genjutsu</button>
+            <div className="tm-sec-h">
+              <h3 id="tm-m-t">Modèle et réglages</h3>
+              <div className="adm-seg tm-kind" role="radiogroup" aria-label="Fabrication">
+                <button type="button" role="radio" aria-checked={gen} onClick={() => set({ kind: 'generator' })}>Générateur vidéo</button>
+                <button type="button" role="radio" aria-checked={!gen} onClick={() => set({ kind: 'genjutsu' })}>Genjutsu</button>
+              </div>
             </div>
             {gen ? (
               <>
@@ -234,8 +288,7 @@ export default function TemplateEditor({ id, onBack }) {
                 )}
               </>
             ) : (
-              <GenjutsuFields g={draft.genjutsu} setG={setG} ratio={draft.ratio} onRatio={(ratio) => set({ ratio })} uploading={Boolean(uploading.source)} sourceInfo={sourceInfo}
-                onSource={(f) => upload('source', f, 'source', (r) => { setG({ sourceKey: r.key, source: r.url, ...(r.secs ? { secs: Math.round(r.secs * 10) / 10 } : {}) }); setSourceInfo({ name: f.name, size: r.size ?? f.size, measured: Boolean(r.secs) }) })} />
+              <GenjutsuFields g={draft.genjutsu} setG={setG} ratio={draft.ratio} onRatio={(ratio) => set({ ratio })} measured={Boolean(fileOf('source', draft.genjutsu.sourceKey)?.measured)} />
             )}
           </section>
 
@@ -243,7 +296,7 @@ export default function TemplateEditor({ id, onBack }) {
           {steps && (
             <Stepper ref={stepper} step={step} onStep={setStep} counts={counts}>
               <TemplateInputs bare model={model} inputs={draft.inputs} onChange={(inputs) => set({ inputs })}
-                onPatch={(idx, patch) => setDraft((d) => ({ ...d, inputs: patchInput(d.inputs, idx, patch) }))} upload={upload} uploading={uploading} />
+                onPatch={(idx, patch) => setDraft((d) => ({ ...d, inputs: patchInput(d.inputs, idx, patch) }))} upload={upload} uploading={uploading} onCancel={cancelUpload} />
               <Plans bare model={model} plans={draft.plans} inputs={draft.inputs} onChange={(plans) => set({ plans })} />
             </Stepper>
           )}
@@ -347,35 +400,99 @@ const Stepper = forwardRef(function Stepper({ step, onStep, counts, children }, 
   )
 })
 
-/** Bouton de dépôt d'un fichier (un champ fichier caché dans un libellé). */
-function FileButton({ accept, busy, label, onFile }) {
+/** Bouton de dépôt d'un fichier (un champ fichier caché dans un libellé) ; `progress` : envoi en cours ({ sent, total }). */
+function FileButton({ accept, progress, label, onFile }) {
+  const busy = Boolean(progress)
   return (
     <label className={`adm-btn sm tm-up${busy ? ' busy' : ''}`}>
-      <Icon name="upload" size={14} />{busy ? 'Envoi…' : label}
+      <Icon name="upload" size={14} />{busy ? (uploadPercent(progress) >= 100 ? 'Finalisation…' : `Envoi… ${uploadPercent(progress)} %`) : label}
       <input type="file" className="sr" accept={accept} disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f) }} />
     </label>
   )
 }
 
-/** Catégorie : une connue dans la liste, ou une autre saisie librement (lettres minuscules, chiffres, tirets). */
-function CategoryField({ value, onChange }) {
-  const known = CATEGORIES.some(([c]) => c === value)
-  const [free, setFree] = useState(!known)
+/**
+ * Avancement d'un envoi : barre, pourcentage, Mo envoyés sur le total, temps restant (d'après le débit réel, affiché après quelques
+ * secondes) et « Annuler ».
+ */
+function UploadProgress({ p, onCancel }) {
+  const v = uploadPercent(p)
+  const eta = etaText(uploadEta(p))
   return (
-    <div className="tm-catf">
-      <label className="adm-field">
-        <span>Catégorie</span>
-        <select value={free ? '*' : value} onChange={(e) => { if (e.target.value === '*') setFree(true); else { setFree(false); onChange(e.target.value) } }}>
-          {CATEGORIES.map(([c, l]) => <option key={c} value={c}>{l}</option>)}
-          <option value="*">Autre…</option>
-        </select>
-      </label>
-      {free && (
-        <label className="adm-field">
-          <span>Nouvelle catégorie</span>
-          <input value={value} maxLength={30} onChange={(e) => onChange(e.target.value.toLowerCase().replace(/\s+/g, '-'))} aria-invalid={!isCategory(value)} placeholder="ex. : sport" />
-          {!isCategory(value) && <small className="tm-warn">Lettres minuscules sans accent, chiffres et tirets (30 au plus).</small>}
-        </label>
+    <div className="tm-prog">
+      <div className="tm-prog-bar" role="progressbar" aria-label={`Envoi de ${p.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={v}><i style={{ width: `${v}%` }} /></div>
+      <div className="tm-prog-l">
+        <span>{v >= 100 ? <b>Finalisation…</b> : <><b>{v} %</b> · {megabytes(p.sent)} sur {megabytes(p.total)}{eta && ` · ${eta}`}</>}</span>
+        <button type="button" className="tm-link" onClick={onCancel} aria-label={`Annuler l’envoi de ${p.name}`}>Annuler</button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Catégorie : un sélecteur de badges. Fermé, la catégorie choisie et un chevron ; ouvert, toutes les catégories (`options` : connues et
+ * déjà utilisées, voir categoryOptions), la courante en évidence, et « + Nouvelle catégorie » (lettres minuscules, chiffres, tirets).
+ * Clavier : un seul arrêt de tabulation dans la liste (le badge courant, sinon le premier), flèches entre les badges, Échap ferme et rend
+ * le focus au bouton ; un clic ailleurs ou le focus qui sort du sélecteur (Tab) ferme.
+ */
+function CategoryField({ value, options, onChange }) {
+  const [open, setOpen] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [typed, setTyped] = useState('')
+  const box = useRef(null)
+  const btn = useRef(null)
+  const list = useRef(null)
+  const label = options.find(([c]) => c === value)?.[1] ?? value
+  const hasValue = options.some(([c]) => c === value)
+  const close = (focus = true) => { setOpen(false); setAdding(false); setTyped(''); if (focus) btn.current?.focus() }
+  const pick = (c) => { onChange(c); close() }
+  useEffect(() => {
+    if (!open) return undefined
+    // À l'ouverture, le focus va au badge courant (ou au premier).
+    const el = list.current?.querySelector('[aria-selected="true"]') ?? list.current?.querySelector('[role="option"]')
+    el?.focus()
+    const away = (e) => { if (!box.current?.contains(e.target)) close(false) }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const onKeys = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return }
+    const opts = [...(list.current?.querySelectorAll('[role="option"]') ?? [])]
+    const at = opts.indexOf(document.activeElement)
+    if (at < 0) return
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+    const to = step ? (at + step + opts.length) % opts.length : e.key === 'Home' ? 0 : e.key === 'End' ? opts.length - 1 : null
+    if (to != null) { e.preventDefault(); opts[to].focus() }
+  }
+  return (
+    <div className="adm-field tm-catp" ref={box} onKeyDown={open ? onKeys : undefined}
+      onBlur={open ? (e) => { if (e.relatedTarget && !box.current?.contains(e.relatedTarget)) close(false) } : undefined}>
+      <span id="tm-cat-l">Catégorie</span>
+      <button ref={btn} type="button" className="tm-catbtn" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? 'tm-cat-list' : undefined}
+        aria-labelledby="tm-cat-l tm-cat-v" onClick={() => (open ? close() : setOpen(true))}>
+        {value ? <span id="tm-cat-v" className="tm-chip on">{label}</span> : <span id="tm-cat-v" className="tm-note">Choisir une catégorie</span>}
+        <Icon name="chevD" size={16} />
+      </button>
+      {open && (
+        <div className="tm-catmenu">
+          <div id="tm-cat-list" ref={list} className="tm-chips" role="listbox" aria-labelledby="tm-cat-l">
+            {options.map(([c, l], n) => (
+              <button key={c} type="button" role="option" aria-selected={value === c} tabIndex={(hasValue ? value === c : n === 0) ? 0 : -1}
+                className="tm-chip" onClick={() => pick(c)}>{l}</button>
+            ))}
+          </div>
+          {adding ? (
+            <form className="tm-catnew" onSubmit={(e) => { e.preventDefault(); if (isCategory(typed)) pick(typed) }}>
+              <input autoFocus value={typed} maxLength={30} placeholder="ex. : sport" aria-label="Nouvelle catégorie" aria-invalid={Boolean(typed) && !isCategory(typed)}
+                aria-describedby="tm-cat-rule" onChange={(e) => setTyped(categoryInput(e.target.value))} />
+              <button type="submit" className="adm-btn sm" disabled={!isCategory(typed)}>Ajouter</button>
+            </form>
+          ) : (
+            <button type="button" className="tm-chip tm-chip-add" onClick={() => setAdding(true)}>+ Nouvelle catégorie</button>
+          )}
+          {/* La règle ne s'affiche que pour une saisie invalide ; sinon elle reste lue par les lecteurs d'écran (aria-describedby). */}
+          {adding && <small id="tm-cat-rule" className={typed && !isCategory(typed) ? 'tm-warn' : 'sr-only'}>Lettres minuscules sans accent, chiffres et tirets (30 au plus).</small>}
+        </div>
       )}
     </div>
   )
@@ -450,12 +567,12 @@ function Plans({ model, plans, inputs, onChange, bare = false }) {
   )
 }
 
-/** Réglages Genjutsu : outil, vidéo source (durée mesurée, sinon saisie), consigne qui reste sur le serveur. */
-function GenjutsuFields({ g, setG, ratio, onRatio, uploading, onSource, sourceInfo }) {
+/** Réglages Genjutsu : outil, durée de la source (mesurée au dépôt, sinon saisie), format, consigne qui reste sur le serveur. */
+function GenjutsuFields({ g, setG, ratio, onRatio, measured }) {
   const ratios = ratio && !GENJUTSU_RATIOS.includes(ratio) ? [ratio, ...GENJUTSU_RATIOS] : GENJUTSU_RATIOS
   return (
     <>
-      <div className="tm-grid">
+      <div className="tm-grid3 tm-set">
         <label className="adm-field">
           <span>Outil</span>
           <select value={g.tool} onChange={(e) => setG({ tool: e.target.value })}>
@@ -465,7 +582,7 @@ function GenjutsuFields({ g, setG, ratio, onRatio, uploading, onSource, sourceIn
         <label className="adm-field">
           <span>Durée de la source (s)</span>
           <input type="number" min={GENJUTSU_LIMITS.minSecs} max={GENJUTSU_LIMITS.maxSecs} step="0.1" value={g.secs ?? ''} onChange={(e) => setG({ secs: e.target.value === '' ? null : Number(e.target.value) })} />
-          <small className="tm-note">{sourceInfo?.measured ? 'Mesurée sur la vidéo : fixe le prix.' : `De ${GENJUTSU_LIMITS.minSecs} à ${GENJUTSU_LIMITS.maxSecs} s ; fixe le prix.`}</small>
+          <small className="tm-note">{measured ? 'Mesurée sur la vidéo : fixe le prix.' : `De ${GENJUTSU_LIMITS.minSecs} à ${GENJUTSU_LIMITS.maxSecs} s ; fixe le prix.`}</small>
         </label>
         <label className="adm-field">
           <span>Format</span>
@@ -475,15 +592,6 @@ function GenjutsuFields({ g, setG, ratio, onRatio, uploading, onSource, sourceIn
           </select>
           <small className="tm-note">Celui de la vidéo source : il règle la carte dans Cinéma.</small>
         </label>
-      </div>
-      <div className="tm-drop">
-        <span className="tm-thumb">{g.source ? <video src={`${g.source}#t=0.1`} muted playsInline preload="metadata" aria-hidden="true" /> : <Icon name="play" size={18} />}</span>
-        <div>
-          <b>{sourceInfo?.name ?? (fileName(g.sourceKey) || 'Aucune vidéo source')}</b>
-          {sourceInfo && <span>{mo(sourceInfo.size)}</span>}
-          <span className="tm-note">Vidéo source envoyée à Genjutsu (originale, 720p au moins, 100 Mo au plus).</span>
-        </div>
-        <FileButton accept={ACCEPT.source} busy={uploading} label={g.sourceKey ? 'Remplacer' : 'Déposer'} onFile={onSource} />
       </div>
       <label className="adm-field">
         <span>Consigne envoyée à Genjutsu</span>

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { api, setTokenGetter } from '../src/lib/api.js'
+import { api, isAborted, setTokenGetter } from '../src/lib/api.js'
 import { adminError } from '../src/lib/admin.js'
 
 /** Faux fetch : note chaque appel (adresse, méthode, corps) et répond avec `reply(appel)` ({ status, body }). */
@@ -186,4 +186,22 @@ test('dépôt d’un fichier de modèle avec onProgress : envoi par XHR, avancem
       assert.equal(x.sent.length, 2)
     } finally { x.restore() }
   } finally { f.restore() }
+})
+
+test('dépôt d’un fichier de modèle : « Annuler » (AbortSignal) interrompt l’envoi XHR → ApiError aborted, sans nouvel essai', async () => {
+  const f = uploadFetch(() => ({ status: 201, body: { url: 'https://api.example/template-uploads/tpl', ticket: 'T1' } }))
+  const ac = new AbortController()
+  // L'envoi reste ouvert (avancement à moitié) jusqu'à l'annulation ; abort() déclenche onabort, comme un navigateur.
+  const x = fakeXhr((r) => { r.abort = () => r.onabort(); r.upload.onprogress({ loaded: 5, total: 10, lengthComputable: true }) })
+  try {
+    const seen = []
+    const p = api.adminUploadTemplateFile('tpl', clip(), 'source', { onProgress: (l, t) => { seen.push([l, t]); ac.abort() }, signal: ac.signal })
+    const err = await p.then(() => null, (e) => e)
+    assert.ok(isAborted(err))
+    assert.deepEqual([err.status, err.body.error, seen, x.sent.length, f.calls.length], [0, 'aborted', [[5, 10]], 1, 1])
+    // Déjà annulé : le fichier ne part pas.
+    const again = await api.adminUploadTemplateFile('tpl', clip(), 'source', { onProgress: () => {}, signal: ac.signal }).then(() => null, (e) => e)
+    assert.ok(isAborted(again))
+    assert.equal(x.sent.length, 1)
+  } finally { x.restore(); f.restore() }
 })

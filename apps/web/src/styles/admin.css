@@ -231,7 +231,6 @@ dialog.adm-dlg::backdrop{background:color-mix(in srgb,var(--plum) 55%,transparen
 .tm-sec>h3 small{margin-left:auto;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3)}
 .tm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tm-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.tm-catf{display:flex;flex-direction:column;gap:8px;min-width:0}
 .adm-field>span small{font-weight:500;color:var(--ink-4)}
 .tm-kind{align-self:flex-start}
 .tm-drop{display:flex;align-items:center;gap:14px;padding:12px;border:1px dashed var(--line);border-radius:14px;background:var(--field);min-width:0}
@@ -338,3 +337,66 @@ dialog.adm-dlg::backdrop{background:color-mix(in srgb,var(--plum) 55%,transparen
   .tm-head .sp{margin-left:0}
 }
 @media (pointer:coarse){.tm-step{width:44px;height:44px}.tm-icon{width:44px;height:44px}.tm-modes button{min-height:40px}}
+
+/* Éditeur de modèles : espacement des cartes, champs d'une même hauteur (un champ dans une colonne flex ne s'étire plus). */
+.tm-col{gap:20px}
+.tm-editor .adm-card.tm-sec{padding:24px;gap:20px}
+.tm-editor .tm-sec>h3{font-size:16px}
+.tm-editor .tm-sec .adm-field{gap:8px}
+.tm-editor .adm-field:not(.inline)>input,.tm-editor .adm-field:not(.inline)>select{flex:none;height:42px}
+.tm-grid{align-items:start}
+.tm-sec-h{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tm-sec-h>h3{margin:0;font-size:16px}
+/* Réglages Genjutsu : Outil (plus large), Durée, Format sur une ligne ; notes alignées en haut. */
+.tm-grid3.tm-set{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);align-items:start}
+.tm-set .tm-note{font-size:12px;line-height:1.35}
+@media (max-width:560px){
+  .tm-editor .adm-card.tm-sec{padding:16px;gap:16px}
+  .tm-grid3.tm-set{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Avancement d'un envoi (vidéo d'exemple) : barre, pourcentage, Mo, temps restant, « Annuler ». */
+.tm-prog{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.tm-prog-bar{height:8px;border-radius:999px;background:var(--fill);overflow:hidden}
+.tm-prog-bar>i{display:block;height:100%;background:var(--lime);border-radius:inherit;transition:width .3s}
+.tm-prog-l{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:var(--ink-3)}
+.tm-prog-l b{color:var(--ink);font-variant-numeric:tabular-nums}
+.tm-prog-l>span{min-width:0}
+.tm-prog-l>button{flex:none;white-space:nowrap}
+.tm-up.busy{font-variant-numeric:tabular-nums}
+@media (max-width:560px){
+  .tm-drop{flex-wrap:wrap}
+  .tm-drop>div{flex-basis:calc(100% - 90px)}
+  .tm-drop>.tm-up{margin-left:auto}
+  .tm-drop .tm-prog-l{flex-direction:column;align-items:flex-start;gap:2px}
+}
+
+/* Fichiers d'un modèle Genjutsu : trois cases carrées (référence, image, résultat), leur note dessous. */
+.tm-tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tm-tri-c{display:flex;flex-direction:column;gap:6px;min-width:0}
+.tm-tri-c>.ep-tile{width:100%;height:auto;aspect-ratio:1;padding:12px;gap:6px;font-size:13px}
+.tm-tri-c>.ep-tile>span:not(.ep-lib){white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+.tm-tri-c>.tm-note{font-size:12px;line-height:1.35}
+@media (max-width:560px){
+  .tm-tri{gap:8px}
+  .tm-tri-c>.ep-tile{padding:8px;font-size:11px}
+  .tm-tri-c .ep-lib{display:none}
+  .tm-tri-c>.tm-note{overflow-wrap:anywhere}
+}
+
+/* Catégorie : sélecteur de badges. */
+.tm-chips{display:flex;flex-wrap:wrap;gap:8px}
+.tm-chip{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--field);color:var(--ink-2);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.tm-chip:hover{border-color:var(--ink-4);color:var(--ink)}
+.tm-chip.on,.tm-chip[aria-selected=true]{background:var(--lime-tint);border-color:var(--lime);color:var(--ink)}
+.tm-chip:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.tm-chip-add{border-style:dashed;color:var(--ink-3)}
+.tm-catp{position:relative}
+.tm-catbtn{display:flex;align-items:center;justify-content:space-between;gap:8px;height:42px;padding:0 8px 0 6px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink-3);cursor:pointer;font:inherit;max-width:320px}
+.tm-catbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.tm-catbtn .tm-chip{min-height:30px;padding:0 12px;cursor:inherit}
+.tm-catbtn>.tm-note{padding-left:8px}
+.tm-catmenu{position:absolute;top:calc(100% + 6px);left:0;z-index:20;width:min(520px,100%);box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--raised,var(--surface));box-shadow:0 12px 32px rgba(20,10,40,.18)}
+.tm-catnew{display:flex;gap:8px;align-self:stretch}
+.tm-catp .tm-catnew input{flex:1;min-width:0;height:38px;min-height:0;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);font:inherit;font-size:14px}
+@media (max-width:560px){.tm-chip{min-height:34px;padding:0 12px}.tm-catp .tm-catnew input{height:42px}}

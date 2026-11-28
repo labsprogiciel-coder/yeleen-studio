@@ -4,7 +4,7 @@ import { Account } from '../src/account-do.js'
 import { resetAuthCache } from '../src/auth.js'
 import app from '../src/index.js'
 import { resetUserCache } from '../src/users.js'
-import { TICKET_TTL, sealTicket, slug, ticketTtl } from '../src/adminTemplates.js'
+import { TICKET_TTL, maxUpload, sealTicket, slug, ticketTtl } from '../src/adminTemplates.js'
 import { sealWebhook } from '../src/jobs.js'
 import { testD1 } from './d1.js'
 
@@ -883,5 +883,73 @@ test('dépôt par ticket : CORS pour l’origine du site, demande préalable com
     assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN)
     const other = await t.raw(PUB, { method: 'OPTIONS', headers: { origin: 'https://ailleurs.example', 'access-control-request-method': 'POST' } })
     assert.equal(other.headers.get('access-control-allow-origin'), null)
+  } finally { t.restore() }
+})
+
+test('image d’exemple (Genjutsu) : rôle `photo` (images, 10 Mo) par /files et par ticket ; photoKey enregistrée, relue, refusée si invalide', async () => {
+  const t = setup({ WEBHOOK_SECRET: SECRET })
+  try {
+    assert.equal(maxUpload('photo', 'image/jpeg'), 10 * 1024 * 1024)
+    insert(t, 'pub')
+    const up = (role, body, type, length = body.length) => t.admin(`/admin/templates/pub/files?role=${role}&name=maries.png`, { method: 'POST', headers: { 'content-type': type, 'content-length': String(length) }, body, duplex: 'half' })
+    assert.equal((await up('photo', mp4(5), 'video/mp4')).status, 415) // une image seulement
+    assert.equal((await up('photo', PNG, 'image/gif')).status, 415)
+    assert.deepEqual((await up('photo', PNG, 'image/png', 10 * 1024 * 1024 + 1)).body, { error: 'too_large', max: 10 * 1024 * 1024 })
+    assert.equal((await up('photo', new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9]), 'image/png')).status, 415) // contenu qui n'est pas un PNG
+    const direct = await up('photo', PNG, 'image/png')
+    assert.equal(direct.status, 201)
+    assert.match(direct.body.key, /^templates\/pub\/[a-z0-9]{12}\.png$/)
+    assert.equal((await askTicket(t, 'pub', { role: 'photo', type: 'video/mp4', size: 9 })).status, 415)
+    assert.equal((await askTicket(t, 'pub', { role: 'photo', type: 'image/webp', size: 10 * 1024 * 1024 + 1 })).status, 413)
+    const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0])
+    const byTicket = await sendTo(t, (await askTicket(t, 'pub', { role: 'photo', type: 'image/jpeg', size: jpg.length, name: 'maries.jpg' })).body, jpg, 'image/jpeg')
+    assert.equal(byTicket.status, 201)
+    assert.match(byTicket.body.key, /^templates\/pub\/[a-z0-9]{12}\.jpg$/)
+
+    const { id } = (await t.admin('/admin/templates', json('POST', { name: 'Duo' }))).body.template
+    assert.deepEqual(((await t.admin(`/admin/templates/${id}`)).body.template).photoKey, '')
+    const g = { tool: 'motion-transfer', sourceKey: `templates/${id}/source.mp4`, secs: 8, prompt: 'A au centre', roles: ['Vous'] }
+    const base = { name: 'Duo', blurb: null, category: 'danse', videoKey: `templates/${id}/v.mp4`, ratio: '9:16', sound: true, genjutsu: g }
+    for (const photoKey of ['ailleurs/p.jpg', 'templates/../p.jpg', 12]) {
+      const bad = await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey }))
+      assert.deepEqual([bad.status, bad.body.issues], [400, [{ code: 'invalid_field', field: 'photoKey' }]], String(photoKey))
+    }
+    const photoKey = `templates/${id}/p.jpg`
+    const saved = (await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey }))).body.template
+    assert.deepEqual([saved.photoKey, saved.photo], [photoKey, `http://api/files/${photoKey}`])
+    assert.deepEqual((await t.admin(`/admin/templates/${id}`)).body.template.photo, `http://api/files/${photoKey}`)
+    assert.equal((await t.admin('/admin/templates')).body.templates.find((x) => x.id === id).photoKey, photoKey)
+    // Facultative : la publication ne l'exige pas.
+    for (const k of ['v.mp4', 'source.mp4']) t.objects.set(`templates/${id}/${k}`, { buf: new ArrayBuffer(1), type: 'video/mp4' })
+    const noPhoto = (await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey: '' }))).body.template
+    assert.deepEqual([noPhoto.photoKey, noPhoto.photo, noPhoto.issues], ['', null, []])
+    assert.equal(t.rows('SELECT * FROM template_photos').length, 0)
+    assert.equal((await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: true }))).status, 200)
+    // Publié : une image d'exemple donnée doit exister dans R2 et être une image (pas la vidéo du modèle, par exemple).
+    const vkey = `templates/${id}/v.mp4`
+    for (const [key, issue] of [[photoKey, { code: 'missing_file', key: photoKey }], [vkey, { code: 'kind_mismatch', key: vkey, kind: 'image' }]]) {
+      const r = await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey: key }))
+      assert.deepEqual([r.status, r.body.issues], [422, [issue]], key)
+    }
+    await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: false }))
+    await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey }))
+    assert.deepEqual((await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: true }))).body.issues, [{ code: 'missing_file', key: photoKey }])
+    t.objects.set(photoKey, { buf: new ArrayBuffer(1), type: 'image/jpeg' })
+    assert.equal((await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: true }))).status, 200)
+    // Liste publique : `examplePhoto` (et `photo`, libellé des anciennes applications, inchangé).
+    const pub = (await t.public('/templates')).body.templates.find((x) => x.id === id)
+    assert.deepEqual([pub.examplePhoto, pub.photo], [`http://api/files/${photoKey}`, null])
+    await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: false }))
+    // Générateur vidéo : l'image d'exemple est ignorée et retirée.
+    const gen = (await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ photoKey })))).body.template
+    assert.deepEqual([gen.photoKey, gen.photo], ['', null])
+    assert.equal(t.rows('SELECT * FROM template_photos').length, 0)
+    // Suppression : la ligne part avec le modèle ; une image citée par un autre modèle bloque la suppression de son dossier.
+    await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey }))
+    t.db.raw.prepare("INSERT INTO template_photos (template_id, photo_key) VALUES ('pub', ?)").run(photoKey)
+    assert.deepEqual((await t.admin(`/admin/templates/${id}`, { method: 'DELETE' })).body, { error: 'files_in_use', templates: ['pub'] })
+    t.db.raw.prepare("DELETE FROM template_photos WHERE template_id = 'pub'").run()
+    assert.deepEqual((await t.admin(`/admin/templates/${id}`, { method: 'DELETE' })).body, { ok: true })
+    assert.equal(t.rows('SELECT * FROM template_photos').length, 0)
   } finally { t.restore() }
 })

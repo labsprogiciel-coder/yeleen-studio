@@ -124,3 +124,9 @@
 .st-thumb img,.st-thumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .ep-style .st-thumb{flex:none;width:40px;height:40px;border-radius:8px}
 .ep-style .ep-x{z-index:1}
+
+/* Envoi avec avancement (éditeur de modèles) : le bord de la case se remplit dans le sens des aiguilles d'une montre, depuis le haut. */
+.ep-tile.prog{border-color:transparent}
+.ep-tile>.ep-ring{position:absolute;inset:-1px;border-radius:inherit;padding:3px;pointer-events:none;
+  background:conic-gradient(from 0deg,var(--lime) calc(var(--p)*1%),var(--fill) 0);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
