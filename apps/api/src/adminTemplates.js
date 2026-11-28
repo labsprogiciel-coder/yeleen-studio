@@ -37,6 +37,15 @@ const isKey = (v) => typeof v === 'string' && v.startsWith('templates/') && !v.i
 const rand = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')
 /** Identifiant d'un nouveau modèle : son nom sans accents (a-z, 0-9, tirets, 40 caractères au plus) et 4 caractères aléatoires. */
 export const slug = (name) => `${String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') || 'modele'}-${rand(4)}`
+/** Écriture R2 ; un corps en mémoire est renvoyé après une erreur passagère (0,3 s puis 0,9 s), un flux n'a qu'un essai. */
+export async function putRetry(bucket, key, body, opts, waits = [300, 900]) {
+  for (let n = 0; ; n++) {
+    try { return await bucket.put(key, body, opts) } catch (e) {
+      if (!(body instanceof ArrayBuffer) || n >= waits.length) throw e
+      await new Promise((r) => setTimeout(r, waits[n]))
+    }
+  }
+}
 const parse = (v) => { try { return JSON.parse(v) } catch { return null } }
 
 // Premiers octets attendus pour chaque type accepté : un fichier dont le contenu ne correspond pas à son type est refusé (415).
@@ -376,7 +385,12 @@ export function adminTemplatesApp() {
     const body = length > STREAM_FROM ? c.req.raw.body : await c.req.arrayBuffer()
     // Contenu contrôlé par ses premiers octets : avant l'écriture quand il est en mémoire, relu dans R2 après l'écriture d'un flux.
     if (body instanceof ArrayBuffer && body.byteLength && !magicOk(type, new Uint8Array(body, 0, Math.min(16, body.byteLength)))) return c.json({ error: 'unsupported_type' }, 415)
-    const stored = await bucket.put(key, body, { httpMetadata: { contentType: type } })
+    // R2 répond parfois « internal error (10001) » : un corps en mémoire est renvoyé (3 essais) ; un flux ne peut pas être relu.
+    let stored
+    try { stored = await putRetry(bucket, key, body, { httpMetadata: { contentType: type } }) } catch (e) {
+      console.error('template upload: R2 put failed', t.id, role, e?.message)
+      return c.json({ error: 'storage_error' }, 503)
+    }
     const size = stored?.size ?? length
     if (!size || size > max) { await bucket.delete(key); return c.json({ error: size ? 'too_large' : 'empty', ...(size ? { max } : {}) }, size ? 413 : 400) }
     if (!(body instanceof ArrayBuffer)) {
