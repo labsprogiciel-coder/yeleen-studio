@@ -41,7 +41,8 @@
   
   // "queues": { "producers": [{ "binding": "MONTAGE_QUEUE", "queue": "studio-montage" }] },
   // Secrets : FAL_KEY, PAYGATE_KEY, PAYGATE_WEBHOOK_SECRET, WEBHOOK_SECRET (signe l'adresse du webhook fal ; sans lui, pas de webhook,
-  // le réveil du compte toutes les minutes termine quand même les générations)
+  // le réveil du compte toutes les minutes termine quand même les générations ; il chiffre aussi les tickets de dépôt des fichiers de modèle,
+  // sans lui l'éditeur de modèles retombe sur le dépôt direct, où un gros fichier sur une connexion lente échoue en 401)
 
  "observability": {
     "logs": {

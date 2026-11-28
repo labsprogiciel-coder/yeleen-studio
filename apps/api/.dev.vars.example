@@ -9,6 +9,9 @@ MAX_JOB_COST=150
 # Connexion Clerk : laissez vide pour développer sans compte (un compte « demo » unique). Renseignez l'adresse de votre instance
 # (ex. https://xxx.clerk.accounts.dev) pour tester la vraie garde : alors chaque requête exige un jeton de session.
 CLERK_ISSUER=
+# Secret des adresses de webhook fal et des tickets de dépôt des fichiers de modèle (Admin → Modèles). Sans lui, l'éditeur retombe
+# sur le dépôt direct (jeton de session) : suffisant en local, mais un gros fichier sur une connexion lente y échoue (401).
+WEBHOOK_SECRET=
 # Jetons offerts une seule fois à chaque nouvel utilisateur (0 = aucun). Décision de produit : de l'argent réel part avec.
 WELCOME_JETONS=
 # Recharges Mobile Money (paygate). Utilisez le tenant « sandbox » de paygate, jamais le tenant de production ici.

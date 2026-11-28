@@ -4,7 +4,8 @@ import { Account } from '../src/account-do.js'
 import { resetAuthCache } from '../src/auth.js'
 import app from '../src/index.js'
 import { resetUserCache } from '../src/users.js'
-import { slug } from '../src/adminTemplates.js'
+import { TICKET_TTL, sealTicket, slug, ticketTtl } from '../src/adminTemplates.js'
+import { sealWebhook } from '../src/jobs.js'
 import { testD1 } from './d1.js'
 
 beforeEach(() => resetUserCache())
@@ -23,7 +24,7 @@ async function sign(sub) {
 }
 
 /** L'API entière : comptes réels (Durable Object en mémoire), D1 (SQLite), faux bucket R2 (avec list), faux Runware et Higgsfield. */
-function setup() {
+function setup(over = {}) {
   const db = testD1()
   const accounts = new Map()
   const account = (name) => {
@@ -54,6 +55,7 @@ function setup() {
   const env = {
     FAL_KEY: 'test', RUNWARE_KEY: 'rw', HIGGSFIELD_KEY: 'id:secret', ENV: 'production', CLERK_ISSUER: ISSUER, ALLOWED_ORIGINS: ORIGIN, DB: db, FILES: bucket,
     ADMIN_USER_IDS: 'user_admin',
+    ...over,
     ACCOUNT: { idFromName: (n) => n, get: (name) => ({ fetch: (url, init) => account(name).fetch(new Request(url, init)) }) },
   }
   const t = { db, objects, bucket, sent: [] }
@@ -77,6 +79,15 @@ function setup() {
   }
   t.admin = (path, init) => t.as('user_admin', path, init)
   t.public = async (path) => { const res = await app.fetch(new Request(`http://api${path}`), env); return { status: res.status, body: await res.json() } }
+  /** Requête sans jeton de session (dépôt par ticket). */
+  t.raw = async (url, init = {}) => {
+    const res = await app.fetch(new Request(url, init), env)
+    const text = await res.text()
+    let body = null
+    try { body = JSON.parse(text) } catch { /* texte */ }
+    return { status: res.status, body, headers: res.headers }
+  }
+  t.env = env
   t.rows = (sql, ...args) => db.raw.prepare(sql).all(...args)
   t.restore = () => { globalThis.fetch = real }
   return t
@@ -681,5 +692,196 @@ test('POST /jobs : une entrée facultative omise ne décale pas les jetons des s
     assert.equal(ok.status, 202, JSON.stringify(ok.body))
     assert.deepEqual(t.sent[0].body.inputs.elements.map((e) => [e.id, e.frontalImage]), [['element_1', F(1)]])
     assert.doesNotMatch(t.sent[0].body.inputs.prompt ?? JSON.stringify(t.sent[0].body.inputs), /element_2/)
+  } finally { t.restore() }
+})
+
+const SECRET = 'webhook-secret-test'
+const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0])
+/** Envoi d'un fichier à l'adresse d'un ticket, sans jeton de session : `to` est la réponse du ticket ({ url, ticket }) ou une adresse seule. */
+const sendTo = (t, to, body, type, length = body.length) => {
+  const { url, ticket } = typeof to === 'string' ? { url: to } : to
+  return t.raw(url, { method: 'POST', headers: { 'content-type': type, 'content-length': String(length), ...(ticket != null ? { authorization: `Ticket ${ticket}` } : {}) }, body, duplex: 'half' })
+}
+const PUB = 'http://api/template-uploads/pub'
+const askTicket = (t, id, spec, sub = 'user_admin') => t.as(sub, `/admin/templates/${id}/uploads`, json('POST', spec))
+
+test('ticket de dépôt : réservé aux administrateurs ; rôle, modèle, type et taille contrôlés comme le dépôt ; sans WEBHOOK_SECRET, 503', async () => {
+  const t = setup({ WEBHOOK_SECRET: SECRET })
+  try {
+    insert(t, 'pub')
+    const spec = { role: 'input', type: 'image/png', size: 9, name: 'decor.png' }
+    assert.equal((await askTicket(t, 'pub', spec, 'user_alice')).status, 403)
+    assert.equal((await askTicket(t, 'pub', { ...spec, role: 'autre' })).body.error, 'invalid_role')
+    assert.equal((await askTicket(t, 'pub', { ...spec, role: 'constructor' })).body.error, 'invalid_role')
+    assert.equal((await askTicket(t, 'inconnu', spec)).status, 404)
+    assert.equal((await askTicket(t, 'pub', { ...spec, role: 'video' })).status, 415) // l'aperçu est une vidéo
+    assert.equal((await askTicket(t, 'pub', { ...spec, type: 'image/gif' })).status, 415)
+    for (const size of [0, -1, 1.5, '9', undefined]) assert.equal((await askTicket(t, 'pub', { ...spec, size })).status, 411, String(size))
+    assert.deepEqual((await askTicket(t, 'pub', { ...spec, size: 10 * 1024 * 1024 + 1 })).body, { error: 'too_large', max: 10 * 1024 * 1024 })
+    assert.equal((await askTicket(t, 'pub', { role: 'source', type: 'video/mp4', size: 100 * 1024 * 1024 + 1 })).status, 413)
+    const before = Date.now()
+    const r = await askTicket(t, 'pub', spec)
+    assert.equal(r.status, 201)
+    assert.equal(r.headers.get('cache-control'), 'no-store')
+    assert.equal(r.body.url, PUB) // le ticket n'est jamais dans l'adresse (gardée par les journaux)
+    assert.match(r.body.ticket, /^[\w-]{40,}$/)
+    assert.ok(r.body.expires >= before + TICKET_TTL && r.body.expires <= Date.now() + TICKET_TTL)
+    assert.ok(!/user_admin|decor|image/.test(r.body.ticket), 'le ticket est opaque')
+    // Gros fichier : le ticket dure le temps de l'envoyer à 20 Ko/s (100 Mo : environ 85 minutes), 4 heures au plus.
+    const t0 = Date.now()
+    const slow = await askTicket(t, 'pub', { role: 'source', type: 'video/mp4', size: 100 * 1024 * 1024 })
+    assert.ok(slow.body.expires >= t0 + ticketTtl(100 * 1024 * 1024) && slow.body.expires <= Date.now() + ticketTtl(100 * 1024 * 1024))
+    assert.deepEqual([ticketTtl(9), ticketTtl(100 * 1024 * 1024), ticketTtl(1e12)], [TICKET_TTL, 5120_000, 4 * 3600_000])
+    assert.equal(t.objects.size, 0)
+    assert.equal(t.rows('SELECT * FROM template_events').length, 0) // un ticket seul n'écrit rien
+  } finally { t.restore() }
+  const off = setup()
+  try {
+    insert(off, 'pub')
+    assert.deepEqual([(await askTicket(off, 'pub', { role: 'input', type: 'image/png', size: 9 })).status, (await askTicket(off, 'pub', { role: 'input', type: 'image/png', size: 9 })).body.error], [503, 'uploads_not_configured'])
+    assert.deepEqual((await sendTo(off, { url: PUB, ticket: 'x' }, PNG, 'image/png')).body, { error: 'uploads_not_configured' })
+  } finally { off.restore() }
+})
+
+test('dépôt par ticket : sans jeton de session, même écriture que /files, journal au nom de l’administrateur ; un ticket ne sert qu’une fois', async () => {
+  const t = setup({ WEBHOOK_SECRET: SECRET })
+  try {
+    insert(t, 'pub')
+    const { body: url } = await askTicket(t, 'pub', { role: 'input', type: 'image/png', size: PNG.length, name: 'décor\u0007.png' })
+    const r = await sendTo(t, url, PNG, 'image/png')
+    assert.equal(r.status, 201)
+    assert.equal(r.headers.get('cache-control'), 'no-store')
+    assert.match(r.body.key, /^templates\/pub\/[a-z0-9]{12}\.png$/)
+    assert.deepEqual([r.body.url, r.body.size, r.body.contentType, r.body.secs], [`http://api/files/${r.body.key}`, 9, 'image/png', undefined])
+    assert.equal(t.objects.get(r.body.key).type, 'image/png')
+    const [ev] = t.rows("SELECT * FROM template_events WHERE action = 'upload'")
+    assert.match(ev.id, /^ticket:[0-9a-f]{32}$/)
+    assert.deepEqual([ev.actor, ev.template_id, JSON.parse(ev.detail)], ['user_admin', 'pub', { role: 'input', key: r.body.key, size: 9, contentType: 'image/png', name: 'décor.png' }])
+    // Rejoué : refusé avant toute écriture.
+    const again = await sendTo(t, url, PNG, 'image/png')
+    assert.deepEqual([again.status, again.body.error], [409, 'ticket_used'])
+    assert.equal(t.objects.size, 1)
+    assert.equal(t.rows("SELECT * FROM template_events WHERE action = 'upload'").length, 1)
+    // Source Genjutsu : durée mesurée, comme /files.
+    const src = mp4(8.5)
+    const s = await sendTo(t, (await askTicket(t, 'pub', { role: 'source', type: 'video/mp4', size: src.length })).body, src, 'video/mp4')
+    assert.deepEqual([s.status, s.body.secs], [201, 8.5])
+    // L'ancienne route reste servie (site en cache).
+    const old = await t.admin('/admin/templates/pub/files?role=input&name=a.png', { method: 'POST', headers: { 'content-type': 'image/png', 'content-length': '9' }, body: PNG, duplex: 'half' })
+    assert.equal(old.status, 201)
+    assert.equal(t.rows("SELECT * FROM template_events WHERE action = 'upload'").length, 3)
+  } finally { t.restore() }
+})
+
+test('dépôt par ticket : expiré, retouché, d’un autre modèle, d’un autre secret ou d’un autre usage, d’un administrateur retiré → refusé', async () => {
+  const t = setup({ WEBHOOK_SECRET: SECRET })
+  try {
+    insert(t, 'pub')
+    insert(t, 'autre')
+    const base = { templateId: 'pub', role: 'input', type: 'image/png', size: 9, uid: 'user_admin', expires: Date.now() + 60_000, nonce: 'a'.repeat(32), name: '' }
+    const at = async (p, secret = SECRET, id = 'pub') => sendTo(t, { url: `http://api/template-uploads/${id}`, ticket: await sealTicket(secret, p) }, PNG, 'image/png')
+    assert.deepEqual((await at({ ...base, expires: Date.now() - 1 })).body, { error: 'ticket_expired' })
+    assert.equal((await at({ ...base, expires: Date.now() - 1 })).status, 403)
+    assert.deepEqual((await at(base, 'autre-secret')).body, { error: 'invalid_ticket' })
+    assert.deepEqual((await at(base, SECRET, 'autre')).body, { error: 'invalid_ticket' }) // le ticket d'un modèle ne sert pas pour un autre
+    assert.deepEqual((await at({ ...base, role: 'constructor' })).body, { error: 'invalid_ticket' })
+    assert.deepEqual((await at({ ...base, uid: 'user_alice' })).body, { error: 'forbidden' })
+    const k = await sealTicket(SECRET, base)
+    const flip = (s, i) => s.slice(0, i) + (s[i] === 'A' ? 'B' : 'A') + s.slice(i + 1)
+    for (const bad of [flip(k, 20), flip(k, k.length - 3), k.slice(0, -4), '', 'x'.repeat(3000), `${k}!`, await sealWebhook(SECRET, 'user_admin', 'pub')]) {
+      const r = await sendTo(t, { url: PUB, ticket: bad }, PNG, 'image/png')
+      assert.deepEqual([r.status, r.body.error], [403, 'invalid_ticket'], bad.slice(0, 30))
+    }
+    assert.equal((await sendTo(t, PUB, PNG, 'image/png')).status, 403)
+    // Ancienne forme : ticket dans l'adresse, refusé (il finirait dans les journaux).
+    assert.deepEqual((await sendTo(t, `${PUB}?k=${k}`, PNG, 'image/png')).body, { error: 'invalid_ticket' })
+    assert.equal((await t.raw(PUB, { method: 'POST', headers: { 'content-type': 'image/png', 'content-length': '9', authorization: `Bearer ${k}` }, body: PNG, duplex: 'half' })).status, 403)
+    // Administrateur retiré de ADMIN_USER_IDS après la demande du ticket.
+    const { body: url } = await askTicket(t, 'pub', { role: 'input', type: 'image/png', size: 9 })
+    t.env.ADMIN_USER_IDS = 'user_autre'
+    assert.deepEqual((await sendTo(t, url, PNG, 'image/png')).body, { error: 'forbidden' })
+    assert.equal(t.objects.size, 0)
+    assert.equal(t.rows('SELECT * FROM template_events').length, 0)
+  } finally { t.restore() }
+})
+
+test('dépôt par ticket : type différent de celui du ticket (415), longueur absente (411), au-delà du ticket ou du plafond (413)', async () => {
+  const t = setup({ WEBHOOK_SECRET: SECRET })
+  try {
+    insert(t, 'pub')
+    const { body: url } = await askTicket(t, 'pub', { role: 'input', type: 'image/png', size: 9 })
+    assert.deepEqual([(await sendTo(t, url, PNG, 'image/jpeg')).status, (await sendTo(t, url, PNG, 'image/jpeg')).body.error], [415, 'unsupported_type'])
+    assert.equal((await sendTo(t, url, PNG, 'video/mp4')).status, 415)
+    assert.equal((await t.raw(url.url, { method: 'POST', headers: { 'content-type': 'image/png', authorization: `Ticket ${url.ticket}` } })).status, 411)
+    assert.deepEqual((await sendTo(t, url, PNG, 'image/png', 10)).body, { error: 'too_large', max: 9 })
+    // Ticket fabriqué avec une taille au-delà du plafond du type : le plafond s'applique quand même.
+    const big = await sealTicket(SECRET, { templateId: 'pub', role: 'input', type: 'image/png', size: 50 * 1024 * 1024, uid: 'user_admin', expires: Date.now() + 60_000, nonce: 'b'.repeat(32) })
+    assert.deepEqual((await sendTo(t, { url: PUB, ticket: big }, PNG, 'image/png', 10 * 1024 * 1024 + 1)).body, { error: 'too_large', max: 10 * 1024 * 1024 })
+    // Objet écrit plus grand que la taille du ticket (en-tête qui mentirait) : effacé, 413 avec la taille du ticket.
+    const put = t.bucket.put
+    t.bucket.put = async (...args) => ({ ...(await put(...args)), size: 10 })
+    assert.deepEqual((await sendTo(t, url, PNG, 'image/png')).body, { error: 'too_large', max: 9 })
+    t.bucket.put = put
+    assert.equal(t.objects.size, 0)
+    // Contenu qui ne correspond pas au type : 415, rien d'écrit, et le ticket n'est pas consommé.
+    assert.equal((await sendTo(t, url, new Uint8Array(9), 'image/png')).status, 415)
+    assert.equal(t.objects.size, 0)
+    assert.equal((await sendTo(t, url, PNG, 'image/png')).status, 201)
+  } finally { t.restore() }
+})
+
+test('dépôt par ticket : modèle supprimé avant ou pendant le dépôt (404, fichier effacé) ; R2 en panne (503, ticket réutilisable) ; envoi simultané (409)', async () => {
+  const t = setup({ WEBHOOK_SECRET: SECRET })
+  try {
+    insert(t, 'pub')
+    const ticket = async () => (await askTicket(t, 'pub', { role: 'input', type: 'image/png', size: 9 })).body
+    const put = t.bucket.put
+    // R2 en panne : 503 storage_error ; le ticket n'est pas consommé (rien n'a été écrit).
+    let url = await ticket()
+    t.bucket.put = async () => { throw new Error('put: internal error (10001)') }
+    assert.deepEqual((await sendTo(t, url, PNG, 'image/png')).body, { error: 'storage_error' })
+    t.bucket.put = put
+    assert.equal((await sendTo(t, url, PNG, 'image/png')).status, 201)
+    // Même ticket envoyé deux fois en même temps : le second à écrire le journal voit la ligne du premier, son fichier est effacé.
+    url = await ticket()
+    t.bucket.put = async (...args) => {
+      const out = await put(...args)
+      t.bucket.put = put
+      await sendTo(t, url, PNG, 'image/png') // l'autre envoi passe pendant celui-ci
+      return out
+    }
+    const count = t.objects.size
+    assert.deepEqual((await sendTo(t, url, PNG, 'image/png')).body, { error: 'ticket_used' })
+    assert.equal(t.objects.size, count + 1)
+    assert.equal(t.rows("SELECT * FROM template_events WHERE action = 'upload'").length, 2)
+    // Supprimé pendant l'écriture : rien ne lui survit.
+    url = await ticket()
+    t.bucket.put = async (...args) => { t.db.raw.prepare("DELETE FROM templates WHERE id = 'pub'").run(); return put(...args) }
+    const size = t.objects.size
+    assert.equal((await sendTo(t, url, PNG, 'image/png')).status, 404)
+    assert.equal(t.objects.size, size)
+    t.bucket.put = put
+    // Supprimé avant : 404 sans lire le corps.
+    assert.equal((await sendTo(t, url, PNG, 'image/png')).status, 404)
+    assert.equal(t.objects.size, size)
+  } finally { t.restore() }
+})
+
+test('dépôt par ticket : CORS pour l’origine du site, demande préalable comprise ; aucune autre origine', async () => {
+  const t = setup({ WEBHOOK_SECRET: SECRET })
+  try {
+    insert(t, 'pub')
+    const pre = await t.raw(PUB, { method: 'OPTIONS', headers: { origin: ORIGIN, 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type,authorization' } })
+    assert.ok(pre.status === 204 || pre.status === 200)
+    assert.equal(pre.headers.get('access-control-allow-origin'), ORIGIN)
+    assert.match(pre.headers.get('access-control-allow-methods'), /POST/)
+    assert.match(pre.headers.get('access-control-allow-headers'), /content-type/)
+    assert.match(pre.headers.get('access-control-allow-headers'), /authorization/)
+    const { body: url } = await askTicket(t, 'pub', { role: 'input', type: 'image/png', size: 9 })
+    const r = await t.raw(url.url, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'image/png', 'content-length': '9', authorization: `Ticket ${url.ticket}` }, body: PNG, duplex: 'half' })
+    assert.equal(r.status, 201)
+    assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN)
+    const other = await t.raw(PUB, { method: 'OPTIONS', headers: { origin: 'https://ailleurs.example', 'access-control-request-method': 'POST' } })
+    assert.equal(other.headers.get('access-control-allow-origin'), null)
   } finally { t.restore() }
 })

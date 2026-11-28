@@ -5,6 +5,7 @@ import { INPUT_COLS, TEMPLATE_COLS, inputsOf, publicTemplate, templateRow, templ
 import { mediaInfo } from './media.js'
 import { badDuration } from './pricing.js'
 import { templateKey } from './storage.js'
+import { sameToken, seal, unseal } from './jobs.js'
 
 /**
  * Administration des vidéos à refaire (Modèles, `/admin/templates`) : créer, modifier, publier ou retirer, réordonner, supprimer un
@@ -191,21 +192,143 @@ export function readTemplate(b) {
   return { data: { ...base, modelId: b.modelId, plans: b.plans.map((p) => ({ text: p.text, dur: p.dur })), resolution: b.resolution ?? null, ratio: b.ratio ?? null, inputs, genjutsu: null } }
 }
 
+const origin = (c) => new URL(c.req.url).origin
+const gone = (c) => c.json({ error: 'not_found' }, 404)
+// ON CONFLICT(id) DO NOTHING (et non OR IGNORE) : seul l'identifiant déjà pris est ignoré (ticket déjà utilisé) ; une ligne qui
+// viole une autre contrainte (action inconnue, auteur absent) lève toujours une erreur.
+const insertEvent = (db, { id = crypto.randomUUID(), actor, templateId, action, detail = null }) =>
+  db.prepare('INSERT INTO template_events (id, at, actor, template_id, action, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(id) DO NOTHING')
+    .bind(id, Date.now(), actor, templateId, action, detail == null ? null : JSON.stringify(detail)).run()
+/** Note un changement dans `template_events`. Fait après le changement : une panne de D1 ici est journalisée, rien n'est défait. */
+const log = async (c, templateId, action, detail = null, actor = c.get('uid')) => {
+  try {
+    await insertEvent(c.env.DB, { actor, templateId, action, detail })
+  } catch (e) {
+    console.error('modèles : journal non écrit (D1)', templateId, action, e.message)
+  }
+}
+const roleOk = (role) => typeof role === 'string' && Object.hasOwn(TYPES, role)
+const cleanName = (v) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120)
+/** Type et longueur annoncés d'un dépôt, contrôlés comme POST /:id/files : la réponse de refus, ou null. */
+const uploadRefusal = (c, role, type, length) => {
+  if (!TYPES[role].includes(type)) return c.json({ error: 'unsupported_type' }, 415)
+  if (!length) return c.json({ error: 'length_required' }, 411)
+  const max = maxUpload(role, type)
+  return length > max ? c.json({ error: 'too_large', max }, 413) : null
+}
+
+/**
+ * Écriture d'un fichier déposé (corps de la requête), commune à POST /admin/templates/:id/files et au dépôt par ticket : clé neuve,
+ * contenu contrôlé par ses premiers octets, écriture R2 (renvoyée après une erreur passagère si le corps est en mémoire), modèle
+ * toujours là, durée d'une source, journal. `eventId` (dépôt par ticket) : identifiant imposé de la ligne du journal, qui prouve
+ * l'usage unique du ticket ; déjà prise (ticket rejoué en même temps), le fichier est effacé et le dépôt refusé (409). `limit` : taille
+ * maximale du ticket, contrôlée aussi sur l'objet écrit (pas seulement sur l'en-tête content-length).
+ */
+async function storeUpload(c, { t, role, type, length, name, actor, eventId = null, limit = Infinity }) {
+  const bucket = c.env.FILES
+  const max = Math.min(maxUpload(role, type), limit)
+  const key = templateKey(t.id, rand(12), type)
+  const body = length > STREAM_FROM ? c.req.raw.body : await c.req.arrayBuffer()
+  // Contenu contrôlé par ses premiers octets : avant l'écriture quand il est en mémoire, relu dans R2 après l'écriture d'un flux.
+  if (body instanceof ArrayBuffer && body.byteLength && !magicOk(type, new Uint8Array(body, 0, Math.min(16, body.byteLength)))) return c.json({ error: 'unsupported_type' }, 415)
+  // R2 répond parfois « internal error (10001) » : un corps en mémoire est renvoyé (3 essais) ; un flux ne peut pas être relu.
+  let stored
+  try { stored = await putRetry(bucket, key, body, { httpMetadata: { contentType: type } }) } catch (e) {
+    console.error('template upload: R2 put failed', t.id, role, e?.message)
+    return c.json({ error: 'storage_error' }, 503)
+  }
+  const size = stored?.size ?? length
+  if (!size || size > max) { await bucket.delete(key); return c.json({ error: size ? 'too_large' : 'empty', ...(size ? { max } : {}) }, size ? 413 : 400) }
+  if (!(body instanceof ArrayBuffer)) {
+    const head = await bucket.get(key, { range: { offset: 0, length: 16 } })
+    const first = head ? new Uint8Array(await new Response(head.body).arrayBuffer()).subarray(0, 16) : new Uint8Array()
+    if (!magicOk(type, first)) { await bucket.delete(key); return c.json({ error: 'unsupported_type' }, 415) }
+  }
+  // Modèle supprimé pendant le dépôt : le fichier ne doit pas lui survivre.
+  if (!(await templateRow(c.env.DB, t.id))) { await bucket.delete(key); return gone(c) }
+  // Source Genjutsu : sa durée fixe le prix ; mesurée ici quand le fichier est en mémoire (MP4, MOV), sinon l'éditeur la demande.
+  const secs = role === 'source' && body instanceof ArrayBuffer ? mediaInfo(body, type)?.secs : undefined
+  const detail = { role, key, size, contentType: type, ...(name ? { name } : {}) }
+  if (eventId) {
+    // Ticket : la ligne du journal est la preuve d'usage. Sans elle (D1 en panne, ou ticket déjà utilisé), le fichier ne reste pas.
+    let changes
+    try { changes = (await insertEvent(c.env.DB, { id: eventId, actor, templateId: t.id, action: 'upload', detail })).meta?.changes } catch (e) {
+      console.error('modèles : journal du dépôt non écrit (D1)', t.id, e.message)
+    }
+    if (!changes) { await bucket.delete(key); return changes === 0 ? c.json({ error: 'ticket_used' }, 409) : c.json({ error: 'db_unavailable' }, 503) }
+  } else await log(c, t.id, 'upload', detail, actor)
+  return c.json({ key, url: `${origin(c)}/files/${key}`, size, contentType: type, ...(secs > 0 ? { secs } : {}) }, 201)
+}
+
+/*
+ * Ticket de dépôt : un gros fichier (100 Mo sur une connexion lente) met des minutes à arriver, bien plus que la vie du jeton de
+ * session Clerk (environ 60 s), vérifié quand la requête arrive à l'API. L'éditeur demande donc d'abord, avec son jeton de session,
+ * un ticket (POST /admin/templates/:id/uploads), puis envoie le fichier sans jeton de session à l'adresse rendue
+ * (POST /template-uploads/:id, en-tête `authorization: Ticket <ticket>` : jamais dans l'adresse, gardée par les journaux du Worker).
+ * Le ticket est chiffré et authentifié (AES-256-GCM, clé tirée de WEBHOOK_SECRET par HKDF, usage distinct du webhook fal) : il porte
+ * le modèle, le rôle, le type, la taille maximale, l'administrateur, l'échéance (`ticketTtl`) et un nonce aléatoire. Il ne sert
+ * qu'une fois : la ligne `upload` du journal a pour identifiant `ticket:<nonce>`.
+ */
+export const TICKET_TTL = 30 * 60_000 // durée minimale
+export const TICKET_TTL_MAX = 4 * 3600_000
+const TICKET_RATE = 20 * 1024 // octets par seconde : connexion lente supposée
+/** Durée d'un ticket : 30 minutes, ou le temps d'envoyer `size` octets à 20 Ko/s (100 Mo : environ 85 min), 4 heures au plus. */
+export const ticketTtl = (size) => Math.min(TICKET_TTL_MAX, Math.max(TICKET_TTL, Math.ceil(size / TICKET_RATE) * 1000))
+const ticketOf = (c) => /^Ticket ([\w-]+)$/.exec(c.req.header('authorization') ?? '')?.[1]
+const TICKET_INFO = 'yeleen template upload ticket v1'
+const TICKET_MAX = 2048 // longueur maximale du ticket dans l'adresse
+const ticketEvent = (nonce) => `ticket:${nonce}`
+
+/** Ticket opaque pour ce dépôt. */
+export const sealTicket = (secret, p) => seal(secret, TICKET_INFO, { t: p.templateId, r: p.role, c: p.type, s: p.size, u: p.uid, e: p.expires, n: p.nonce, f: p.name || '' })
+
+/** Contenu d'un ticket de `sealTicket`, ou null s'il est faux, retouché, d'un autre secret ou d'un autre usage (échéance non contrôlée). */
+export async function openTicket(secret, token) {
+  const v = await unseal(secret, TICKET_INFO, token, TICKET_MAX)
+  if (!v || typeof v !== 'object' || ![v.t, v.r, v.c, v.u, v.n].every((x) => typeof x === 'string' && x) || !Number.isSafeInteger(v.s) || !Number.isSafeInteger(v.e)) return null
+  return { templateId: v.t, role: v.r, type: v.c, size: v.s, uid: v.u, expires: v.e, nonce: v.n, name: typeof v.f === 'string' ? v.f : '' }
+}
+
+/**
+ * Dépôt par ticket (`/template-uploads`), hors de la garde Clerk (voir OPEN dans index.js) : le ticket tient lieu de jeton de session.
+ * `isAdminId(env, uid)` : l'administrateur du ticket l'est-il toujours ?
+ */
+export function templateUploadApp({ isAdminId }) {
+  const u = new Hono()
+  u.use('*', async (c, next) => { await next(); c.header('cache-control', 'no-store') })
+  u.post('/:id', async (c) => {
+    const secret = c.env.WEBHOOK_SECRET
+    if (!secret) return c.json({ error: 'uploads_not_configured' }, 503) // sans secret, aucun ticket ne peut être vérifié
+    const tk = await openTicket(secret, ticketOf(c))
+    const id = c.req.param('id') ?? ''
+    if (!tk || !sameToken(tk.templateId, id) || !roleOk(tk.role)) return c.json({ error: 'invalid_ticket' }, 403)
+    if (Date.now() > tk.expires) return c.json({ error: 'ticket_expired' }, 403)
+    if (!isAdminId(c.env, tk.uid)) return c.json({ error: 'forbidden' }, 403)
+    // Déjà utilisé : refusé avant de lire le corps (un envoi simultané du même ticket est arrêté à l'écriture du journal).
+    let used
+    try { used = await c.env.DB.prepare('SELECT 1 AS x FROM template_events WHERE id = ?1').bind(ticketEvent(tk.nonce)).first() } catch {
+      return c.json({ error: 'db_unavailable' }, 503)
+    }
+    if (used) return c.json({ error: 'ticket_used' }, 409)
+    const type = (c.req.header('content-type') ?? '').split(';')[0].trim().toLowerCase()
+    if (type !== tk.type) return c.json({ error: 'unsupported_type' }, 415)
+    const length = Number(c.req.header('content-length') ?? 0)
+    const refused = uploadRefusal(c, tk.role, type, length)
+    if (refused) return refused
+    if (length > tk.size) return c.json({ error: 'too_large', max: tk.size }, 413)
+    const t = ID.test(id) ? await templateRow(c.env.DB, id) : null
+    if (!t) return gone(c)
+    if (!c.env.FILES) return c.json({ error: 'storage_unavailable' }, 503)
+    return storeUpload(c, { t, role: tk.role, type, length, name: tk.name, actor: tk.uid, eventId: ticketEvent(tk.nonce), limit: tk.size })
+  })
+  return u
+}
+
 export function adminTemplatesApp() {
   const a = new Hono()
   a.use('*', async (c, next) => { await next(); c.header('cache-control', 'no-store') }) // jamais gardé en cache : l'éditeur relit l'état réel
 
-  const origin = (c) => new URL(c.req.url).origin
   const body = (c) => c.req.json().then((b) => (b && typeof b === 'object' && !Array.isArray(b) ? b : {}), () => ({}))
-  /** Note un changement dans `template_events`. Fait après le changement : une panne de D1 ici est journalisée, rien n'est défait. */
-  const log = async (c, templateId, action, detail = null) => {
-    try {
-      await c.env.DB.prepare('INSERT INTO template_events (id, at, actor, template_id, action, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
-        .bind(crypto.randomUUID(), Date.now(), c.get('uid'), templateId, action, detail == null ? null : JSON.stringify(detail)).run()
-    } catch (e) {
-      console.error('modèles : journal non écrit (D1)', templateId, action, e.message)
-    }
-  }
   /** Le modèle `:id` (ligne D1), ou la réponse 404. */
   const load = async (c) => {
     const id = c.req.param('id')
@@ -214,7 +337,6 @@ export function adminTemplatesApp() {
   }
   /** Le modèle `id` tel que l'administration le reçoit, ou null s'il a été supprimé entre-temps. */
   const view = async (c, id) => { const { t, rows } = await templateSnapshot(c.env.DB, id); return t ? adminView(t, rows, origin(c)) : null }
-  const gone = (c) => c.json({ error: 'not_found' }, 404)
   const conflict = (c) => c.json({ error: 'conflict' }, 409)
   /** Version actuelle du modèle (créée à 0 au premier besoin). */
   const revision = async (db, id) => {
@@ -367,44 +489,39 @@ export function adminTemplatesApp() {
   })
 
   // Dépôt d'un fichier (corps brut, avec son type et sa longueur) : aperçu (`video`), source Genjutsu (`source`) ou entrée fixe (`input`).
-  // Il est écrit tel quel (aucune conversion) sous une clé neuve : remplacer un fichier, c'est en déposer un autre.
+  // Il est écrit tel quel (aucune conversion) sous une clé neuve : remplacer un fichier, c'est en déposer un autre. Le jeton de session
+  // doit encore être valable quand la requête arrive : l'éditeur passe désormais par un ticket (ci-dessous) ; gardé pour un ancien site.
   a.post('/:id/files', async (c) => {
     const role = c.req.query('role')
-    if (!TYPES[role]) return c.json({ error: 'invalid_role' }, 400)
+    if (!roleOk(role)) return c.json({ error: 'invalid_role' }, 400)
     const { t, error } = await load(c)
     if (error) return error
-    const bucket = c.env.FILES
-    if (!bucket) return c.json({ error: 'storage_unavailable' }, 503)
+    if (!c.env.FILES) return c.json({ error: 'storage_unavailable' }, 503)
     const type = (c.req.header('content-type') ?? '').split(';')[0].trim().toLowerCase()
-    if (!TYPES[role].includes(type)) return c.json({ error: 'unsupported_type' }, 415)
     const length = Number(c.req.header('content-length') ?? 0)
-    if (!length) return c.json({ error: 'length_required' }, 411)
-    const max = maxUpload(role, type)
-    if (length > max) return c.json({ error: 'too_large', max }, 413)
-    const key = templateKey(t.id, rand(12), type)
-    const body = length > STREAM_FROM ? c.req.raw.body : await c.req.arrayBuffer()
-    // Contenu contrôlé par ses premiers octets : avant l'écriture quand il est en mémoire, relu dans R2 après l'écriture d'un flux.
-    if (body instanceof ArrayBuffer && body.byteLength && !magicOk(type, new Uint8Array(body, 0, Math.min(16, body.byteLength)))) return c.json({ error: 'unsupported_type' }, 415)
-    // R2 répond parfois « internal error (10001) » : un corps en mémoire est renvoyé (3 essais) ; un flux ne peut pas être relu.
-    let stored
-    try { stored = await putRetry(bucket, key, body, { httpMetadata: { contentType: type } }) } catch (e) {
-      console.error('template upload: R2 put failed', t.id, role, e?.message)
-      return c.json({ error: 'storage_error' }, 503)
-    }
-    const size = stored?.size ?? length
-    if (!size || size > max) { await bucket.delete(key); return c.json({ error: size ? 'too_large' : 'empty', ...(size ? { max } : {}) }, size ? 413 : 400) }
-    if (!(body instanceof ArrayBuffer)) {
-      const head = await bucket.get(key, { range: { offset: 0, length: 16 } })
-      const first = head ? new Uint8Array(await new Response(head.body).arrayBuffer()).subarray(0, 16) : new Uint8Array()
-      if (!magicOk(type, first)) { await bucket.delete(key); return c.json({ error: 'unsupported_type' }, 415) }
-    }
-    // Modèle supprimé pendant le dépôt : le fichier ne doit pas lui survivre.
-    if (!(await templateRow(c.env.DB, t.id))) { await bucket.delete(key); return gone(c) }
-    // Source Genjutsu : sa durée fixe le prix ; mesurée ici quand le fichier est en mémoire (MP4, MOV), sinon l'éditeur la demande.
-    const secs = role === 'source' && body instanceof ArrayBuffer ? mediaInfo(body, type)?.secs : undefined
-    const name = (c.req.query('name') ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120)
-    await log(c, t.id, 'upload', { role, key, size, contentType: type, ...(name ? { name } : {}) })
-    return c.json({ key, url: `${origin(c)}/files/${key}`, size, contentType: type, ...(secs > 0 ? { secs } : {}) }, 201)
+    const refused = uploadRefusal(c, role, type, length)
+    if (refused) return refused
+    return storeUpload(c, { t, role, type, length, name: cleanName(c.req.query('name')), actor: c.get('uid') })
+  })
+
+  // Ticket de dépôt (voir templateUploadApp) : { role, type, size, name } contrôlés comme le dépôt lui-même ; rend { url, ticket, expires }
+  // (le ticket part dans l'en-tête `authorization: Ticket <ticket>`, pas dans l'adresse).
+  a.post('/:id/uploads', async (c) => {
+    const b = await body(c)
+    if (!roleOk(b.role)) return c.json({ error: 'invalid_role' }, 400)
+    const { t, error } = await load(c)
+    if (error) return error
+    if (!c.env.FILES) return c.json({ error: 'storage_unavailable' }, 503)
+    const secret = c.env.WEBHOOK_SECRET
+    if (!secret) return c.json({ error: 'uploads_not_configured' }, 503)
+    const type = typeof b.type === 'string' ? b.type.split(';')[0].trim().toLowerCase() : ''
+    const size = Number.isSafeInteger(b.size) && b.size > 0 ? b.size : 0
+    const refused = uploadRefusal(c, b.role, type, size)
+    if (refused) return refused
+    const expires = Date.now() + ticketTtl(size)
+    const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('')
+    const k = await sealTicket(secret, { templateId: t.id, role: b.role, type, size, uid: c.get('uid'), expires, nonce, name: cleanName(b.name) })
+    return c.json({ url: `${origin(c)}/template-uploads/${encodeURIComponent(t.id)}`, ticket: k, expires }, 201)
   })
 
   return a
