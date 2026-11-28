@@ -4,6 +4,7 @@ import {
   addInput, allowedAdds, capChips, draftIssues, durationsFor, fabrication, filterTemplates, framesRefsWarning, fromTemplate, isDirty,
   issueText, moveBefore, moveStep, planIssues, removeInput, setMode, soundChoice, summarize, templateError, templatePrice, toPayload, toggleSource,
   isLeavingClick, planTabsState, pseudoAsset, userNeeds, EDITOR_STEPS, issueStep, stepIssueCounts, takesInputs, unknownTokens,
+  ACCEPT, CATEGORIES, ETA_AFTER, GENJUTSU_FILES, categoryInput, categoryOptions, etaText, isCategory, megabytes, uploadEta, uploadPercent, uploadTick,
 } from '../src/lib/adminTemplates.js'
 import { findVideoModel } from '@studio/catalog/template-slots'
 import { TOKEN_PATTERN, tokenItems } from '../src/lib/templateRun.js'
@@ -351,4 +352,52 @@ test('takesInputs : étape « Entrées » seulement si le modèle a ou peut rece
   assert.equal(takesInputs(t2v, [{ idx: 0, slot: 'start', kind: 'image', mode: 'user', label: 'x' }]), true) // entrée restante à retirer : l'étape reste visible
   assert.equal(takesInputs(findVideoModel('kling-3-pro'), []), true)
   assert.equal(takesInputs(null, []), false)
+})
+
+test('image d’exemple (Genjutsu) : rôle `photo` (images seulement), aller-retour de photoKey, jamais envoyée pour le générateur', () => {
+  assert.equal(ACCEPT.photo, 'image/png,image/jpeg,image/webp')
+  assert.deepEqual(GENJUTSU_FILES.map((f) => [f.slot, f.label, f.accept]), [
+    ['source', 'Vidéo de référence', ACCEPT.source], ['photo', 'Image', ACCEPT.photo], ['video', 'Vidéo résultat', ACCEPT.video],
+  ])
+  assert.match(GENJUTSU_FILES[1].note, /10 Mo/)
+  const d = fromTemplate(gj({ photoKey: 'templates/danse/p.jpg', photo: 'https://x/files/templates/danse/p.jpg' }))
+  assert.deepEqual([d.photoKey, d.photo], ['templates/danse/p.jpg', 'https://x/files/templates/danse/p.jpg'])
+  assert.equal(toPayload(d).photoKey, 'templates/danse/p.jpg')
+  assert.ok(!('photo' in toPayload(d))) // l'adresse d'affichage ne part jamais
+  assert.equal(toPayload(fromTemplate(gj())).photoKey, '')
+  assert.equal(isDirty({ ...d, photoKey: '', photo: null }, d), true) // ✕ : à enregistrer
+  assert.ok(!('photoKey' in toPayload({ ...d, kind: 'generator', modelId: 'seedance-2-5', plans: [{ text: 'x', dur: 5 }], inputs: [] })))
+  assert.match(issueText({ code: 'invalid_field', field: 'photoKey' }), /image d’exemple/)
+})
+
+test('envoi : pourcentage, Mo, temps restant d’après le débit réel, caché les premières secondes', () => {
+  assert.deepEqual([uploadPercent({ sent: 0, total: 0 }), uploadPercent({ sent: 42, total: 100 }), uploadPercent({ sent: 7, total: 3 }), uploadPercent(null)], [100, 42, 100, 0])
+  // 99 au plus tant qu'il reste des octets (l'arrondi ne donne pas « 100 % » / « Finalisation… » trop tôt) ; 100 seulement à la fin.
+  assert.deepEqual([uploadPercent({ sent: 995, total: 1000 }), uploadPercent({ sent: 999, total: 1000 }), uploadPercent({ sent: 1000, total: 1000 }), uploadPercent({ sent: 0, total: 1000 })], [99, 99, 100, 0])
+  assert.equal(megabytes(7.6 * 1048576), '7,6 Mo')
+  const MB = 1048576
+  let p = uploadTick(null, { name: 'a.mp4', sent: 2 * MB, total: 20 * MB, now: 1000 })
+  assert.deepEqual(p, { name: 'a.mp4', sent: 2 * MB, total: 20 * MB, t0: 1000, s0: 2 * MB })
+  p = uploadTick(p, { name: 'a.mp4', sent: 3 * MB, total: 20 * MB, now: 2000 })
+  assert.deepEqual([p.t0, p.s0], [1000, 2 * MB]) // le départ reste le premier avancement
+  assert.equal(uploadEta(p, 2000), null) // moins de ETA_AFTER : rien d'affiché
+  // 1 Mo en 4 s (0,25 Mo/s) depuis le premier avancement ; 17 Mo restent : 68 s.
+  p = uploadTick(p, { name: 'a.mp4', sent: 3 * MB, total: 20 * MB, now: 1000 + ETA_AFTER + 1000 })
+  assert.equal(Math.round(uploadEta(p, 1000 + ETA_AFTER + 1000)), 68)
+  assert.equal(uploadEta({ ...p, sent: p.s0 }, 99999), null) // aucun octet depuis le départ : pas de débit
+  // Renvoyé depuis le début (erreur passagère du stockage) : le départ repart de ce nouvel avancement.
+  const again = uploadTick(p, { name: 'a.mp4', sent: 0.5 * MB, total: 20 * MB, now: 9000 })
+  assert.deepEqual([again.t0, again.s0, again.sent], [9000, 0.5 * MB, 0.5 * MB])
+  assert.deepEqual([etaText(null), etaText(20), etaText(60), etaText(68), etaText(250)], ['', 'moins d’une minute restante', 'environ 1 min restante', 'environ 2 min restantes', 'environ 5 min restantes'])
+})
+
+test('catégories proposées : connues, puis celles déjà utilisées par d’autres modèles, puis l’actuelle ; saisie normalisée', () => {
+  const ids = (o) => o.map(([c]) => c)
+  assert.deepEqual(categoryOptions([], 'danse'), CATEGORIES)
+  const o = categoryOptions([{ category: 'sport' }, { category: 'danse' }, { category: 'famille' }, { category: 'sport' }, { category: 'Mauvaise Catégorie' }, {}], 'zoo')
+  assert.deepEqual(ids(o).slice(CATEGORIES.length), ['famille', 'sport', 'zoo'])
+  assert.deepEqual(o.at(-1), ['zoo', 'Zoo'])
+  assert.deepEqual(ids(categoryOptions(null, '')), ids(CATEGORIES))
+  assert.equal(categoryInput('Plein Air'), 'plein-air')
+  assert.ok(isCategory(categoryInput('Plein Air')))
 })

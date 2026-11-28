@@ -8,7 +8,7 @@ import { useAssets } from '../lib/assets.jsx'
 import AssetModal from './cinema/AssetModal.jsx'
 import AssetThumb from './AssetThumb.jsx'
 import { useToast } from '../lib/toasts.jsx'
-import { api, apiEnabled } from '../lib/api.js'
+import { api, apiEnabled, uploadPercent } from '../lib/api.js'
 import MentionTextarea from './MentionTextarea.jsx'
 import PlanTabs from './PlanTabs.jsx'
 import { ROLE_LABEL, resolveMentions, tokenFor, tokensIn } from '../lib/mentions.js'
@@ -45,8 +45,9 @@ export function QualityMenu({ s }) {
  * `accept` limite ce que la bibliothèque montre et importe ; `disabled` + `reason` : le modèle choisi n'accepte pas cette entrée ;
  * `required` : il l'exige. `onFile(file, asset)` reçoit le fichier choisi (null pour vider la case). `asset` : la case montre cet
  * asset de la bibliothèque au lieu d'un fichier (les modèles gardent l'asset, pas le fichier).
- * `upload` ({ onFile(file), busy }) : la case ouvre le sélecteur de fichiers de l'appareil au lieu de la bibliothèque (l'éditeur de
- * modèles envoie le fichier au serveur) ; `busy` pendant l'envoi. × appelle toujours `onFile(null)`.
+ * `upload` ({ onFile(file), busy, progress? }) : la case ouvre le sélecteur de fichiers de l'appareil au lieu de la bibliothèque
+ * (l'éditeur de modèles envoie le fichier au serveur) ; `busy` pendant l'envoi ; `progress` ({ sent, total }) : le pourcentage
+ * s'affiche et le bord de la case se remplit dans le sens des aiguilles d'une montre, depuis le haut. × appelle toujours `onFile(null)`.
  */
 export function DropTile({ icon, label, accept, file, asset = null, onFile, disabled = false, reason, required = false, upload = null }) {
   const [thumb, setThumb] = useState(null)
@@ -74,9 +75,10 @@ export function DropTile({ icon, label, accept, file, asset = null, onFile, disa
   const name = file?.name ?? asset?.name
   const shown = !file && asset // un asset sans fichier : son aperçu de bibliothèque
   const busy = Boolean(upload?.busy)
+  const p = busy && upload.progress ? uploadPercent(upload.progress) : null
   return (
     <>
-      <div className={`ep-tile${name ? ' has' : ''}${thumb || shown ? ' pic' : ''}${busy ? ' busy' : ''}`} style={thumb ? { backgroundImage: `url(${thumb})` } : undefined} aria-busy={upload ? busy : undefined}>
+      <div className={`ep-tile${name ? ' has' : ''}${thumb || shown ? ' pic' : ''}${busy ? ' busy' : ''}${p != null ? ' prog' : ''}`} style={thumb ? { backgroundImage: `url(${thumb})` } : undefined} aria-busy={upload ? busy : undefined}>
         {shown && <AssetThumb asset={asset} />}
         {upload ? (
           <label className="ep-pick">
@@ -87,10 +89,17 @@ export function DropTile({ icon, label, accept, file, asset = null, onFile, disa
           <button type="button" className="ep-pick" aria-haspopup="dialog" aria-label={name ? `${label} : ${name}, changer` : `${label} : choisir dans la bibliothèque`} onClick={() => setPicking(true)} />
         )}
         <Icon name={icon} size={20} />
-        <span>{busy ? 'Envoi…' : name ?? label}</span>
+        {/* Tout envoyé mais la réponse du serveur n'est pas encore là (petit fichier dans les tampons, contrôle du stockage) : pas un « 100 % » figé. */}
+        <span>{busy ? (p != null ? (p >= 100 ? 'Finalisation…' : `${p} %`) : 'Envoi…') : name ?? label}</span>
+        {p != null && <i className="ep-ring" role="progressbar" aria-label={`Envoi : ${label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} style={{ '--p': p }} />}
         {required && !name && <em className="ep-req">requis</em>}
         {name && !busy && (
           <button type="button" className="ep-x" aria-label={`Retirer ${name}`} onClick={() => onFile(null)}>
+            <Icon name="close" size={12} />
+          </button>
+        )}
+        {busy && upload.onCancel && (
+          <button type="button" className="ep-x" aria-label={`Annuler l’envoi : ${label}`} title="Annuler l’envoi" onClick={upload.onCancel}>
             <Icon name="close" size={12} />
           </button>
         )}

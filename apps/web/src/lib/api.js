@@ -28,13 +28,15 @@ async function authHeader() {
 }
 
 async function request(path, init) {
+  const signal = init?.signal
   let res
   try {
     res = await fetch(`${BASE}${path}`, { headers: { 'content-type': 'application/json', ...(await authHeader()) }, ...init })
   } catch {
-    throw new ApiError(0, { error: 'unreachable' }) // API éteinte ou hors réseau
+    throw signal?.aborted ? aborted() : new ApiError(0, { error: 'unreachable' }) // annulé, ou API éteinte / hors réseau
   }
   const body = await res.json().catch(() => ({}))
+  if (signal?.aborted) throw aborted()
   if (!res.ok) throw new ApiError(res.status, body)
   return body
 }
@@ -102,17 +104,19 @@ export const api = {
    * minutes à arriver, bien plus que la vie du jeton de session (environ une minute) ; le ticket, lui, vaut au moins 30 minutes et un
    * seul dépôt. API d'avant ce changement (route du ticket inconnue) ou sans WEBHOOK_SECRET (503 `uploads_not_configured`) :
    * l'ancien dépôt direct, avec le jeton de session.
-   * `onProgress(loaded, total)` : avancement de l'envoi du fichier (octets), appelé pendant l'envoi.
+   * `onProgress(loaded, total)` : avancement de l'envoi du fichier (octets), appelé pendant l'envoi. `signal` (AbortSignal) : « Annuler »
+   * arrête l'envoi en cours (XHR interrompu, ou fetch) et rejette avec ApiError(0, { error: 'aborted' }) ; rien n'est renvoyé après.
    */
-  adminUploadTemplateFile: async (id, file, role, { retryWait = 1500, onProgress } = {}) => {
+  adminUploadTemplateFile: async (id, file, role, { retryWait = 1500, onProgress, signal } = {}) => {
     const type = file.type || 'application/octet-stream'
     // Le stockage (R2) a répondu une erreur passagère (503 storage_error) : le fichier est renvoyé une fois, sous une clé neuve et
     // avec un nouveau ticket (le premier peut avoir été consommé).
     for (let n = 0; ; n++) {
       let url
       let headers = { 'content-type': type }
+      if (signal?.aborted) throw aborted() // annulé avant même le ticket
       try {
-        const tk = await post(`/admin/templates/${enc(id)}/uploads`, { role, type, size: file.size, name: file.name })
+        const tk = await post(`/admin/templates/${enc(id)}/uploads`, { role, type, size: file.size, name: file.name }, signal)
         url = tk.url
         headers = { ...headers, authorization: `Ticket ${tk.ticket}` }
       } catch (e) {
@@ -123,16 +127,34 @@ export const api = {
         url = `${BASE}/admin/templates/${enc(id)}/files?${new URLSearchParams({ role, name: file.name })}`
         headers = { ...headers, ...(await authHeader()) }
       }
-      const { status, ok, body } = await sendBody(url, file, headers, onProgress)
+      if (signal?.aborted) throw aborted()
+      const { status, ok, body } = await sendBody(url, file, headers, onProgress, signal)
       if (ok) return body
-      if (n === 0 && status === 503 && body?.error === 'storage_error') { await new Promise((r) => setTimeout(r, retryWait)); continue }
+      if (n === 0 && status === 503 && body?.error === 'storage_error') {
+        await new Promise((r) => setTimeout(r, retryWait))
+        if (signal?.aborted) throw aborted()
+        continue
+      }
       throw new ApiError(status, body)
     }
   },
 }
 
+/**
+ * Pourcentage envoyé (entier) d'un envoi { sent, total } : 0 sans avancement, au plus 99 tant qu'il reste des octets à envoyer
+ * (l'arrondi ne montre pas « 100 % » avant la fin), 100 seulement quand tout est parti (sent ≥ total).
+ */
+export const uploadPercent = (p) => {
+  if (!p) return 0
+  if (p.sent >= p.total) return 100
+  return Math.min(99, Math.max(0, Math.round((p.sent / Math.max(1, p.total)) * 100)))
+}
+
 const enc = encodeURIComponent
-const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) })
+/** Envoi annulé par l'utilisateur (AbortSignal) : pas une panne, l'interface n'affiche aucun message. */
+const aborted = () => new ApiError(0, { error: 'aborted' })
+export const isAborted = (e) => e instanceof ApiError && e.body?.error === 'aborted'
+const post = (path, body, signal) => request(path, { method: 'POST', body: JSON.stringify(body), ...(signal ? { signal } : {}) })
 
 /**
  * POST avec les données dans le corps ; si l'API ne connaît pas encore cette route (404 ou 405 : API d'avant ce changement, le site
@@ -152,27 +174,35 @@ async function postOrLegacy(path, body, legacy) {
 /**
  * POST du fichier `file` à `url` : { status, ok, body } (corps JSON, {} s'il est illisible). Avec `onProgress` et XMLHttpRequest
  * (navigateur), l'envoi passe par XHR, seul à rendre l'avancement de l'envoi (`upload.onprogress`) ; sinon par fetch. Réseau coupé ou
- * envoi interrompu : ApiError(0, unreachable), comme `request`.
+ * envoi interrompu : ApiError(0, unreachable), comme `request` ; annulé par `signal` : ApiError(0, aborted).
  */
-function sendBody(url, file, headers, onProgress) {
+function sendBody(url, file, headers, onProgress, signal) {
   if (!onProgress || typeof XMLHttpRequest === 'undefined') {
-    return fetch(url, { method: 'POST', body: file, headers }).then(
-      async (res) => ({ status: res.status, ok: res.ok, body: await res.json().catch(() => ({})) }),
-      () => { throw new ApiError(0, { error: 'unreachable' }) },
+    return fetch(url, { method: 'POST', body: file, headers, ...(signal ? { signal } : {}) }).then(
+      async (res) => {
+        const body = await res.json().catch(() => ({}))
+        if (signal?.aborted) throw aborted() // annulé pendant la lecture de la réponse : pas un succès ni un corps vide
+        return { status: res.status, ok: res.ok, body }
+      },
+      () => { throw signal?.aborted ? aborted() : new ApiError(0, { error: 'unreachable' }) },
     )
   }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
+    const stop = () => xhr.abort()
+    signal?.addEventListener('abort', stop, { once: true })
+    const done = (fn) => (...a) => { signal?.removeEventListener('abort', stop); fn(...a) }
     xhr.open('POST', url)
     for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v)
     xhr.upload.onprogress = (e) => { try { onProgress(e.loaded, e.lengthComputable ? e.total : file.size) } catch { /* affichage seulement */ } }
-    xhr.onload = () => {
+    xhr.onload = done(() => {
+      if (signal?.aborted) { reject(aborted()); return } // annulé juste à la fin : rien n'est rendu
       let body = {}
       try { body = JSON.parse(xhr.responseText) ?? {} } catch { /* corps illisible */ }
       if (!body || typeof body !== 'object') body = {}
       resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, body })
-    }
-    xhr.onerror = xhr.onabort = xhr.ontimeout = () => reject(new ApiError(0, { error: 'unreachable' }))
+    })
+    xhr.onerror = xhr.onabort = xhr.ontimeout = done(() => reject(signal?.aborted ? aborted() : new ApiError(0, { error: 'unreachable' })))
     xhr.send(file)
   })
 }

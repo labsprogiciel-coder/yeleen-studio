@@ -25,11 +25,16 @@ const CATEGORY = /^[a-z0-9-]{1,30}$/
 const RATIO = /^(auto|\d{1,2}:\d{1,2})$/
 const MB = 1024 * 1024
 const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime']
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const TYPES = {
   video: VIDEO_TYPES, source: VIDEO_TYPES,
-  input: ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm', 'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/ogg'],
+  photo: IMAGE_TYPES, // image d'exemple d'un modèle Genjutsu (la photo qui a servi à fabriquer la vidéo résultat)
+  input: [...IMAGE_TYPES, 'video/mp4', 'video/webm', 'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/ogg'],
 }
-/** Taille maximale d'un fichier déposé : l'aperçu (rôle `video`) doit déjà être léger ; une source ou une vidéo d'entrée, 100 Mo. */
+/**
+ * Taille maximale d'un fichier déposé : une image (entrée, image d'exemple `photo`), 10 Mo ; l'aperçu (rôle `video`) doit déjà être
+ * léger ; une source ou une vidéo d'entrée, 100 Mo.
+ */
 export const maxUpload = (role, type) => (type.startsWith('image/') ? 10 * MB : type.startsWith('audio/') ? 15 * MB : role === 'video' ? 20 * MB : 100 * MB)
 const STREAM_FROM = 25 * MB // au-delà, le corps va à R2 en flux, sans être chargé en mémoire (et la durée n'est pas mesurée)
 
@@ -96,11 +101,12 @@ export function templateIssues({ videoKey, modelId, plans, inputs, genjutsu }) {
  * Problèmes des fichiers d'un modèle dans R2 (publication, enregistrement d'un modèle publié) : vidéo d'exemple, source Genjutsu et
  * fichiers fixes doivent exister (`missing_file`), et un fichier fixe doit être de la sorte de son entrée (`kind_mismatch`).
  */
-export async function fileIssues(bucket, { videoKey, inputs, genjutsu }) {
+export async function fileIssues(bucket, { videoKey, inputs, genjutsu, photoKey }) {
   if (!bucket) return []
   const files = [
     ...(videoKey ? [{ key: videoKey, kind: 'video' }] : []),
     ...(genjutsu?.sourceKey ? [{ key: genjutsu.sourceKey, kind: 'video' }] : []),
+    ...(photoKey ? [{ key: photoKey, kind: 'image' }] : []), // facultative, mais vérifiée quand elle est donnée
     ...(inputs ?? []).filter((i) => i.mode === 'fixed' && i.file).map((i) => ({ key: i.file, kind: i.kind, idx: i.idx })),
   ]
   const heads = await Promise.all(files.map((f) => bucket.head(f.key)))
@@ -122,6 +128,8 @@ export function adminView(t, rows, origin) {
     id: t.id, name: t.name, blurb: t.blurb ?? null, category: t.category, videoKey: t.video_key, video: url(t.video_key), modelId: t.model_id,
     plans: Array.isArray(plans) ? plans : [], resolution: t.resolution ?? null, ratio: t.ratio ?? null, sound: Boolean(t.sound), sort: t.sort,
     published: Boolean(t.published), createdAt: t.created_at,
+    // Image d'exemple : Genjutsu seulement (voir readTemplate).
+    photoKey: genjutsu ? t.photo_key ?? '' : '', photo: genjutsu ? url(t.photo_key) : null,
     inputs: inputs.map((i) => ({ ...i, ...(i.mode === 'fixed' && i.file ? { url: url(i.file) } : {}) })), genjutsu,
     issues: templateIssues({ videoKey: t.video_key, modelId: t.model_id, plans, inputs, genjutsu }),
   }
@@ -142,6 +150,10 @@ export function readTemplate(b) {
   const videoKey = b.videoKey ?? ''
   if (videoKey !== '' && !isKey(videoKey)) field('videoKey')
   if (typeof b.sound !== 'boolean') field('sound')
+  // Image d'exemple (facultative) : contrôlée comme videoKey ; gardée pour un modèle Genjutsu seulement. Celle d'un modèle du
+  // générateur vidéo est ignorée (et retirée à l'enregistrement), comme les données Genjutsu quand on passe de l'un à l'autre.
+  const photoKey = b.photoKey ?? ''
+  if (photoKey !== '' && !isKey(photoKey)) field('photoKey')
   const base = { name, blurb, category: b.category, videoKey, sound: b.sound === true }
 
   if (b.genjutsu != null) {
@@ -158,7 +170,7 @@ export function readTemplate(b) {
     if (!roles || roles.length > 8 || roles.some((r) => r == null || r.length > 120)) field('genjutsu.roles')
     if (b.ratio != null && (typeof b.ratio !== 'string' || !RATIO.test(b.ratio))) field('ratio')
     if (bad.length) return { bad }
-    return { data: { ...base, modelId: g.tool, plans: [], resolution: null, ratio: b.ratio ?? null, inputs: [], genjutsu: { tool: g.tool, sourceKey, secs, prompt, roles } } }
+    return { data: { ...base, modelId: g.tool, plans: [], resolution: null, ratio: b.ratio ?? null, inputs: [], genjutsu: { tool: g.tool, sourceKey, secs, prompt, roles }, photoKey } }
   }
 
   const model = findVideoModel(b.modelId)
@@ -189,7 +201,7 @@ export function readTemplate(b) {
     return { idx: i.idx, slot: i.slot, kind: i.kind, mode: 'generated', ...(prompt ? { prompt } : {}), ...(i.from != null ? { from: i.from } : {}), optional: false }
   })
   if (bad.length) return { bad }
-  return { data: { ...base, modelId: b.modelId, plans: b.plans.map((p) => ({ text: p.text, dur: p.dur })), resolution: b.resolution ?? null, ratio: b.ratio ?? null, inputs, genjutsu: null } }
+  return { data: { ...base, modelId: b.modelId, plans: b.plans.map((p) => ({ text: p.text, dur: p.dur })), resolution: b.resolution ?? null, ratio: b.ratio ?? null, inputs, genjutsu: null, photoKey: '' } }
 }
 
 const origin = (c) => new URL(c.req.url).origin
@@ -207,6 +219,10 @@ const log = async (c, templateId, action, detail = null, actor = c.get('uid')) =
     console.error('modèles : journal non écrit (D1)', templateId, action, e.message)
   }
 }
+/** Identifiant de la ligne du journal d'un enregistrement parti de la version `rev` (unique : voir PUT /admin/templates/:id). */
+const saveEvent = (t, rev) => `save:${t.id}:${t.created_at}:${rev}`
+/** L'erreur levée quand cet identifiant est déjà pris (D1 : « UNIQUE constraint failed: template_events.id … SQLITE_CONSTRAINT »). */
+const savedAlready = (e) => [e?.message, e?.cause?.message].some((m) => /UNIQUE constraint failed: template_events\.id\b/.test(m ?? ''))
 const roleOk = (role) => typeof role === 'string' && Object.hasOwn(TYPES, role)
 const cleanName = (v) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120)
 /** Type et longueur annoncés d'un dépôt, contrôlés comme POST /:id/files : la réponse de refus, ou null. */
@@ -411,28 +427,50 @@ export function adminTemplatesApp() {
     const issues = templateIssues(data)
     if (t.published) issues.push(...await fileIssues(c.env.FILES, data))
     if (t.published && issues.length) return c.json({ error: 'invalid_template', issues }, 422) // publié : il doit rester utilisable
-    // Une seule transaction (batch). La première requête passe à la version suivante si la version et l'état publié sont encore ceux
-    // qui ont été contrôlés ; toutes les autres n'agissent qu'à cette version-là. Sinon rien n'est écrit (409 : modifié entre-temps,
-    // publié ou supprimé par un autre administrateur).
-    const mine = `EXISTS (SELECT 1 FROM template_revisions WHERE template_id = ?1 AND rev = ${rev + 1})`
-    const alive = `WHERE EXISTS (SELECT 1 FROM templates WHERE id = ?1) AND ${mine}`
+    // Une seule transaction (batch : tout ou rien, une requête qui échoue défait les autres). 1. La version passe de `rev` à `rev + 1`
+    // si la version et l'état publié sont encore ceux qui ont été contrôlés. 2. Si la version vaut alors `rev + 1`, la ligne du journal
+    // de cet enregistrement est insérée sous un identifiant propre à sa version de départ (`save:<modèle>:<création>:<rev>`), par un
+    // INSERT simple : la version ne passe à `rev + 1` que par un enregistrement parti de `rev`, qui a inséré cette ligne dans la même
+    // transaction. Un enregistrement concurrent parti de la même version, arrivé après, trouve donc `rev + 1` et l'identifiant déjà
+    // pris : contrainte UNIQUE, tout le batch est défait, rien n'est écrit (409). Si la version a encore bougé (ou si l'état publié a
+    // changé, ou le modèle a disparu), la ligne n'est pas insérée et 3. aucune autre requête n'agit (toutes exigent `rev + 1`).
+    // La version d'un identifiant survit à la suppression (elle ne repart jamais en arrière : un modèle recréé sous le même identifiant
+    // continue la numérotation ; `created_at` dans l'identifiant en plus, si la ligne de version a quand même été perdue : ancienne
+    // version de l'API pendant un déploiement). Toutes les requêtes exigent
+    // aussi le modèle chargé (même `created_at`) : un enregistrement parti de l'ancien modèle n'écrit jamais dans le nouveau.
+    const next = rev + 1
+    const born = Number(t.created_at)
+    if (!Number.isSafeInteger(born)) throw new Error(`modèle ${t.id} : created_at invalide`)
+    const same = `EXISTS (SELECT 1 FROM templates WHERE id = ?1 AND created_at = ${born})`
+    const mine = `${same} AND EXISTS (SELECT 1 FROM template_revisions WHERE template_id = ?1 AND rev = ${next})`
+    const alive = `WHERE ${mine}`
     const g = data.genjutsu
-    const [bump] = await db.batch([
-      db.prepare(`UPDATE template_revisions SET rev = rev + 1 WHERE template_id = ?1 AND rev = ?2
-        AND EXISTS (SELECT 1 FROM templates WHERE id = ?1 AND published = ?3)`).bind(t.id, rev, t.published ? 1 : 0),
-      db.prepare(`UPDATE templates SET name = ?2, blurb = ?3, category = ?4, video_key = ?5, image = NULL, model_id = ?6, plans = ?7, resolution = ?8, ratio = ?9,
-        sound = ?10, photo = NULL WHERE id = ?1 AND ${mine}`).bind(t.id, data.name, data.blurb, data.category, data.videoKey, data.modelId, JSON.stringify(data.plans),
-        data.resolution, data.ratio, data.sound ? 1 : 0),
-      db.prepare(`DELETE FROM template_inputs WHERE template_id = ?1 AND ${mine}`).bind(t.id),
-      ...data.inputs.map((i) => db.prepare(`INSERT INTO template_inputs (template_id, idx, slot, kind, mode, file_key, label, optional, prompt, from_idx)
-        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 ${alive}`).bind(t.id, i.idx, i.slot, i.kind, i.mode, i.file ?? null, i.label ?? null, i.optional ? 1 : 0, i.prompt ?? null, i.from ?? null)),
-      g ? db.prepare(`INSERT INTO template_genjutsu (template_id, tool, source_key, secs, prompt, roles) SELECT ?1, ?2, ?3, ?4, ?5, ?6 ${alive}
-        ON CONFLICT (template_id) DO UPDATE SET tool = excluded.tool, source_key = excluded.source_key, secs = excluded.secs, prompt = excluded.prompt, roles = excluded.roles`)
-        .bind(t.id, g.tool, g.sourceKey, g.secs, g.prompt, JSON.stringify(g.roles))
-        : db.prepare(`DELETE FROM template_genjutsu WHERE template_id = ?1 AND ${mine}`).bind(t.id),
-    ])
+    let bump
+    try {
+      [bump] = await db.batch([
+        db.prepare(`UPDATE template_revisions SET rev = ?4 WHERE template_id = ?1 AND rev = ?2
+          AND EXISTS (SELECT 1 FROM templates WHERE id = ?1 AND created_at = ${born} AND published = ?3)`).bind(t.id, rev, t.published ? 1 : 0, next),
+        db.prepare(`INSERT INTO template_events (id, at, actor, template_id, action, detail) SELECT ?2, ?3, ?4, ?1, 'update', ?5 ${alive}`)
+          .bind(t.id, saveEvent(t, rev), Date.now(), c.get('uid'), JSON.stringify({ issues: issues.length })),
+        db.prepare(`UPDATE templates SET name = ?2, blurb = ?3, category = ?4, video_key = ?5, image = NULL, model_id = ?6, plans = ?7, resolution = ?8, ratio = ?9,
+          sound = ?10, photo = NULL WHERE id = ?1 AND ${mine}`).bind(t.id, data.name, data.blurb, data.category, data.videoKey, data.modelId, JSON.stringify(data.plans),
+          data.resolution, data.ratio, data.sound ? 1 : 0),
+        db.prepare(`DELETE FROM template_inputs WHERE template_id = ?1 AND ${mine}`).bind(t.id),
+        ...data.inputs.map((i) => db.prepare(`INSERT INTO template_inputs (template_id, idx, slot, kind, mode, file_key, label, optional, prompt, from_idx)
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 ${alive}`).bind(t.id, i.idx, i.slot, i.kind, i.mode, i.file ?? null, i.label ?? null, i.optional ? 1 : 0, i.prompt ?? null, i.from ?? null)),
+        g ? db.prepare(`INSERT INTO template_genjutsu (template_id, tool, source_key, secs, prompt, roles) SELECT ?1, ?2, ?3, ?4, ?5, ?6 ${alive}
+          ON CONFLICT (template_id) DO UPDATE SET tool = excluded.tool, source_key = excluded.source_key, secs = excluded.secs, prompt = excluded.prompt, roles = excluded.roles`)
+          .bind(t.id, g.tool, g.sourceKey, g.secs, g.prompt, JSON.stringify(g.roles))
+          : db.prepare(`DELETE FROM template_genjutsu WHERE template_id = ?1 AND ${mine}`).bind(t.id),
+        data.photoKey ? db.prepare(`INSERT INTO template_photos (template_id, photo_key) SELECT ?1, ?2 ${alive}
+          ON CONFLICT (template_id) DO UPDATE SET photo_key = excluded.photo_key`).bind(t.id, data.photoKey)
+          : db.prepare(`DELETE FROM template_photos WHERE template_id = ?1 AND ${mine}`).bind(t.id),
+      ])
+    } catch (e) {
+      if (!savedAlready(e)) throw e
+      bump = null // version de départ déjà enregistrée par un autre : rien n'a été écrit
+    }
     if (!bump?.meta?.changes) return (await templateRow(db, t.id)) ? conflict(c) : gone(c)
-    await log(c, t.id, 'update', { issues: issues.length })
     return reply(c, await view(c, t.id))
   })
 
@@ -451,8 +489,9 @@ export function adminTemplatesApp() {
       const issues = [...v.issues, ...await fileIssues(c.env.FILES, v)]
       if (issues.length) return c.json({ error: 'invalid_template', issues }, 422)
       // Publié seulement si la version contrôlée est toujours la dernière (rien n'est publié, même un instant, sinon).
-      const r = await db.prepare(`UPDATE templates SET published = 1 WHERE id = ?1
-        AND EXISTS (SELECT 1 FROM template_revisions WHERE template_id = ?1 AND rev = ?2)`).bind(t.id, rev).run()
+      // Et seulement le modèle contrôlé (même `created_at`) : pas un modèle recréé entre-temps sous le même identifiant.
+      const r = await db.prepare(`UPDATE templates SET published = 1 WHERE id = ?1 AND created_at = ?3
+        AND EXISTS (SELECT 1 FROM template_revisions WHERE template_id = ?1 AND rev = ?2)`).bind(t.id, rev, t.created_at).run()
       if (!r.meta?.changes) return (await templateRow(db, t.id)) ? conflict(c) : gone(c)
     } else await db.prepare('UPDATE templates SET published = 0 WHERE id = ?1').bind(t.id).run() // retrait : toujours permis
     await log(c, t.id, published ? 'publish' : 'unpublish')
@@ -468,7 +507,8 @@ export function adminTemplatesApp() {
     const prefix = `templates/${t.id}/`
     const users = (await db.prepare(`SELECT id FROM templates WHERE id != ?1 AND substr(video_key, 1, ?3) = ?2
       UNION SELECT template_id FROM template_inputs WHERE template_id != ?1 AND substr(file_key, 1, ?3) = ?2
-      UNION SELECT template_id FROM template_genjutsu WHERE template_id != ?1 AND substr(source_key, 1, ?3) = ?2`).bind(t.id, prefix, prefix.length).all()).results
+      UNION SELECT template_id FROM template_genjutsu WHERE template_id != ?1 AND substr(source_key, 1, ?3) = ?2
+      UNION SELECT template_id FROM template_photos WHERE template_id != ?1 AND substr(photo_key, 1, ?3) = ?2`).bind(t.id, prefix, prefix.length).all()).results
     if (users.length) return c.json({ error: 'files_in_use', templates: users.map((r) => r.id).sort() }, 409)
     const bucket = c.env.FILES
     const keys = []
@@ -482,13 +522,14 @@ export function adminTemplatesApp() {
       } while (cursor)
       for (const k of keys) await bucket.delete(k)
     }
-    await db.batch(['template_inputs', 'template_genjutsu', 'template_revisions'].map((table) => db.prepare(`DELETE FROM ${table} WHERE template_id = ?1`).bind(t.id))
+    await db.batch(['template_inputs', 'template_genjutsu', 'template_photos'].map((table) => db.prepare(`DELETE FROM ${table} WHERE template_id = ?1`).bind(t.id))
       .concat(db.prepare('DELETE FROM templates WHERE id = ?1').bind(t.id)))
     await log(c, t.id, 'delete', { name: t.name, files: keys.length })
     return c.json({ ok: true })
   })
 
-  // Dépôt d'un fichier (corps brut, avec son type et sa longueur) : aperçu (`video`), source Genjutsu (`source`) ou entrée fixe (`input`).
+  // Dépôt d'un fichier (corps brut, avec son type et sa longueur) : aperçu (`video`), source Genjutsu (`source`), image d'exemple
+  // Genjutsu (`photo`) ou entrée fixe (`input`).
   // Il est écrit tel quel (aucune conversion) sous une clé neuve : remplacer un fichier, c'est en déposer un autre. Le jeton de session
   // doit encore être valable quand la requête arrive : l'éditeur passe désormais par un ticket (ci-dessous) ; gardé pour un ancien site.
   a.post('/:id/files', async (c) => {

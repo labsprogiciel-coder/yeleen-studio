@@ -22,22 +22,77 @@ export const CATEGORIES = [
   ['evenement', 'Événement'], ['voyage', 'Voyage'], ['autres', 'Autres'],
 ]
 export const isCategory = (c) => /^[a-z0-9-]{1,30}$/.test(c ?? '')
+const LABEL_OF = new Map(CATEGORIES)
+/**
+ * Catégories proposées dans l'éditeur : [identifiant, libellé] des catégories connues, puis celles que d'autres modèles utilisent déjà
+ * (`templates` : la liste de l'administration), puis la catégorie actuelle si elle est encore ailleurs (nouvelle, pas enregistrée).
+ * Une catégorie ajoutée apparaît donc pour les modèles suivants une fois son modèle enregistré.
+ */
+export function categoryOptions(templates = [], current = '') {
+  const extra = [...new Set([...(templates ?? []).map((t) => t?.category), current].filter((c) => isCategory(c) && !LABEL_OF.has(c)))].sort()
+  return [...CATEGORIES, ...extra.map((c) => [c, c[0].toUpperCase() + c.slice(1)])]
+}
+/** Saisie d'une nouvelle catégorie ramenée à sa forme (minuscules, espaces en tirets). */
+export const categoryInput = (v) => String(v ?? '').toLowerCase().replace(/\s+/g, '-')
 
 /** Types de fichiers acceptés au dépôt, par rôle et par sorte d'entrée (comme l'API). */
 export const ACCEPT = {
   video: 'video/mp4,video/webm,video/quicktime',
   source: 'video/mp4,video/webm,video/quicktime',
   image: 'image/png,image/jpeg,image/webp',
+  photo: 'image/png,image/jpeg,image/webp', // image d'exemple d'un modèle Genjutsu
   // Une vidéo d'entrée : pas de QuickTime (l'API ne l'accepte qu'en vidéo d'exemple ou en source).
   videoInput: 'video/mp4,video/webm',
   audio: 'audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg',
 }
 export const acceptFor = (kind) => (kind === 'video' ? ACCEPT.videoInput : ACCEPT[kind])
 
+/**
+ * Fichiers d'un modèle Genjutsu (carte « Fichiers du modèle ») : emplacement = rôle de dépôt de l'API, avec son libellé, son icône, ses
+ * types et sa note (limites de l'API : source 100 Mo, image 10 Mo, résultat 20 Mo).
+ */
+export const GENJUTSU_FILES = [
+  { slot: 'source', label: 'Vidéo de référence', icon: 'vid', kind: 'video', accept: ACCEPT.source, note: 'Envoyée à Genjutsu · 720p, 100 Mo max' },
+  { slot: 'photo', label: 'Image', icon: 'img', kind: 'image', accept: ACCEPT.photo, note: 'Photo utilisée pour l’exemple · 10 Mo max' },
+  { slot: 'video', label: 'Vidéo résultat', icon: 'vid', kind: 'video', accept: ACCEPT.video, note: 'Montrée dans Modèles · 20 Mo max' },
+]
+
+/* ——— Avancement d'un envoi ——— */
+
+export { uploadPercent } from './api.js' // pourcentage d'un envoi, partagé avec les emplacements de GenPanel
+/** Octets en mégaoctets, à la française (« 7,6 Mo »). */
+export const megabytes = (b) => `${(b / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`
+/** Délai avant la première estimation du temps restant : le débit des premières secondes n'est pas fiable. */
+export const ETA_AFTER = 3000
+/**
+ * Avancement reçu de l'envoi : nouvel état { name, sent, total, t0, s0 } — `t0` et `s0` : instant et octets du premier avancement
+ * (le débit se mesure à partir de là, pas de la demande du ticket). Un avancement qui recule (fichier renvoyé depuis le début, après une
+ * erreur passagère du stockage) repart de là.
+ */
+export function uploadTick(prev, { name, sent, total, now = Date.now() }) {
+  const first = !prev || prev.t0 == null || sent < prev.sent
+  return { name, sent, total, t0: first ? now : prev.t0, s0: first ? sent : prev.s0 }
+}
+/** Secondes restantes estimées d'après le débit réel depuis le premier avancement ; null pendant les ETA_AFTER premières ms ou sans débit. */
+export function uploadEta(p, now = Date.now()) {
+  if (!p || p.t0 == null) return null
+  const ms = now - p.t0
+  const rate = (p.sent - p.s0) / ms // octets par ms
+  if (ms < ETA_AFTER || !(rate > 0)) return null
+  return Math.max(0, (p.total - p.sent) / rate / 1000)
+}
+/** Temps restant en clair : « environ 3 min restantes », « moins d’une minute restante » ; '' sans estimation. */
+export function etaText(secs) {
+  if (secs == null) return ''
+  if (secs < 60) return 'moins d’une minute restante'
+  const m = Math.ceil(secs / 60)
+  return `environ ${m} min restante${m > 1 ? 's' : ''}`
+}
+
 /* ——— Messages ——— */
 
 // Champs refusés par l'API (`invalid_field`), en clair.
-const FIELD_LABEL = { name: 'le nom', blurb: 'la phrase au survol', category: 'la catégorie', videoKey: 'la vidéo d’exemple', resolution: 'la résolution', ratio: 'le format', sound: 'le son', plans: 'les plans', 'inputs.file': 'un fichier fixe', 'genjutsu.tool': 'l’outil Genjutsu', 'genjutsu.sourceKey': 'la vidéo source', 'genjutsu.secs': 'la durée de la source', 'genjutsu.prompt': 'la consigne Genjutsu', 'genjutsu.roles': 'les photos demandées' }
+const FIELD_LABEL = { name: 'le nom', blurb: 'la phrase au survol', category: 'la catégorie', videoKey: 'la vidéo d’exemple', resolution: 'la résolution', ratio: 'le format', sound: 'le son', plans: 'les plans', 'inputs.file': 'un fichier fixe', 'genjutsu.tool': 'l’outil Genjutsu', 'genjutsu.sourceKey': 'la vidéo source', 'genjutsu.secs': 'la durée de la source', 'genjutsu.prompt': 'la consigne Genjutsu', 'genjutsu.roles': 'les photos demandées', photoKey: 'l’image d’exemple' }
 const KIND_LABEL = { image: 'images', video: 'vidéos', audio: 'audios' }
 
 /** Problème (code stable de l'API ou de template-slots) → phrase française. */
@@ -254,6 +309,8 @@ export function fromTemplate(t) {
     category: t.category ?? 'autres',
     videoKey: t.videoKey ?? '',
     video: t.video ?? null,
+    photoKey: t.photoKey ?? '', // image d'exemple (Genjutsu)
+    photo: t.photo ?? null,
     modelId: g ? 'seedance-2-5' : t.modelId,
     plans: g || !t.plans?.length ? [{ text: '', dur: 5 }] : t.plans.map((p) => ({ text: p.text ?? '', dur: p.dur })),
     resolution: t.resolution ?? null,
@@ -282,7 +339,7 @@ export function toPayload(d) {
   if (d.kind === 'genjutsu') {
     const g = d.genjutsu
     return {
-      ...base, modelId: d.modelId, plans: d.plans, resolution: null, ratio: d.ratio ?? null, sound: d.sound, inputs: [],
+      ...base, photoKey: d.photoKey ?? '', modelId: d.modelId, plans: d.plans, resolution: null, ratio: d.ratio ?? null, sound: d.sound, inputs: [],
       genjutsu: { tool: g.tool, sourceKey: g.sourceKey, secs: Number(g.secs), prompt: g.prompt.trim(), roles: g.roles.map((r) => r.trim()) },
     }
   }

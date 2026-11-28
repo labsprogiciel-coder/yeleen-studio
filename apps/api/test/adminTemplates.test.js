@@ -4,7 +4,7 @@ import { Account } from '../src/account-do.js'
 import { resetAuthCache } from '../src/auth.js'
 import app from '../src/index.js'
 import { resetUserCache } from '../src/users.js'
-import { TICKET_TTL, sealTicket, slug, ticketTtl } from '../src/adminTemplates.js'
+import { TICKET_TTL, maxUpload, sealTicket, slug, ticketTtl } from '../src/adminTemplates.js'
 import { sealWebhook } from '../src/jobs.js'
 import { testD1 } from './d1.js'
 
@@ -571,12 +571,191 @@ test('publication et enregistrement concurrents : chacun n’écrit que sur la v
     assert.deepEqual([r.status, r.body.error], [409, 'conflict'])
     assert.equal(t.rows('SELECT plans FROM templates WHERE id = ?', id)[0].plans, before)
     assert.equal(published(), 1)
-    // 3. Deux enregistrements partis de la même version : le second est refusé.
+    // L'enregistrement refusé (état publié changé) n'a pas pris la place de sa version de départ : un enregistrement relu passe.
     const rev = t.rows('SELECT rev FROM template_revisions WHERE template_id = ?', id)[0].rev
-    t.db.batch = async (stmts) => { t.db.raw.prepare('UPDATE template_revisions SET rev = rev + 1 WHERE template_id = ?').run(id); t.db.batch = batch; return batch(stmts) }
-    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', body))).status, 409)
-    assert.equal(t.rows('SELECT rev FROM template_revisions WHERE template_id = ?', id)[0].rev, rev + 1)
     assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', body))).status, 200)
+    assert.equal(t.rows('SELECT rev FROM template_revisions WHERE template_id = ?', id)[0].rev, rev + 1)
+    // 3. Deux enregistrements partis de la même version : le second est refusé.
+    let winner
+    t.db.batch = async (stmts) => { t.db.batch = batch; winner = await t.admin(`/admin/templates/${id}`, json('PUT', body)); return batch(stmts) }
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', body))).status, 409)
+    assert.equal(winner.status, 200)
+    assert.equal(t.rows('SELECT rev FROM template_revisions WHERE template_id = ?', id)[0].rev, rev + 2)
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', body))).status, 200)
+  } finally { t.restore() }
+})
+
+test('deux enregistrements concurrents partis de la même version : le second n’écrit rien (modèle, entrées, Genjutsu, photo) et rend 409', async () => {
+  const t = setup()
+  try {
+    const { id } = (await t.admin('/admin/templates', json('POST', { name: 'Course' }))).body.template
+    await t.admin(`/admin/templates/${id}`, json('PUT', seedance()))
+    const snapshot = () => ['templates', 'template_inputs', 'template_genjutsu', 'template_photos', 'template_revisions']
+      .map((table) => t.rows(`SELECT * FROM ${table} WHERE ${table === 'templates' ? 'id' : 'template_id'} = ? ORDER BY 1, 2`, id).map((r) => ({ ...r })))
+    // B lit la version, puis A enregistre en entier (même version de départ) juste avant le batch de B.
+    const batch = t.db.batch
+    let winner
+    t.db.batch = async (stmts) => {
+      t.db.batch = batch
+      winner = await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ name: 'Version A' })))
+      return batch(stmts)
+    }
+    const photoKey = `templates/${id}/p.jpg`
+    const loser = await t.admin(`/admin/templates/${id}`, json('PUT', { ...seedance({ name: 'Version B', inputs: [seedance().inputs[1]] }), photoKey }))
+    assert.equal(winner.status, 200)
+    const after = snapshot()
+    assert.deepEqual([loser.status, loser.body.error], [409, 'conflict'])
+    assert.equal(after[0][0].name, 'Version A')
+    assert.equal(after[1].length, seedance().inputs.length) // entrées de A, pas remplacées par celles de B
+    assert.equal(after[3].length, 0) // pas de photo écrite par B
+    // L'enregistrement suivant (version relue) passe.
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ name: 'Version C' })))).status, 200)
+    assert.equal(snapshot()[0][0].name, 'Version C')
+  } finally { t.restore() }
+})
+
+test('collision exacte : deux enregistrements partis de la même version, le second échoue sur l’identifiant de sa version de départ et n’écrit rien', async () => {
+  const t = setup()
+  try {
+    const { id } = (await t.admin('/admin/templates', json('POST', { name: 'Collision' }))).body.template
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', seedance()))).status, 200)
+    const rev = () => t.rows('SELECT rev FROM template_revisions WHERE template_id = ?', id)[0].rev
+    assert.equal(rev(), 1) // de 1 en 1 : aucun hasard
+    const { created_at } = t.rows('SELECT created_at FROM templates WHERE id = ?', id)[0]
+    const updates = () => t.rows("SELECT id, actor, detail FROM template_events WHERE action = 'update' ORDER BY id").map((e) => ({ ...e }))
+    assert.deepEqual(updates(), [{ id: `save:${id}:${created_at}:0`, actor: 'user_admin', detail: '{"issues":1}' }]) // pas de vidéo d'exemple encore
+    const state = () => ['templates', 'template_inputs', 'template_genjutsu', 'template_photos', 'template_revisions']
+      .map((table) => t.rows(`SELECT * FROM ${table} WHERE ${table === 'templates' ? 'id' : 'template_id'} = ? ORDER BY 1, 2`, id).map((r) => ({ ...r })))
+    // B a lu la version 1 ; A, parti de la même version 1, est enregistré en entier juste avant le batch de B. Le batch de B est
+    // ensuite joué tel quel : sa ligne save:…:1 heurte celle de A (contrainte UNIQUE), D1 défait tout et rejette.
+    const batch = t.db.batch
+    let winner, afterWinner, error
+    t.db.batch = async (stmts) => {
+      t.db.batch = batch
+      winner = await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ name: 'Version A' })))
+      afterWinner = { state: state(), updates: updates(), events: t.rows('SELECT COUNT(*) AS n FROM template_events')[0].n }
+      try { return await batch(stmts) } catch (e) { error = e; throw e }
+    }
+    const g = { tool: 'motion-transfer', sourceKey: `templates/${id}/source.mp4`, secs: 8, prompt: 'p', roles: ['A'] }
+    const loser = await t.admin(`/admin/templates/${id}`, json('PUT', { name: 'Version B', category: 'pub', videoKey: '', sound: true, genjutsu: g, photoKey: `templates/${id}/p.jpg` }))
+    assert.equal(winner.status, 200)
+    assert.deepEqual([loser.status, loser.body.error], [409, 'conflict'])
+    assert.match(error.message, /UNIQUE constraint failed: template_events\.id/)
+    // Rien de B : modèle, entrées, Genjutsu, photo, version et journal sont exactement ceux laissés par A.
+    assert.deepEqual(state(), afterWinner.state)
+    assert.equal(rev(), 2)
+    assert.deepEqual(updates(), afterWinner.updates)
+    assert.equal(t.rows('SELECT COUNT(*) AS n FROM template_events')[0].n, afterWinner.events)
+    assert.deepEqual(updates().map((e) => e.id), [`save:${id}:${created_at}:0`, `save:${id}:${created_at}:1`])
+    // Une autre erreur du batch n'est pas prise pour une collision (500, pas 409).
+    t.db.failAt = 2
+    assert.ok((await t.admin(`/admin/templates/${id}`, json('PUT', seedance()))).status >= 500)
+    t.db.failAt = null
+    assert.equal(rev(), 2)
+    // Après publication et retrait de la photo : enregistrements suivants normaux.
+    t.objects.set(`templates/${id}/v.mp4`, { buf: new ArrayBuffer(1), type: 'video/mp4' })
+    t.objects.set('templates/x/decor.png', { buf: new ArrayBuffer(1), type: 'image/png' })
+    t.objects.set(`templates/${id}/p.jpg`, { buf: new ArrayBuffer(1), type: 'image/jpeg' })
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ videoKey: `templates/${id}/v.mp4`, photoKey: `templates/${id}/p.jpg` })))).status, 200)
+    assert.equal((await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: true }))).status, 200)
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ videoKey: `templates/${id}/v.mp4`, photoKey: '' })))).status, 200)
+    assert.equal(t.rows('SELECT * FROM template_photos WHERE template_id = ?', id).length, 0)
+    assert.equal(rev(), 4)
+  } finally { t.restore() }
+})
+
+test('modèle supprimé puis recréé sous le même identifiant : la version continue, un enregistrement parti de l\'ancien n\'écrit rien', async () => {
+  const t = setup()
+  try {
+    const add = (at) => t.db.raw.prepare(`INSERT INTO templates (id, name, blurb, category, video_key, image, model_id, plans, resolution, ratio, sound, photo, sort, published, created_at)
+      VALUES ('re', 're', NULL, 'pub', '', NULL, 'seedance-2-5', '[{"text":"","dur":5}]', NULL, NULL, 1, NULL, 0, 0, ?)`).run(at)
+    const rev = () => t.rows("SELECT rev FROM template_revisions WHERE template_id = 're'")[0].rev
+    const names = () => t.rows('SELECT name FROM templates').map((r) => r.name)
+    add(1)
+    assert.equal((await t.admin('/admin/templates/re', json('PUT', seedance()))).status, 200)
+    assert.equal((await t.admin('/admin/templates/re', { method: 'DELETE' })).status, 200)
+    assert.equal(rev(), 1) // la version survit à la suppression
+    add(1) // même created_at (réensemencé dans la même seconde) : pas de collision avec le journal de l'ancien
+    assert.equal((await t.admin('/admin/templates/re', json('PUT', seedance({ name: 'Deuxième' })))).status, 200)
+    assert.deepEqual(t.rows("SELECT id FROM template_events WHERE action = 'update' ORDER BY id").map((e) => e.id), ['save:re:1:0', 'save:re:1:1'])
+    assert.deepEqual(names(), ['Deuxième'])
+
+    // Un enregistrement chargé sur l'ancien modèle, dont le batch arrive après suppression + recréation (created_at différent).
+    const stale = async (between) => {
+      const batch = t.db.batch
+      t.db.batch = async (stmts) => { t.db.batch = batch; await between(); return batch(stmts) }
+      return t.admin('/admin/templates/re', json('PUT', seedance({ name: 'Périmé' })))
+    }
+    const recreate = async (at) => {
+      assert.equal((await t.admin('/admin/templates/re', { method: 'DELETE' })).status, 200)
+      add(at)
+    }
+    // a. Personne n'a encore enregistré le nouveau : sa version est celle de départ du périmé, qui ne doit pas pour autant l'écraser.
+    const before = rev()
+    const a = await stale(() => recreate(2))
+    assert.equal(a.status, 409)
+    assert.deepEqual(names(), ['re'])
+    assert.equal(rev(), before)
+    // b. Le nouveau a été enregistré entre-temps : refus, et rien du périmé n'est écrit.
+    let inner
+    const b = await stale(async () => { await recreate(3); inner = await t.admin('/admin/templates/re', json('PUT', seedance({ name: 'Nouveau' }))) })
+    assert.equal(inner.status, 200)
+    assert.equal(b.status, 409)
+    assert.deepEqual(names(), ['Nouveau'])
+    assert.equal(rev(), before + 1)
+    // Le nouveau s'enregistre ensuite normalement.
+    assert.equal((await t.admin('/admin/templates/re', json('PUT', seedance({ name: 'Encore' })))).status, 200)
+    assert.deepEqual(names(), ['Encore'])
+  } finally { t.restore() }
+})
+
+test('ligne de version perdue (ancienne API pendant un déploiement), modèle recréé : les enregistrements repartent', async () => {
+  const t = setup()
+  try {
+    const add = (at) => t.db.raw.prepare(`INSERT INTO templates (id, name, blurb, category, video_key, image, model_id, plans, resolution, ratio, sound, photo, sort, published, created_at)
+      VALUES ('lo', 'lo', NULL, 'pub', '', NULL, 'seedance-2-5', '[{"text":"","dur":5}]', NULL, NULL, 1, NULL, 0, 0, ?)`).run(at)
+    add(1)
+    assert.equal((await t.admin('/admin/templates/lo', json('PUT', seedance()))).status, 200)
+    assert.equal((await t.admin('/admin/templates/lo', json('PUT', seedance()))).status, 200)
+    // Suppression à l'ancienne : la ligne de version part avec le modèle, le journal reste.
+    for (const table of ['template_inputs', 'template_genjutsu', 'template_photos', 'template_revisions', 'templates']) {
+      t.db.raw.prepare(`DELETE FROM ${table} WHERE ${table === 'templates' ? 'id' : 'template_id'} = 'lo'`).run()
+    }
+    add(2)
+    for (const name of ['Un', 'Deux']) assert.equal((await t.admin('/admin/templates/lo', json('PUT', seedance({ name })))).status, 200)
+    assert.equal(t.rows("SELECT name FROM templates WHERE id = 'lo'")[0].name, 'Deux')
+  } finally { t.restore() }
+})
+
+test('publication contrôlée puis modèle supprimé et recréé : le nouveau n\'est pas publié', async () => {
+  const t = setup()
+  try {
+    t.objects.set('templates/pb/v.mp4', { buf: new ArrayBuffer(1), type: 'video/mp4' })
+    t.objects.set('templates/x/decor.png', { buf: new ArrayBuffer(1), type: 'image/png' })
+    const add = (at, video) => t.db.raw.prepare(`INSERT INTO templates (id, name, blurb, category, video_key, image, model_id, plans, resolution, ratio, sound, photo, sort, published, created_at)
+      VALUES ('pb', 'pb', NULL, 'pub', ?, NULL, 'seedance-2-5', '[{"text":"","dur":5}]', NULL, NULL, 1, NULL, 0, 0, ?)`).run(video, at)
+    add(1, '')
+    assert.equal((await t.admin('/admin/templates/pb', json('PUT', seedance({ videoKey: 'templates/pb/v.mp4' })))).status, 200)
+    const batch = t.db.batch
+    const prepare = t.db.prepare
+    let armed = true
+    t.db.prepare = (sql) => {
+      if (armed && /SET published = 1/.test(sql)) {
+        armed = false
+        // Entre le contrôle et l'écriture : suppression puis recréation (brouillon invalide) sous le même identifiant.
+        for (const table of ['template_inputs', 'template_genjutsu', 'template_photos', 'templates']) {
+          t.db.raw.prepare(`DELETE FROM ${table} WHERE ${table === 'templates' ? 'id' : 'template_id'} = 'pb'`).run()
+        }
+        add(2, '')
+      }
+      return prepare.call(t.db, sql)
+    }
+    const r = await t.admin('/admin/templates/pb/publish', json('POST', { published: true }))
+    t.db.prepare = prepare
+    t.db.batch = batch
+    assert.equal(armed, false)
+    assert.equal(r.status, 409)
+    assert.equal(t.rows("SELECT published FROM templates WHERE id = 'pb'")[0].published, 0)
   } finally { t.restore() }
 })
 
@@ -586,7 +765,7 @@ test('enregistrement et ordre atomiques : une requête refusée ne laisse rien �
     const { id } = (await t.admin('/admin/templates', json('POST', { name: 'Atome' }))).body.template
     await t.admin(`/admin/templates/${id}`, json('PUT', seedance()))
     const before = t.rows('SELECT * FROM template_inputs').map((r) => ({ ...r }))
-    t.db.failAt = 3 // la dernière requête (source Genjutsu), après la mise à jour et les entrées
+    t.db.failAt = 3 // après la version, le journal et la mise à jour du modèle
     const r = await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ name: 'Autre nom', inputs: [seedance().inputs[1]] })))
     assert.ok(r.status >= 500)
     assert.deepEqual(t.rows('SELECT * FROM template_inputs').map((x) => ({ ...x })), before)
@@ -883,5 +1062,73 @@ test('dépôt par ticket : CORS pour l’origine du site, demande préalable com
     assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN)
     const other = await t.raw(PUB, { method: 'OPTIONS', headers: { origin: 'https://ailleurs.example', 'access-control-request-method': 'POST' } })
     assert.equal(other.headers.get('access-control-allow-origin'), null)
+  } finally { t.restore() }
+})
+
+test('image d’exemple (Genjutsu) : rôle `photo` (images, 10 Mo) par /files et par ticket ; photoKey enregistrée, relue, refusée si invalide', async () => {
+  const t = setup({ WEBHOOK_SECRET: SECRET })
+  try {
+    assert.equal(maxUpload('photo', 'image/jpeg'), 10 * 1024 * 1024)
+    insert(t, 'pub')
+    const up = (role, body, type, length = body.length) => t.admin(`/admin/templates/pub/files?role=${role}&name=maries.png`, { method: 'POST', headers: { 'content-type': type, 'content-length': String(length) }, body, duplex: 'half' })
+    assert.equal((await up('photo', mp4(5), 'video/mp4')).status, 415) // une image seulement
+    assert.equal((await up('photo', PNG, 'image/gif')).status, 415)
+    assert.deepEqual((await up('photo', PNG, 'image/png', 10 * 1024 * 1024 + 1)).body, { error: 'too_large', max: 10 * 1024 * 1024 })
+    assert.equal((await up('photo', new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9]), 'image/png')).status, 415) // contenu qui n'est pas un PNG
+    const direct = await up('photo', PNG, 'image/png')
+    assert.equal(direct.status, 201)
+    assert.match(direct.body.key, /^templates\/pub\/[a-z0-9]{12}\.png$/)
+    assert.equal((await askTicket(t, 'pub', { role: 'photo', type: 'video/mp4', size: 9 })).status, 415)
+    assert.equal((await askTicket(t, 'pub', { role: 'photo', type: 'image/webp', size: 10 * 1024 * 1024 + 1 })).status, 413)
+    const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0])
+    const byTicket = await sendTo(t, (await askTicket(t, 'pub', { role: 'photo', type: 'image/jpeg', size: jpg.length, name: 'maries.jpg' })).body, jpg, 'image/jpeg')
+    assert.equal(byTicket.status, 201)
+    assert.match(byTicket.body.key, /^templates\/pub\/[a-z0-9]{12}\.jpg$/)
+
+    const { id } = (await t.admin('/admin/templates', json('POST', { name: 'Duo' }))).body.template
+    assert.deepEqual(((await t.admin(`/admin/templates/${id}`)).body.template).photoKey, '')
+    const g = { tool: 'motion-transfer', sourceKey: `templates/${id}/source.mp4`, secs: 8, prompt: 'A au centre', roles: ['Vous'] }
+    const base = { name: 'Duo', blurb: null, category: 'danse', videoKey: `templates/${id}/v.mp4`, ratio: '9:16', sound: true, genjutsu: g }
+    for (const photoKey of ['ailleurs/p.jpg', 'templates/../p.jpg', 12]) {
+      const bad = await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey }))
+      assert.deepEqual([bad.status, bad.body.issues], [400, [{ code: 'invalid_field', field: 'photoKey' }]], String(photoKey))
+    }
+    const photoKey = `templates/${id}/p.jpg`
+    const saved = (await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey }))).body.template
+    assert.deepEqual([saved.photoKey, saved.photo], [photoKey, `http://api/files/${photoKey}`])
+    assert.deepEqual((await t.admin(`/admin/templates/${id}`)).body.template.photo, `http://api/files/${photoKey}`)
+    assert.equal((await t.admin('/admin/templates')).body.templates.find((x) => x.id === id).photoKey, photoKey)
+    // Facultative : la publication ne l'exige pas.
+    for (const k of ['v.mp4', 'source.mp4']) t.objects.set(`templates/${id}/${k}`, { buf: new ArrayBuffer(1), type: 'video/mp4' })
+    const noPhoto = (await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey: '' }))).body.template
+    assert.deepEqual([noPhoto.photoKey, noPhoto.photo, noPhoto.issues], ['', null, []])
+    assert.equal(t.rows('SELECT * FROM template_photos').length, 0)
+    assert.equal((await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: true }))).status, 200)
+    // Publié : une image d'exemple donnée doit exister dans R2 et être une image (pas la vidéo du modèle, par exemple).
+    const vkey = `templates/${id}/v.mp4`
+    for (const [key, issue] of [[photoKey, { code: 'missing_file', key: photoKey }], [vkey, { code: 'kind_mismatch', key: vkey, kind: 'image' }]]) {
+      const r = await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey: key }))
+      assert.deepEqual([r.status, r.body.issues], [422, [issue]], key)
+    }
+    await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: false }))
+    await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey }))
+    assert.deepEqual((await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: true }))).body.issues, [{ code: 'missing_file', key: photoKey }])
+    t.objects.set(photoKey, { buf: new ArrayBuffer(1), type: 'image/jpeg' })
+    assert.equal((await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: true }))).status, 200)
+    // Liste publique : `examplePhoto` (et `photo`, libellé des anciennes applications, inchangé).
+    const pub = (await t.public('/templates')).body.templates.find((x) => x.id === id)
+    assert.deepEqual([pub.examplePhoto, pub.photo], [`http://api/files/${photoKey}`, null])
+    await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: false }))
+    // Générateur vidéo : l'image d'exemple est ignorée et retirée.
+    const gen = (await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ photoKey })))).body.template
+    assert.deepEqual([gen.photoKey, gen.photo], ['', null])
+    assert.equal(t.rows('SELECT * FROM template_photos').length, 0)
+    // Suppression : la ligne part avec le modèle ; une image citée par un autre modèle bloque la suppression de son dossier.
+    await t.admin(`/admin/templates/${id}`, json('PUT', { ...base, photoKey }))
+    t.db.raw.prepare("INSERT INTO template_photos (template_id, photo_key) VALUES ('pub', ?)").run(photoKey)
+    assert.deepEqual((await t.admin(`/admin/templates/${id}`, { method: 'DELETE' })).body, { error: 'files_in_use', templates: ['pub'] })
+    t.db.raw.prepare("DELETE FROM template_photos WHERE template_id = 'pub'").run()
+    assert.deepEqual((await t.admin(`/admin/templates/${id}`, { method: 'DELETE' })).body, { ok: true })
+    assert.equal(t.rows('SELECT * FROM template_photos').length, 0)
   } finally { t.restore() }
 })

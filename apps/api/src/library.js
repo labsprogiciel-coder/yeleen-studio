@@ -142,7 +142,8 @@ export const publicInputs = (inputs, origin) => inputs.map(({ file, optional, ..
 }))
 
 export const TEMPLATE_COLS = `t.id, t.name, t.blurb, t.category, t.video_key, t.image, t.model_id, t.plans, t.resolution, t.ratio, t.sound, t.photo, t.sort, t.published, t.created_at,
-  g.tool AS g_tool, g.source_key AS g_source_key, g.secs AS g_secs, g.prompt AS g_prompt, g.roles AS g_roles`
+  g.tool AS g_tool, g.source_key AS g_source_key, g.secs AS g_secs, g.prompt AS g_prompt, g.roles AS g_roles,
+  (SELECT p.photo_key FROM template_photos p WHERE p.template_id = t.id) AS photo_key`
 /** Une ligne de `templates` (publiée ou non) avec sa source Genjutsu éventuelle (colonnes g_…), ou null. */
 /** Un modèle et ses entrées lus ensemble (batch : même instantané) : { t, rows } (t = null s'il n'existe pas). */
 export async function templateSnapshot(db, id) {
@@ -181,6 +182,8 @@ export function publicTemplate(t, rows, origin) {
     id: t.id, name: t.name, blurb: t.blurb ?? null, category: t.category, video: `${origin}/files/${t.video_key}`, image, modelId: t.model_id,
     plans: genjutsu ? [] : plans.map((p) => ({ text: p.text, dur: p.dur })), resolution: t.resolution ?? null, ratio: t.ratio ?? null,
     sound: Boolean(t.sound), photo, inputs: publicInputs(inputs, origin), ...(genjutsu ? { genjutsu } : {}),
+    // Image d'exemple (Genjutsu) : `examplePhoto`, car `photo` est déjà le libellé de la photo demandée (anciennes versions de l'application).
+    ...(genjutsu && t.photo_key ? { examplePhoto: `${origin}/files/${t.photo_key}` } : {}),
   }
 }
 
