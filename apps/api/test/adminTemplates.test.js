@@ -571,11 +571,16 @@ test('publication et enregistrement concurrents : chacun n’écrit que sur la v
     assert.deepEqual([r.status, r.body.error], [409, 'conflict'])
     assert.equal(t.rows('SELECT plans FROM templates WHERE id = ?', id)[0].plans, before)
     assert.equal(published(), 1)
-    // 3. Deux enregistrements partis de la même version : le second est refusé.
+    // L'enregistrement refusé (état publié changé) n'a pas pris la place de sa version de départ : un enregistrement relu passe.
     const rev = t.rows('SELECT rev FROM template_revisions WHERE template_id = ?', id)[0].rev
-    t.db.batch = async (stmts) => { t.db.raw.prepare('UPDATE template_revisions SET rev = rev + 1 WHERE template_id = ?').run(id); t.db.batch = batch; return batch(stmts) }
-    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', body))).status, 409)
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', body))).status, 200)
     assert.equal(t.rows('SELECT rev FROM template_revisions WHERE template_id = ?', id)[0].rev, rev + 1)
+    // 3. Deux enregistrements partis de la même version : le second est refusé.
+    let winner
+    t.db.batch = async (stmts) => { t.db.batch = batch; winner = await t.admin(`/admin/templates/${id}`, json('PUT', body)); return batch(stmts) }
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', body))).status, 409)
+    assert.equal(winner.status, 200)
+    assert.equal(t.rows('SELECT rev FROM template_revisions WHERE template_id = ?', id)[0].rev, rev + 2)
     assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', body))).status, 200)
   } finally { t.restore() }
 })
@@ -609,13 +614,107 @@ test('deux enregistrements concurrents partis de la même version : le second n�
   } finally { t.restore() }
 })
 
+test('collision exacte : deux enregistrements partis de la même version, le second échoue sur l’identifiant de sa version de départ et n’écrit rien', async () => {
+  const t = setup()
+  try {
+    const { id } = (await t.admin('/admin/templates', json('POST', { name: 'Collision' }))).body.template
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', seedance()))).status, 200)
+    const rev = () => t.rows('SELECT rev FROM template_revisions WHERE template_id = ?', id)[0].rev
+    assert.equal(rev(), 1) // de 1 en 1 : aucun hasard
+    const updates = () => t.rows("SELECT id, actor, detail FROM template_events WHERE action = 'update' ORDER BY id").map((e) => ({ ...e }))
+    assert.deepEqual(updates(), [{ id: `save:${id}:0`, actor: 'user_admin', detail: '{"issues":1}' }]) // pas de vidéo d'exemple encore
+    const state = () => ['templates', 'template_inputs', 'template_genjutsu', 'template_photos', 'template_revisions']
+      .map((table) => t.rows(`SELECT * FROM ${table} WHERE ${table === 'templates' ? 'id' : 'template_id'} = ? ORDER BY 1, 2`, id).map((r) => ({ ...r })))
+    // B a lu la version 1 ; A, parti de la même version 1, est enregistré en entier juste avant le batch de B. Le batch de B est
+    // ensuite joué tel quel : sa ligne save:…:1 heurte celle de A (contrainte UNIQUE), D1 défait tout et rejette.
+    const batch = t.db.batch
+    let winner, afterWinner, error
+    t.db.batch = async (stmts) => {
+      t.db.batch = batch
+      winner = await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ name: 'Version A' })))
+      afterWinner = { state: state(), updates: updates(), events: t.rows('SELECT COUNT(*) AS n FROM template_events')[0].n }
+      try { return await batch(stmts) } catch (e) { error = e; throw e }
+    }
+    const g = { tool: 'motion-transfer', sourceKey: `templates/${id}/source.mp4`, secs: 8, prompt: 'p', roles: ['A'] }
+    const loser = await t.admin(`/admin/templates/${id}`, json('PUT', { name: 'Version B', category: 'pub', videoKey: '', sound: true, genjutsu: g, photoKey: `templates/${id}/p.jpg` }))
+    assert.equal(winner.status, 200)
+    assert.deepEqual([loser.status, loser.body.error], [409, 'conflict'])
+    assert.match(error.message, /UNIQUE constraint failed: template_events\.id/)
+    // Rien de B : modèle, entrées, Genjutsu, photo, version et journal sont exactement ceux laissés par A.
+    assert.deepEqual(state(), afterWinner.state)
+    assert.equal(rev(), 2)
+    assert.deepEqual(updates(), afterWinner.updates)
+    assert.equal(t.rows('SELECT COUNT(*) AS n FROM template_events')[0].n, afterWinner.events)
+    assert.deepEqual(updates().map((e) => e.id), [`save:${id}:0`, `save:${id}:1`])
+    // Une autre erreur du batch n'est pas prise pour une collision (500, pas 409).
+    t.db.failAt = 2
+    assert.ok((await t.admin(`/admin/templates/${id}`, json('PUT', seedance()))).status >= 500)
+    t.db.failAt = null
+    assert.equal(rev(), 2)
+    // Après publication et retrait de la photo : enregistrements suivants normaux.
+    t.objects.set(`templates/${id}/v.mp4`, { buf: new ArrayBuffer(1), type: 'video/mp4' })
+    t.objects.set('templates/x/decor.png', { buf: new ArrayBuffer(1), type: 'image/png' })
+    t.objects.set(`templates/${id}/p.jpg`, { buf: new ArrayBuffer(1), type: 'image/jpeg' })
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ videoKey: `templates/${id}/v.mp4`, photoKey: `templates/${id}/p.jpg` })))).status, 200)
+    assert.equal((await t.admin(`/admin/templates/${id}/publish`, json('POST', { published: true }))).status, 200)
+    assert.equal((await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ videoKey: `templates/${id}/v.mp4`, photoKey: '' })))).status, 200)
+    assert.equal(t.rows('SELECT * FROM template_photos WHERE template_id = ?', id).length, 0)
+    assert.equal(rev(), 4)
+  } finally { t.restore() }
+})
+
+test('modèle supprimé puis recréé sous le même identifiant : la version continue, un enregistrement parti de l\'ancien n\'écrit rien', async () => {
+  const t = setup()
+  try {
+    const add = (at) => t.db.raw.prepare(`INSERT INTO templates (id, name, blurb, category, video_key, image, model_id, plans, resolution, ratio, sound, photo, sort, published, created_at)
+      VALUES ('re', 're', NULL, 'pub', '', NULL, 'seedance-2-5', '[{"text":"","dur":5}]', NULL, NULL, 1, NULL, 0, 0, ?)`).run(at)
+    const rev = () => t.rows("SELECT rev FROM template_revisions WHERE template_id = 're'")[0].rev
+    const names = () => t.rows('SELECT name FROM templates').map((r) => r.name)
+    add(1)
+    assert.equal((await t.admin('/admin/templates/re', json('PUT', seedance()))).status, 200)
+    assert.equal((await t.admin('/admin/templates/re', { method: 'DELETE' })).status, 200)
+    assert.equal(rev(), 1) // la version survit à la suppression
+    add(1) // même created_at (réensemencé dans la même seconde) : pas de collision avec le journal de l'ancien
+    assert.equal((await t.admin('/admin/templates/re', json('PUT', seedance({ name: 'Deuxième' })))).status, 200)
+    assert.deepEqual(t.rows("SELECT id FROM template_events WHERE action = 'update' ORDER BY id").map((e) => e.id), ['save:re:0', 'save:re:1'])
+    assert.deepEqual(names(), ['Deuxième'])
+
+    // Un enregistrement chargé sur l'ancien modèle, dont le batch arrive après suppression + recréation (created_at différent).
+    const stale = async (between) => {
+      const batch = t.db.batch
+      t.db.batch = async (stmts) => { t.db.batch = batch; await between(); return batch(stmts) }
+      return t.admin('/admin/templates/re', json('PUT', seedance({ name: 'Périmé' })))
+    }
+    const recreate = async (at) => {
+      assert.equal((await t.admin('/admin/templates/re', { method: 'DELETE' })).status, 200)
+      add(at)
+    }
+    // a. Personne n'a encore enregistré le nouveau : sa version est celle de départ du périmé, qui ne doit pas pour autant l'écraser.
+    const before = rev()
+    const a = await stale(() => recreate(2))
+    assert.equal(a.status, 409)
+    assert.deepEqual(names(), ['re'])
+    assert.equal(rev(), before)
+    // b. Le nouveau a été enregistré entre-temps : refus, et rien du périmé n'est écrit.
+    let inner
+    const b = await stale(async () => { await recreate(3); inner = await t.admin('/admin/templates/re', json('PUT', seedance({ name: 'Nouveau' }))) })
+    assert.equal(inner.status, 200)
+    assert.equal(b.status, 409)
+    assert.deepEqual(names(), ['Nouveau'])
+    assert.equal(rev(), before + 1)
+    // Le nouveau s'enregistre ensuite normalement.
+    assert.equal((await t.admin('/admin/templates/re', json('PUT', seedance({ name: 'Encore' })))).status, 200)
+    assert.deepEqual(names(), ['Encore'])
+  } finally { t.restore() }
+})
+
 test('enregistrement et ordre atomiques : une requête refusée ne laisse rien à moitié écrit', async () => {
   const t = setup()
   try {
     const { id } = (await t.admin('/admin/templates', json('POST', { name: 'Atome' }))).body.template
     await t.admin(`/admin/templates/${id}`, json('PUT', seedance()))
     const before = t.rows('SELECT * FROM template_inputs').map((r) => ({ ...r }))
-    t.db.failAt = 3 // la dernière requête (source Genjutsu), après la mise à jour et les entrées
+    t.db.failAt = 3 // après la version, le journal et la mise à jour du modèle
     const r = await t.admin(`/admin/templates/${id}`, json('PUT', seedance({ name: 'Autre nom', inputs: [seedance().inputs[1]] })))
     assert.ok(r.status >= 500)
     assert.deepEqual(t.rows('SELECT * FROM template_inputs').map((x) => ({ ...x })), before)

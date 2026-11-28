@@ -219,6 +219,10 @@ const log = async (c, templateId, action, detail = null, actor = c.get('uid')) =
     console.error('modèles : journal non écrit (D1)', templateId, action, e.message)
   }
 }
+/** Identifiant de la ligne du journal d'un enregistrement parti de la version `rev` (unique : voir PUT /admin/templates/:id). */
+const saveEvent = (t, rev) => `save:${t.id}:${rev}`
+/** L'erreur levée quand cet identifiant est déjà pris (D1 : « UNIQUE constraint failed: template_events.id … SQLITE_CONSTRAINT »). */
+const savedAlready = (e) => [e?.message, e?.cause?.message].some((m) => /UNIQUE constraint failed: template_events\.id\b/.test(m ?? ''))
 const roleOk = (role) => typeof role === 'string' && Object.hasOwn(TYPES, role)
 const cleanName = (v) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120)
 /** Type et longueur annoncés d'un dépôt, contrôlés comme POST /:id/files : la réponse de refus, ou null. */
@@ -423,34 +427,49 @@ export function adminTemplatesApp() {
     const issues = templateIssues(data)
     if (t.published) issues.push(...await fileIssues(c.env.FILES, data))
     if (t.published && issues.length) return c.json({ error: 'invalid_template', issues }, 422) // publié : il doit rester utilisable
-    // Une seule transaction (batch). La première requête passe à une version suivante propre à cette requête (pas de 1 en 1 : un pas
-    // tiré au hasard), si la version et l'état publié sont encore ceux qui ont été contrôlés ; toutes les autres n'agissent qu'à cette
-    // version-là. Un enregistrement concurrent parti de la même version ne peut donc pas l'atteindre : rien n'est écrit (409 : modifié
-    // entre-temps, publié ou supprimé par un autre administrateur). Avec « rev + 1 », le perdant aurait trouvé la version produite par
-    // le gagnant et écrit quand même.
-    const next = rev + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] >>> 8) // pas de 1 à 2^24 : reste un entier sûr (2^53) bien longtemps
-    const mine = `EXISTS (SELECT 1 FROM template_revisions WHERE template_id = ?1 AND rev = ${next})`
-    const alive = `WHERE EXISTS (SELECT 1 FROM templates WHERE id = ?1) AND ${mine}`
+    // Une seule transaction (batch : tout ou rien, une requête qui échoue défait les autres). 1. La version passe de `rev` à `rev + 1`
+    // si la version et l'état publié sont encore ceux qui ont été contrôlés. 2. Si la version vaut alors `rev + 1`, la ligne du journal
+    // de cet enregistrement est insérée sous un identifiant propre à sa version de départ (`save:<modèle>:<rev>`), par un
+    // INSERT simple : la version ne passe à `rev + 1` que par un enregistrement parti de `rev`, qui a inséré cette ligne dans la même
+    // transaction. Un enregistrement concurrent parti de la même version, arrivé après, trouve donc `rev + 1` et l'identifiant déjà
+    // pris : contrainte UNIQUE, tout le batch est défait, rien n'est écrit (409). Si la version a encore bougé (ou si l'état publié a
+    // changé, ou le modèle a disparu), la ligne n'est pas insérée et 3. aucune autre requête n'agit (toutes exigent `rev + 1`).
+    // La version d'un identifiant survit à la suppression (elle ne repart jamais en arrière : un modèle recréé sous le même identifiant
+    // continue la numérotation, ses enregistrements ne heurtent pas les lignes du journal de l'ancien). Toutes les requêtes exigent
+    // aussi le modèle chargé (même `created_at`) : un enregistrement parti de l'ancien modèle n'écrit jamais dans le nouveau.
+    const next = rev + 1
+    const born = Number(t.created_at)
+    if (!Number.isSafeInteger(born)) throw new Error(`modèle ${t.id} : created_at invalide`)
+    const same = `EXISTS (SELECT 1 FROM templates WHERE id = ?1 AND created_at = ${born})`
+    const mine = `${same} AND EXISTS (SELECT 1 FROM template_revisions WHERE template_id = ?1 AND rev = ${next})`
+    const alive = `WHERE ${mine}`
     const g = data.genjutsu
-    const [bump] = await db.batch([
-      db.prepare(`UPDATE template_revisions SET rev = ?4 WHERE template_id = ?1 AND rev = ?2
-        AND EXISTS (SELECT 1 FROM templates WHERE id = ?1 AND published = ?3)`).bind(t.id, rev, t.published ? 1 : 0, next),
-      db.prepare(`UPDATE templates SET name = ?2, blurb = ?3, category = ?4, video_key = ?5, image = NULL, model_id = ?6, plans = ?7, resolution = ?8, ratio = ?9,
-        sound = ?10, photo = NULL WHERE id = ?1 AND ${mine}`).bind(t.id, data.name, data.blurb, data.category, data.videoKey, data.modelId, JSON.stringify(data.plans),
-        data.resolution, data.ratio, data.sound ? 1 : 0),
-      db.prepare(`DELETE FROM template_inputs WHERE template_id = ?1 AND ${mine}`).bind(t.id),
-      ...data.inputs.map((i) => db.prepare(`INSERT INTO template_inputs (template_id, idx, slot, kind, mode, file_key, label, optional, prompt, from_idx)
-        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 ${alive}`).bind(t.id, i.idx, i.slot, i.kind, i.mode, i.file ?? null, i.label ?? null, i.optional ? 1 : 0, i.prompt ?? null, i.from ?? null)),
-      g ? db.prepare(`INSERT INTO template_genjutsu (template_id, tool, source_key, secs, prompt, roles) SELECT ?1, ?2, ?3, ?4, ?5, ?6 ${alive}
-        ON CONFLICT (template_id) DO UPDATE SET tool = excluded.tool, source_key = excluded.source_key, secs = excluded.secs, prompt = excluded.prompt, roles = excluded.roles`)
-        .bind(t.id, g.tool, g.sourceKey, g.secs, g.prompt, JSON.stringify(g.roles))
-        : db.prepare(`DELETE FROM template_genjutsu WHERE template_id = ?1 AND ${mine}`).bind(t.id),
-      data.photoKey ? db.prepare(`INSERT INTO template_photos (template_id, photo_key) SELECT ?1, ?2 ${alive}
-        ON CONFLICT (template_id) DO UPDATE SET photo_key = excluded.photo_key`).bind(t.id, data.photoKey)
-        : db.prepare(`DELETE FROM template_photos WHERE template_id = ?1 AND ${mine}`).bind(t.id),
-    ])
+    let bump
+    try {
+      [bump] = await db.batch([
+        db.prepare(`UPDATE template_revisions SET rev = ?4 WHERE template_id = ?1 AND rev = ?2
+          AND EXISTS (SELECT 1 FROM templates WHERE id = ?1 AND created_at = ${born} AND published = ?3)`).bind(t.id, rev, t.published ? 1 : 0, next),
+        db.prepare(`INSERT INTO template_events (id, at, actor, template_id, action, detail) SELECT ?2, ?3, ?4, ?1, 'update', ?5 ${alive}`)
+          .bind(t.id, saveEvent(t, rev), Date.now(), c.get('uid'), JSON.stringify({ issues: issues.length })),
+        db.prepare(`UPDATE templates SET name = ?2, blurb = ?3, category = ?4, video_key = ?5, image = NULL, model_id = ?6, plans = ?7, resolution = ?8, ratio = ?9,
+          sound = ?10, photo = NULL WHERE id = ?1 AND ${mine}`).bind(t.id, data.name, data.blurb, data.category, data.videoKey, data.modelId, JSON.stringify(data.plans),
+          data.resolution, data.ratio, data.sound ? 1 : 0),
+        db.prepare(`DELETE FROM template_inputs WHERE template_id = ?1 AND ${mine}`).bind(t.id),
+        ...data.inputs.map((i) => db.prepare(`INSERT INTO template_inputs (template_id, idx, slot, kind, mode, file_key, label, optional, prompt, from_idx)
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 ${alive}`).bind(t.id, i.idx, i.slot, i.kind, i.mode, i.file ?? null, i.label ?? null, i.optional ? 1 : 0, i.prompt ?? null, i.from ?? null)),
+        g ? db.prepare(`INSERT INTO template_genjutsu (template_id, tool, source_key, secs, prompt, roles) SELECT ?1, ?2, ?3, ?4, ?5, ?6 ${alive}
+          ON CONFLICT (template_id) DO UPDATE SET tool = excluded.tool, source_key = excluded.source_key, secs = excluded.secs, prompt = excluded.prompt, roles = excluded.roles`)
+          .bind(t.id, g.tool, g.sourceKey, g.secs, g.prompt, JSON.stringify(g.roles))
+          : db.prepare(`DELETE FROM template_genjutsu WHERE template_id = ?1 AND ${mine}`).bind(t.id),
+        data.photoKey ? db.prepare(`INSERT INTO template_photos (template_id, photo_key) SELECT ?1, ?2 ${alive}
+          ON CONFLICT (template_id) DO UPDATE SET photo_key = excluded.photo_key`).bind(t.id, data.photoKey)
+          : db.prepare(`DELETE FROM template_photos WHERE template_id = ?1 AND ${mine}`).bind(t.id),
+      ])
+    } catch (e) {
+      if (!savedAlready(e)) throw e
+      bump = null // version de départ déjà enregistrée par un autre : rien n'a été écrit
+    }
     if (!bump?.meta?.changes) return (await templateRow(db, t.id)) ? conflict(c) : gone(c)
-    await log(c, t.id, 'update', { issues: issues.length })
     return reply(c, await view(c, t.id))
   })
 
@@ -501,7 +520,7 @@ export function adminTemplatesApp() {
       } while (cursor)
       for (const k of keys) await bucket.delete(k)
     }
-    await db.batch(['template_inputs', 'template_genjutsu', 'template_photos', 'template_revisions'].map((table) => db.prepare(`DELETE FROM ${table} WHERE template_id = ?1`).bind(t.id))
+    await db.batch(['template_inputs', 'template_genjutsu', 'template_photos'].map((table) => db.prepare(`DELETE FROM ${table} WHERE template_id = ?1`).bind(t.id))
       .concat(db.prepare('DELETE FROM templates WHERE id = ?1').bind(t.id)))
     await log(c, t.id, 'delete', { name: t.name, files: keys.length })
     return c.json({ ok: true })
