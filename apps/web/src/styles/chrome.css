@@ -36,10 +36,11 @@ a.bal:hover{background:rgba(17,17,17,.16)}
   .video .tabs button{min-height:44px}
   .ep-lib{width:44px;height:44px}
 }
-/* Barre de navigation qui défile : un fondu à droite signale qu'il y a une suite. */
-@media (max-width:820px){
-  .shell .nls{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
-}
+/* Barre de navigation qui défile, à toutes les largeurs : un fondu sur chaque bord derrière lequel il reste des liens
+   (data-fade, posé par lib/useEdgeFade.js), pour qu'aucun lien n'apparaisse coupé net. */
+.nls[data-fade='r']{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.nls[data-fade='l']{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
+.nls[data-fade='lr']{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent)}
 /* « Bibliothèque » dans la navigation ouvre une fenêtre : un bouton à l'allure d'un lien */
 button.nl{background:none;border:0;font:inherit;cursor:pointer}
 button.pb,button.bal{font:inherit;cursor:pointer}
