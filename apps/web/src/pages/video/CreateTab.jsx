@@ -160,7 +160,7 @@ export function CreateRight() {
     <>
       <div>
         <h1>Créez des vidéos en un clic</h1>
-        <p className="sub">Plus de 250 presets pour le mouvement de caméra, le cadrage et les effets, ou le preset général pour un contrôle manuel.</p>
+        <p className="sub">Des presets pour le mouvement de caméra, le cadrage et les effets, ou le preset général pour un contrôle manuel.</p>
       </div>
       <div className="steps">
         <div className="st">

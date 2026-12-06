@@ -47,7 +47,7 @@ function Lanes({ job, all }) {
           </div>
         )
       })}
-      <div className="lane you"><span>Vous</span><i /><em>n° {job.queuePosition}</em></div>
+      <div className="lane you"><span>Vous</span><i /><em>{job.queuePosition > 0 ? `n° ${job.queuePosition}` : 'bientôt'}</em></div>
     </div>
   )
 }
