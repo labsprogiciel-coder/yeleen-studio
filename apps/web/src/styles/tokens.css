@@ -97,7 +97,7 @@
   --ink: var(--plum);      /* 14,9:1 sur blanc */
   --ink-2: var(--slate);
   --ink-3: #565c75;       /* 6,4:1 sur blanc */
-  --ink-4: #686e86;       /* 5,1:1 sur blanc */
+  --ink-4: #5f657c;       /* 5,8:1 sur blanc, 5,1:1 sur --fog, 4,7:1 sur --page et --fill */
 
   --bg: var(--fog);
   --field: #f6f8fb;
