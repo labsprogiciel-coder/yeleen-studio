@@ -40,9 +40,15 @@ function NavLinks() {
   // Quand la barre déborde (à toutes les largeurs), seuls les bords derrière lesquels il reste des liens sont estompés (data-fade).
   const [nav, updateFade] = useEdgeFade([links.length])
   // La barre défile : on amène le lien de la page courante dans la zone visible, entier.
+  // Positions mesurées par rapport à la barre elle-même (offsetLeft partirait de l'en-tête entier et décalerait le lien).
   useEffect(() => {
-    const el = nav.current?.querySelector('.nl.on')
-    if (nav.current && el) nav.current.scrollTo({ left: el.offsetLeft - (nav.current.clientWidth - el.offsetWidth) / 2 })
+    const bar = nav.current
+    const el = bar?.querySelector('.nl.on')
+    if (bar && el) {
+      const r = el.getBoundingClientRect()
+      const box = bar.getBoundingClientRect()
+      bar.scrollTo({ left: bar.scrollLeft + (r.left - box.left) - (bar.clientWidth - r.width) / 2 })
+    }
     updateFade()
   }, [pathname]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
