@@ -49,5 +49,5 @@ button{font:inherit;color:inherit}
 .crash-card{display:grid;justify-items:center;gap:14px;max-width:440px;padding:28px 24px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
 .crash h1{margin:0;font-family:var(--font-display);font-size:22px;line-height:1.2}
 .crash p{margin:0;color:var(--ink-2);line-height:1.5}
-.crash-btn{min-height:44px;padding:0 20px;border:1px solid var(--lime-edge);border-radius:12px;background:var(--lime);color:var(--on-lime);font:inherit;font-weight:700;cursor:pointer}
-.crash-btn:hover{background:var(--lime-hover)}
+.crash .crash-btn{min-height:44px;padding:0 20px;border:1px solid var(--lime-edge);border-radius:12px;background:var(--lime);color:var(--on-lime);font:inherit;font-weight:700;cursor:pointer}
+.crash .crash-btn:hover{background:var(--lime-hover)}
