@@ -29,13 +29,14 @@ const host = import.meta.env.VITE_POSTHOG_HOST || 'https://eu.i.posthog.com'
 let user // dernier compte connu, appliqué dès que le SDK est prêt
 let known = false // un compte a été identifié : à la déconnexion, on repart d'un visiteur anonyme
 
-// Mode « économie de données » du navigateur : aucune mesure d'audience, le SDK n'est pas téléchargé.
-const saveData = typeof navigator !== 'undefined' && navigator.connection?.saveData === true
+// Mode « économie de données » du navigateur : aucune mesure d'audience, le SDK n'est pas téléchargé. Lu au moment de charger,
+// car l'utilisateur peut l'allumer après l'ouverture de la page.
+const saveData = () => typeof navigator !== 'undefined' && navigator.connection?.saveData === true
 let sdk = null
 
 /** Charge et initialise le SDK une seule fois ; null sans clé ou en économie de données. */
 function load() {
-  if (sdk || !key || saveData) return sdk
+  if (sdk || !key || saveData()) return sdk
   sdk = import('posthog-js').then(({ default: posthog }) => {
     posthog.init(key, posthogOptions(host))
     apply(posthog)
@@ -45,7 +46,7 @@ function load() {
 }
 
 // Chargement différé : première interaction, ou navigateur inactif (au plus tard 5 s).
-if (key && !saveData && typeof window !== 'undefined') {
+if (key && !saveData() && typeof window !== 'undefined') {
   const EVENTS = ['pointerdown', 'keydown', 'scroll', 'touchstart']
   const opts = { passive: true, capture: true }
   const start = () => {
