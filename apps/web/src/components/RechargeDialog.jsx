@@ -40,6 +40,21 @@ const localNumber = (phone, c) => {
 }
 
 /** Compte à rebours jusqu'à l'échéance du paiement, mis à jour chaque seconde. */
+/**
+ * Remet le focus dans un champ refusé, pour que le lecteur d'écran lise le champ, son indication et l'erreur. Après le rendu
+ * qui affiche l'erreur : sinon le champ prendrait le focus avant que son aria-describedby ne la cite.
+ */
+function focusField(id) {
+  requestAnimationFrame(() => document.getElementById(id)?.focus())
+}
+
+/** Minutes restantes, dites une fois par minute (le compte à rebours visible change chaque seconde et n'est pas annoncé). */
+function minutesLeft(left) {
+  if (!left) return ''
+  const m = Number(left.split(':')[0])
+  return m >= 1 ? `Il reste ${m} minute${m > 1 ? 's' : ''} pour valider.` : 'Il reste moins d’une minute pour valider.'
+}
+
 function useCountdown(expiresAt) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
@@ -88,7 +103,7 @@ const Flag = ({ k }) => <svg className="rc-flag" viewBox="0 0 24 16" aria-hidden
 const PLACEHOLDER = { BF: '70 12 34 56', CI: '07 12 34 56 78', SN: '77 123 45 67' }
 
 /** Champ téléphone : pays (drapeau et indicatif) puis numéro local. Seuls les pays où l'opérateur est proposé sont listés. Figé pendant la vérification du numéro : la réponse correspond toujours au pays et au numéro affichés. */
-function PhoneField({ countries, country, onCountry, phone, onPhone, operator, amount, busy }) {
+function PhoneField({ countries, country, onCountry, phone, onPhone, operator, amount, busy, invalid }) {
   const c = TOPUP_COUNTRIES[country]
   const pick = countries.length > 1
   return (
@@ -105,7 +120,7 @@ function PhoneField({ countries, country, onCountry, phone, onPhone, operator, a
           )}
         </span>
         <input id="rc-phone" type="tel" inputMode="tel" autoComplete="tel-national" value={phone} onChange={(e) => onPhone(e.target.value)} readOnly={busy}
-          placeholder={PLACEHOLDER[country] ?? ''} aria-describedby="rc-phone-n" />
+          placeholder={PLACEHOLDER[country] ?? ''} aria-invalid={invalid} aria-describedby={invalid ? 'rc-phone-n rc-phone-err' : 'rc-phone-n'} />
       </div>
       <small id="rc-phone-n">Numéro {OPERATORS[operator]} {pick ? '' : `au ${COUNTRIES[country]} `}: {c.digits} chiffres, sans l’indicatif +{c.dial}.</small>
     </div>
@@ -152,13 +167,17 @@ function Waiting({ topup }) {
     )
   }
   return (
-    <div className="rc-wait" role="status" aria-live="polite">
+    <div className="rc-wait">
       <div className="rc-spin" aria-hidden="true" />
       <div>
-        <b>En attente de votre validation</b>
-        <p>{topup.authType === 'REDIRECT_AUTH' ? 'Validez le paiement dans l’application Wave.' : 'Validez le paiement sur votre téléphone. Cette fenêtre se met à jour toute seule, et vous pouvez la fermer : le solde suivra.'}</p>
-        <Steps lines={lines(topup.instructions)} />
+        {/* Seuls le titre et les consignes sont annoncés ; le compte à rebours, qui change chaque seconde, reste hors de la zone annoncée. */}
+        <div className="rc-wait-msg" role="status" aria-live="polite">
+          <b>En attente de votre validation</b>
+          <p>{topup.authType === 'REDIRECT_AUTH' ? 'Validez le paiement dans l’application Wave.' : 'Validez le paiement sur votre téléphone. Cette fenêtre se met à jour toute seule, et vous pouvez la fermer : le solde suivra.'}</p>
+          <Steps lines={lines(topup.instructions)} />
+        </div>
         {left && <p className="rc-left">Temps restant pour valider : <b>{left}</b></p>}
+        <p className="sr-only" aria-live="polite" aria-atomic="true">{minutesLeft(left)}</p>
       </div>
     </div>
   )
@@ -311,7 +330,7 @@ export default function RechargeDialog({ open, request, onClose }) {
     e.preventDefault()
     if (busy) return
     const digits = phone.replace(/\D/g, '')
-    if (digits.length !== c.digits && digits.length !== c.digits + c.dial.length) { setError(errorMessage('invalid_phone', { country })); return }
+    if (digits.length !== c.digits && digits.length !== c.digits + c.dial.length) { setError(errorMessage('invalid_phone', { country })); focusField('rc-phone'); return }
     const ticket = ++pendingCall.current
     setBusy(true); setError(null)
     let options
@@ -332,11 +351,12 @@ export default function RechargeDialog({ open, request, onClose }) {
   const submitCode = (e) => {
     e.preventDefault()
     const v = code.trim()
-    if (!/^[A-Za-z0-9]{3,16}$/.test(v)) { setError(errorMessage('invalid_pre_auth_code')); return }
+    if (!/^[A-Za-z0-9]{3,16}$/.test(v)) { setError(errorMessage('invalid_pre_auth_code')); focusField('rc-code'); return }
     create(v)
   }
 
-  const err = error && <p className="rc-err" role="alert">{error}</p>
+  // Message d'erreur, lié à son champ (aria-describedby) par son id quand il en a un : rc-phone-err, rc-code-err.
+  const err = (id) => error && <p id={id} className="rc-err" role="alert">{error}</p>
   const title = (text, hidden) => <h3 ref={panel} tabIndex={-1} className={hidden ? 'sr-only' : undefined}>{text}</h3>
   const back = (i) => <button type="button" className="rc-ghost" onClick={() => go(i)} disabled={busy}>Retour</button>
 
@@ -356,9 +376,9 @@ export default function RechargeDialog({ open, request, onClose }) {
           {PACKS.map((p) => (
             <label key={p.id} className={`rc-pack${pack === p.id ? ' on' : ''}`}>
               <input type="radio" name="pack" value={p.id} checked={pack === p.id} onChange={() => setPack(p.id)} />
-              {p.id === BEST && <em>Meilleur prix</em>}
-              <span className="rc-qty"><Cauri size={30} /><b>{jetons(p.jetons)}</b> cauris</span>
-              <span className="rc-price"><strong>{fcfa(p.fcfa)}</strong><small>≈ {perJeton(p)} FCFA le cauri</small></span>
+              {p.id === BEST && <em>Meilleur prix<span className="sr-only">, </span></em>}
+              <span className="rc-qty"><Cauri size={30} /><b>{jetons(p.jetons)}</b> cauris<span className="sr-only"> pour </span></span>
+              <span className="rc-price"><strong>{fcfa(p.fcfa)}</strong><small><span className="sr-only">, </span><span aria-hidden="true">≈ </span><span className="sr-only">environ </span>{perJeton(p)} FCFA le cauri</small></span>
             </label>
           ))}
         </fieldset>
@@ -391,8 +411,8 @@ export default function RechargeDialog({ open, request, onClose }) {
       <form id={FORM} className="rc-panel" onSubmit={checkNumber} noValidate>
         {title(`Votre numéro ${OPERATORS[operator]}`)}
         <PhoneField countries={countriesFor(operator)} country={country} onCountry={(k) => { setCountry(k); setError(null) }}
-          phone={phone} onPhone={(v) => { setPhone(v); setError(null) }} operator={operator} amount={fcfa(selected.fcfa)} busy={busy} />
-        {err}
+          phone={phone} onPhone={(v) => { setPhone(v); setError(null) }} operator={operator} amount={fcfa(selected.fcfa)} busy={busy} invalid={Boolean(error)} />
+        {err('rc-phone-err')}
       </form>
     )
     foot = <>{back(1)}<button type="submit" form={FORM} className="rc-pay" disabled={busy}>{busy ? 'Un instant…' : `Payer ${fcfa(selected.fcfa)}`}</button></>
@@ -404,9 +424,10 @@ export default function RechargeDialog({ open, request, onClose }) {
         <Steps lines={codeSteps.length ? codeSteps : ['Composez le code USSD indiqué par Orange Money pour obtenir un code de paiement.']} />
         <label className="rc-field">
           <span>Code reçu</span>
-          <div><input value={code} onChange={(e) => { setCode(e.target.value); setError(null) }} autoComplete="one-time-code" maxLength={16} spellCheck={false} /></div>
+          <div><input id="rc-code" value={code} onChange={(e) => { setCode(e.target.value); setError(null) }} autoComplete="one-time-code" maxLength={16} spellCheck={false}
+            aria-invalid={Boolean(error)} aria-describedby={error ? 'rc-code-err' : undefined} /></div>
         </label>
-        {err}
+        {err('rc-code-err')}
       </form>
     )
     foot = <>{back(2)}<button type="submit" form={FORM} className="rc-pay" disabled={busy}>{busy ? 'Un instant…' : `Valider et payer ${fcfa(selected.fcfa)}`}</button></>
@@ -420,7 +441,7 @@ export default function RechargeDialog({ open, request, onClose }) {
       foot = <a className="rc-pay" href={topup.authUrl}>Ouvrir Wave</a>
     }
   } else {
-    body = <div className="rc-panel">{title('Paiement', true)}{err}</div>
+    body = <div className="rc-panel">{title('Paiement', true)}{err()}</div>
     foot = back(2)
   }
 
