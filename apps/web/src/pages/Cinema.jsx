@@ -566,6 +566,8 @@ export default function Cinema() {
     <div className="cx-page">
       {shield && <div className="cx-shield" aria-hidden="true" />}
       <SkipLink to={phone ? PVIEWS.find((v) => v.id === pview).pane : undefined} />
+      {/* Titre de la page pour les lecteurs d'écran (le même que l'onglet) : les sections de l'écran commencent au niveau 2. */}
+      <h1 className="sr-only">Studio cinéma</h1>
       {/* Pas de barre Plum ici : la barre latérale (Rail) porte le logo, le solde, le thème et le compte. */}
     <div className="cx cn">
       {phone
