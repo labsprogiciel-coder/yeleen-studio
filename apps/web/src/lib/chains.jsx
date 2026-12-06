@@ -6,7 +6,7 @@ import { entryById, stepCost, stepSecs } from '@studio/catalog/chains'
 
 /**
  * Exécution des chaînes. Chaque étape est une génération (job) ; quand elle se termine, son asset alimente l'étape
- * suivante. Les jetons sont débités étape par étape : une étape qui échoue est remboursée et les suivantes ne
+ * suivante. Les cauris sont débités étape par étape : une étape qui échoue est remboursée et les suivantes ne
  * sont jamais facturées. Avec fal, ce moteur est remplacé par un seul appel `workflows/execute` dont les
  * événements de nœud pilotent le même état.
  */

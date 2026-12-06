@@ -14,7 +14,7 @@ export default class Crash extends Component {
     return (
       <main role="alert" style={{ minHeight: '100vh', display: 'grid', placeContent: 'center', gap: 16, padding: 24, textAlign: 'center' }}>
         <h1 style={{ fontSize: 20, margin: 0 }}>Une erreur est survenue.</h1>
-        <p style={{ margin: 0 }}>Vos fichiers et vos jetons ne sont pas touchés.</p>
+        <p style={{ margin: 0 }}>Vos fichiers et vos cauris ne sont pas touchés.</p>
         <button type="button" onClick={() => location.reload()} style={{ justifySelf: 'center' }}>Recharger la page</button>
       </main>
     )

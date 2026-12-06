@@ -45,7 +45,7 @@ export function AssetsProvider({ children }) {
   const remote = apiEnabled && ready && signedIn
   const [assets, setAssets] = useState(read)
   const files = useRef(new Map()) // id → File importé, pour la session en cours
-  const [adopted, setAdopted] = useState([]) // éléments de la Bibliothèque Yeleen utilisés comme références : hors « Ma bibliothèque », mais retrouvables par id
+  const [adopted, setAdopted] = useState([]) // éléments de la Bibliothèque Qreativ utilisés comme références : hors « Ma bibliothèque », mais retrouvables par id
   const ingested = useRef(new Set())
   const trash = useRef([])
 
@@ -252,9 +252,9 @@ export function AssetsProvider({ children }) {
     return new File([blob], `${base}.mp4`, { type: 'video/mp4' })
   }, [])
 
-  /** Retient des éléments de la Bibliothèque Yeleen (session en cours) pour qu'ils se comportent comme n'importe quelle référence jointe. */
+  /** Retient des éléments de la Bibliothèque Qreativ (session en cours) pour qu'ils se comportent comme n'importe quelle référence jointe. */
   const adopt = useCallback((items) => setAdopted((xs) => [...xs, ...items.filter((i) => !xs.some((x) => x.id === i.id))]), [])
-  /** Ma bibliothèque + éléments Yeleen adoptés : de quoi résoudre une pièce jointe par son identifiant. */
+  /** Ma bibliothèque + éléments de la Bibliothèque Qreativ adoptés : de quoi résoudre une pièce jointe par son identifiant. */
   const pool = useMemo(() => [...assets, ...adopted], [assets, adopted])
 
   const byJob = useCallback((jobKey) => assets.filter((a) => a.origin?.jobKey === jobKey).sort((a, b) => a.origin.index - b.origin.index), [assets])

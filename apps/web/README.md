@@ -1,6 +1,6 @@
 > Application web du monorepo. Commandes et règles générales : voir le `README.md` à la racine.
 
-# Studio Yeelen — application React + Vite
+# Qreativ — application React + Vite
 
 Maquette interactive en 4 écrans : accueil, vidéo, image et audio.
 

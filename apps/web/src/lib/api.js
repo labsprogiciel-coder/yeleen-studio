@@ -55,7 +55,7 @@ export const api = {
   createTopup: (spec) => request('/topups', { method: 'POST', body: JSON.stringify(spec) }),
   topup: (reference) => request(`/topups/${encodeURIComponent(reference)}`),
   topups: () => request('/topups'),
-  /** Ma bibliothèque (fichiers générés et importés, gardés par l'API), favoris des deux bibliothèques, historique des jetons. */
+  /** Ma bibliothèque (fichiers générés et importés, gardés par l'API), favoris des deux bibliothèques, historique des cauris. */
   assets: (q = {}) => request(`/assets?${new URLSearchParams(q)}`),
   deleteAsset: (id) => request(`/assets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   favorites: () => request('/favorites'),

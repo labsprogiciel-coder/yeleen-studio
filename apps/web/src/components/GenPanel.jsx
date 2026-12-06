@@ -388,7 +388,7 @@ export function GenerateButton({ price, disabled, error, title, onClick }) {
 }
 
 /**
- * Bouton Générer collé en bas du panneau défilant : soumet une génération vidéo et affiche le coût en jetons.
+ * Bouton Générer collé en bas du panneau défilant : soumet une génération vidéo et affiche le coût en cauris.
  * `blocker` : raison pour laquelle le modèle choisi ne peut pas encore générer (ex. image de départ requise). `onDone` : après l'envoi.
  */
 export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText = true, secs = s.total, brand = false, live = null, onDone }) {

@@ -56,7 +56,7 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
   const model = findModel(models, modelId)
   const { caps } = model
   const [files, setFiles] = useState({})
-  const [styleId, setStyleId] = useState(null) // style « By Yeleen » : l'API ajoute sa consigne au texte
+  const [styleId, setStyleId] = useState(null) // style choisi dans l'onglet Styles : l'API ajoute sa consigne au texte
   const setFile = (key) => (f) => setFiles((o) => ({ ...o, [key]: f }))
 
   // Un asset envoyé depuis la bibliothèque : on l'installe dans la bonne entrée et, si besoin, on change de modèle.
