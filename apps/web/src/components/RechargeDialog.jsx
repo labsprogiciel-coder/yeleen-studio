@@ -225,6 +225,9 @@ export default function RechargeDialog({ open, request, onClose }) {
   const [topup, setTopup] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  // Champ refusé par la vérification locale ('phone' ou 'code') : seul lui est marqué invalide. Une erreur réseau, de montant
+  // ou de session reste un message général et ne marque aucun champ.
+  const [badField, setBadField] = useState(null)
   const [history, setHistory] = useState(null)
   const shown = useRef(open) // fenêtre ouverte, lue par le suivi : le message bref ne sert que fenêtre fermée
   shown.current = open
@@ -329,8 +332,9 @@ export default function RechargeDialog({ open, request, onClose }) {
   const checkNumber = async (e) => {
     e.preventDefault()
     if (busy) return
+    setBadField(null)
     const digits = phone.replace(/\D/g, '')
-    if (digits.length !== c.digits && digits.length !== c.digits + c.dial.length) { setError(errorMessage('invalid_phone', { country })); focusField('rc-phone'); return }
+    if (digits.length !== c.digits && digits.length !== c.digits + c.dial.length) { setError(errorMessage('invalid_phone', { country })); setBadField('phone'); focusField('rc-phone'); return }
     const ticket = ++pendingCall.current
     setBusy(true); setError(null)
     let options
@@ -351,7 +355,8 @@ export default function RechargeDialog({ open, request, onClose }) {
   const submitCode = (e) => {
     e.preventDefault()
     const v = code.trim()
-    if (!/^[A-Za-z0-9]{3,16}$/.test(v)) { setError(errorMessage('invalid_pre_auth_code')); focusField('rc-code'); return }
+    setBadField(null)
+    if (!/^[A-Za-z0-9]{3,16}$/.test(v)) { setError(errorMessage('invalid_pre_auth_code')); setBadField('code'); focusField('rc-code'); return }
     create(v)
   }
 
@@ -411,7 +416,7 @@ export default function RechargeDialog({ open, request, onClose }) {
       <form id={FORM} className="rc-panel" onSubmit={checkNumber} noValidate>
         {title(`Votre numéro ${OPERATORS[operator]}`)}
         <PhoneField countries={countriesFor(operator)} country={country} onCountry={(k) => { setCountry(k); setError(null) }}
-          phone={phone} onPhone={(v) => { setPhone(v); setError(null) }} operator={operator} amount={fcfa(selected.fcfa)} busy={busy} invalid={Boolean(error)} />
+          phone={phone} onPhone={(v) => { setPhone(v); setError(null) }} operator={operator} amount={fcfa(selected.fcfa)} busy={busy} invalid={Boolean(error) && badField === 'phone'} />
         {err('rc-phone-err')}
       </form>
     )
@@ -425,7 +430,7 @@ export default function RechargeDialog({ open, request, onClose }) {
         <label className="rc-field">
           <span>Code reçu</span>
           <div><input id="rc-code" value={code} onChange={(e) => { setCode(e.target.value); setError(null) }} autoComplete="one-time-code" maxLength={16} spellCheck={false}
-            aria-invalid={Boolean(error)} aria-describedby={error ? 'rc-code-err' : undefined} /></div>
+            aria-invalid={Boolean(error) && badField === 'code'} aria-describedby={error && badField === 'code' ? 'rc-code-err' : undefined} /></div>
         </label>
         {err('rc-code-err')}
       </form>
