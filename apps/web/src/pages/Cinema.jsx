@@ -127,7 +127,7 @@ export default function Cinema() {
   const [itext, setItext] = useState('') // texte de l'image ; en vidéo, chaque plan porte le sien (s.plans)
   const [error, setError] = useState('')
   const [picking, setPicking] = useState(null) // 'recent' | 'video' | 'styles' : la fenêtre des références est ouverte (sur cet onglet)
-  const [styleId, setStyleId] = useState(null) // style « By Yeleen » : l'API ajoute sa consigne au texte (voir packages/catalog/src/styles.js)
+  const [styleId, setStyleId] = useState(null) // style choisi dans l'onglet Styles : l'API ajoute sa consigne au texte (voir packages/catalog/src/styles.js)
   const look = findStyle(styleId)
   const [att, setAtt] = useState([]) // pièces jointes : [{ id, assetId }], dans l'ordre d'ajout
 
@@ -281,7 +281,7 @@ export default function Cinema() {
   const long = text.length > 600 ? `${text.length.toLocaleString('fr-FR')} caractères` : null // information : les modèles coupent ou ignorent les prompts très longs
 
   const attach = (list) => {
-    adopt(list.filter((a) => a.source === 'yeleen')) // les éléments de la Bibliothèque Yeleen se joignent comme les autres références
+    adopt(list.filter((a) => a.source === 'yeleen')) // les éléments de la Bibliothèque Qreativ se joignent comme les autres références
     return setAtt((x) => [...x, ...list.filter((a) => !x.some((y) => y.assetId === a.id)).map((a) => ({ id: crypto.randomUUID(), assetId: a.id }))])
   }
   const detach = (id) => {
@@ -566,6 +566,8 @@ export default function Cinema() {
     <div className="cx-page">
       {shield && <div className="cx-shield" aria-hidden="true" />}
       <SkipLink to={phone ? PVIEWS.find((v) => v.id === pview).pane : undefined} />
+      {/* Titre de la page pour les lecteurs d'écran (le même que l'onglet) : les sections de l'écran commencent au niveau 2. */}
+      <h1 className="sr-only">Studio cinéma</h1>
       {/* Pas de barre Plum ici : la barre latérale (Rail) porte le logo, le solde, le thème et le compte. */}
     <div className="cx cn">
       {phone

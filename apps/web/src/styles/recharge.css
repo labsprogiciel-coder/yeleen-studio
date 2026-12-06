@@ -111,6 +111,7 @@ dialog.rc-dlg::backdrop{background:rgba(0,0,0,.66)}
 /* Étape 4 : attente, puis résultat centré */
 .rc-wait{display:flex;gap:14px;align-items:flex-start}
 .rc-wait>div{display:flex;flex-direction:column;gap:10px;min-width:0}
+.rc-wait-msg{display:flex;flex-direction:column;gap:10px}
 .rc-wait b{font-size:18px}
 .rc-wait p,.rc-result p{margin:0;line-height:1.5;color:var(--ink-2)}
 .rc-left b{font-size:15px;font-variant-numeric:tabular-nums;color:var(--ink)}

@@ -25,7 +25,7 @@ const BASE_MS = { image: 6000, video: 18000, audio: 5000, montage: 3000 }
 const LIVE_MS = { image: 16000, video: 90000, audio: 8000 } // durée typique chez le fournisseur : sert à estimer la progression, fal n'en donne pas
 
 export const jetons = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
-// En français, « 1 jeton » mais « 2 jetons » (le singulier couvre aussi 1,5).
+// En français, « 1 cauri » mais « 2 cauris » (le singulier couvre aussi 1,5).
 export const jetonLabel = (n) => `${jetons(n)} cauri${n >= 2 ? 's' : ''}`
 
 const STEPS = {

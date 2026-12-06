@@ -5,7 +5,7 @@ import { features } from './features.js'
 import { favoriteSets } from './librarySync.js'
 
 /**
- * Bibliothèque Yeleen : personnages, objets (images, rendus 3D sur fond transparent) et vidéos proposés à tous les utilisateurs,
+ * Bibliothèque Qreativ : personnages, objets (images, rendus 3D sur fond transparent) et vidéos proposés à tous les utilisateurs,
  * à utiliser comme références. Le catalogue est une liste (`public/catalog/yeleen.json`, ou `VITE_CATALOG_URL` : un bucket R2 derrière
  * le CDN, ou `<API>/catalog`, servi depuis D1) : pas de serveur à interroger. Chaque entrée devient un « asset » (source `yeleen`).
  * Les favoris sont gardés dans le navigateur et, avec l'API (compte connecté), côté serveur (portée `yeleen`) pour suivre l'utilisateur.

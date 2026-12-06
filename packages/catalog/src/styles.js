@@ -1,5 +1,5 @@
 /**
- * Styles « By Yeleen » : un rendu choisi dans la fenêtre des références (onglet Styles) de Cinéma. Le navigateur n'envoie que
+ * Styles : un rendu choisi dans la fenêtre des références (onglet Styles) de Cinéma. Le navigateur n'envoie que
  * l'identifiant (`style`) ; l'API ajoute elle-même la consigne `prompt` au texte envoyé au modèle (voir apps/api/src/inputs.js).
  * Le texte ajouté ne vient donc jamais du navigateur, et un identifiant inconnu n'ajoute rien.
  *

@@ -56,7 +56,7 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
   const model = findModel(models, modelId)
   const { caps } = model
   const [files, setFiles] = useState({})
-  const [styleId, setStyleId] = useState(null) // style « By Yeleen » : l'API ajoute sa consigne au texte
+  const [styleId, setStyleId] = useState(null) // style choisi dans l'onglet Styles : l'API ajoute sa consigne au texte
   const setFile = (key) => (f) => setFiles((o) => ({ ...o, [key]: f }))
 
   // Un asset envoyé depuis la bibliothèque : on l'installe dans la bonne entrée et, si besoin, on change de modèle.
@@ -160,7 +160,7 @@ export function CreateRight() {
     <>
       <div>
         <h1>Créez des vidéos en un clic</h1>
-        <p className="sub">Plus de 250 presets pour le mouvement de caméra, le cadrage et les effets, ou le preset général pour un contrôle manuel.</p>
+        <p className="sub">Des presets pour le mouvement de caméra, le cadrage et les effets, ou le preset général pour un contrôle manuel.</p>
       </div>
       <div className="steps">
         <div className="st">

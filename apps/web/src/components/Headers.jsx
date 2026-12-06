@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import Icon from '../lib/icons.jsx'
 import BalanceChip from './BalanceChip.jsx'
@@ -9,6 +9,7 @@ import { features } from '../lib/features.js'
 import { useLibrary } from '../lib/libraryDialog.jsx'
 import useIsAdmin from '../lib/useIsAdmin.jsx'
 import { RechargeButton } from '../lib/rechargeDialog.jsx'
+import useEdgeFade from '../lib/useEdgeFade.js'
 import lockup from '../assets/brand/qreativ-lockup-horizontal-reversed.svg'
 import mark from '../assets/brand/qreativ-mark-reversed.svg'
 import '../styles/chrome.css'
@@ -32,18 +33,26 @@ export function Logo() {
 }
 
 function NavLinks() {
-  const nav = useRef(null)
   const { pathname } = useLocation()
   const { openLibrary } = useLibrary()
   const { admin } = useIsAdmin() // lien « Admin » seulement pour un compte confirmé par l'API ; la page reste gardée de son côté
   const links = admin ? [...NAV, 'Admin'] : NAV
-  // Sur écran étroit la barre défile : on amène le lien de la page courante dans la zone visible.
+  // Quand la barre déborde (à toutes les largeurs), seuls les bords derrière lesquels il reste des liens sont estompés (data-fade).
+  const [nav, updateFade] = useEdgeFade([links.length])
+  // La barre défile : on amène le lien de la page courante dans la zone visible, entier.
+  // Positions mesurées par rapport à la barre elle-même (offsetLeft partirait de l'en-tête entier et décalerait le lien).
   useEffect(() => {
-    const el = nav.current?.querySelector('.nl.on')
-    if (nav.current && el) nav.current.scrollTo({ left: el.offsetLeft - (nav.current.clientWidth - el.offsetWidth) / 2 })
-  }, [pathname])
+    const bar = nav.current
+    const el = bar?.querySelector('.nl.on')
+    if (bar && el) {
+      const r = el.getBoundingClientRect()
+      const box = bar.getBoundingClientRect()
+      bar.scrollTo({ left: bar.scrollLeft + (r.left - box.left) - (bar.clientWidth - r.width) / 2 })
+    }
+    updateFade()
+  }, [pathname]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <nav className="nls" ref={nav} aria-label="Navigation principale">
+    <nav className="nls" ref={nav} onScroll={updateFade} aria-label="Navigation principale">
       {links.map((label) => (label === 'Bibliothèque'
         ? <button key={label} type="button" className="nl" aria-haspopup="dialog" onClick={() => openLibrary()}>{label}</button>
         : (

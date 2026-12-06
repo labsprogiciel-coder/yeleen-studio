@@ -147,7 +147,7 @@ export default function Audio() {
 
             <div className="two">
               <div className="cd">
-                <h3>Choisissez une voix</h3>
+                <h2>Choisissez une voix</h2>
                 <p>Faites défiler les voix, écoutez un extrait, puis générez.</p>
                 <div className="vpick">
                   <div className="vnow" aria-live="polite">
@@ -162,7 +162,7 @@ export default function Audio() {
               </div>
 
               <div className="cd">
-                <h3>Écrivez, décrivez et générez</h3>
+                <h2>Écrivez, décrivez et générez</h2>
                 <p>Saisissez votre script, décrivez le rendu sonore.</p>
                 <div className="st">
                   <div className="sg">

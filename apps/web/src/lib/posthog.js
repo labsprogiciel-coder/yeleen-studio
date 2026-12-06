@@ -1,7 +1,9 @@
 /**
  * PostHog côté site (mesure d'audience et parcours) : actif seulement si VITE_POSTHOG_KEY est donnée à la construction
- * (`.env.production` pour le site publié). Comme Sentry, le SDK est chargé à part (import dynamique), après le premier affichage.
- * Les options sont dans telemetry.js (testées seules).
+ * (`.env.production` pour le site publié). Le SDK (environ 120 Ko compressés) est chargé à part (import dynamique), et seulement
+ * à la première interaction (toucher, clic, touche, défilement), au premier événement nommé, ou quand le navigateur est inactif
+ * (au plus tard 5 s après l'affichage) : il ne retarde pas le premier affichage sur une connexion mobile. Jamais chargé quand
+ * le navigateur demande d'économiser les données (`navigator.connection.saveData`). Les options sont dans telemetry.js (testées seules).
  *
  * Ce qui part :
  * - les pages vues (navigation de l'application comprise) et les départs de page, avec l'adresse sans paramètres ni fragment
@@ -27,18 +29,40 @@ const host = import.meta.env.VITE_POSTHOG_HOST || 'https://eu.i.posthog.com'
 let user // dernier compte connu, appliqué dès que le SDK est prêt
 let known = false // un compte a été identifié : à la déconnexion, on repart d'un visiteur anonyme
 
-const sdk = key ? import('posthog-js').then(({ default: posthog }) => {
-  posthog.init(key, posthogOptions(host))
-  apply(posthog)
-  return posthog
-}).catch(() => null) : null
+// Mode « économie de données » du navigateur : aucune mesure d'audience, le SDK n'est pas téléchargé.
+const saveData = typeof navigator !== 'undefined' && navigator.connection?.saveData === true
+let sdk = null
+
+/** Charge et initialise le SDK une seule fois ; null sans clé ou en économie de données. */
+function load() {
+  if (sdk || !key || saveData) return sdk
+  sdk = import('posthog-js').then(({ default: posthog }) => {
+    posthog.init(key, posthogOptions(host))
+    apply(posthog)
+    return posthog
+  }).catch(() => null)
+  return sdk
+}
+
+// Chargement différé : première interaction, ou navigateur inactif (au plus tard 5 s).
+if (key && !saveData && typeof window !== 'undefined') {
+  const EVENTS = ['pointerdown', 'keydown', 'scroll', 'touchstart']
+  const opts = { passive: true, capture: true }
+  const start = () => {
+    EVENTS.forEach((e) => window.removeEventListener(e, start, opts))
+    load()
+  }
+  EVENTS.forEach((e) => window.addEventListener(e, start, opts))
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(start, { timeout: 5000 })
+  else setTimeout(start, 3000)
+}
 
 function apply(posthog) {
   if (user === undefined) return
   if (user) { posthog.identify(user); known = true } else if (known) { posthog.reset(); known = false }
 }
 
-/** Compte connecté (ou null) : seul son identifiant Clerk est envoyé. */
+/** Compte connecté (ou null) : seul son identifiant Clerk est envoyé. Gardé jusqu'au chargement du SDK, qui l'applique alors. */
 export function setAnalyticsUser(id) {
   user = id ?? null
   sdk?.then((posthog) => posthog && apply(posthog))
@@ -46,15 +70,15 @@ export function setAnalyticsUser(id) {
 
 /** Événement nommé (envoyé dès que le SDK est prêt). Propriétés courtes et sans texte saisi : jamais de consigne. */
 export function track(event, props) {
-  sdk?.then((posthog) => posthog?.capture(event, props))
+  load()?.then((posthog) => posthog?.capture(event, props))
 }
 
 /** Plus aucun envoi depuis ce navigateur (le SDK garde ce choix). Prêt pour le réglage « mesure d'audience », pas encore branché. */
 export function optOut() {
-  sdk?.then((posthog) => posthog?.opt_out_capturing())
+  load()?.then((posthog) => posthog?.opt_out_capturing())
 }
 
 /** Reprend les envois après `optOut`. */
 export function optIn() {
-  sdk?.then((posthog) => posthog?.opt_in_capturing())
+  load()?.then((posthog) => posthog?.opt_in_capturing())
 }

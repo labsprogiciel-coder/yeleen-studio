@@ -13,6 +13,7 @@ import { ThemeProvider } from './lib/theme.jsx'
 import { Protected, SignInPage, SignUpPage } from './lib/auth.jsx'
 import { features } from './lib/features.js'
 import { AdminOnly } from './lib/useIsAdmin.jsx'
+import { PanelCrash } from './components/Crash.jsx'
 // Écrans éteints par drapeau (lib/features.js) : on revient au studio Cinéma. Les écrans d'outils sont chargés à la demande : l'accueil n'embarque pas leur code.
 const Video = lazy(() => import('./pages/Video.jsx'))
 const ImageGen = lazy(() => import('./pages/ImageGen.jsx'))
@@ -26,7 +27,7 @@ const Admin = lazy(() => import('./pages/Admin.jsx'))
 const Home = lazy(() => import('./pages/Home.jsx'))
 // Conditions générales et confidentialité : publiques, chargées à part (elles embarquent marked).
 const Legal = lazy(() => import('./pages/Legal.jsx'))
-const start = features.home ? <Home /> : <Navigate to="/cinema" replace />
+const start = features.home ? <PanelCrash header="home"><Home /></PanelCrash> : <Navigate to="/cinema" replace />
 
 // Les liens `href="#"` sont des emplacements : ils ne doivent pas ramener la page en haut.
 function useDeadLinkGuard() {
@@ -53,16 +54,16 @@ export default function App() {
     <Suspense fallback={<div className="route-fallback" />}>
     <Routes>
       <Route path="/" element={start} />
-      <Route path="/video" element={features.video ? <Protected><Video /></Protected> : <Navigate to="/cinema" replace />} />
-      <Route path="/image" element={features.image ? <Protected><ImageGen /></Protected> : <Navigate to="/cinema" replace />} />
-      <Route path="/audio" element={features.audio ? <Protected><Audio /></Protected> : <Navigate to="/cinema" replace />} />
-      <Route path="/spot" element={features.spot ? <Protected><Spot /></Protected> : <Navigate to="/cinema" replace />} />
-      <Route path="/brand" element={features.brand ? <Protected><Brand /></Protected> : <Navigate to="/cinema" replace />} />
-      <Route path="/cinema" element={<Protected><Cinema /></Protected>} />
-      <Route path="/admin" element={<Protected><AdminOnly><Admin /></AdminOnly></Protected>} />
-      <Route path="/recharge/*" element={<Protected><RechargeRoute /></Protected>} />
-      <Route path="/terms" element={<Legal page="terms" />} />
-      <Route path="/privacy" element={<Legal page="privacy" />} />
+      <Route path="/video" element={features.video ? <Protected><PanelCrash><Video /></PanelCrash></Protected> : <Navigate to="/cinema" replace />} />
+      <Route path="/image" element={features.image ? <Protected><PanelCrash><ImageGen /></PanelCrash></Protected> : <Navigate to="/cinema" replace />} />
+      <Route path="/audio" element={features.audio ? <Protected><PanelCrash><Audio /></PanelCrash></Protected> : <Navigate to="/cinema" replace />} />
+      <Route path="/spot" element={features.spot ? <Protected><PanelCrash><Spot /></PanelCrash></Protected> : <Navigate to="/cinema" replace />} />
+      <Route path="/brand" element={features.brand ? <Protected><PanelCrash><Brand /></PanelCrash></Protected> : <Navigate to="/cinema" replace />} />
+      <Route path="/cinema" element={<Protected><PanelCrash><Cinema /></PanelCrash></Protected>} />
+      <Route path="/admin" element={<Protected><AdminOnly><PanelCrash><Admin /></PanelCrash></AdminOnly></Protected>} />
+      <Route path="/recharge/*" element={<Protected><PanelCrash><RechargeRoute /></PanelCrash></Protected>} />
+      <Route path="/terms" element={<PanelCrash header="home"><Legal page="terms" /></PanelCrash>} />
+      <Route path="/privacy" element={<PanelCrash header="home"><Legal page="privacy" /></PanelCrash>} />
       <Route path="/sign-in/*" element={<SignInPage />} />
       <Route path="/sign-up/*" element={<SignUpPage />} />
       <Route path="*" element={start} />

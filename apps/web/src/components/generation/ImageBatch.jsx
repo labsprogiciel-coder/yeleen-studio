@@ -48,7 +48,7 @@ export default function ImageBatch({ job }) {
           {isActive(job) && (
             <p className="ib-status" role="status">
               <span className="ib-mark" aria-hidden="true"><i /><i /><i /></span>
-              {job.status === 'IN_QUEUE' ? `En file d’attente · n° ${job.queuePosition}` : n > 1 ? `Création de vos ${n} images…` : 'Création de votre image…'}
+              {job.status === 'IN_QUEUE' ? (job.queuePosition > 0 ? `En file d’attente · n° ${job.queuePosition}` : 'En file d’attente · bientôt') : n > 1 ? `Création de vos ${n} images…` : 'Création de votre image…'}
             </p>
           )}
           <div className="ib-stage">
