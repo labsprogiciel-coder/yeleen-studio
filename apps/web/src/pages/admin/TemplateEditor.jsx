@@ -435,7 +435,7 @@ function CategoryField({ value, options, onChange }) {
   return (
     <div className="adm-field tm-catp" ref={box} onKeyDown={open ? onKeys : undefined}
       onBlur={open ? (e) => { if (e.relatedTarget && !box.current?.contains(e.relatedTarget)) close(false) } : undefined}>
-      <span id="tm-cat-l">Catégorie</span>
+      <span id="tm-cat-l" className="sr">Catégorie</span>
       <button ref={btn} type="button" className="tm-catbtn" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? 'tm-cat-list' : undefined}
         aria-labelledby="tm-cat-l tm-cat-v" onClick={() => (open ? close() : setOpen(true))}>
         {value ? <span id="tm-cat-v" className="tm-chip on">{label}</span> : <span id="tm-cat-v" className="tm-note">Choisir une catégorie</span>}
