@@ -279,23 +279,7 @@ dialog.adm-dlg::backdrop{background:color-mix(in srgb,var(--plum) 55%,transparen
 .tm-cites .ep-tile{height:72px}
 .tm-plans .ep-prompt textarea{min-height:96px}
 /* Entrées puis Plans, une étape à la fois : barre de 3 px en haut de la carte (comme .rc-prog de la recharge), onglets d'étapes, pied Précédent / Suivant. */
-.tm-wiz{display:flex;flex-direction:column;gap:14px;overflow:hidden;padding-top:0}
-.tm-wiz-prog{flex:none;height:3px;margin:0 -16px;background:var(--fill)}
-.tm-wiz-prog i{display:block;height:100%;background:var(--lime);border-radius:0 3px 3px 0;transition:width .25s ease}
-.tm-wiz-top{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
-.tm-wiz-tabs{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--fill);min-width:0}
-.tm-wiz-tab{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px 0 6px;border:0;border-radius:9px;background:none;color:var(--ink-3);font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
-.tm-wiz-tab:hover{color:var(--ink)}
-.tm-wiz-tab.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px var(--wash-2)}
-.tm-wiz-tab:focus-visible,.tm-issue-go:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.tm-wiz-n{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;background:var(--surface);color:var(--ink-3);font-size:12px;font-variant-numeric:tabular-nums}
-.tm-wiz-tab.on .tm-wiz-n,.tm-wiz-tab.done .tm-wiz-n{background:var(--lime);color:var(--on-lime)}
-.tm-wiz-badge{flex:none;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;background:var(--danger-bg);color:var(--danger-ink);font-size:11px;font-weight:800;font-variant-numeric:tabular-nums}
-.tm-wiz-of{margin-left:auto;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
-.tm-wiz-panel{min-width:0}
-.tm-wiz-panel[hidden]{display:none}
-.tm-wiz-foot{display:flex;gap:8px;padding-top:14px;border-top:1px solid var(--line-soft)}
-.tm-wiz-foot>.primary{margin-left:auto}
+.tm-issue-go:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .tm-issue-go{padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:2px;cursor:pointer}
 .tm-issue-go:hover{text-decoration-color:currentColor}
 @media (prefers-reduced-motion:reduce){.tm-wiz-prog i{transition:none}}
@@ -312,7 +296,7 @@ dialog.adm-dlg::backdrop{background:color-mix(in srgb,var(--plum) 55%,transparen
 .tm-prev{position:relative;aspect-ratio:9/14;border-radius:14px;overflow:hidden;background:linear-gradient(160deg,var(--tint-video),var(--plum));color:var(--paper-white);display:flex;flex-direction:column;justify-content:flex-end;padding:14px;box-sizing:border-box}
 .tm-prev>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tm-prev::after{content:'';position:absolute;inset:40% 0 0;background:linear-gradient(transparent,color-mix(in srgb,var(--plum) 80%,transparent))}
-.tm-prev>b,.tm-prev>small,.tm-prev>.pill{position:relative;z-index:1}
+.tm-prev>.tm-prev-t,.tm-prev>.pill,.tm-prev>.tm-prev-empty{position:relative;z-index:1}
 .tm-prev b{font-size:16px}.tm-prev small{opacity:.9;font-size:12.5px;margin-top:4px}
 .tm-prev .pill{position:absolute;top:12px;left:12px;height:24px;padding:0 9px;border-radius:999px;background:color-mix(in srgb,var(--plum) 70%,transparent);font-size:12px;font-weight:600;display:flex;align-items:center}
 .tm-kv{display:flex;flex-direction:column;gap:8px;margin:0;font-size:13px}
@@ -400,3 +384,57 @@ dialog.adm-dlg::backdrop{background:color-mix(in srgb,var(--plum) 55%,transparen
 .tm-catnew{display:flex;gap:8px;align-self:stretch}
 .tm-catp .tm-catnew input{flex:1;min-width:0;height:38px;min-height:0;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);font:inherit;font-size:14px}
 @media (max-width:560px){.tm-chip{min-height:34px;padding:0 12px}.tm-catp .tm-catnew input{height:42px}}
+
+/* Éditeur de modèle : une recette en trois temps (Modèle, Ingrédients, Consigne) et, à droite, le résultat tel que dans Modèles. */
+.tm-recipe{display:flex;flex-direction:column;gap:0;padding:0}
+.tm-stage{display:flex;flex-direction:column;gap:14px;padding:22px 24px;min-width:0;scroll-margin-top:16px}
+.tm-stage+.tm-stage{border-top:1px solid var(--line-soft)}
+.tm-stage-h{display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:10px;row-gap:2px;align-items:center}
+.tm-stage-h>h3,.tm-stage-h>.tm-stage-t{margin:0;font-size:16px}
+.tm-stage-h>small{grid-column:2;color:var(--ink-3);font-size:12.5px;line-height:1.4}
+.tm-stage-n{flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;background:var(--lime);color:var(--on-lime);font-size:13px;font-weight:800}
+.tm-stage-n.eq{background:var(--fill);color:var(--ink-2);margin-right:8px;width:24px;height:24px;font-size:12px}
+.tm-stage .tm-plans .ep-plans h3{display:none}
+.tm-grid4{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr)) auto;gap:12px;align-items:end}
+.tm-grid4>.tm-sound,.tm-grid3>.tm-sound{min-height:42px}
+.tm-capline{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.tm-capline>.tm-price{margin-left:auto;font-size:13px;color:var(--ink-3);white-space:nowrap}
+.tm-price b{color:var(--ink);font-variant-numeric:tabular-nums}
+.tm-cap.on{background:var(--lime-tint);color:var(--lime-ink)}
+.tm-tag.pub{background:var(--lime-tint);color:var(--lime-ink)}
+.tm-tag.draft{background:var(--fill);color:var(--ink-3)}
+.tm-head .sp{align-items:center}
+.tm-head .tm-catp .tm-catbtn{height:40px}
+.tm-head .tm-catmenu{left:auto;right:0;width:min(420px,90vw)}
+.tm-del{width:40px;padding:0;color:var(--danger-ink)}
+.tm-prev-t{display:flex;flex-direction:column;gap:4px;min-width:0}
+.tm-prev-t>small{margin-top:0}
+.tm-prev-need{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--paper-white) 25%,transparent);font-size:12px}
+.tm-prev-need b{font-size:12px}
+.tm-prev .tm-prev-cost{flex:none;padding:2px 8px;border-radius:999px;background:var(--lime);color:var(--on-lime);font-size:12px}
+.tm-prev-empty{position:absolute!important;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:13px;opacity:.8}
+.tm-prev-act{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.tm-side .tm-prev-act .adm-btn{width:auto}
+.tm-check{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.tm-check li{position:relative;padding-left:24px;line-height:1.4}
+.tm-check li::before{position:absolute;left:0;top:0;width:18px;height:18px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800}
+.tm-check li.ok::before{content:'✓';background:var(--lime-tint);color:var(--lime-ink)}
+.tm-check li.no{color:var(--danger-ink)}
+.tm-check li.no::before{content:'!';background:var(--danger-bg);color:var(--danger-ink)}
+@media (max-width:900px){.tm-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.tm-stage{padding:18px 16px}}
+
+/* Étape Ingrédients : une grille de cartes compactes (vignette en haut, origine, champ demandé), et une case « Ajouter un ingrédient ». */
+.tm-ing{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;align-items:stretch}
+.tm-ing>.tm-slot{position:relative;display:flex;flex-direction:column;gap:10px;padding:12px}
+.tm-ing>.tm-slot>.tm-media,.tm-ing>.tm-slot>.ep-tile{width:100%;height:120px}
+.tm-ing>.tm-slot>.tm-icon{position:absolute;top:16px;right:16px;z-index:2;background:color-mix(in srgb,var(--surface) 85%,transparent)}
+.tm-ing .tm-slot-b{gap:8px}
+.tm-ing .tm-modes{width:100%}
+.tm-ing .tm-modes button{flex:1}
+.tm-ing .adm-field input,.tm-ing .adm-field textarea{min-height:36px;padding:7px 10px;font-size:13px}
+.tm-ing .adm-field textarea{min-height:64px}
+.tm-ing-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:140px;width:100%;padding:16px;border:1.5px dashed var(--line-strong);border-radius:14px;background:none;color:var(--ink-2);font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;text-align:center}
+.tm-ing-add:hover{border-color:var(--lime-ink);color:var(--ink);background:var(--lime-tint)}
+.tm-ing-add small{font-weight:500;font-size:12px;color:var(--ink-3)}
+.tm-ing-add:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.tm-blurb{resize:vertical;min-height:72px;line-height:1.4}
