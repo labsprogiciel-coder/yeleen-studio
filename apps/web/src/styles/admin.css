@@ -437,3 +437,4 @@ dialog.adm-dlg::backdrop{background:color-mix(in srgb,var(--plum) 55%,transparen
 .tm-ing-add:hover{border-color:var(--lime-ink);color:var(--ink);background:var(--lime-tint)}
 .tm-ing-add small{font-weight:500;font-size:12px;color:var(--ink-3)}
 .tm-ing-add:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.tm-blurb{resize:vertical;min-height:72px;line-height:1.4}

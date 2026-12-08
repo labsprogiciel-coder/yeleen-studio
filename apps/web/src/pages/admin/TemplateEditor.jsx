@@ -337,7 +337,7 @@ export default function TemplateEditor({ id, onBack }) {
             <label className="adm-field"><span>Nom</span><input value={draft.name} maxLength={NAME_MAX} onChange={(e) => set({ name: e.target.value })} /></label>
             <label className="adm-field">
               <span>Phrase au survol <small>({draft.blurb.length}/{BLURB_MAX})</small></span>
-              <input value={draft.blurb} maxLength={BLURB_MAX} onChange={(e) => set({ blurb: e.target.value })} placeholder="Ex. : Ta bouteille surgit d’une vague de glaçons." />
+              <textarea className="tm-blurb" rows={3} value={draft.blurb} maxLength={BLURB_MAX} onChange={(e) => set({ blurb: e.target.value.replace(/\s*\n\s*/g, ' ') })} placeholder="Ex. : Ta bouteille surgit d’une vague de glaçons." />
             </label>
           </section>
 
