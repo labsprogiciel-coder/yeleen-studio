@@ -367,13 +367,18 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
 .cx-tt{display:flex;flex-direction:column;gap:6px;min-width:0}
 .cx-tt-v{position:relative;display:block;height:240px;padding:0;border:0;border-radius:16px;overflow:hidden;background:var(--field);cursor:pointer;isolation:isolate}
 .cx-tt-v video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 25%}
-.cx-tt-over{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;padding:12px;background:linear-gradient(180deg,rgba(36,12,54,0) 30%,rgba(36,12,54,.88));color:#fff;font-size:13px;text-align:left;opacity:0;transition:opacity .2s}
+.cx-tt-over{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;padding:12px;background:linear-gradient(180deg,rgba(36,12,54,0) 30%,rgba(36,12,54,.88));color:#fff;font-size:13px;text-align:left;opacity:0;transition:opacity .2s}
 .cx-tt-over b{font-weight:700}
 .cx-tt-v:hover .cx-tt-over,.cx-tt-v:focus-visible .cx-tt-over,.cx-tt.on .cx-tt-over{opacity:1}
 .cx-tt-cta{display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:12px;background:var(--tangerine);border-bottom:3px solid #c9420f;color:#3a1456;font-size:14px;font-weight:700}
 .cx-tt.on .cx-tt-v{box-shadow:0 0 0 3px var(--cobalt)}
 .cx-tt-v:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-.cx-tt-price{position:absolute;top:10px;left:10px;z-index:1;padding:3px 9px;border-radius:999px;background:rgba(36,12,54,.72);color:#fff;font-size:12.5px;font-weight:700;line-height:1.4;pointer-events:none}
+.cx-tt-price{position:absolute;top:10px;left:10px;z-index:2;padding:3px 9px;border-radius:999px;background:rgba(36,12,54,.72);color:#fff;font-size:12.5px;font-weight:700;line-height:1.4;pointer-events:none}
 @media (max-width:640px){.cx-tt-v{height:220px}}
 @media (hover:none){.cx-tt-over{opacity:1;background:linear-gradient(180deg,rgba(36,12,54,0) 55%,rgba(36,12,54,.8))}.cx-tt-over>span:first-child{display:none}.cx-tt-cta{min-height:36px}}
 @media (prefers-reduced-motion:reduce){.cx-tt-over{transition:none}}
+/* Mosaïque de l'onglet Modèles : des colonnes (réparties par VideoTemplates), chaque tuile au format de sa vidéo (aspect-ratio posé par TemplateTile). */
+.cx-mas{display:flex;gap:14px;align-items:flex-start}
+.cx-mas-c{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px;margin:0;padding:0;list-style:none}
+.cx-mas .cx-tt-v{width:100%;height:auto;max-height:520px}
+@media (max-width:640px){.cx-mas,.cx-mas-c{gap:10px}.cx-mas .cx-tt-v{height:auto}.cx-mas .cx-tt-over{padding:8px}.cx-mas .cx-tt-over>span:first-child{display:none}.cx-mas .cx-tt-cta{min-height:32px;font-size:13px}}
