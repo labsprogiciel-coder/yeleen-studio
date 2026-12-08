@@ -32,6 +32,17 @@ export const countryOfPhone = (e164, countries) => {
 
 export const fcfa = (n) => `${n.toLocaleString('fr-FR')} FCFA`
 
+/**
+ * Ce qui manque pour payer `price` avec `balance` : null si le solde suffit (ou si l'un des deux est inconnu). Sinon `missing` (cauris)
+ * et `pack`, le plus petit pack qui comble l'écart (le plus grand s'il n'y en a aucun assez gros), et `ratio`, la part du prix couverte (0 à 1).
+ */
+export function shortfall(balance, price) {
+  if (!Number.isFinite(balance) || !Number.isFinite(price) || price <= 0 || balance >= price) return null
+  const missing = Math.round((price - Math.max(0, balance)) * 10) / 10
+  const pack = PACKS.find((p) => p.jetons >= missing) ?? PACKS.at(-1)
+  return { missing, pack, ratio: Math.max(0, Math.min(1, balance / price)) }
+}
+
 export const STATUS = {
   pending: 'En attente',
   awaiting_code: 'Code à saisir',

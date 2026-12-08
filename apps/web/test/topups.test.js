@@ -76,3 +76,20 @@ test('opérateurs du pied de page : ceux des pays ouverts, sans doublon, joints 
   assert.equal(operatorsText(['wave']), 'Wave')
   assert.equal(operatorsText([]), '')
 })
+
+test('shortfall : rien si le solde suffit ou est inconnu ; sinon ce qui manque et le plus petit pack qui le comble', async () => {
+  const { shortfall } = await import('../src/lib/topups.js')
+  assert.equal(shortfall(50, 41.4), null)
+  assert.equal(shortfall(41.4, 41.4), null)
+  assert.equal(shortfall(null, 41.4), null)
+  assert.equal(shortfall(12, undefined), null)
+  assert.equal(shortfall(12, 0), null)
+  const s = shortfall(12, 41.4)
+  assert.equal(s.missing, 29.4)
+  assert.equal(s.pack.id, 'decouverte') // 30 cauris comblent 29,4
+  assert.ok(Math.abs(s.ratio - 12 / 41.4) < 1e-9)
+  assert.equal(shortfall(0, 100).pack.id, 'createur') // 160 cauris
+  assert.equal(shortfall(0, 5000).pack.id, 'studio') // aucun pack assez gros : le plus grand
+  assert.equal(shortfall(-5, 10).missing, 10) // un solde négatif ne gonfle pas le manque
+  assert.equal(shortfall(-5, 10).ratio, 0)
+})

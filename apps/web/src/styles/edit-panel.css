@@ -130,3 +130,14 @@
 .ep-tile>.ep-ring{position:absolute;inset:-1px;border-radius:inherit;padding:3px;pointer-events:none;
   background:conic-gradient(from 0deg,var(--lime) calc(var(--p)*1%),var(--fill) 0);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+
+/* Solde trop court : le coût avant de cliquer, une barre qui déborde (la part payée, puis ce qui manque en hachures), « Recharger ». */
+.ep-short{display:flex;flex-direction:column;gap:8px;padding:12px;border:2px solid var(--tangerine,#ff5a1f);border-radius:16px;background:var(--surface)}
+.ep-short-l{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0;font-size:14px;color:var(--ink-2)}
+.ep-short-l b{color:var(--ink);font-variant-numeric:tabular-nums}
+.ep-short-l strong{color:var(--danger-ink);font-variant-numeric:tabular-nums}
+.ep-short-bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--fill)}
+.ep-short-bar i{background:var(--ink)}
+.ep-short-bar s{background:repeating-linear-gradient(135deg,var(--tangerine,#ff5a1f) 0 5px,color-mix(in srgb,var(--tangerine,#ff5a1f) 45%,transparent) 5px 10px)}
+.ep-short .gen{display:flex;justify-content:space-between;align-items:center;padding:0 18px;width:100%}
+.ep-short .gen span{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}

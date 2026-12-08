@@ -17,6 +17,9 @@ import { useBrand } from '../lib/brand.jsx'
 import { DURATIONS, QUALITY, MODES, next } from '../lib/useGenSettings.js'
 import '../styles/edit-panel.css'
 import Cauri from './Cauri.jsx'
+import { useBalance } from './BalanceValue.jsx'
+import { useRecharge } from '../lib/rechargeDialog.jsx'
+import { fcfa, shortfall } from '../lib/topups.js'
 import BusySpin from './BusySpin.jsx'
 import { StyleChip } from './StyleChip.jsx'
 import { findStyle } from '@studio/catalog/styles'
@@ -372,9 +375,33 @@ export function OptionChips({ s, fixedSecs = null }) {
  * Bouton « Générer » avec son prix. `onClick` lance la génération (il peut être asynchrone) et rend `true` quand elle est partie :
  * dès le premier appui le bouton s'éteint et montre « Envoi… » (le prix reste), pendant tout l'envoi puis un court délai, pour
  * qu'un double appui ne lance pas deux générations payantes (voir lib/useLaunch.js). Un refus le rallume tout de suite.
+ * Solde connu et trop court : le coût se voit avant de cliquer (solde, coût, ce qui manque, une barre qui déborde) et le bouton devient
+ * « Recharger », qui ouvre la recharge sur le plus petit pack qui comble l'écart.
  */
 export function GenerateButton({ price, disabled, error, title, onClick }) {
   const [busy, run] = useLaunch(onClick)
+  const view = useBalance()
+  const { openRecharge } = useRecharge()
+  const short = !busy && view.known ? shortfall(view.balance, price) : null
+  if (short) {
+    const pct = Math.round(short.ratio * 100)
+    return (
+      <div className="ep-gen">
+        {error && <p className="ep-gerr" role="alert">{error}</p>}
+        <div className="ep-short">
+          <p className="ep-short-l">
+            <span>Solde <b>{jetons(view.balance)}</b> · coût <b>{jetons(price)}</b></span>
+            <strong>Il en manque {jetons(short.missing)}</strong>
+          </p>
+          <div className="ep-short-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /><s style={{ width: `${100 - pct}%` }} /></div>
+          <button type="button" className="gen ep-topup" aria-haspopup="dialog" onClick={() => openRecharge({ pack: short.pack.id })}
+            aria-label={`Recharger : il manque ${jetons(short.missing)} cauris pour générer (coût ${jetons(price)}, solde ${jetons(view.balance)}). Pack conseillé : ${fcfa(short.pack.fcfa)}.`}>
+            Recharger · dès {fcfa(short.pack.fcfa)}<span><Cauri size={18} />{jetons(price)}</span>
+          </button>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="ep-gen">
       {error && <p className="ep-gerr" role="alert">{error}</p>}
