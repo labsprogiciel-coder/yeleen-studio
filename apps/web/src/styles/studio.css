@@ -154,6 +154,8 @@
 /* Zone principale */
 .cx-main{min-height:0;min-width:0;display:flex;flex-direction:column;border:1px solid var(--edge);border-radius:18px;background:var(--panel);overflow:hidden}
 .cx-main:focus,.cx-panel:focus{outline:0}
+.cx-mtop{flex:none;padding:16px 16px 0}
+.cx-mtop:empty{display:none}
 .cx-mbar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px}
 .cx-views{display:flex;gap:4px}
 .cx-views button{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:0;border-radius:12px;background:none;color:var(--ink-3);font-size:15px;font-weight:600;cursor:pointer}
@@ -312,6 +314,7 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
   .cx-page{box-sizing:border-box}
   /* Créations / Modèles et les deux boutons tiennent sur une ligne : marges resserrées, et sans les icônes des onglets sous 420 px. */
   .cx-mbar{gap:8px;padding:10px 12px}
+  .cx-mtop{padding:10px 12px 0}
   .cx-views{min-width:0}
   .cx-views button{padding:0 12px;min-height:44px}
   .cx-ib{width:44px;height:44px}

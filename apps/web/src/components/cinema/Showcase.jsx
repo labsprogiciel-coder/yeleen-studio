@@ -9,7 +9,7 @@ import useTabKeys from '../../lib/useTabKeys.js'
 import { inProject, useProjects } from '../../lib/projects.js'
 import { RECIPES, recipeById, recipeCost } from '@studio/catalog/recipes'
 import { THUMBS, TOURS, toolById } from './tools.js'
-import VideoTemplates, { PickedTemplate, TemplateTile } from './VideoTemplates.jsx'
+import VideoTemplates, { PickedTemplate, TemplateTile, TemplatesBanner } from './VideoTemplates.jsx'
 
 const VIEWS = [{ id: 'creations', icon: 'sparkle', label: 'Créations' }, { id: 'templates', icon: 'layers', label: 'Modèles' }]
 const KINDS = ['video', 'image', 'audio'] // ordre d'affichage des créations en cours
@@ -84,6 +84,7 @@ export default function Showcase({ view, onView, tool, hideModels = false, onPic
   const kinds = KINDS.filter((k) => jobs.some((j) => j.kind === k && inProject(j, current)))
   return (
     <main className="cx-main" id="main" tabIndex={-1}>
+      {view === 'templates' && <div className="cx-mtop"><TemplatesBanner /></div>}
       <div className="cx-mbar">
         <div className="cx-views" role="tablist" aria-label="Affichage" onKeyDown={onTabKeys}>
           {VIEWS.map((v) => (

@@ -82,7 +82,7 @@ function ModelChoice({ field, value, onChange, costOf }) {
     return { id: m.id, icon: 'img', logo: logoFor(m.id), title: m.name, desc: m.tagline, specs: [], price: { n: costOf(m.id) } }
   })
   return (
-    <Menu items={items} value={current.id} onChange={onChange} label="Modèle" menuWidth={420}>
+    <Menu items={items} value={current.id} onChange={onChange} label="Modèle" menuWidth={420} className="ep-msel">
       {logoFor(current.id) ? <ModelLogo logo={logoFor(current.id)} size={18} /> : <Icon name="img" size={18} />}<span className="ep-ell">{current.name}</span>
     </Menu>
   )
