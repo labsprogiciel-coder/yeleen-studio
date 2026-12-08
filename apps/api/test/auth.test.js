@@ -230,3 +230,21 @@ test('sans base D1 liée, tout fonctionne et /me répond 503', async () => {
     assert.equal((await me.json()).error, 'db_unavailable')
   } finally { t.restore() }
 })
+
+test('partage : /share rend le code et le filigrane ; /me/source enregistre la première source', async () => {
+  resetUserCache()
+  const k = await keys()
+  const db = testD1()
+  const t = setup({ ENV: 'dev', DB: db }, k.jwks)
+  try {
+    const token = await k.sign({ sub: 'user_awa' })
+    const a = await (await t.req('/share', withToken(token))).json()
+    assert.match(a.code, /^[a-z0-9]{6}$/)
+    assert.equal(a.watermark, true)
+    assert.equal((await (await t.req('/share', withToken(token))).json()).code, a.code)
+    const rec = await t.req('/me/source', withToken(token, post({ source: 'tiktok', campaign: 'launch', ref: 'partner-1' })))
+    assert.deepEqual(await rec.json(), { ok: true, recorded: true })
+    assert.equal(db.raw.prepare('SELECT ref FROM signup_sources WHERE user_id = ?').get('user_awa').ref, 'partner-1')
+    assert.equal((await (await t.req('/me/source', withToken(token, post({ nope: 1 })))).json()).reason, 'empty')
+  } finally { t.restore() }
+})

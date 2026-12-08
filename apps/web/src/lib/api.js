@@ -63,6 +63,9 @@ export const api = {
   templates: () => request('/templates'),
   setFavorite: (scope, id, on) => request(`/favorites/${scope}/${encodeURIComponent(id)}`, { method: on ? 'PUT' : 'DELETE' }),
   ledger: (q = {}) => request(`/ledger?${new URLSearchParams(q)}`),
+  /** Partage : mon code (liens `?ref=`) et le filigrane de mes exports ; première source du compte (une fois). */
+  share: () => request('/share'),
+  recordSource: (t) => request('/me/source', { method: 'POST', body: JSON.stringify(t) }),
   /** « Améliorer » : réécrit l'instruction pour le modèle choisi ({ text, kind: 'video' | 'image', modelId }) ; gratuit, quota par jour. */
   enhance: (spec) => request('/enhance', { method: 'POST', body: JSON.stringify(spec) }),
   /** Dépose un fichier d'entrée (image, audio) chez le fournisseur ; renvoie son adresse. */

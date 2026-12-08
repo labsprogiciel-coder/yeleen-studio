@@ -6,6 +6,7 @@ import { CatalogProvider } from './lib/catalog.jsx'
 import { HandoffProvider } from './lib/handoff.jsx'
 import { LibraryDialogProvider } from './lib/libraryDialog.jsx'
 import { RechargeDialogProvider, RechargeRoute } from './lib/rechargeDialog.jsx'
+import { ShareDialogProvider } from './lib/shareDialog.jsx'
 import { SpotsProvider } from './lib/spots.jsx'
 import { BrandProvider } from './lib/brand.jsx'
 import { ToastProvider } from './lib/toasts.jsx'
@@ -49,8 +50,9 @@ export default function App() {
     <BrandProvider>
     <SpotsProvider>
     <HandoffProvider>
-    <LibraryDialogProvider>
     <RechargeDialogProvider>
+    <ShareDialogProvider>
+    <LibraryDialogProvider>
     <Suspense fallback={<div className="route-fallback" />}>
     <Routes>
       <Route path="/" element={start} />
@@ -69,8 +71,9 @@ export default function App() {
       <Route path="*" element={start} />
     </Routes>
     </Suspense>
-    </RechargeDialogProvider>
     </LibraryDialogProvider>
+    </ShareDialogProvider>
+    </RechargeDialogProvider>
     </HandoffProvider>
     </SpotsProvider>
     </BrandProvider>

@@ -7,10 +7,23 @@ import { useToast } from '../lib/toasts.jsx'
 import { useBrand } from '../lib/brand.jsx'
 import { features } from '../lib/features.js'
 import { useNavigate } from 'react-router-dom'
+import { markable, shareInfo } from '../lib/share.js'
+import { useShare } from '../lib/shareDialog.jsx'
 
-/** Télécharge le fichier d'un asset. */
-export async function downloadAsset(assets, asset) {
+/**
+ * Le fichier d'un asset tel qu'il sort du studio : une image générée porte le filigrane « Fait avec Qreativ » tant que le compte n'a
+ * pas rechargé (`mark` le force, voir lib/share.js) ; le fichier de la bibliothèque, lui, reste net.
+ */
+export async function exportFile(assets, asset, { mark } = {}) {
   const file = await assets.getFile(asset)
+  if (!markable(asset) || !(mark ?? (await shareInfo()).watermark)) return file
+  const { watermarkImage } = await import('../lib/watermark.js')
+  return watermarkImage(file)
+}
+
+/** Télécharge le fichier d'un asset (avec le filigrane s'il s'applique, voir exportFile). */
+export async function downloadAsset(assets, asset, opts) {
+  const file = await exportFile(assets, asset, opts)
   const url = URL.createObjectURL(file)
   const a = Object.assign(document.createElement('a'), { href: url, download: file.name })
   a.click()
@@ -28,6 +41,7 @@ export function useSendActions(asset, { withLibrary = false } = {}) {
   const toast = useToast()
   const { patch: patchBrand } = useBrand()
   const { openLibrary } = useLibrary()
+  const { openShare } = useShare()
   const to = (spec, msg) => () => sendTo({ ...spec, assetId: asset.id }, msg)
   const list = []
   if (asset.kind === 'image') {
@@ -52,6 +66,7 @@ export function useSendActions(asset, { withLibrary = false } = {}) {
     )
   }
   if (withLibrary) list.push({ id: 'lib', icon: 'folder', title: 'Voir dans la bibliothèque', aside: 'Bibliothèque', run: () => openLibrary({ focus: asset.id }) })
+  list.push({ id: 'share', icon: 'share', title: 'Partager', aside: 'WhatsApp, TikTok…', run: () => openShare(asset) })
   list.push({ id: 'dl', icon: 'download', title: 'Télécharger', run: () => downloadAsset(assets, asset).catch(() => toast('Téléchargement impossible : fichier introuvable.')) })
   // Destinations éteintes par drapeau : Vidéo (créer, modifier) et Marque.
   const hidden = new Set([...(features.video ? [] : ['start', 'end', 'extend', 'edit', 'last', 'first', 'audio']), ...(features.brand ? [] : ['logo'])])

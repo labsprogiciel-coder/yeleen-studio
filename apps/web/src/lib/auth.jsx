@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ClerkProvider, SignIn, SignUp, UserButton, useAuth, useClerk, useUser } from '@clerk/clerk-react'
 import { setTokenGetter } from './api.js'
 import { setSentryUser } from './sentry.js'
+import { sendTouch } from './share.js'
 import { setAnalyticsUser } from './posthog.js'
 import { displayName } from './accountMenu.js'
 
@@ -55,6 +56,7 @@ function Bridge({ children }) {
   }, [isLoaded, userId])
   useEffect(() => {
     setTokenGetter(isSignedIn ? () => getToken() : null)
+    if (isSignedIn) sendTouch() // première source du compte, une fois (voir lib/share.js)
     return () => setTokenGetter(null)
   }, [isSignedIn, getToken])
   const value = useMemo(() => ({ enabled: true, ready: isLoaded, signedIn: Boolean(isSignedIn) }), [isLoaded, isSignedIn])
