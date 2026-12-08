@@ -1,4 +1,4 @@
-import { Children, forwardRef, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import useLeaveGuard from './useLeaveGuard.js'
 import { VIDEO_MODELS } from '@studio/catalog'
@@ -14,17 +14,15 @@ import { categoryLabel } from '../../lib/templates.js'
 import {
   ACCEPT, BLURB_MAX, GENJUTSU_FILES, GENJUTSU_LIMITS, GENJUTSU_RATIOS, GENJUTSU_TOOLS, NAME_MAX, capChips, categoryInput, categoryOptions, draftIssues, durationsFor, etaText,
   framesRefsWarning, fromTemplate, megabytes, planTabsState, pseudoAsset, uploadEta, uploadPercent, uploadTick,
-  EDITOR_STEPS, draftAfterSave, isCategory, isDirty, issueStep, issueText, patchInput, soundChoice, stepIssueCounts, takesInputs, templateError, templatePrice, toPayload, unknownTokens, userNeeds,
+  draftAfterSave, isCategory, isDirty, issueStep, issueText, patchInput, soundChoice, takesInputs, templateError, templatePrice, toPayload, unknownTokens, userNeeds,
 } from '../../lib/adminTemplates.js'
 import PlanTabs from '../../components/PlanTabs.jsx'
 import MentionTextarea from '../../components/MentionTextarea.jsx'
 import { DropTile, PromptBox, RefTile } from '../../components/GenPanel.jsx'
 import { MAX_PLANS } from '../../lib/useGenSettings.js'
 import { TOKEN_PATTERN, tokenItems } from '../../lib/templateRun.js'
-import useTabKeys from '../../lib/useTabKeys.js'
 import '../../styles/library.css' // aperçus AssetThumb (.at) des cases reprises du panneau de l'éditeur
 import TemplateInputs from './TemplateInputs.jsx'
-import Switch from './Switch.jsx'
 
 const fileName = (key) => (key ? key.split('/').pop() : '')
 
@@ -36,7 +34,10 @@ const fileName = (key) => (key ? key.split('/').pop() : '')
 const LEAVE = 'Quitter sans enregistrer les changements ?'
 
 /** Modèles vidéo proposés dans l'éditeur : logo et nom. */
-const MODEL_ITEMS = VIDEO_MODELS.map((m) => ({ id: m.id, logo: logoFor(m.id), icon: 'video', title: m.name }))
+const MODEL_ITEMS = [
+  ...VIDEO_MODELS.map((m) => ({ id: m.id, logo: logoFor(m.id), icon: 'video', title: m.name, group: 'Générateur vidéo' })),
+  ...GENJUTSU_TOOLS.map((id) => ({ id, icon: 'wand', title: findTool(id)?.name ?? id, group: 'Genjutsu (à partir d’une vidéo source)' })),
+]
 
 export default function TemplateEditor({ id, onBack }) {
   const [t, setT] = useState(null) // le modèle tel que l'API l'a renvoyé
@@ -53,8 +54,6 @@ export default function TemplateEditor({ id, onBack }) {
   const [files, setFiles] = useState({}) // { [emplacement]: { key, name, size, measured? } } du dernier dépôt (vidéo, source, image)
   const [others, setOthers] = useState([]) // tous les modèles (catégories déjà utilisées), lus une fois
   const [deleting, setDeleting] = useState(false)
-  const [step, setStep] = useState(0) // étape affichée (Entrées, Plans) : état d'écran, hors brouillon
-  const stepper = useRef(null)
 
   const apply = (tpl) => { const d = fromTemplate(tpl); setT(tpl); setSaved(d); setDraft(d) }
   const load = () => {
@@ -88,10 +87,7 @@ export default function TemplateEditor({ id, onBack }) {
   const issues = draftIssues(draft)
   const price = templatePrice({ ...draft, genjutsu: gen ? null : draft.genjutsu })
   const shownInputs = gen ? draft.inputs : []
-  const steps = gen && takesInputs(model, draft.inputs) // modèle texte seul : pas d'étape « Entrées », les plans directement
-  const counts = steps ? stepIssueCounts(issues, draft.plans, draft.inputs) : null
-  // Un problème de la publication qui relève d'une étape : on l'affiche (et on ramène l'étape à l'écran).
-  const goStep = (k) => { setStep(k); stepper.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }) }
+  const steps = gen && takesInputs(model, draft.inputs) // modèle texte seul : pas d'ingrédient, les plans directement
 
   // Dépôt d'un fichier : son avancement réel (octets envoyés) s'affiche dans l'emplacement ; « Annuler » l'arrête sans message.
   const upload = async (role, file, slot, done) => {
@@ -172,15 +168,34 @@ export default function TemplateEditor({ id, onBack }) {
     }))
   }
 
+  // Fichier du résultat (vidéo d'exemple) : le même dépôt pour les deux fabrications.
+  const busyVideo = uploading.video
+  // Un problème renvoie à la section où il se corrige (Ingrédients ou Consigne) : on la fait défiler à l'écran.
+  const goIssue = (i) => document.getElementById(issueStep(i) === 'plans' ? 'tm-s-plans' : 'tm-s-ing')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+  const pickModel = (v) => {
+    if (GENJUTSU_TOOLS.includes(v)) { set({ kind: 'genjutsu' }); setG({ tool: v }) } else { set({ kind: 'generator' }); changeModel(v) }
+  }
+  const current = gen ? draft.modelId : draft.genjutsu.tool
+  const tool = gen ? null : findTool(draft.genjutsu.tool)
+  const canPublish = !dirty && issues.length === 0
+  // Ce que l'utilisateur fournit, en une ligne comme sur la carte du studio (sans le compte en tête : « 2 : A, B » → « A, B »).
+  const needs = userNeeds(draft).map((r) => r.value.replace(/^\d+ : /, '')).filter((v) => v !== 'aucun' && v !== 'aucune').join(' · ')
+
   return (
     <div className="tm-editor">
       <button type="button" className="tm-back" onClick={back}>← Modèles</button>
       <div className="tm-head">
         <h2>{draft.name || 'Sans nom'}</h2>
-        <span className="tm-tag">{gen ? 'Générateur vidéo' : 'Genjutsu'}</span>
+        <span className={`tm-tag${t.published ? ' pub' : ' draft'}`}>{t.published ? 'Publié' : 'Brouillon'}</span>
         <span className="sp">
-          {t.published && <button type="button" className="adm-btn" onClick={() => publish(false)} disabled={publishing}>Retirer de Modèles</button>}
-          <button type="button" className="adm-btn danger" onClick={() => setDeleting(true)}><Icon name="trash" size={16} />Supprimer définitivement</button>
+          <Link className="adm-btn" to={`/cinema?tpl=${encodeURIComponent(id)}`}>Essayer sur mon compte</Link>
+          <CategoryField value={draft.category} options={categoryOptions(others, draft.category)} onChange={(category) => set({ category })} />
+          <button type="button" className={`adm-btn${dirty ? ' primary' : ''}`} onClick={save} disabled={saving || !dirty}>{saving ? 'Enregistrement…' : dirty ? 'Enregistrer' : 'Enregistré'}</button>
+          {t.published
+            ? <button type="button" className="adm-btn" onClick={() => publish(false)} disabled={publishing}>Retirer de Modèles</button>
+            : <button type="button" className={`adm-btn${dirty ? '' : ' primary'}`} onClick={() => publish(true)} disabled={publishing || !canPublish}
+              title={dirty ? 'Enregistrez d’abord vos changements' : issues.length ? 'Corrigez d’abord les points de « Prêt à publier ? »' : undefined}>{publishing ? 'Publication…' : 'Publier'}</button>}
+          <button type="button" className="adm-btn tm-del" aria-label="Supprimer définitivement" title="Supprimer définitivement" onClick={() => setDeleting(true)}><Icon name="trash" size={16} /></button>
         </span>
       </div>
 
@@ -188,162 +203,156 @@ export default function TemplateEditor({ id, onBack }) {
         <div className="tm-col">
           {uploadErr && <p className="adm-err" role="alert">{uploadErr}</p>}
 
-          {gen ? (
-            <section className="adm-card tm-sec" aria-labelledby="tm-v-t">
-              <h3 id="tm-v-t">Vidéo d’exemple</h3>
-              <div className="tm-drop" aria-busy={Boolean(uploading.video)}>
-                <span className="tm-thumb">{draft.video ? <video src={`${draft.video}#t=0.1`} muted playsInline preload="metadata" aria-hidden="true" /> : <Icon name="play" size={18} />}</span>
-                <div>
-                  <b>{uploading.video?.name ?? videoFile?.name ?? (fileName(draft.videoKey) || 'Aucune vidéo')}</b>
-                  {uploading.video ? <UploadProgress p={uploading.video} onCancel={() => cancelUpload('video')} /> : (
-                    <>
-                      {videoFile && <span>{megabytes(videoFile.size)}</span>}
-                      <span className="tm-note">Montrée dans Modèles. Déposez un fichier déjà léger (20 Mo au plus) : il n’est pas recompressé.</span>
-                    </>
-                  )}
+          <section className="adm-card tm-recipe" aria-label="Recette du modèle">
+            {/* 1. Le modèle d'abord : il décide des plans, des durées et des ingrédients possibles. */}
+            <div className="tm-stage" aria-labelledby="tm-s-model-t" role="group">
+              <div className="tm-stage-h">
+                <span className="tm-stage-n" aria-hidden="true">1</span>
+                <h3 id="tm-s-model-t">Modèle</h3>
+                <small>À choisir d’abord : il décide des plans, des durées et des ingrédients possibles. L’utilisateur ne le change pas.</small>
+              </div>
+              <div className={gen ? 'tm-grid4' : 'tm-grid3'}>
+                <div className="adm-field">
+                  <span id="tm-model-l">Modèle</span>
+                  <Menu items={MODEL_ITEMS} value={current} onChange={pickModel} label="Modèle" menuWidth={340} search="Rechercher un modèle" className="tm-model">
+                    {gen
+                      ? (model ? <><ModelLogo logo={logoFor(model.id)} size={18} /><span className="tm-model-n">{model.name}</span></> : <span className="tm-model-n">Modèle retiré ({draft.modelId})</span>)
+                      : <><Icon name="wand" size={18} /><span className="tm-model-n">{tool?.name ?? draft.genjutsu.tool}</span></>}
+                  </Menu>
                 </div>
-                <FileButton accept={ACCEPT.video} progress={uploading.video} label={draft.videoKey ? 'Remplacer' : 'Déposer'}
-                  onFile={(f) => upload('video', f, 'video', (r) => fileDone.video(f, r))} />
+                {gen && model?.caps.resolutions && (
+                  <label className="adm-field">
+                    <span>Résolution</span>
+                    <select value={draft.resolution ?? ''} onChange={(e) => set({ resolution: e.target.value || null })}>
+                      <option value="">Par défaut ({model.caps.resolutions[0]})</option>
+                      {model.caps.resolutions.map((r) => <option key={r} value={r}>{r}</option>)}
+                    </select>
+                  </label>
+                )}
+                {gen && model?.caps.ratios && (
+                  <label className="adm-field">
+                    <span>Format</span>
+                    <select value={draft.ratio ?? ''} onChange={(e) => set({ ratio: e.target.value || null })}>
+                      <option value="">Au choix de l’utilisateur</option>
+                      {model.caps.ratios.map((r) => <option key={r} value={r}>{r === 'auto' ? 'Auto' : r}</option>)}
+                    </select>
+                  </label>
+                )}
+                {gen && soundChoice(model) && (
+                  <label className="adm-check tm-sound"><input type="checkbox" checked={draft.sound} onChange={(e) => set({ sound: e.target.checked })} />Avec le son</label>
+                )}
+                {!gen && <GenjutsuSettings g={draft.genjutsu} setG={setG} ratio={draft.ratio} onRatio={(ratio) => set({ ratio })} measured={Boolean(fileOf('source', draft.genjutsu.sourceKey)?.measured)} />}
               </div>
-            </section>
-          ) : (
-            <section className="adm-card tm-sec" aria-labelledby="tm-f-t">
-              <h3 id="tm-f-t">Fichiers du modèle</h3>
-              <div className="tm-tri">
-                {GENJUTSU_FILES.map((x) => {
-                  const key = x.slot === 'source' ? draft.genjutsu.sourceKey : x.slot === 'photo' ? draft.photoKey : draft.videoKey
-                  const url = x.slot === 'source' ? draft.genjutsu.source : x.slot === 'photo' ? draft.photo : draft.video
-                  const busy = uploading[x.slot]
-                  return (
-                    <div key={x.slot} className="tm-tri-c">
-                      <DropTile icon={x.icon} label={x.label} accept={x.accept}
-                        asset={key ? { id: `tpl-${x.slot}`, kind: x.kind, name: fileOf(x.slot, key)?.name ?? fileName(key), url } : null}
-                        onFile={(f) => { if (!f) fileClear[x.slot]() }}
-                        upload={{ busy: Boolean(busy), progress: busy ?? null, onCancel: () => cancelUpload(x.slot), onFile: (f) => upload(x.slot, f, x.slot, (r) => fileDone[x.slot](f, r)) }} />
-                      <span className="tm-note">{busy ? busy.name : x.note}</span>
-                    </div>
-                  )
-                })}
+              <div className="tm-capline">
+                {gen && model && (
+                  <ul className="tm-caps" aria-label={`Ce que ${model.name} permet`}>
+                    {capChips(model).map((c) => <li key={c.label} className={`tm-cap${c.off ? ' off' : ' on'}`}>{c.off && <span className="sr">Non : </span>}{c.label}</li>)}
+                  </ul>
+                )}
+                <span className="tm-price">Prix <b>{price ? caurisLabel(price.total) : '— cauris'}</b></span>
               </div>
-            </section>
-          )}
+              {gen && model && framesRefsWarning(model, draft.inputs) && (
+                <p className="tm-warn-box" role="note"><Icon name="alert" size={16} />{model.name} ne combine pas les images de début et de fin avec des références : retirez les unes ou les autres avant de publier.</p>
+              )}
+            </div>
 
-          <section className="adm-card tm-sec" aria-labelledby="tm-p-t">
-            <h3 id="tm-p-t">Présentation</h3>
+            {/* 2. Les ingrédients : les fichiers qui ont servi à faire la vidéo, fixes, à fournir par l'utilisateur ou générés. */}
+            <div className="tm-stage" id="tm-s-ing" aria-labelledby="tm-s-ing-t" role="group">
+              <div className="tm-stage-h">
+                <span className="tm-stage-n" aria-hidden="true">2</span>
+                <h3 id="tm-s-ing-t">Ingrédients</h3>
+                <small>{gen ? 'Les fichiers qui ont servi à faire la vidéo. « À fournir » : l’utilisateur met le sien ; « Générée » : faite par Krea 3.' : 'La vidéo source, puis une photo par rôle, à fournir par l’utilisateur.'}</small>
+              </div>
+              {gen
+                ? (steps
+                  ? <TemplateInputs bare model={model} inputs={draft.inputs} onChange={(inputs) => set({ inputs })}
+                    onPatch={(idx, patch) => setDraft((d) => ({ ...d, inputs: patchInput(d.inputs, idx, patch) }))} upload={upload} uploading={uploading} onCancel={cancelUpload} />
+                  : <p className="tm-note">{model ? `${model.name} ne prend que du texte : pas d’ingrédient.` : 'Choisissez un modèle du catalogue.'}</p>)
+                : (
+                  <>
+                    <div className="tm-tri">
+                      {GENJUTSU_FILES.filter((x) => x.slot !== 'video').map((x) => {
+                        const key = x.slot === 'source' ? draft.genjutsu.sourceKey : draft.photoKey
+                        const url = x.slot === 'source' ? draft.genjutsu.source : draft.photo
+                        const busy = uploading[x.slot]
+                        return (
+                          <div key={x.slot} className="tm-tri-c">
+                            <DropTile icon={x.icon} label={x.label} accept={x.accept}
+                              asset={key ? { id: `tpl-${x.slot}`, kind: x.kind, name: fileOf(x.slot, key)?.name ?? fileName(key), url } : null}
+                              onFile={(f) => { if (!f) fileClear[x.slot]() }}
+                              upload={{ busy: Boolean(busy), progress: busy ?? null, onCancel: () => cancelUpload(x.slot), onFile: (f) => upload(x.slot, f, x.slot, (r) => fileDone[x.slot](f, r)) }} />
+                            <span className="tm-note">{busy ? busy.name : x.note}</span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                    <Roles bare roles={draft.genjutsu.roles} onChange={(roles) => setG({ roles })} />
+                  </>
+                )}
+            </div>
+
+            {/* 3. La consigne : les plans du générateur (comme dans le studio), ou la consigne Genjutsu. */}
+            <div className="tm-stage" id="tm-s-plans" aria-labelledby={gen ? 'tm-pl-t' : 'tm-s-gp-t'} role="group">
+              <div className="tm-stage-h">
+                <span className="tm-stage-n" aria-hidden="true">3</span>
+                {gen ? <h3 className="tm-stage-t" aria-hidden="true">Consigne</h3> : <h3 id="tm-s-gp-t">Consigne</h3>}
+                <small>{gen ? 'Tapez @ pour citer un ingrédient. Plusieurs plans si le modèle sait les enchaîner.' : 'Envoyée à Genjutsu ; reste sur le serveur.'}</small>
+              </div>
+              {gen
+                ? <Plans bare model={model} plans={draft.plans} inputs={draft.inputs} onChange={(plans) => set({ plans })} />
+                : (
+                  <label className="adm-field">
+                    <span className="sr">Consigne envoyée à Genjutsu</span>
+                    <textarea value={draft.genjutsu.prompt} maxLength={GENJUTSU_LIMITS.prompt} onChange={(e) => setG({ prompt: e.target.value })} placeholder="Ex. : Personne A au centre, personne B à droite. Garder le décor." />
+                    <small className="tm-note">L’utilisateur ne la voit jamais.</small>
+                  </label>
+                )}
+            </div>
+          </section>
+        </div>
+
+        <aside className="tm-side" aria-label="Résultat et publication">
+          <section className="adm-card tm-sec" aria-labelledby="tm-a-t">
+            <h3 id="tm-a-t"><span className="tm-stage-n eq" aria-hidden="true">=</span>Résultat <small>comme dans Modèles</small></h3>
+            <div className="tm-prev" aria-busy={Boolean(busyVideo)}>
+              {draft.video ? <video src={draft.video} muted loop playsInline autoPlay preload="metadata" aria-hidden="true" /> : <span className="tm-prev-empty"><Icon name="play" size={20} />Aucune vidéo</span>}
+              <span className="pill">{categoryLabel(draft.category)}</span>
+              <div className="tm-prev-t">
+                <b>{draft.name || 'Sans nom'}</b>
+                {draft.blurb && <small>{draft.blurb}</small>}
+                <span className="tm-prev-need">
+                  <span>{needs ? <>Il vous faut : <b>{needs}</b></> : 'Rien à fournir'}</span>
+                  {price && <b className="tm-prev-cost">{caurisLabel(price.total)}</b>}
+                </span>
+              </div>
+            </div>
+            {busyVideo ? <UploadProgress p={busyVideo} onCancel={() => cancelUpload('video')} /> : (
+              <div className="tm-prev-act">
+                <FileButton accept={ACCEPT.video} progress={busyVideo} label={draft.videoKey ? 'Remplacer la vidéo' : 'Déposer la vidéo'}
+                  onFile={(f) => upload('video', f, 'video', (r) => fileDone.video(f, r))} />
+                <span className="tm-note">{videoFile ? `${videoFile.name} · ${megabytes(videoFile.size)}` : 'Fichier déjà léger (20 Mo au plus) : il n’est pas recompressé.'}</span>
+              </div>
+            )}
+            {price && price.lines.length > 1 && <dl className="tm-kv">{price.lines.map((l) => <div key={l.label}><dt>{l.label}</dt><dd>{cauris(l.cost)}</dd></div>)}</dl>}
             <label className="adm-field"><span>Nom</span><input value={draft.name} maxLength={NAME_MAX} onChange={(e) => set({ name: e.target.value })} /></label>
             <label className="adm-field">
               <span>Phrase au survol <small>({draft.blurb.length}/{BLURB_MAX})</small></span>
               <input value={draft.blurb} maxLength={BLURB_MAX} onChange={(e) => set({ blurb: e.target.value })} placeholder="Ex. : Ta bouteille surgit d’une vague de glaçons." />
             </label>
-            <CategoryField value={draft.category} options={categoryOptions(others, draft.category)} onChange={(category) => set({ category })} />
-          </section>
-
-          <section className="adm-card tm-sec" aria-labelledby="tm-m-t">
-            <div className="tm-sec-h">
-              <h3 id="tm-m-t">Modèle et réglages</h3>
-              <div className="adm-seg tm-kind" role="radiogroup" aria-label="Fabrication">
-                <button type="button" role="radio" aria-checked={gen} onClick={() => set({ kind: 'generator' })}>Générateur vidéo</button>
-                <button type="button" role="radio" aria-checked={!gen} onClick={() => set({ kind: 'genjutsu' })}>Genjutsu</button>
-              </div>
-            </div>
-            {gen ? (
-              <>
-                <div className="tm-grid3">
-                  <div className="adm-field">
-                    <span id="tm-model-l">Modèle</span>
-                    <Menu items={MODEL_ITEMS} value={draft.modelId} onChange={changeModel} label="Modèle vidéo" menuWidth={340} search="Rechercher un modèle" className="tm-model">
-                      {model ? <><ModelLogo logo={logoFor(model.id)} size={18} /><span className="tm-model-n">{model.name}</span></>
-                        : <span className="tm-model-n">Modèle retiré ({draft.modelId})</span>}
-                    </Menu>
-                  </div>
-                  {model?.caps.resolutions && (
-                    <label className="adm-field">
-                      <span>Résolution</span>
-                      <select value={draft.resolution ?? ''} onChange={(e) => set({ resolution: e.target.value || null })}>
-                        <option value="">Par défaut ({model.caps.resolutions[0]})</option>
-                        {model.caps.resolutions.map((r) => <option key={r} value={r}>{r}</option>)}
-                      </select>
-                    </label>
-                  )}
-                  {model?.caps.ratios && (
-                    <label className="adm-field">
-                      <span>Format</span>
-                      <select value={draft.ratio ?? ''} onChange={(e) => set({ ratio: e.target.value || null })}>
-                        <option value="">Au choix de l’utilisateur</option>
-                        {model.caps.ratios.map((r) => <option key={r} value={r}>{r === 'auto' ? 'Auto' : r}</option>)}
-                      </select>
-                    </label>
-                  )}
-                </div>
-                {model && (
-                  <ul className="tm-caps" aria-label="Ce que le modèle accepte">
-                    {capChips(model).map((c) => <li key={c.label} className={`tm-cap${c.off ? ' off' : ''}`}>{c.off && <span className="sr">Non : </span>}{c.label}</li>)}
-                  </ul>
-                )}
-                {model && framesRefsWarning(model, draft.inputs) && (
-                  <p className="tm-warn-box" role="note"><Icon name="alert" size={16} />{model.name} ne combine pas les images de début et de fin avec des références : retirez les unes ou les autres avant de publier.</p>
-                )}
-                {soundChoice(model) && (
-                  <label className="adm-check"><input type="checkbox" checked={draft.sound} onChange={(e) => set({ sound: e.target.checked })} />Avec le son</label>
-                )}
-              </>
-            ) : (
-              <GenjutsuFields g={draft.genjutsu} setG={setG} ratio={draft.ratio} onRatio={(ratio) => set({ ratio })} measured={Boolean(fileOf('source', draft.genjutsu.sourceKey)?.measured)} />
-            )}
-          </section>
-
-          {gen && !steps && <Plans model={model} plans={draft.plans} inputs={draft.inputs} onChange={(plans) => set({ plans })} />}
-          {steps && (
-            <Stepper ref={stepper} step={step} onStep={setStep} counts={counts}>
-              <TemplateInputs bare model={model} inputs={draft.inputs} onChange={(inputs) => set({ inputs })}
-                onPatch={(idx, patch) => setDraft((d) => ({ ...d, inputs: patchInput(d.inputs, idx, patch) }))} upload={upload} uploading={uploading} onCancel={cancelUpload} />
-              <Plans bare model={model} plans={draft.plans} inputs={draft.inputs} onChange={(plans) => set({ plans })} />
-            </Stepper>
-          )}
-          {!gen && <Roles roles={draft.genjutsu.roles} onChange={(roles) => setG({ roles })} />}
-        </div>
-
-        <aside className="tm-side" aria-label="Aperçu et publication">
-          <section className="adm-card tm-sec" aria-labelledby="tm-a-t">
-            <h3 id="tm-a-t">Aperçu <small>comme dans Modèles</small></h3>
-            <div className="tm-prev">
-              {draft.video && <video src={draft.video} muted loop playsInline autoPlay preload="metadata" aria-hidden="true" />}
-              <span className="pill">{categoryLabel(draft.category)}</span>
-              <b>{draft.name || 'Sans nom'}</b>
-              {draft.blurb && <small>{draft.blurb}</small>}
-            </div>
-          </section>
-
-          <section className="adm-card tm-sec" aria-labelledby="tm-u-t">
-            <h3 id="tm-u-t">Ce que l’utilisateur fournit</h3>
-            <dl className="tm-kv">{userNeeds(draft).map((r) => <div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}</dl>
-          </section>
-
-          <section className="adm-card tm-sec" aria-labelledby="tm-c-t">
-            <h3 id="tm-c-t">Prix pour l’utilisateur</h3>
-            {price ? (
-              <>
-                <p className="tm-big">{caurisLabel(price.total)}</p>
-                <dl className="tm-kv">{price.lines.map((l) => <div key={l.label}><dt>{l.label}</dt><dd>{cauris(l.cost)}</dd></div>)}</dl>
-                <p className="tm-note">Calculé avec le catalogue, comme à la génération : il suit les changements de prix.</p>
-              </>
-            ) : <p className="tm-note">— cauris : choisissez un modèle du catalogue et une durée.</p>}
           </section>
 
           <section className="adm-card tm-sec" aria-labelledby="tm-pub-t">
-            <h3 id="tm-pub-t">Publication</h3>
-            <Switch on={t.published} busy={publishing} disabled={dirty || (!t.published && issues.length > 0)} onToggle={() => publish(!t.published)} label={draft.name} />
-            {dirty && <p className="tm-note">Enregistrez d’abord vos changements pour publier ou retirer le modèle.</p>}
-            {issues.length > 0
-              ? <ul className="tm-issues" aria-label="À corriger avant de publier">{issues.map((i, n) => {
-                const k = steps ? EDITOR_STEPS.findIndex((x) => x.id === issueStep(i)) : -1
-                return <li key={n}>{k < 0 ? issueText(i, shownInputs)
-                  : <button type="button" className="tm-issue-go" onClick={() => goStep(k)} title={`Aller à l’étape ${EDITOR_STEPS[k].label}`}>{issueText(i, shownInputs)}</button>}</li>
-              })}</ul>
-              : <p className="tm-note">Rien à corriger.</p>}
-            <Link className="adm-btn" to={`/cinema?tpl=${encodeURIComponent(id)}`}>Essayer sur mon compte</Link>
-            {dirty && <p className="tm-note">L’essai utilise la version enregistrée.</p>}
-            <button type="button" className="adm-btn primary" onClick={save} disabled={saving || !dirty}>{saving ? 'Enregistrement…' : dirty ? 'Enregistrer' : 'Enregistré'}</button>
+            <h3 id="tm-pub-t">Prêt à publier ?</h3>
+            <ul className="tm-check" aria-label="Avant de publier">
+              <li className={dirty ? 'no' : 'ok'}>{dirty ? 'Changements à enregistrer' : 'Tout est enregistré'}</li>
+              {issues.length === 0 && <li className="ok">Rien à corriger</li>}
+              {issues.map((i, n) => (
+                <li key={n} className="no">{issueStep(i)
+                  ? <button type="button" className="tm-issue-go" onClick={() => goIssue(i)}>{issueText(i, shownInputs)}</button>
+                  : issueText(i, shownInputs)}</li>
+              ))}
+            </ul>
+            {dirty && <p className="tm-note">« Essayer sur mon compte » utilise la version enregistrée.</p>}
             {result && (
               <div className={result.ok ? 'adm-ok' : 'adm-err'} role={result.ok ? 'status' : 'alert'}>
                 <p>{result.message}</p>
@@ -358,47 +367,6 @@ export default function TemplateEditor({ id, onBack }) {
   )
 }
 
-/**
- * Entrées puis Plans, une étape à la fois (comme la fenêtre de recharge) : barre de progression, onglets d'étapes libres (une pastille
- * compte les problèmes de chaque étape), « étape N sur 2 », et Précédent / Suivant au pied. Les deux étapes restent montées (l'une
- * cachée) : le plan affiché, le texte en cours et les envois ne se perdent pas en changeant d'étape.
- */
-const Stepper = forwardRef(function Stepper({ step, onStep, counts, children }, ref) {
-  const onTabKeys = useTabKeys()
-  const tabs = useRef(null)
-  const panels = Children.toArray(children)
-  const last = EDITOR_STEPS.length - 1
-  // Précédent / Suivant disparaissent une fois l'étape changée : le focus passe à l'onglet de la nouvelle étape (sinon il tombe sur la page).
-  const go = (k) => { onStep(k); requestAnimationFrame(() => tabs.current?.querySelector(`#tm-wiz-tab-${EDITOR_STEPS[k].id}`)?.focus()) }
-  return (
-    <section ref={ref} className="adm-card tm-wiz" aria-label="Entrées et plans">
-      <div className="tm-wiz-prog" aria-hidden="true"><i style={{ width: `${((step + 1) / EDITOR_STEPS.length) * 100}%` }} /></div>
-      <div className="tm-wiz-top">
-        <div ref={tabs} className="tm-wiz-tabs" role="tablist" aria-label="Étapes" onKeyDown={onTabKeys}>
-          {EDITOR_STEPS.map((x, k) => {
-            const n = counts?.[x.id] ?? 0
-            return (
-              <button key={x.id} type="button" role="tab" id={`tm-wiz-tab-${x.id}`} aria-controls={`tm-wiz-${x.id}`} aria-selected={k === step} tabIndex={k === step ? 0 : -1}
-                className={`tm-wiz-tab${k === step ? ' on' : ''}${k < step ? ' done' : ''}`} onClick={() => onStep(k)}>
-                <span className="tm-wiz-n" aria-hidden="true">{k + 1}</span>
-                <span className="tm-wiz-l">{x.label}</span>
-                {n > 0 && <span className="tm-wiz-badge"><span aria-hidden="true">{n}</span><span className="sr">, {n} problème{n > 1 ? 's' : ''} à corriger</span></span>}
-              </button>
-            )
-          })}
-        </div>
-        <small className="tm-wiz-of" aria-live="polite">étape {step + 1} sur {EDITOR_STEPS.length}</small>
-      </div>
-      {EDITOR_STEPS.map((x, k) => (
-        <div key={x.id} id={`tm-wiz-${x.id}`} role="tabpanel" aria-labelledby={`tm-wiz-tab-${x.id}`} hidden={k !== step} className="tm-wiz-panel">{panels[k]}</div>
-      ))}
-      <div className="tm-wiz-foot">
-        {step > 0 && <button type="button" className="adm-btn" onClick={() => go(step - 1)}><Icon name="chevL" size={14} />Précédent</button>}
-        {step < last && <button type="button" className="adm-btn primary" onClick={() => go(step + 1)}>Suivant<Icon name="chevR" size={14} /></button>}
-      </div>
-    </section>
-  )
-})
 
 /** Bouton de dépôt d'un fichier (un champ fichier caché dans un libellé) ; `progress` : envoi en cours ({ sent, total }). */
 function FileButton({ accept, progress, label, onFile }) {
@@ -567,45 +535,32 @@ function Plans({ model, plans, inputs, onChange, bare = false }) {
   )
 }
 
-/** Réglages Genjutsu : outil, durée de la source (mesurée au dépôt, sinon saisie), format, consigne qui reste sur le serveur. */
-function GenjutsuFields({ g, setG, ratio, onRatio, measured }) {
+/** Réglages Genjutsu (cases de la grille du modèle) : durée de la source (mesurée au dépôt, sinon saisie) et format. */
+function GenjutsuSettings({ g, setG, ratio, onRatio, measured }) {
   const ratios = ratio && !GENJUTSU_RATIOS.includes(ratio) ? [ratio, ...GENJUTSU_RATIOS] : GENJUTSU_RATIOS
   return (
     <>
-      <div className="tm-grid3 tm-set">
-        <label className="adm-field">
-          <span>Outil</span>
-          <select value={g.tool} onChange={(e) => setG({ tool: e.target.value })}>
-            {GENJUTSU_TOOLS.map((id) => <option key={id} value={id}>{findTool(id)?.name ?? id}</option>)}
-          </select>
-        </label>
-        <label className="adm-field">
-          <span>Durée de la source (s)</span>
-          <input type="number" min={GENJUTSU_LIMITS.minSecs} max={GENJUTSU_LIMITS.maxSecs} step="0.1" value={g.secs ?? ''} onChange={(e) => setG({ secs: e.target.value === '' ? null : Number(e.target.value) })} />
-          <small className="tm-note">{measured ? 'Mesurée sur la vidéo : fixe le prix.' : `De ${GENJUTSU_LIMITS.minSecs} à ${GENJUTSU_LIMITS.maxSecs} s ; fixe le prix.`}</small>
-        </label>
-        <label className="adm-field">
-          <span>Format</span>
-          <select value={ratio ?? ''} onChange={(e) => onRatio(e.target.value || null)}>
-            <option value="">Non précisé (16:9)</option>
-            {ratios.map((r) => <option key={r} value={r}>{r === 'auto' ? 'Auto' : r}</option>)}
-          </select>
-          <small className="tm-note">Celui de la vidéo source : il règle la carte dans Cinéma.</small>
-        </label>
-      </div>
       <label className="adm-field">
-        <span>Consigne envoyée à Genjutsu</span>
-        <textarea value={g.prompt} maxLength={GENJUTSU_LIMITS.prompt} onChange={(e) => setG({ prompt: e.target.value })} placeholder="Ex. : Personne A au centre, personne B à droite. Garder le décor." />
-        <small className="tm-note">Reste sur le serveur : l’utilisateur ne la voit jamais.</small>
+        <span>Durée de la source (s)</span>
+        <input type="number" min={GENJUTSU_LIMITS.minSecs} max={GENJUTSU_LIMITS.maxSecs} step="0.1" value={g.secs ?? ''} onChange={(e) => setG({ secs: e.target.value === '' ? null : Number(e.target.value) })} />
+        <small className="tm-note">{measured ? 'Mesurée sur la vidéo : fixe le prix.' : `De ${GENJUTSU_LIMITS.minSecs} à ${GENJUTSU_LIMITS.maxSecs} s ; fixe le prix.`}</small>
+      </label>
+      <label className="adm-field">
+        <span>Format</span>
+        <select value={ratio ?? ''} onChange={(e) => onRatio(e.target.value || null)}>
+          <option value="">Non précisé (16:9)</option>
+          {ratios.map((r) => <option key={r} value={r}>{r === 'auto' ? 'Auto' : r}</option>)}
+        </select>
+        <small className="tm-note">Celui de la vidéo source.</small>
       </label>
     </>
   )
 }
 
 /** Photos demandées (Genjutsu) : un rôle par photo, dans l'ordre que la consigne désigne. */
-function Roles({ roles, onChange }) {
+function Roles({ roles, onChange, bare = false }) {
   return (
-    <section className="adm-card tm-sec" aria-labelledby="tm-r-t">
+    <section className={`${bare ? '' : 'adm-card '}tm-sec`} aria-labelledby="tm-r-t">
       <h3 id="tm-r-t">Photos demandées <small>une par rôle, dans cet ordre</small></h3>
       {roles.map((r, n) => (
         <div key={n} className="tm-role">

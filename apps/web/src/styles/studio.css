@@ -220,6 +220,7 @@
 .cx-vt-over p{margin:0;font-size:13.5px;line-height:1.4;color:rgba(255,255,255,.82)}
 .cx-vt-over button{display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;margin-top:8px;border:0;border-radius:12px;background:#fff;color:#111;font-size:15px;font-weight:700;cursor:pointer}
 .cx-vt-over button:hover{background:#eee}
+.cx-vt-need{font-size:12.5px;line-height:1.35;color:rgba(255,255,255,.82)}.cx-vt-need b{color:#fff;font-weight:600}
 .cx-vt-price{font-weight:600;font-size:13px;opacity:.7}
 @container (max-height:210px){.cx-vt-over p{display:none}.cx-vt-over{padding:12px;gap:4px}.cx-vt-over h3{font-size:15px}.cx-vt-over button{min-height:38px;margin-top:4px}}
 @media (hover:none){.cx-vt-over{opacity:1}.cx-vt .cx-by{display:none}}
@@ -356,3 +357,26 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
 /* Menu du compte, solde illisible : bouton pour le relire, à côté de « Recharger ». */
 .cx-am-retry{flex:none;display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:999px;background:var(--card);color:var(--danger-ink);cursor:pointer}
 .cx-am-retry:hover,.cx-am-retry:focus-visible{background:var(--edge)}
+
+/* Onglet Modèles : bandeau d'accueil, rangées par catégorie (cartes de même hauteur, qui défilent de côté), catégorie ouverte. */
+.cx-tban{position:relative;display:flex;align-items:flex-start;gap:12px;padding:18px 48px 18px 20px;border-radius:18px;background:linear-gradient(120deg,var(--lime-tint),var(--field));border:1px solid var(--line-soft)}
+.cx-tban h2{margin:0 0 4px;font-size:18px;font-weight:700}
+.cx-tban p{margin:0;max-width:62ch;font-size:14px;line-height:1.45;color:var(--ink-2)}
+.cx-tban-x{position:absolute;top:10px;right:10px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--ink-3);cursor:pointer}
+.cx-tban-x:hover{background:var(--fill);color:var(--ink)}
+.cx-tban-x:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.cx-sec-h h2 small{margin-left:4px;font-size:14px;font-weight:500;color:var(--ink-3)}
+.cx-vrow{display:flex;gap:12px;margin:0;padding:0 0 6px;list-style:none;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.cx-vrow>.cx-vt{flex:none;height:300px;scroll-snap-align:start}
+.cx-tcat{justify-content:flex-start}
+.cx-tcat .cx-all{padding-left:0;color:var(--ink-3)}
+.cx-tcat h2{margin-left:auto}
+@media (max-width:640px){.cx-vrow>.cx-vt{height:240px}.cx-tban{padding:16px 44px 16px 16px}}
+/* En rangée, la carte montre toujours son titre, ce qu'il faut fournir et le bouton : on compare d'un coup d'œil, sans survoler. */
+.cx-vrow .cx-vt-over{opacity:1;background:linear-gradient(to top,rgba(0,0,0,.82),rgba(0,0,0,.2) 55%,transparent)}
+.cx-vrow .cx-vt-over p{display:none}
+.cx-vrow>.cx-vt{height:320px}
+.cx-vrow .cx-vt-over{padding:12px}
+.cx-vrow .cx-vt-over button{flex-direction:column;align-items:center;gap:0;min-height:46px;padding:6px 8px;font-size:14px;line-height:1.2;white-space:nowrap}
+.cx-vrow .cx-vt-over .cx-vt-price{font-size:12px}
+@media (max-width:640px){.cx-vrow>.cx-vt{height:260px}}

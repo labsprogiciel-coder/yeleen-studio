@@ -109,6 +109,16 @@ export function todoText(t) {
   return `À ajouter dans le panneau : ${list}${gen ? ' ; créez ensuite l’image' : ''}, puis générez.`
 }
 
+/** Ce que l'utilisateur fournit, en mots courts pour une carte (« Votre photo », « 2 photos »…) ; [] s'il n'a rien à fournir. */
+export function needsShort(t) {
+  if (t.genjutsu) {
+    const n = t.genjutsu.roles?.length ?? 1
+    return [t.genjutsu.tool === 'object-swap' ? 'La photo du produit' : n > 1 ? `${n} photos` : 'Votre photo']
+  }
+  const inputs = tplInputs(t)
+  return inputs.filter((i) => i.mode === 'user' && !i.optional).map((i) => inputTitle(i, inputs))
+}
+
 /** Identifiant demandé par le lien (`?tpl=<id>`), ou null. */
 export const tplParam = (search) => {
   const id = new URLSearchParams(search ?? '').get('tpl')

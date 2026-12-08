@@ -3,13 +3,13 @@ import useTabKeys from '../../lib/useTabKeys.js'
 import { TAB_LABEL, TOOLS, toolById } from './tools.js'
 
 /**
- * Panneau gauche : les onglets (Image, Vidéo, Modèles), puis la liste des outils de l'onglet, ou l'outil ouvert avec son
- * en-tête (retour aux outils) et son formulaire (`children`). Les vidéos à refaire (`videoTemplates` : leur nombre) n'y ont qu'une
- * ligne, en tête de l'onglet Modèles : leur liste s'allonge, elle s'affiche dans la zone principale.
+ * Panneau gauche : les onglets (Image, Vidéo…), puis la liste des outils de l'onglet, ou l'outil ouvert avec son en-tête (retour aux
+ * outils) et son formulaire (`children`). Les modèles se choisissent dans la zone principale (onglet Modèles) : l'onglet « Modèles » ne
+ * paraît ici que lorsqu'un modèle y est ouvert, pour son formulaire.
  */
-export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, videoTemplates = 0, children }) {
+export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, children }) {
   const onTabKeys = useTabKeys()
-  const tabs = Object.keys(TOOLS)
+  const tabs = Object.keys(TOOLS).filter((t) => t !== 'recipe' || tab === 'recipe')
   const open = tool ? toolById(tool) : null
   return (
     <aside className="cx-panel" id="cx-outils" aria-label="Outils" tabIndex={-1}>
@@ -35,14 +35,6 @@ export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, video
           </>
         ) : (
           <ul className="cx-list" aria-label={`Outils ${TAB_LABEL[tab]}`}>
-            {tab === 'recipe' && videoTemplates > 0 && (
-              <li>
-                <button type="button" onClick={onTemplates}>
-                  <span className="cx-li-ic video"><Icon name="film" size={20} /></span>
-                  <span><b>Vidéos à refaire</b><small>{videoTemplates} vidéo{videoTemplates > 1 ? 's' : ''} d’exemple, à refaire avec vos images ou vos mots · Tout voir</small></span>
-                </button>
-              </li>
-            )}
             {TOOLS[tab].map((t) => (
               <li key={t.id}>
                 <button type="button" onClick={() => onTool(t.id)}>

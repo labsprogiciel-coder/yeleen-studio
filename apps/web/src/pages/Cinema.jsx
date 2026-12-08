@@ -123,6 +123,9 @@ export default function Cinema() {
     shieldT.current = setTimeout(() => setShield(false), 500)
   }
   const showTemplates = () => { setView('templates'); setPview('creations') }
+  // La barre latérale : « Modèles » ouvre l'onglet Modèles de la zone principale (on y choisit) ; les autres, leur onglet d'outils.
+  const railTab = (t) => { if (t === 'recipe') return showTemplates(); openTab(t); setView('creations') }
+  const railOn = view === 'templates' || tab === 'recipe' ? 'recipe' : tab
   const mode = tab === 'recipe' ? 'recipe' : tool === 'image' ? 'image' : 'video'
   const [itext, setItext] = useState('') // texte de l'image ; en vidéo, chaque plan porte le sien (s.plans)
   const [error, setError] = useState('')
@@ -571,7 +574,7 @@ export default function Cinema() {
       {/* Pas de barre Plum ici : la barre latérale (Rail) porte le logo, le solde, le thème et le compte. */}
     <div className="cx cn">
       {phone
-        ? <RailDrawer open={menuOpen} onClose={() => setMenuOpen(false)} tab={tab} onTab={openTab} onNew={() => { openTool(null); setView('creations') }} />
+        ? <RailDrawer open={menuOpen} onClose={() => setMenuOpen(false)} tab={railOn} onTab={railTab} onNew={() => { openTool(null); setView('creations') }} />
         : <Rail tab={tab} onTab={openTab} onNew={() => { openTool(null); setView('creations') }} collapsed={railCollapsed} />}
 
       <div className="cx-shell">
@@ -604,7 +607,7 @@ export default function Cinema() {
       )}
 
       <div className={`cx-body${phone ? ` is-${pview}` : ''}`} {...(phone ? { id: 'cx-vue', role: 'tabpanel', 'aria-labelledby': `cx-pv-${pview}` } : {})}>
-      <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates} videoTemplates={templates.length}>
+      <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates}>
       {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" onDone={launched} />}
       {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} onDone={launched} />}
       {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} onTool={openTool} onDone={launched} />}
