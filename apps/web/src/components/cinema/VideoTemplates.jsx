@@ -21,8 +21,11 @@ const STEPS = [
   { icon: 'sparkle', title: '3. Générez', text: 'Payez en cauris' },
 ]
 
-/** Bandeau d'accueil de l'onglet Modèles (planche Modèles) : la promesse et les trois étapes ; se ferme (et reste fermé sur ce navigateur). */
-function Banner() {
+/**
+ * Bandeau d'accueil de l'onglet Modèles (planche Modèles), au-dessus des onglets Créations / Modèles (voir Showcase) : la promesse et les
+ * trois étapes ; se ferme (et reste fermé sur ce navigateur).
+ */
+export function TemplatesBanner() {
   const [closed, setClosed] = useState(() => readFlag(BANNER_KEY))
   if (closed) return null
   return (
@@ -81,7 +84,7 @@ function CategoryRow({ cat, items, onAll, onPick, selectedId }) {
 }
 
 /**
- * Onglet Modèles (planche Modèles) : le bandeau d'accueil, puis une rangée par catégorie (les plus fournies d'abord). « Voir tout »
+ * Onglet Modèles (planche Modèles) : une rangée par catégorie (les plus fournies d'abord). « Voir tout »
  * ouvre la catégorie en grille de tuiles, par pages, avec un retour aux rangées.
  */
 export default function VideoTemplates({ templates, onPick, selectedId = null }) {
@@ -108,7 +111,6 @@ export default function VideoTemplates({ templates, onPick, selectedId = null })
   }
   return (
     <>
-      <Banner />
       {groups.map(([c, items]) => <CategoryRow key={c ?? ''} cat={c} items={items} onAll={() => open(c)} onPick={onPick} selectedId={selectedId} />)}
     </>
   )
