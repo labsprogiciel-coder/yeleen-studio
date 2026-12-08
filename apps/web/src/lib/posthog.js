@@ -14,6 +14,8 @@
  *   copié. Seule exception du SDK : un attribut `data-ph-capture-attribute-<nom>` serait copié malgré le masque ; le site n'en a
  *   aucun, et `before_send` jette de toute façon toute propriété d'un clic qui n'est pas celle du SDK (`$…`) ;
  * - quelques événements nommés (`track`) : propriétés courtes, jamais une consigne ;
+ * - la première source du visiteur (utm_* et `ref` du premier lien suivi, voir share.js) : `first_utm_*`, `first_ref`, sur ses
+ *   événements et une fois sur son profil ;
  * - les propriétés ajoutées par le SDK : navigateur, système, appareil, taille d'écran, langue, identifiants de visite et de session.
  * Ce qui ne part pas : aucun clic relevé sur l'administration (/admin, où l'on voit e-mails et numéros des autres comptes : exclue
  * de l'autocapture et jetée par `before_send`), ni carte de chaleur ni mesures de performance (web vitals, temps réseau : éteintes
@@ -23,6 +25,7 @@
  * navigateur (choix gardé par le SDK).
  */
 import { posthogOptions } from './telemetry.js'
+import { firstTouch } from './share.js'
 
 const key = import.meta.env.VITE_POSTHOG_KEY
 const host = import.meta.env.VITE_POSTHOG_HOST || 'https://eu.i.posthog.com'
@@ -39,6 +42,8 @@ function load() {
   if (sdk || !key || saveData()) return sdk
   sdk = import('posthog-js').then(({ default: posthog }) => {
     posthog.init(key, posthogOptions(host))
+    const touch = touchProps()
+    if (touch) posthog.register_once(touch) // sur chaque événement de ce navigateur : la première source connue
     apply(posthog)
     return posthog
   }).catch(() => null)
@@ -58,9 +63,19 @@ if (key && !saveData() && typeof window !== 'undefined') {
   else setTimeout(start, 3000)
 }
 
+/** Première source du visiteur (lib/share.js), en propriétés PostHog : `first_utm_source`, …, `first_ref`. */
+function touchProps() {
+  const t = firstTouch()
+  if (!t) return null
+  const out = {}
+  for (const k of ['source', 'medium', 'campaign', 'content']) if (t[k]) out[`first_utm_${k}`] = t[k]
+  if (t.ref) out.first_ref = t.ref
+  return Object.keys(out).length ? out : null
+}
+
 function apply(posthog) {
   if (user === undefined) return
-  if (user) { posthog.identify(user); known = true } else if (known) { posthog.reset(); known = false }
+  if (user) { posthog.identify(user, undefined, touchProps() ?? undefined); known = true } // `$set_once` : la source reste celle de l'inscription else if (known) { posthog.reset(); known = false }
 }
 
 /** Compte connecté (ou null) : seul son identifiant Clerk est envoyé. Gardé jusqu'au chargement du SDK, qui l'applique alors. */

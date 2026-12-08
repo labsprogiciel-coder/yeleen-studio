@@ -22,6 +22,7 @@ import { higgsfieldClient } from './higgsfield.js'
 import { serveFile, uploadKey } from './storage.js'
 import { newReference, recheckTopup, topupView } from './topups.js'
 import { avatarUrl, ensureUser, getUser, markWelcomed } from './users.js'
+import { hasPaid, recordSource, referralCode, sourceOf } from './share.js'
 import { adminApp, admins, isAdmin } from './admin.js'
 import { templateUploadApp } from './adminTemplates.js'
 
@@ -144,6 +145,22 @@ app.get('/me', async (c) => {
   const user = await getUser(c.env.DB, accountId(c))
   if (!user) return c.json({ error: 'not_found' }, 404)
   return c.json({ ...user, balance: (await call(c, '/balance')).balance, blocked: Boolean((await call(c, '/blocked')).blocked) })
+})
+
+// Partage (voir share.js) : mon code de partage (pour les liens `?ref=`) et le filigrane de mes exports (tant qu'aucune recharge n'a abouti).
+app.get('/share', async (c) => {
+  if (!c.env.DB) return c.json({ error: 'db_unavailable' }, 503)
+  const id = accountId(c)
+  const [code, paid] = await Promise.all([referralCode(c.env.DB, id), hasPaid(c.env.DB, id)])
+  return c.json({ code, watermark: !paid })
+})
+// Première source du compte (utm_* et `ref` du premier lien suivi, gardés par le navigateur) : une seule fois, peu après l'inscription.
+app.post('/me/source', async (c) => {
+  if (!c.env.DB) return c.json({ error: 'db_unavailable' }, 503)
+  const src = sourceOf(await c.req.json().catch(() => ({})))
+  if (!src) return c.json({ ok: true, recorded: false, reason: 'empty' })
+  const out = await recordSource(c.env.DB, accountId(c), src)
+  return c.json(out, out.ok ? 200 : 404)
 })
 
 // Ma bibliothèque (D1) : fichiers générés gardés dans R2, du plus récent au plus ancien ; `kind`, `before` et `limit` en option.

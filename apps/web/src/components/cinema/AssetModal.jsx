@@ -9,6 +9,7 @@ import { KINDS, useAssets } from '../../lib/assets.jsx'
 import { CATEGORIES, useCatalog } from '../../lib/catalog.jsx'
 import { features } from '../../lib/features.js'
 import { useToast } from '../../lib/toasts.jsx'
+import { useShare } from '../../lib/shareDialog.jsx'
 import useTabKeys from '../../lib/useTabKeys.js'
 import { STYLES, STYLE_CATEGORIES } from '@studio/catalog/styles'
 import { StyleThumb } from '../StyleChip.jsx'
@@ -62,6 +63,7 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
   const browse = !onAdd
   const catalog = useCatalog()
   const toast = useToast()
+  const { openShare } = useShare()
   const onTabKeys = useTabKeys()
   // Sans `onAdd` mais avec `onStyle` (générateur d'images, qui ne prend pas de références) : l'onglet Styles seul.
   const tabs = onStyle && browse ? TABS.filter((t) => t.id === 'styles') : TABS.filter((t) => (t.id !== 'yeleen' || features.catalog) && (t.id !== 'styles' || onStyle))
@@ -154,10 +156,11 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
   }
   const cancelDelete = () => { clearTimeout(undo.timer); restore(); setUndo(null) }
   const act = (a, id) => {
+    if (id === 'share') openShare(a)
     if (id === 'dl') downloadAsset(assetsCtx, a).catch(() => toast('Téléchargement impossible : fichier introuvable.'))
     if (id === 'rm') del(a)
   }
-  const actions = (a) => [{ id: 'dl', title: 'Télécharger', icon: 'download' }, ...(a.source === 'yeleen' ? [] : [{ id: 'rm', title: 'Supprimer', icon: 'trash' }])]
+  const actions = (a) => [...(a.source === 'yeleen' ? [] : [{ id: 'share', title: 'Partager', icon: 'share' }]), { id: 'dl', title: 'Télécharger', icon: 'download' }, ...(a.source === 'yeleen' ? [] : [{ id: 'rm', title: 'Supprimer', icon: 'trash' }])]
 
   const empty = tab === 'yeleen'
     ? (catalog.status === 'loading' ? 'Chargement de la bibliothèque Qreativ…' : catalog.status === 'error' ? null : 'Rien dans cette catégorie pour l’instant.')
