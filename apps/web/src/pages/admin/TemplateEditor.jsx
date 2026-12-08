@@ -296,7 +296,7 @@ export default function TemplateEditor({ id, onBack }) {
               <div className="tm-stage-h">
                 <span className="tm-stage-n" aria-hidden="true">3</span>
                 {gen ? <h3 className="tm-stage-t" aria-hidden="true">Consigne</h3> : <h3 id="tm-s-gp-t">Consigne</h3>}
-                <small>{gen ? 'Tapez @ pour citer un ingrédient. Plusieurs plans si le modèle sait les enchaîner.' : 'Envoyée à Genjutsu ; reste sur le serveur.'}</small>
+                <small>{gen ? 'Visible par l’utilisateur. Tapez @ pour citer un ingrédient ; plusieurs plans si le modèle sait les enchaîner.' : 'Envoyée à Genjutsu ; reste sur le serveur.'}</small>
               </div>
               {gen
                 ? <Plans bare model={model} plans={draft.plans} inputs={draft.inputs} onChange={(plans) => set({ plans })} />
@@ -486,7 +486,7 @@ function Plans({ model, plans, inputs, onChange, bare = false }) {
   const durs = durationsFor(model, cur.dur)
   return (
     <section className={`${bare ? '' : 'adm-card '}tm-sec tm-plans`} aria-labelledby="tm-pl-t">
-      {cites.length > 0 && (
+      {!bare && cites.length > 0 && (
         <div className="ep-tiles tm-cites" aria-label="Entrées à citer dans le plan">
           {cites.map((x) => (x.input.url
             ? <RefTile key={x.idx} asset={pseudoAsset(x.input, x.title)} token={x.token} onCite={() => area.current?.insertAt(x.token)} />
@@ -523,8 +523,8 @@ function Plans({ model, plans, inputs, onChange, bare = false }) {
           items={items}
           pattern={TOKEN_PATTERN}
           isRef={(t) => known.has(t)}
-          emptyHint="Ajoutez une entrée pour pouvoir la citer ici."
-          placeholder={s.multi ? `Ce qui se passe dans le plan ${active + 1}. Tapez @ pour citer une entrée.` : 'Ce qui se passe dans la vidéo. Tapez @ pour citer une entrée.'}
+          emptyHint="Ajoutez un ingrédient pour pouvoir le citer ici."
+          placeholder={s.multi ? `Ce qui se passe dans le plan ${active + 1}. Tapez @ pour citer un ingrédient.` : 'Ce qui se passe dans la vidéo. Tapez @ pour citer un ingrédient.'}
           aria-label={s.multi ? `Plan ${active + 1}` : 'Plan'}
           maxLength={2000}
           rows={4}
