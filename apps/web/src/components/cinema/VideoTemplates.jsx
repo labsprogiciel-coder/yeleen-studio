@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../lib/icons.jsx'
 import { Amount } from '../Cauri.jsx'
 import { categoryLabel, templateCost } from '../../lib/templates.js'
@@ -42,12 +42,15 @@ export function TemplatesBanner() {
 
 /**
  * Tuile d'une vidéo à refaire, dans la grille de l'onglet Modèles et l'aperçu de Créations (planche Modèles) : la vidéo dans un cadre de hauteur fixe
- * (première image au repos, lue sans le son au survol ou au focus) et son prix en pastille ; ni titre ni description
+ * (première image au repos, lue sans le son au survol ou au focus) et son prix en pastille ; avec `natural` (grille de l'onglet Modèles, en mosaïque), le cadre garde le format de la vidéo au lieu
+ * d'une hauteur fixe ; ni titre ni description
  * sous la vidéo (le nom reste lu par les lecteurs d'écran). Toute la vidéo est le
  * bouton « Utiliser ce modèle » : au survol (et sur la tuile choisie), un voile le dit avec ce qu'il faut fournir.
  */
-export function TemplateTile({ t, onPick, selected = false }) {
+export function TemplateTile({ t, onPick, selected = false, natural = false, onRatio }) {
   const v = useRef(null)
+  const [real, setReal] = useState(null) // proportions lues sur la vidéo (format « auto » ou mal renseigné)
+  const meta = (e) => { const { videoWidth: w, videoHeight: h } = e.currentTarget; if (natural && w && h) { setReal(`${w} / ${h}`); onRatio?.(t.id, h / w) } }
   const play = () => { const el = v.current; if (el && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) el.play().catch(() => {}) }
   const stop = () => { const el = v.current; if (el) { el.pause(); el.currentTime = 0.1 } }
   const needs = needsShort(t)
@@ -55,9 +58,9 @@ export function TemplateTile({ t, onPick, selected = false }) {
   const id = `cx-tt-${t.id}`
   return (
     <li className={`cx-tt${selected ? ' on' : ''}`}>
-      <button type="button" className="cx-tt-v" onClick={() => onPick(t)} onMouseEnter={play} onMouseLeave={stop} onFocus={play} onBlur={stop}
+      <button type="button" className="cx-tt-v" style={natural ? { aspectRatio: real ?? aspect(t.ratio) } : undefined} onClick={() => onPick(t)} onMouseEnter={play} onMouseLeave={stop} onFocus={play} onBlur={stop}
         aria-pressed={selected} aria-describedby={id} aria-label={`${selected ? 'Sélectionnée' : 'Utiliser ce modèle'} : ${t.name}`}>
-        <video ref={v} src={`${t.video}#t=0.1`} muted loop playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />
+        <video ref={v} src={`${t.video}#t=0.1`} muted loop playsInline preload="metadata" aria-hidden="true" tabIndex={-1} onLoadedMetadata={meta} />
         <span className="cx-tt-price"><Amount n={templateCost(t)} /></span>
         <span className="cx-tt-over" aria-hidden="true">
           <span>Il vous faut : <b>{needText}</b></span>
@@ -69,8 +72,35 @@ export function TemplateTile({ t, onPick, selected = false }) {
   )
 }
 
+/** Nombre de colonnes de la mosaïque d'après la largeur de son conteneur (4, ou 2 sous 720 px). */
+function useCols(ref) {
+  const [n, setN] = useState(4)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(([e]) => setN(e.contentRect.width < 720 ? 2 : 4))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ref])
+  return n
+}
+
 /**
- * Onglet Modèles (planche Modèles) : une seule grille de tuiles, sans titre de catégorie. Au-dessus, des filtres en onglets
+ * Répartit les tuiles en `n` colonnes, chacune dans la plus courte, dans l'ordre de la liste. Hauteur relative d'une tuile : celle lue
+ * sur sa vidéo (`seen`, par id) ou, en attendant, celle du format annoncé.
+ */
+export function splitCols(list, n, seen = {}) {
+  const cols = Array.from({ length: n }, () => ({ h: 0, items: [] }))
+  for (const t of list) {
+    const [w, h] = dims(t.ratio)
+    const c = cols.reduce((a, b) => (b.h < a.h ? b : a))
+    c.items.push(t); c.h += seen[t.id] ?? h / w
+  }
+  return cols.map((c) => c.items)
+}
+
+/**
+ * Onglet Modèles (planche Modèles) : une seule grille de tuiles en mosaïque (chaque vidéo à son format), sans titre de catégorie. Au-dessus, des filtres en onglets
  * (« Tous », puis les catégories, les plus fournies d'abord) ; « Voir plus » montre la page suivante.
  */
 export default function VideoTemplates({ templates, onPick, selectedId = null }) {
@@ -84,9 +114,13 @@ export default function VideoTemplates({ templates, onPick, selectedId = null })
   const pick = (c) => { setCat(c); setShown(PAGE) }
   const active = cat === undefined || cats.includes(cat) ? cat : undefined
   const list = active === undefined ? templates : templates.filter((t) => (t.category ?? null) === active)
+  const box = useRef(null)
+  const [seen, setSeen] = useState({}) // hauteurs relatives lues sur les vidéos
+  const onRatio = (id, r) => setSeen((m) => (m[id] === r ? m : { ...m, [id]: r }))
+  const cols = splitCols(list.slice(0, shown), useCols(box), seen)
   const tabs = [[undefined, 'Tous'], ...cats.map((c) => [c, categoryLabel(c)])]
   return (
-    <section className="cx-sec cx-tlib" aria-label="Modèles">
+    <section className="cx-sec cx-tlib" aria-label="Modèles" ref={box}>
       {cats.length > 1 && (
         <div className="cx-tfil" role="group" aria-label="Filtrer par catégorie">
           {tabs.map(([c, label]) => (
@@ -94,7 +128,11 @@ export default function VideoTemplates({ templates, onPick, selectedId = null })
           ))}
         </div>
       )}
-      <ul className="cx-tts">{list.slice(0, shown).map((t) => <TemplateTile key={t.id} t={t} onPick={onPick} selected={t.id === selectedId} />)}</ul>
+      <div className="cx-mas">
+        {cols.map((col, i) => (
+          <ul key={i} className="cx-mas-c">{col.map((t) => <TemplateTile key={t.id} t={t} onPick={onPick} selected={t.id === selectedId} natural onRatio={onRatio} />)}</ul>
+        ))}
+      </div>
       {list.length > shown && <button type="button" className="cx-more" onClick={() => setShown((n) => n + PAGE)}>Voir plus</button>}
     </section>
   )
