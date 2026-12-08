@@ -12,7 +12,7 @@
 .ep-tile,.mn-btn.ep-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;height:88px;min-height:0;padding:10px;border:1.5px dashed var(--line-strong);border-radius:12px;background:var(--field) center/cover;color:var(--ink);font-size:12px;font-weight:500;line-height:1.25;cursor:pointer;overflow:hidden;transition:border-color .15s,background-color .15s}
 .ep-tile:hover,.mn-btn.ep-tile:hover{border-color:var(--ink-4);background-color:var(--surface)}
 .ep-tile.has{border-style:solid;border-color:var(--lime)}
-.ep-tile>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.ep-tile>span:not(.ep-lib){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .ep-pick{position:absolute;inset:0;border:0;border-radius:inherit;background:none;cursor:pointer}
 .ep-pick:focus-visible,.ep-add:focus-visible,label.ep-pick:has(:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
 .ep-tile.busy{cursor:progress}.ep-tile.busy .ep-pick{cursor:progress}
