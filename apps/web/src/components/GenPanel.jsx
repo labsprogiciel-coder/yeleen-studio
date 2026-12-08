@@ -388,6 +388,8 @@ export function GenerateButton({ price, disabled, error, title, onClick }) {
     return (
       <div className="ep-gen">
         {error && <p className="ep-gerr" role="alert">{error}</p>}
+        {/* Outil bloqué (texte vide, image de départ manquante…) : la raison reste lisible, Recharger reste actif. */}
+        {disabled && title && <p className="ep-gwhy">{title}</p>}
         <div className="ep-short">
           <p className="ep-short-l">
             <span>Solde <b>{jetons(view.balance)}</b> · coût <b>{jetons(price)}</b></span>
