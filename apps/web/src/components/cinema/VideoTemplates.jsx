@@ -8,7 +8,6 @@ const PAGE = 12 // cartes montrées avant « Voir plus »
 /** Proportions de la vidéo (« 9:16 » → [9, 16]) ; 16:9 si le format est « auto » ou inconnu. */
 const dims = (ratio) => (/^\d+:\d+$/.test(ratio ?? '') ? ratio.split(':').map(Number) : [16, 9])
 const aspect = (ratio) => dims(ratio).join(' / ')
-const ROW = 4 // cartes d'une rangée de catégorie (une ligne sur grand écran), avant « Voir tout »
 const BANNER_KEY = 'qv.tpl-banner' // bandeau d'accueil fermé (pour ce navigateur)
 
 /** Lecture et écriture prudentes du stockage du navigateur (navigation privée, données bloquées : on fait sans). */
@@ -42,8 +41,9 @@ export function TemplatesBanner() {
 }
 
 /**
- * Tuile d'une vidéo à refaire, dans les rangées et une catégorie ouverte (planche Modèles) : la vidéo dans un cadre de hauteur fixe
- * (première image au repos, lue sans le son au survol ou au focus), puis le nom, le prix et ce qu'il faut fournir. Toute la vidéo est le
+ * Tuile d'une vidéo à refaire, dans la grille de l'onglet Modèles et l'aperçu de Créations (planche Modèles) : la vidéo dans un cadre de hauteur fixe
+ * (première image au repos, lue sans le son au survol ou au focus) et son prix en pastille ; ni titre ni description
+ * sous la vidéo (le nom reste lu par les lecteurs d'écran). Toute la vidéo est le
  * bouton « Utiliser ce modèle » : au survol (et sur la tuile choisie), un voile le dit avec ce qu'il faut fournir.
  */
 export function TemplateTile({ t, onPick, selected = false }) {
@@ -58,61 +58,45 @@ export function TemplateTile({ t, onPick, selected = false }) {
       <button type="button" className="cx-tt-v" onClick={() => onPick(t)} onMouseEnter={play} onMouseLeave={stop} onFocus={play} onBlur={stop}
         aria-pressed={selected} aria-describedby={id} aria-label={`${selected ? 'Sélectionnée' : 'Utiliser ce modèle'} : ${t.name}`}>
         <video ref={v} src={`${t.video}#t=0.1`} muted loop playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />
+        <span className="cx-tt-price"><Amount n={templateCost(t)} /></span>
         <span className="cx-tt-over" aria-hidden="true">
           <span>Il vous faut : <b>{needText}</b></span>
           <span className="cx-tt-cta">{selected ? 'Sélectionnée' : 'Utiliser ce modèle'}</span>
         </span>
       </button>
-      <div className="cx-tt-t"><b title={t.name}>{t.name}</b><span className="cx-tt-price"><Amount n={templateCost(t)} /></span></div>
-      <small id={id} className="cx-tt-need">{needText}</small>
+      <span id={id} className="sr-only">{needText}</span>
     </li>
   )
 }
 
-/** Une rangée d'une catégorie : son nom, « Voir tout » et ses premières tuiles, sur une ligne. */
-function CategoryRow({ cat, items, onAll, onPick, selectedId }) {
-  const h = `cx-tr-${cat || 'autres'}`
-  return (
-    <section className="cx-sec cx-trow" aria-labelledby={h}>
-      <div className="cx-sec-h">
-        <h2 id={h}>{categoryLabel(cat)}</h2>
-        {items.length > ROW && <button type="button" className="cx-all" onClick={onAll}>Voir tout<Icon name="chevR" size={14} /></button>}
-      </div>
-      <ul className="cx-tts">{items.slice(0, ROW).map((t) => <TemplateTile key={t.id} t={t} onPick={onPick} selected={t.id === selectedId} />)}</ul>
-    </section>
-  )
-}
-
 /**
- * Onglet Modèles (planche Modèles) : une rangée par catégorie (les plus fournies d'abord). « Voir tout »
- * ouvre la catégorie en grille de tuiles, par pages, avec un retour aux rangées.
+ * Onglet Modèles (planche Modèles) : une seule grille de tuiles, sans titre de catégorie. Au-dessus, des filtres en onglets
+ * (« Tous », puis les catégories, les plus fournies d'abord) ; « Voir plus » montre la page suivante.
  */
 export default function VideoTemplates({ templates, onPick, selectedId = null }) {
-  const groups = useMemo(() => {
-    const by = new Map()
-    for (const t of templates) by.set(t.category, [...(by.get(t.category) ?? []), t])
-    return [...by].sort((a, b) => b[1].length - a[1].length)
+  const cats = useMemo(() => {
+    const n = new Map()
+    for (const t of templates) n.set(t.category ?? null, (n.get(t.category ?? null) ?? 0) + 1)
+    return [...n].sort((a, b) => b[1] - a[1]).map(([c]) => c)
   }, [templates])
-  const [cat, setCat] = useState(null)
+  const [cat, setCat] = useState(undefined) // undefined : tous
   const [shown, setShown] = useState(PAGE)
-  const open = (c) => { setCat(c); setShown(PAGE) }
-  const list = cat == null ? [] : templates.filter((t) => t.category === cat)
-  if (cat != null && list.length) {
-    return (
-      <section className="cx-sec" aria-labelledby="cx-vt-h">
-        <div className="cx-sec-h cx-tcat">
-          <button type="button" className="cx-all" onClick={() => setCat(null)}><Icon name="chevL" size={14} />Tous les modèles</button>
-          <h2 id="cx-vt-h">{categoryLabel(cat)} <small>{list.length}</small></h2>
-        </div>
-        <ul className="cx-tts">{list.slice(0, shown).map((t) => <TemplateTile key={t.id} t={t} onPick={onPick} selected={t.id === selectedId} />)}</ul>
-        {list.length > shown && <button type="button" className="cx-more" onClick={() => setShown((n) => n + PAGE)}>Voir plus</button>}
-      </section>
-    )
-  }
+  const pick = (c) => { setCat(c); setShown(PAGE) }
+  const active = cat === undefined || cats.includes(cat) ? cat : undefined
+  const list = active === undefined ? templates : templates.filter((t) => (t.category ?? null) === active)
+  const tabs = [[undefined, 'Tous'], ...cats.map((c) => [c, categoryLabel(c)])]
   return (
-    <>
-      {groups.map(([c, items]) => <CategoryRow key={c ?? ''} cat={c} items={items} onAll={() => open(c)} onPick={onPick} selectedId={selectedId} />)}
-    </>
+    <section className="cx-sec cx-tlib" aria-label="Modèles">
+      {cats.length > 1 && (
+        <div className="cx-tfil" role="group" aria-label="Filtrer par catégorie">
+          {tabs.map(([c, label]) => (
+            <button key={c ?? (c === null ? 'autres' : 'tous')} type="button" aria-pressed={active === c} onClick={() => pick(c)}>{label}</button>
+          ))}
+        </div>
+      )}
+      <ul className="cx-tts">{list.slice(0, shown).map((t) => <TemplateTile key={t.id} t={t} onPick={onPick} selected={t.id === selectedId} />)}</ul>
+      {list.length > shown && <button type="button" className="cx-more" onClick={() => setShown((n) => n + PAGE)}>Voir plus</button>}
+    </section>
   )
 }
 
