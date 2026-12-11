@@ -6,6 +6,7 @@ import { createLaunchGuard, launchKey } from './launchGuard.js'
 import { useAuthState } from './auth.jsx'
 import { api, apiEnabled } from './api.js'
 import { track } from './posthog.js'
+import { VIDEO_MODELS } from '@studio/catalog'
 
 /**
  * Moteur de générations simulé, calqué sur la file d'un fournisseur (fal : IN_QUEUE → IN_PROGRESS → COMPLETED).
@@ -23,6 +24,11 @@ const START_BALANCE = 240
 const cancelPatch = (r) => cancelReply(r, FAILURES)
 const BASE_MS = { image: 6000, video: 18000, audio: 5000, montage: 3000 }
 const LIVE_MS = { image: 16000, video: 90000, audio: 8000 } // durée typique chez le fournisseur : sert à estimer la progression, fal n'en donne pas
+/** Durée typique d'une génération réelle : celle que le modèle vidéo annonce (`renderMins`, Happy Wan : 5 à 15 min), sinon celle du type. */
+const liveMs = (spec) => {
+  const mins = spec.kind === 'video' ? VIDEO_MODELS.find((m) => m.id === spec.live?.modelId)?.renderMins : null
+  return mins ? ((mins[0] + mins[1]) / 2) * 60_000 : LIVE_MS[spec.kind]
+}
 
 export const jetons = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 // En français, « 1 cauri » mais « 2 cauris » (le singulier couvre aussi 1,5).
@@ -251,7 +257,7 @@ export function JobsProvider({ children }) {
       eta: 0,
       live,
       remoteId: null,
-      duration: live ? LIVE_MS[kind] : BASE_MS[kind] * (0.8 + Math.random() * 0.4),
+      duration: live ? liveMs(spec) : BASE_MS[kind] * (0.8 + Math.random() * 0.4),
       failure,
       failAt: moderated ? 4 : 35 + Math.random() * 45,
       steps: STEPS[kind],

@@ -60,6 +60,7 @@
 .ep-gen{position:sticky;bottom:0;margin-top:auto;padding:14px 0 12px;background:linear-gradient(transparent,var(--bg) 28%)}
 .ep-gen .gen{display:flex;justify-content:space-between;padding:0 18px;width:100%}
 .ep-gen .gen span{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.ep-gnote{margin:8px 2px 0;font-size:12.5px;line-height:1.35;color:var(--ink-3);text-align:center} /* sous Générer (durée du rendu) */
 @media (max-width:900px){.ep-gen{position:static}}
 .ep>.mc{flex:none}
 .ep-gwhy{display:none}
