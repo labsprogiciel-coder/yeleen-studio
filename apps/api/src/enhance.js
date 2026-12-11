@@ -1,6 +1,7 @@
 import { IMAGE_MODELS, VIDEO_MODELS, findModel } from '@studio/catalog'
 import { findEditModel } from '@studio/catalog/edit-models'
 import { findWorkflow } from '@studio/catalog/workflows'
+import { ENHANCE_CHARS } from '@studio/catalog/text'
 
 /**
  * « Améliorer » : réécrit l'instruction d'une génération (vidéo ou image) pour le modèle choisi, ou écrit le script d'une voix off
@@ -12,8 +13,8 @@ import { findWorkflow } from '@studio/catalog/workflows'
  */
 export const ENHANCE_ENDPOINT = 'openrouter/router'
 export const ENHANCE_MODEL = 'google/gemini-2.5-flash'
-export const MIN_CHARS = 3
-export const MAX_CHARS = 2000
+export const MIN_CHARS = ENHANCE_CHARS.min // partagés avec l'application, qui éteint l'étincelle hors de ces limites
+export const MAX_CHARS = ENHANCE_CHARS.max
 
 const TOKEN = /@[\p{L}\p{N}_-]+/gu
 export const tokensOf = (text) => [...new Set(text.match(TOKEN) ?? [])]

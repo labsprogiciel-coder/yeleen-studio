@@ -8,6 +8,7 @@ import { splitLines } from '@studio/catalog/workflows'
 import { toolInput } from '@studio/catalog/tools'
 import { dims } from '@studio/catalog/edit-models'
 import { styleText } from '@studio/catalog/styles'
+import { citeHappyWan, videoText } from '@studio/catalog/text' // le même texte que compte l'application
 
 // `style` : identifiant d'un style du catalogue (voir packages/catalog/src/styles.js), traduit ici en consigne.
 const joinPrompt = (req) => [req.prompt?.trim(), req.styleHint, styleText(req.style), req.brandStyle].filter(Boolean).join(', ')
@@ -16,7 +17,6 @@ const shotText = (req, t, max = Infinity) => {
   const style = styleText(req.style)
   return style ? `${t.trim().slice(0, Math.max(0, max - style.length - 2))}, ${style}` : t.trim().slice(0, max)
 }
-export const videoText = (req) => [req.plans.map((p) => p.text.trim()).filter(Boolean).join(' '), styleText(req.style), req.brandStyle].filter(Boolean).join(', ')
 const ratio = (r) => (!r || r === 'Auto' ? 'auto' : r)
 
 /** Les champs d'un workflow : textes nettoyés, et chaque champ `lines` réparti sur les entrées que fal attend. */
@@ -140,16 +140,12 @@ function videoInput(model, req) {
   if (model.id === 'happy-wan') {
     // fal, Happy Wan (https://fal.ai/models/alibaba/happy-wan/reference-to-video/llms.txt) : références citées en clair, par position,
     // « Image 1 », « Audio 1 » (vérifié par un appel réel). On traduit nos « @Image3 », et les « <<<image_3>>> » de Higgsfield collés
-    // tels quels ; un numéro sans fichier reste tel quel. Sans référence, le même corps part vers text-to-video (voir endpointFor).
+    // tels quels ; un numéro sans fichier reste tel quel (citeHappyWan, partagé avec la limite de texte). Sans référence, le même corps
+    // part vers text-to-video (voir endpointFor).
     const refs = req.references ?? []
     const urls = { image: refs.filter((r) => r.kind === 'image').map((r) => r.url), audio: refs.filter((r) => r.kind === 'audio').map((r) => r.url) }
-    const ok = (k, n) => Number(n) >= 1 && Number(n) <= urls[k.toLowerCase()].length
-    const name = (k, n) => `${k[0].toUpperCase()}${k.slice(1).toLowerCase()} ${Number(n)}`
-    const cite = (t) => t
-      .replace(/@(Image|Audio)(\d+)/g, (all, k, n) => (ok(k, n) ? name(k, n) : all))
-      .replace(/<<<(image|audio)_(\d+)>>>/gi, (all, k, n) => (ok(k, n) ? name(k, n) : all))
     return clean({
-      prompt: cite(text),
+      prompt: citeHappyWan(text, refs),
       duration: Math.round(secs),
       resolution: res, // toujours envoyé : 1080p par défaut chez fal
       aspect_ratio: !req.ratio || req.ratio === 'auto' ? 'adaptive' : req.ratio,

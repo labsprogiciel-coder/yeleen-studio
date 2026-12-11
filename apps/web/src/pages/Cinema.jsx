@@ -35,6 +35,7 @@ import { jetons, useJobs } from '../lib/jobs.jsx'
 import { ATTACH_PATTERN, labelAttachments, resolveAttachments } from '../lib/mentions.js'
 import { logoFor } from '../lib/modelLogos.js'
 import { modelItem } from '../lib/modelItem.js'
+import { promptLimit, templateReferences } from '../lib/promptLimit.js'
 import { useToast } from '../lib/toasts.jsx'
 import useDocumentTitle from '../lib/useDocumentTitle.js'
 import useGenSettings from '../lib/useGenSettings.js'
@@ -285,12 +286,17 @@ export default function Cinema() {
   const planHint = video && s.multi && s.plans.findIndex((p) => !p.text.trim()) >= 0 && s.current.text.trim() ? `Décrivez aussi le plan ${s.plans.findIndex((p) => !p.text.trim()) + 1}.` : null
   const emptyPlan = video ? s.plans.findIndex((p) => !p.text.trim()) : (itext.trim() ? -1 : 0) // premier plan sans texte
   // Information : la plupart des modèles coupent ou ignorent les prompts très longs (au-delà de 600 caractères, on affiche la longueur).
-  // Un modèle qui annonce sa limite (`caps.promptMax`, Happy Wan : 25 000) accepte un script minuté : rien à dire avant cette limite.
+  // Un modèle qui annonce sa limite (`caps.promptMax`, Happy Wan : 25 000) accepte un script minuté : rien à dire avant cette limite,
+  // comptée comme l'API sur le texte envoyé (plans, style, style de la marque, citations), pas sur le plan tapé.
   const fr = (n) => n.toLocaleString('fr-FR')
-  const promptMax = video ? caps.promptMax : null
-  const long = promptMax ? (text.length > promptMax ? `${fr(text.length)} caractères : ce modèle en accepte ${fr(promptMax)} au plus.` : null)
+  const limit = video ? promptLimit(vmodel, {
+    plans: s.plans.map((p, i) => ({ text: hasIn ? p.text : ref.texts[i] })), style: look?.id, brandStyle: styled ? style : undefined,
+    references: hasIn ? templateReferences(tplIn, tin) : ref.references,
+  }) : { max: null, over: false }
+  const promptMax = limit.max
+  const long = promptMax ? (limit.over ? `${fr(limit.length)} caractères envoyés : ce modèle en accepte ${fr(promptMax)} au plus.` : null)
     : text.length > 600 ? `${fr(text.length)} caractères` : null
-  const tooLong = Boolean(promptMax && text.length > promptMax) // l'API le refuserait : le bouton s'éteint
+  const tooLong = limit.over // l'API le refuserait : le bouton s'éteint
   const blocked = emptyPlan >= 0 || needsStart || needsClip || missing.length > 0 || tooLong
 
   const attach = (list) => {

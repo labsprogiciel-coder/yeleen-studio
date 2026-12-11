@@ -14,7 +14,8 @@
     "./edit-models": "./src/editModels.js",
     "./packs": "./src/packs.js",
     "./styles": "./src/styles.js",
-    "./template-slots": "./src/templateSlots.js"
+    "./template-slots": "./src/templateSlots.js",
+    "./text": "./src/text.js"
   },
   "scripts": {
     "test": "node --test"

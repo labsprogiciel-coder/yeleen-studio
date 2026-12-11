@@ -308,6 +308,13 @@ test('Happy Wan (fal) : prix serveur ; image de départ, vidéo de référence, 
   // Compté comme il part : le style de la marque ajouté à un texte de 25 000 caractères le fait dépasser.
   assert.equal(priceJob({ ...ok, plans: [{ text: 'x'.repeat(25000), dur: 45 }] }).ok, true)
   assert.equal(priceJob({ ...ok, plans: [{ text: 'x'.repeat(25000), dur: 45 }], brandStyle: 'couleurs chaudes' }).error, 'prompt_too_long')
+  // … et après les citations : « <<<image_1>>> » (13 caractères) part en « Image 1 » (7). 25 002 tapés, 24 996 envoyés : accepté.
+  const cited = (n) => ({ ...ok, plans: [{ text: `${'x'.repeat(n)} <<<image_1>>>`, dur: 45 }], references: [img(1)] })
+  assert.equal(buildInput('video', hw, cited(24988)).prompt.length, 24996)
+  assert.equal(priceJob(cited(24988)).ok, true)
+  assert.equal(priceJob({ ...cited(24988), references: [aud(1)] }).error, 'prompt_too_long') // sans image 1, le jeton part tel quel
+  assert.equal(buildInput('video', hw, cited(24994)).prompt.length, 25002) // 25 002 envoyés : refusé avant le débit
+  assert.equal(priceJob(cited(24994)).error, 'prompt_too_long')
 })
 
 test('Image de fin sans image de départ refusée là où le modèle l’ignorerait ; plusieurs plans : leur somme est la durée facturée', () => {
