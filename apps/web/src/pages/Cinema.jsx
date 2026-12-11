@@ -268,7 +268,7 @@ export default function Cinema() {
   // Le modèle prolonge ou modifie lui-même une vidéo jointe (Seedance 2.5) ; des références seules (Cinema Studio 4.0) n'y suffisent pas.
   const native = Boolean(caps.references && caps.tasks?.some((t) => t !== 'reference'))
   const activeTask = native && !hasIn ? task : 'refs' // une vidéo à refaire part de ses entrées
-  // Réglages sous le texte (téléphone) : la rangée défile de côté quand elle déborde ; son bord s'estompe du côté où il en reste.
+  // Réglages sous le texte : toujours une ligne ; si elle déborde, la rangée défile de côté et son bord s'estompe du côté où il en reste.
   const [optsRef, fadeOpts] = useEdgeFade([phone, pview, tool, vmodel.id, imodel.id, activeTask])
   // Suite, Avant et Modifier d'un modèle sans prise en charge native passent par l'écran Vidéo : sans lui, seul « Références » reste (et le menu disparaît).
   const modeItems = native ? MODES.filter((m) => m.id !== 'prev') : features.video ? MODES : MODES.filter((m) => m.id === 'refs')
@@ -578,7 +578,7 @@ export default function Cinema() {
             </span>
           </>
         )}
-        {features.brand && !tplOn && <BrandToggle className={phone ? 'ep-chip ep-chip-ic' : undefined} iconOnly={phone} />}
+        {features.brand && !tplOn && <BrandToggle className="ep-chip ep-chip-ic" iconOnly />}
       </div>
       {video && s.multi && <p className="tf-hint">{Math.round(s.total * 10) / 10} s au total</p>}
 
