@@ -35,6 +35,7 @@ import { useBrand } from '../lib/brand.jsx'
 import { useHandoff } from '../lib/handoff.jsx'
 import { jetons, useJobs } from '../lib/jobs.jsx'
 import { ATTACH_PATTERN } from '../lib/mentions.js'
+import { lostCitedText } from '../lib/attachments.js'
 import { logoFor } from '../lib/modelLogos.js'
 import { modelItem } from '../lib/modelItem.js'
 import { promptLimit, templateReferences } from '../lib/promptLimit.js'
@@ -252,7 +253,7 @@ export default function Cinema() {
   const caps = vmodel.caps
   // Pièces jointes : [{ id, assetId, kind }], dans l'ordre d'ajout, partagées avec le Générateur de vidéos (voir lib/useAttachments.js).
   // Pas de plafond à l'ajout : les vidéos jointes servent à Suite et Modifier même avec Happy Wan, et l'excédent est « non utilisé ».
-  const { att, attached, ref, lost, attach, detach, purge, clear: clearAtt } = useAttachments({
+  const { att, attached, ref, lost, lostCited, attach, detach, purge, clear: clearAtt } = useAttachments({
     pool, adopt, caps, toast, modelName: vmodel.name,
     texts: video ? s.plans.map((p) => p.text) : [itext],
     onTexts: (fn) => (video ? s.plans.forEach((p, i) => s.patch(i, { text: fn(p.text) })) : setItext(fn)),
@@ -287,7 +288,9 @@ export default function Cinema() {
   // Ce qui manque pour lancer, dit en clair sous le texte.
   const needsStart = video && !hasIn && caps.startFrame === 'required' && !ref.slots.start // avec un modèle : ses entrées le disent
   const needsClip = video && !hasIn && native && activeTask !== 'refs' && !attached.some((x) => x.asset.kind === 'video')
-  const needs = hasIn && missing.length ? blockerText(missing) : needsClip ? `Joignez une vidéo avec + : elle sera ${activeTask === 'next' ? 'prolongée' : 'modifiée'}.` : needsStart && text.trim() ? 'Ce modèle part d’une image : ajoutez-en une avec +.' : null // l'image est réclamée une fois que l'on a commencé à écrire
+  // Une pièce introuvable encore citée viserait une autre image : Générer attend qu'on la retire (« Retirer », dans Références).
+  const stale = video && !hasIn ? lostCitedText(lostCited) : ''
+  const needs = stale || (hasIn && missing.length ? blockerText(missing) : needsClip ? `Joignez une vidéo avec + : elle sera ${activeTask === 'next' ? 'prolongée' : 'modifiée'}.` : needsStart && text.trim() ? 'Ce modèle part d’une image : ajoutez-en une avec +.' : null) // l'image est réclamée une fois que l'on a commencé à écrire
   const idle = video && attached.length > 0 && ref.items.every((i) => i.role === 'unused') ? 'Ce modèle n’utilise pas ces références.' : null
   const planHint = video && s.multi && s.plans.findIndex((p) => !p.text.trim()) >= 0 && s.current.text.trim() ? `Décrivez aussi le plan ${s.plans.findIndex((p) => !p.text.trim()) + 1}.` : null
   const emptyPlan = video ? s.plans.findIndex((p) => !p.text.trim()) : (itext.trim() ? -1 : 0) // premier plan sans texte
@@ -303,7 +306,7 @@ export default function Cinema() {
   const long = promptMax ? (limit.over ? `${fr(limit.length)} caractères envoyés : ce modèle en accepte ${fr(promptMax)} au plus.` : null)
     : text.length > 600 ? `${fr(text.length)} caractères` : null
   const tooLong = limit.over // l'API le refuserait : le bouton s'éteint
-  const blocked = emptyPlan >= 0 || needsStart || needsClip || missing.length > 0 || tooLong
+  const blocked = emptyPlan >= 0 || needsStart || needsClip || missing.length > 0 || tooLong || Boolean(stale)
 
   const generate = async () => {
     setError('')

@@ -15,7 +15,7 @@ import { gradient } from '../../lib/gradients.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import RefsSection from '../../components/RefsSection.jsx'
 import useAttachments from '../../lib/useAttachments.js'
-import { acceptFor, keptText, slotNote, strayText } from '../../lib/attachments.js'
+import { acceptFor, keptText, lostCitedText, orphanText, slotNote, strayText } from '../../lib/attachments.js'
 
 const g = (i) => gradient(i, 'video')
 const SLOT_SUB = { start: 'Votre image de départ', end: 'Votre image de fin', audio: 'Votre piste audio' } // sous « Image 4 » dans le menu « @ »
@@ -71,7 +71,8 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
   const area = useRef(null)
 
   // Modèle à références (Happy Wan, Seedance 2.5, Cinema Studio 4.0) : les pièces jointes numérotées de Cinéma, citées « @Image 1 ».
-  // Elles restent en mémoire, cachées et non envoyées, avec un modèle qui n'en prend pas.
+  // Elles restent en mémoire, cachées et non envoyées, avec un modèle qui n'en prend pas. Le hook renumérote aussi le texte quand une
+  // case change de numéro (remplir ou vider Départ, Fin, la piste audio ; changer de modèle) : voir lib/useAttachments.js.
   const refMode = mode !== 'edit' && Boolean(caps.references)
   const tiles = mode === 'edit' ? {} : { start: caps.startFrame !== 'none', end: Boolean(caps.endFrame), audio: Boolean(caps.audioRef) }
   const slotFiles = { start: tiles.start ? files.start : null, end: tiles.end ? files.end : null, audio: tiles.audio ? files.audio : null }
@@ -118,9 +119,14 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
 
   // Des « @Image 1 » restés dans le texte sans modèle à références (ou en « Modifier la vidéo ») partent tels quels : on le dit.
   const stray = refMode ? '' : strayText(s.plans.map((p) => p.text), mode === 'edit' ? '« Modifier la vidéo » ne prend pas de références' : undefined)
+  // La citation d'une case qui n'est plus citable garde son nom (« @Image de départ ») et part telle quelle : on le dit aussi.
+  const orphan = orphanText(s.plans.map((p) => p.text), cited)
+  // Une pièce introuvable encore citée viserait une autre image : Générer attend qu'on la retire (« Retirer », dans Références).
+  const lostCited = refMode ? lostCitedText(refs.lostCited) : ''
   const items = models.map((m) => modelItem(m, 'video'))
   const range = caps.duration.fromAudio
-  const blocker = mode === 'edit' && !files.source ? 'Joignez une vidéo à modifier.'
+  const blocker = lostCited ? lostCited
+    : mode === 'edit' && !files.source ? 'Joignez une vidéo à modifier.'
     : caps.startFrame === 'required' && !files.start ? 'Ce modèle exige une image de départ.'
     : caps.endFrame === 'withStart' && files.end && !files.start ? 'Avec ce modèle, une image de fin demande aussi une image de départ.'
     : caps.audioRef === 'required' && !files.audio ? `Ce modèle exige un fichier audio${range ? ` de ${range.min} à ${range.max} s` : ''}.`
@@ -182,7 +188,7 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
         area={area}
         mentions={{ files }}
         attach={refMode ? { items: attachItems, roles, isRef: (t) => refs.attached.some((x) => x.token === t) || cited.some((x) => x.token === t) } : null}
-        note={stray ? <p className="ep-refnote">{stray}</p> : null}
+        note={(stray || orphan) ? <>{stray && <p className="ep-refnote">{stray}</p>}{orphan && <p className="ep-refnote">{orphan}</p>}</> : null}
         single={mode === 'edit'}
         singleReason="La durée suit la vidéo source"
         hint={cfg.hint ?? (refMode ? 'Décrivez la scène et citez vos références avec @.' : caps.audioRef === 'required' ? 'Décrivez la scène (obligatoire sans image de départ), ou comment animer votre image au rythme de l’audio.' : caps.startFrame === 'required' ? HINT : caps.startFrame === 'none' ? 'Décrivez la scène : sujet, décor, lumière, mouvement de caméra.' : 'Décrivez la scène, ou ajoutez une image de départ pour l’animer.')}

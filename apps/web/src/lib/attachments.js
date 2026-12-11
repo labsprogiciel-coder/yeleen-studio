@@ -7,7 +7,7 @@
  * Une pièce jointe : { id, assetId, kind } (kind : 'image' | 'video' | 'audio'), dans l'ordre d'ajout. `kind` est gardé avec elle
  * pour compter sans relire la bibliothèque.
  */
-import { ATTACH_PATTERN } from './mentions.js'
+import { ATTACH_PATTERN, attachmentTokens } from './mentions.js'
 
 const KINDS = ['image', 'video', 'audio']
 const PLURAL = { image: 'images', video: 'vidéos', audio: 'audio' } // « 1 / 10 audio » : le mot reste invariable, comme à l'écran
@@ -82,14 +82,21 @@ export function replaceAttachment(att, id, asset) {
   return att.map((x) => (x.id === id ? { ...x, assetId: asset.id, kind: asset.kind } : x))
 }
 
-/** Ce que le toast dit des pièces non jointes : « Happy Wan prend 50 images au plus : 3 images non ajoutées. ». Chaîne vide sinon. */
+/**
+ * Ce que le toast dit des pièces non jointes : « Happy Wan prend 50 images au plus : 3 images non ajoutées. ». Comme `overText`, le
+ * plafond annoncé est celui du modèle, et les cases remplies qui en prennent une part sont nommées : « Seedance 2.5 prend 30 images au
+ * plus, dont votre image de départ : 1 image non ajoutée. ». Chaîne vide sans refus.
+ */
 export function refusalText(refused, caps, modelName, files = {}) {
   const limits = refLimits(caps, files)
   if (!limits) return ''
+  const filled = filledSlots(caps, files)
   return KINDS.filter((k) => refused[k] > 0).map((k) => {
-    const max = limits[`${k}s`]
-    if (!max) return `${modelName} ne prend pas de ${ONE[k]} en référence.`
-    return `${modelName} prend ${max} ${max > 1 ? PLURAL[k] : ONE[k]} au plus : ${refused[k]} ${refused[k] > 1 ? PLURAL[k] : ONE[k]} non ${k === 'audio' ? 'ajouté' : 'ajoutée'}${refused[k] > 1 ? 's' : ''}.`
+    const total = caps.references[`${k}s`]
+    if (!total) return `${modelName} ne prend pas de ${ONE[k]} en référence.`
+    const slots = filled.filter((f) => f.kind === k).map((f) => f.slot)
+    const dont = total > limits[`${k}s`] && slots.length ? `, dont ${slotsName(slots)}` : ''
+    return `${modelName} prend ${total} ${total > 1 ? PLURAL[k] : ONE[k]} au plus${dont} : ${refused[k]} ${refused[k] > 1 ? PLURAL[k] : ONE[k]} non ${k === 'audio' ? 'ajouté' : 'ajoutée'}${refused[k] > 1 ? 's' : ''}.`
   }).join(' ')
 }
 
@@ -164,19 +171,96 @@ export function dropToken(text, token) {
 }
 
 /**
- * Renumérote les citations d'un texte après le retrait de pièces jointes : `before` et `after` sont les numéros avant et après
- * ([{ id, token }], voir `attachmentTokens`). Une pièce qui reste suit son numéro (« @Image 3 » devient « @Image 2 ») ; une pièce
- * retirée n'est plus citée (« @Image 1 » et l'espace qui suit disparaissent). En une seule passe : « @Image 2 » devenu « @Image 1 »
- * n'est pas renuméroté une seconde fois. Les numéros inconnus restent tels quels.
+ * Le nom que garde la citation d'une case qui cesse d'être citable (case vidée, modèle sans cette case ou sans références, piste
+ * audio retirée, pièces jointes qui dépassent le plafond) : « @Image 4 » devient « @Image de départ ». Laissé tel quel, son numéro
+ * viserait la prochaine pièce qui le prendrait ; effacé, la phrase perdrait son sens sans prévenir. Ce nom ne ressemble à aucun
+ * numéro (`ATTACH_PATTERN`) : il part tel quel, et `orphanText` le signale. Si la case redevient citable, il reprend son numéro.
+ */
+const SLOT_WORD = { start: 'Image de départ', end: 'Image de fin', audio: 'Piste audio' }
+const CASE = 'case-' // identifiant des cases dans les numéros citables (voir `citableNumbers`)
+const ORPHAN_PATTERN = Object.values(SLOT_WORD).join('|')
+
+/**
+ * Les numéros citables, dans l'ordre : les pièces jointes (introuvables comprises, qui gardent leur place), puis les cases remplies
+ * qui partent en références (Seedance 2.5 : « Image 4 », l'image de départ, voir `slotRefs`), d'identifiant `case-start`,
+ * `case-end`, `case-audio`. Rend [{ id, token }]. Ils dépendent des pièces, de la bibliothèque, du modèle et des cases : quand l'un
+ * d'eux change, `renumber` fait suivre les citations.
+ */
+export function citableNumbers(att, pool, caps, files = {}) {
+  const all = attachmentTokens(att, pool)
+  const cases = slotRefs(caps, files, all.filter((x) => !x.missing), all.filter((x) => x.missing).map((x) => x.token))
+  return [...all.map(({ id, token }) => ({ id, token })), ...cases.filter((x) => x.token).map((x) => ({ id: `${CASE}${x.slot}`, token: x.token }))]
+}
+
+/** Vrai si deux listes de `citableNumbers` diffèrent (une pièce, une case ou un numéro). */
+export function numbersChanged(before, after) {
+  return before.length !== after.length || before.some((x, i) => x.id !== after[i].id || x.token !== after[i].token)
+}
+
+/**
+ * Renumérote les citations d'un texte quand les numéros citables changent : `before` et `after` sont les numéros avant et après
+ * ([{ id, token }], voir `citableNumbers`). Une pièce ou une case qui reste suit son numéro (« @Image 3 » devient « @Image 2 ») ; une
+ * pièce retirée n'est plus citée (« @Image 1 » et l'espace qui suit disparaissent) ; une case qui cesse d'être citable garde sa
+ * citation sous son nom (« @Image de départ », voir `SLOT_WORD`), qui reprend un numéro quand elle redevient citable. En une seule
+ * passe : « @Image 2 » devenu « @Image 1 » n'est pas renuméroté une seconde fois. Les numéros inconnus restent tels quels.
  */
 export function renumber(text, before, after) {
   const now = new Map(after.map((x) => [x.id, x.token]))
-  const map = new Map(before.map((x) => [x.token, now.get(x.id) ?? null]))
-  return text.replace(new RegExp(`@(${ATTACH_PATTERN})(?!\\d)( ?)`, 'g'), (all, tok, sp) => {
+  const had = new Set(before.map((x) => x.id))
+  const map = new Map()
+  for (const x of before) {
+    if (now.has(x.id)) map.set(x.token, now.get(x.id))
+    else map.set(x.token, x.id.startsWith(CASE) ? SLOT_WORD[x.id.slice(CASE.length)] : null) // seule une pièce retirée s'efface
+  }
+  for (const x of after) if (x.id.startsWith(CASE) && !had.has(x.id)) map.set(SLOT_WORD[x.id.slice(CASE.length)], x.token)
+  return text.replace(new RegExp(`@(${ATTACH_PATTERN}|${ORPHAN_PATTERN})(?!\\d)( ?)`, 'g'), (all, tok, sp) => {
     if (!map.has(tok)) return all
     const t = map.get(tok)
     return t ? `@${t}${sp}` : ''
   })
+}
+
+/**
+ * La note des citations de cases qui ne sont plus citables (« @Image de départ », voir `SLOT_WORD`) : « @Image de départ : votre
+ * image de départ n’est plus envoyée comme référence, ce mot partira tel quel. » `slots` : les cases citables (`slotRefs`) ; si la
+ * case l'est de nouveau (nom tapé à la main), la note donne son numéro. Chaîne vide sans elles.
+ */
+export function orphanText(texts, slots = []) {
+  const found = Object.keys(SLOT_WORD).filter((k) => texts.some((t) => new RegExp(`@${SLOT_WORD[k]}(?!\\d)`).test(t)))
+  const cite = found.map((k) => [k, slots.find((x) => x.slot === k && x.token)?.token]).filter(([, t]) => t)
+  const gone = found.filter((k) => !cite.some(([c]) => c === k))
+  const out = []
+  if (gone.length) {
+    // « vos images de départ et de fin » pour la seule paire, sinon « A, B et C » : un seul « et », avant le dernier nom.
+    const names = gone.map((k) => SLOT_NAME[k])
+    const who = gone.length === 2 && gone.includes('start') && gone.includes('end') ? 'vos images de départ et de fin'
+      : names.length > 1 ? `${names.slice(0, -1).join(', ')} et ${names[names.length - 1]}` : names[0]
+    out.push(gone.length > 1
+      ? `${gone.map((k) => `@${SLOT_WORD[k]}`).join(', ')} : ${who} ne sont plus envoyées comme références, ces mots partiront tels quels.`
+      : `@${SLOT_WORD[gone[0]]} : ${who} n’est plus envoyée comme référence, ce mot partira tel quel.`)
+  }
+  for (const [k, t] of cite) out.push(`@${SLOT_WORD[k]} : ${SLOT_NAME[k]} est envoyée comme ${t}, citez-la « @${t} ».`)
+  return out.join(' ')
+}
+
+/** Les pièces introuvables (`lost` : ['Image 1']) encore citées dans les textes, dans l'ordre de `lost`. */
+export function lostCitations(texts, lost) {
+  const cited = citedTokens(texts)
+  return lost.filter((t) => cited.includes(t))
+}
+
+/**
+ * Ce qui bloque Générer quand une pièce introuvable est encore citée : « @Image 1 est citée mais n’est plus dans la bibliothèque :
+ * retirez-la (« Retirer », dans Références) pour pouvoir générer. » Partie telle quelle, la citation viserait une autre image (chez
+ * Happy Wan, « @Image 2 » envoyée devient « Image 1 ») ; la retirer en silence changerait la phrase sans prévenir. Chaîne vide sinon.
+ */
+export function lostCitedText(tokens) {
+  if (!tokens.length) return ''
+  const fem = tokens.every((t) => !t.startsWith('Audio '))
+  const e = fem ? 'e' : ''
+  return tokens.length > 1
+    ? `${tokens.map((t) => `@${t}`).join(', ')} sont cité${e}s mais ne sont plus dans la bibliothèque : retirez-les (« Retirer », dans Références) pour pouvoir générer.`
+    : `@${tokens[0]} est cité${e} mais n’est plus dans la bibliothèque : retirez-${fem ? 'la' : 'le'} (« Retirer », dans Références) pour pouvoir générer.`
 }
 
 /** Citations « @Image 1 » présentes dans les textes, dans l'ordre et sans doublon (sans le « @ »). */
