@@ -434,6 +434,9 @@ export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText 
   const sourceSecs = live?.sourceSecs ?? 0
   const inputSecs = (preview ? preview.references.filter((r) => r.kind === 'video').reduce((n, r) => n + (r.asset.secs || 0), 0) : 0) + sourceSecs
   const price = (preview && live?.model) ? videoCost(live.model, secs, s.resolutions ? s.res : undefined, { inputSecs, sound: s.sound }) : cost
+  // Limite du fournisseur (Happy Wan : 25 000 caractères) : le bouton s'éteint, comme dans Cinéma, plutôt qu'un refus de l'API.
+  const promptMax = live?.model?.caps?.promptMax
+  const tooLong = Boolean(promptMax && s.plans.reduce((n, p) => n + p.text.length, 0) > promptMax)
   const onClick = async () => {
     const prompt = s.plans.map((p) => p.text.trim()).filter(Boolean).join(' / ')
     const base = meta ?? `${s.total} s · ${s.ratio} · ${s.draft ? '480p' : s.res}`
@@ -472,6 +475,8 @@ export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText 
     return r.ok
   }
   return (
-    <GenerateButton price={price} error={error} title={blocker ?? undefined} disabled={(needsText && !s.ready) || Boolean(blocker)} onClick={onClick} />
+    <GenerateButton price={price} error={error} title={blocker ?? (tooLong ? `Raccourcissez le texte : ${promptMax.toLocaleString('fr-FR')} caractères au plus` : undefined)}
+      disabled={(needsText && !s.ready) || Boolean(blocker) || tooLong} onClick={onClick}
+      note={live?.model?.renderMins ? `Rendu : ${live.model.renderMins[0]} à ${live.model.renderMins[1]} min environ` : null} />
   )
 }

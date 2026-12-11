@@ -16,7 +16,7 @@ const shotText = (req, t, max = Infinity) => {
   const style = styleText(req.style)
   return style ? `${t.trim().slice(0, Math.max(0, max - style.length - 2))}, ${style}` : t.trim().slice(0, max)
 }
-const videoText = (req) => [req.plans.map((p) => p.text.trim()).filter(Boolean).join(' '), styleText(req.style), req.brandStyle].filter(Boolean).join(', ')
+export const videoText = (req) => [req.plans.map((p) => p.text.trim()).filter(Boolean).join(' '), styleText(req.style), req.brandStyle].filter(Boolean).join(', ')
 const ratio = (r) => (!r || r === 'Auto' ? 'auto' : r)
 
 /** Les champs d'un workflow : textes nettoyés, et chaque champ `lines` réparti sur les entrées que fal attend. */

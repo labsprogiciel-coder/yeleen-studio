@@ -305,6 +305,9 @@ test('Happy Wan (fal) : prix serveur ; image de départ, vidéo de référence, 
   assert.equal(priceJob({ ...ok, plans: [{ text: 'a', dur: 20 }, { text: 'b', dur: 25 }] }).error, 'single_plan_only') // les plans s'écrivent dans le texte
   assert.equal(priceJob({ ...ok, plans: [{ text: 'x'.repeat(25000), dur: 45 }] }).ok, true) // limite de fal : 25 000 caractères
   assert.equal(priceJob({ ...ok, plans: [{ text: 'x'.repeat(25001), dur: 45 }] }).error, 'prompt_too_long')
+  // Compté comme il part : le style de la marque ajouté à un texte de 25 000 caractères le fait dépasser.
+  assert.equal(priceJob({ ...ok, plans: [{ text: 'x'.repeat(25000), dur: 45 }] }).ok, true)
+  assert.equal(priceJob({ ...ok, plans: [{ text: 'x'.repeat(25000), dur: 45 }], brandStyle: 'couleurs chaudes' }).error, 'prompt_too_long')
 })
 
 test('Image de fin sans image de départ refusée là où le modèle l’ignorerait ; plusieurs plans : leur somme est la durée facturée', () => {
