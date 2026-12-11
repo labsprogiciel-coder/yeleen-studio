@@ -202,8 +202,13 @@
   .landing .hx-fan::before{width:100%;height:100%}
   .landing .hx-fan .fc{position:relative;left:auto;top:auto;flex:none;width:230px;height:270px;margin:0;z-index:1;transform:none;opacity:1;animation:none;scroll-snap-align:center}
   .landing .hx-fan .fc.c{order:-1}
+  /* La bande ne tourne pas : la demande (et le liseré) suit la carte retenue au doigt (classe cur, posée par Home), k2 au départ. */
+  .landing .hx-fan .fc{box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
+  .landing .hx-fan .fc.cur{box-shadow:0 40px 80px -24px rgba(0,0,0,.8),0 0 0 2px rgba(255,90,31,.75)}
   .landing .hx-pause{display:none}
   .landing :is(.sync,.swap){animation:none}
+  .landing .hx :is(.sync,.swap){opacity:0}
+  .landing .hx :is(.sync,.swap).cur{opacity:1}
   .landing .hc-wrap{flex-direction:column}
   .landing .hc{flex-wrap:wrap}
   .landing .hc-mode{width:100%;border-radius:20px}
@@ -212,7 +217,7 @@
   .landing .hc-in{flex-basis:100%}
   .landing .hx-prs{height:auto;min-height:48px}
   .landing .hx-pr{position:static;display:none;white-space:normal}
-  .landing .hx-pr.k2{display:block}
+  .landing .hx-pr.cur{display:block}
   .landing .hc-slot{flex:1;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;width:auto}
   .landing .hc-go{width:100%;min-height:62px}
   .landing .mas{grid-template-columns:repeat(2,minmax(0,1fr));height:auto;grid-auto-rows:380px}

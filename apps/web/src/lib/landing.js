@@ -58,6 +58,22 @@ export const CAROUSEL = [
 export const CENTER = 2
 /** Les cartes du carrousel : nom, coût et sortie (image ou vidéo) réels du modèle, et la classe de leur position de départ. */
 export const carouselCards = () => CAROUSEL.map((c, i) => ({ ...c, name: recipeById(c.id).name, cost: recipeCost(c.id), video: isVideo(c.id), step: `k${i}`, center: i === CENTER }))
+/**
+ * Téléphone : l'éventail devient une bande qui défile au doigt, et la demande suit la carte retenue : celle que la bande
+ * centrerait avec le moins de défilement. Le défilement est borné (before : ce qu'il reste vers le début, after : vers la fin),
+ * donc une carte qu'il ne peut pas centrer est retenue au bout où elle s'arrête. Si plusieurs s'arrêtent au même bout
+ * (bande large), la plus près du milieu, qui est bien celle qu'on y voit au centre ; sinon, à égalité, la première.
+ * centers : milieux des cartes dans l'ordre de CAROUSEL, mesurés à l'écran (k2 y passe en tête). -1 sans carte.
+ */
+export const nearestIndex = (centers, mid, before = Infinity, after = Infinity) => {
+  const move = (c) => Math.abs(Math.min(Math.max(c - mid, -before), after))
+  const off = (c) => Math.abs(c - mid)
+  return centers.reduce((best, c, i) => {
+    if (best < 0) return i
+    const m = move(c), b = move(centers[best])
+    return m < b || (m === b && off(c) < off(centers[best])) ? i : best
+  }, -1)
+}
 
 
 /** Mosaïque des modèles : quatre colonnes de deux tuiles (une haute, une basse), toutes avec une vignette et leur prix. */
