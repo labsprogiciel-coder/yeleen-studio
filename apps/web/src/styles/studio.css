@@ -146,6 +146,25 @@
 .cx-tool::-webkit-scrollbar,.cx-view::-webkit-scrollbar{display:none}
 .cx-panel .ep-opts{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:6px}
 .cx-panel .ep-opts .ep-chip{flex:none;min-height:34px;padding:0 12px;border-radius:999px}
+/* Réglages sous le texte (format, résolution, durée, son) : toujours une ligne, à toutes les largeurs. Puces resserrées, style de la marque en icône seule ;
+   les chevrons des menus tombent quand la place manque (panneau de 340 px et téléphone, voir plus bas, ou style de la marque en plus). Si la ligne déborde encore
+   (360 px), elle défile de côté et son bord s'estompe du côté où il reste des réglages (useEdgeFade). La marge intérieure laisse voir l'anneau de focus. */
+.cx-panel .ep-opts.auto{flex-wrap:nowrap;gap:5px;margin:-4px;padding:4px;overflow-x:auto;scrollbar-width:none}
+.cx-panel .ep-opts.auto::-webkit-scrollbar{display:none}
+.cx-panel .ep-opts.auto[data-fade="r"]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}
+.cx-panel .ep-opts.auto[data-fade="l"]{-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(270deg,#000 calc(100% - 24px),transparent)}
+.cx-panel .ep-opts.auto[data-fade="lr"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
+/* Un menu ouvert dans la rangée (Format, Résolution, Durée) serait masqué avec elle : le fondu s'efface le temps du menu. */
+.cx-panel .ep-opts.auto:has(.mn-btn.open){-webkit-mask-image:none;mask-image:none}
+.cx-panel .ep-opts.auto .ep-chip{flex:1 0 auto;gap:5px;padding:0 8px}
+/* Une puce élargie garde son chevron collé au texte, au centre comme les autres puces. */
+.cx-panel .ep-opts.auto .mn-btn>svg:last-child{margin-left:0}
+.cx-panel .ep-opts.auto .ep-chip-ic{flex:0 0 40px;padding:0}
+/* Avec le style de la marque (réglage de plus) : sans chevron et un peu plus serrée, la ligne tient encore dans le panneau de 340 px.
+   (On repère la puce de la marque, pas le nombre d'enfants : la liste d'un menu ouvert s'ajoute dans la rangée.) */
+.cx-panel .ep-opts.auto:has(>.ep-chip-ic){gap:4px}
+.cx-panel .ep-opts.auto:has(>.ep-chip-ic) .ep-chip:not(.ep-chip-ic){padding:0 6px}
+.cx-panel .ep-opts.auto:has(>.ep-chip-ic) .mn-btn>svg:last-child{display:none}
 .cx-panel .ep-gen .gen{justify-content:space-between;padding:0 18px}
 .cx-panel .ep-gen .gen{height:50px;border:0;border-radius:14px;background:var(--lime);color:var(--on-lime);font-size:16px;font-weight:700;align-items:center;cursor:pointer}
 .cx-panel .ep-gen .gen:hover:not(:disabled,[aria-disabled=true]){filter:brightness(.92)}
@@ -232,7 +251,8 @@
 /* L'avancement d'un modèle lancé, en tête des créations */
 .cx-view .rc-runbar{width:100%}
 
-@media (max-width:1100px){.cx-body{grid-template-columns:340px minmax(0,1fr)}}
+/* Panneau de 340 px (et téléphone) : sans chevron, les réglages sous le texte tiennent sur une ligne sans défiler. */
+@media (max-width:1100px){.cx-body{grid-template-columns:340px minmax(0,1fr)}.cx-panel .ep-opts.auto .mn-btn>svg:last-child{display:none}}
 /*
  * Volet de la barre latérale (RailDrawer.jsx, téléphone et tablette) : fenêtre modale à gauche, sur toute la hauteur, par-dessus la
  * page assombrie. La barre y est agrandie (logo complet, libellés) ; seul le milieu défile, le solde et le compte restent en bas.
@@ -282,19 +302,6 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
   /* « Ajouter des références » : libellé sur une ligne, et seulement les trois premiers types puis le « + ». */
   .cx-panel .ep-add>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cx-panel .ep-chips>i:nth-child(n+4):not(:last-child){display:none}
-  /* Réglages sous le texte : toujours une ligne. Puces resserrées, sans chevron, style de la marque en icône seule ; si la ligne
-     déborde encore (360 px, sixième réglage), elle défile de côté et son bord s'estompe du côté où il reste des réglages (useEdgeFade).
-     La marge intérieure laisse voir l'anneau de focus. */
-  .cx-panel .ep-opts.auto{flex-wrap:nowrap;gap:5px;margin:-4px;padding:4px;overflow-x:auto;scrollbar-width:none}
-  .cx-panel .ep-opts.auto::-webkit-scrollbar{display:none}
-  .cx-panel .ep-opts.auto[data-fade="r"]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}
-  .cx-panel .ep-opts.auto[data-fade="l"]{-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(270deg,#000 calc(100% - 24px),transparent)}
-  .cx-panel .ep-opts.auto[data-fade="lr"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
-  /* Un menu ouvert dans la rangée (Format, Résolution, Durée) serait masqué avec elle : le fondu s'efface le temps du menu. */
-  .cx-panel .ep-opts.auto:has(.mn-btn.open){-webkit-mask-image:none;mask-image:none}
-  .cx-panel .ep-opts.auto .ep-chip{flex:1 0 auto;gap:5px;padding:0 8px}
-  .cx-panel .ep-opts.auto .mn-btn>svg:last-child{display:none}
-  .cx-panel .ep-opts.auto .ep-chip-ic{flex:0 0 40px;padding:0}
   .cx-body{grid-template-columns:minmax(0,1fr)}
   .cx-shell{overflow:visible}
   .cx-panel,.cx-main{overflow:visible}
