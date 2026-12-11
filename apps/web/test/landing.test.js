@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PACKS } from '@studio/catalog/packs'
 import { RECIPES, recipeCost } from '@studio/catalog/recipes'
-import { CAROUSEL, CENTER, PACK_INFO, carouselCards, cauris, costRows, faq, isVideo, mosaicColumns, packFor, perCauri, usage, welcomeText } from '../src/lib/landing.js'
+import { CAROUSEL, CENTER, PACK_INFO, carouselCards, cauris, costRows, faq, isVideo, mosaicColumns, nearestIndex, packFor, perCauri, usage, welcomeText } from '../src/lib/landing.js'
 
 const ids = new Set(RECIPES.map((r) => r.id))
 
@@ -43,6 +43,33 @@ test('carrousel : une carte au centre toutes les 4 s, chacune son tour sur les 2
   assert.match(css, /@keyframes ld-sync\{0%,33\.6%\{opacity:0[^}]*\}35\.5%,48\.5%\{opacity:1/)
   // Sans animation, l'éventail fixe montre la même carte que la demande.
   for (const sel of [`.fc.k${CENTER}{transform:none`, `.sync.k${CENTER}{opacity:1}`, `.swap.k${CENTER}{opacity:1}`]) assert.ok(css.includes(sel), sel)
+})
+
+test('bande du téléphone : la carte retenue est la plus près du milieu, d’après sa place à l’écran', () => {
+  // Ordre de CAROUSEL, mais k2 en tête à l'écran (order:-1) : milieux mesurés, pas rang dans la liste.
+  const centers = [373, 615, 131, 857, 1099, 1341]
+  assert.equal(nearestIndex(centers, 187), CENTER)
+  assert.equal(nearestIndex(centers, 600), 1)
+  assert.equal(nearestIndex(centers, 870), 3)
+  assert.equal(nearestIndex(centers, 2000), 5)
+  assert.equal(nearestIndex([100, 300], 200), 0, 'à égalité, la première')
+  // 600 px, au début : la première ne peut pas être centrée mais s'arrête seule à 0 ; la suivante, plus près du milieu, est à 73 px.
+  assert.equal(nearestIndex([131, 373, 615, 857, 1099, 1341], 300, 0, 872), 0)
+  assert.equal(nearestIndex([131, 373, 615, 857, 1099, 1341], 300, 1, 871), 0)
+  assert.equal(nearestIndex([131, 373, 615, 857, 1099, 1341], 300, 73, 799), 1)
+  // À la fin : la dernière s'arrête seule au bout.
+  assert.equal(nearestIndex([-741, -499, -257, -15, 227, 469], 300, 872, 0), 5)
+  // 768 px : les deux premières s'arrêtent toutes deux à 0 (et les deux dernières au bout) ; on retient celle du milieu.
+  assert.equal(nearestIndex([131, 373, 615, 857, 1099, 1341], 384, 0, 704), 1)
+  assert.equal(nearestIndex([-573, -331, -89, 153, 395, 637], 384, 704, 0), 4)
+  assert.equal(nearestIndex([], 100), -1)
+})
+
+test('bande du téléphone : la demande suit la classe cur posée par la page, plus de k2 figée', () => {
+  const mobile = css.slice(css.indexOf('@media (max-width:900px)'), css.indexOf('@media (max-width:420px)'))
+  assert.ok(mobile.includes('.hx :is(.sync,.swap).cur{opacity:1}'))
+  assert.ok(mobile.includes('.hx-pr.cur{display:block}'))
+  assert.ok(!/\.k\d/.test(mobile), 'aucune position kN dans le bloc téléphone')
 })
 
 test('mosaïque : quatre colonnes de deux modèles distincts, au vrai prix', () => {

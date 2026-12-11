@@ -11,7 +11,7 @@ import { RechargeButton } from '../lib/rechargeDialog.jsx'
 import { jetonLabel } from '../lib/jobs.jsx'
 import { PREVIEW } from '../lib/templatePreviews.js'
 import { operatorsText, topupOperators } from '../lib/topups.js'
-import { PACK_INFO, PERKS, carouselCards, costRows, faq, fcfa, mosaicColumns, perCauri, usage, welcomeText } from '../lib/landing.js'
+import { CENTER, PACK_INFO, PERKS, carouselCards, costRows, faq, fcfa, mosaicColumns, nearestIndex, perCauri, usage, welcomeText } from '../lib/landing.js'
 import '../styles/public.css'
 import '../styles/home.css'
 
@@ -65,6 +65,33 @@ export default function Home() {
   const start = signedIn ? '/cinema' : '/sign-up'
   // Le carrousel tourne sans fin : ce bouton l'arrête (et la demande qui le suit), pour qui ne peut pas survoler.
   const [paused, setPaused] = useState(false)
+  // Téléphone : la bande défile au doigt, sans animation ; la demande suit la carte retenue (classe cur), k2 au départ.
+  const fanRef = useRef(null)
+  const [active, setActive] = useState(CENTER)
+  useEffect(() => {
+    const fan = fanRef.current
+    if (!fan || typeof matchMedia === 'undefined') return
+    const mq = matchMedia('(max-width:900px)')
+    let raf = 0
+    const pick = () => {
+      raf = 0
+      const r = fan.getBoundingClientRect()
+      const centers = [...fan.children].map((el) => { const b = el.getBoundingClientRect(); return b.left + b.width / 2 })
+      const left = fan.scrollLeft
+      const i = nearestIndex(centers, r.left + r.width / 2, left, fan.scrollWidth - fan.clientWidth - left)
+      if (i >= 0) setActive(i)
+    }
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(pick) }
+    const stop = () => { fan.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); raf = 0 }
+    const sync = () => {
+      stop()
+      if (mq.matches) { fan.addEventListener('scroll', onScroll, { passive: true }); pick() } else setActive(CENTER)
+    }
+    sync()
+    mq.addEventListener('change', sync)
+    return () => { mq.removeEventListener('change', sync); stop() }
+  }, [])
+  const step = (c, i) => (i === active ? `${c.step} cur` : c.step)
   // Les étapes s'éclairent une seule fois, à leur arrivée à l'écran : un clignotement sans fin ne se met pas en pause.
   const stepsRef = useRef(null)
   const [lit, setLit] = useState(false)
@@ -89,9 +116,9 @@ export default function Home() {
             <div className="hx-stage">
               {/* Exemples décoratifs : six vrais modèles, un cran toutes les 4 s, en CSS seul (classes k0 à k5). */}
               {/* tabIndex -1 : une fois défilable (téléphone), Chromium le rendrait focalisable alors qu'il est masqué aux lecteurs d'écran. */}
-              <div className="hx-fan" aria-hidden="true" tabIndex={-1}>
-                {CARDS.map((c) => (
-                  <figure key={c.id} className={`fc ${c.step}${c.center ? ' c' : ''}`}>
+              <div className="hx-fan" ref={fanRef} aria-hidden="true" tabIndex={-1}>
+                {CARDS.map((c, i) => (
+                  <figure key={c.id} className={`fc ${step(c, i)}${c.center ? ' c' : ''}`}>
                     <img src={PREVIEW[c.id].poster} alt="" width="640" height="640" {...(c.center ? { fetchpriority: 'high' } : { loading: 'lazy' })} />
                     <span>{c.tag}</span>
                   </figure>
@@ -110,8 +137,8 @@ export default function Home() {
             <div className="hc-wrap">
               {/* Le mode suit ce que donne le modèle au centre : une copie du sélecteur par carte, montrée pendant son tour. */}
               <div className="hc-mode" aria-hidden="true">
-                {CARDS.map((c) => (
-                  <span key={c.id} className={`hc-modes swap ${c.step}`}>
+                {CARDS.map((c, i) => (
+                  <span key={c.id} className={`hc-modes swap ${step(c, i)}`}>
                     <span className={c.video ? '' : 'on'}><ImageIcon />Image</span>
                     <span className={c.video ? 'on' : ''}><VideoIcon />Vidéo</span>
                   </span>
@@ -121,20 +148,20 @@ export default function Home() {
                 {/* Champ d'exemple : la demande suit la carte du centre. Masqué aux lecteurs d'écran, qui l'entendraient en boucle. */}
                 <div className="hc-in" aria-hidden="true">
                   <div className="hx-prs">
-                    {CARDS.map((c) => <span key={c.id} className={`hx-pr sync ${c.step}`}>{c.prompt}</span>)}
+                    {CARDS.map((c, i) => <span key={c.id} className={`hx-pr sync ${step(c, i)}`}>{c.prompt}</span>)}
                   </div>
                   <div className="hc-chips"><span><PosterIcon />Affiche</span><span><PortraitIcon />9:16</span></div>
                 </div>
                 <div className="hc-slot" aria-hidden="true">
                   <b>+</b>
-                  <span className="hc-ws">{CARDS.map((c) => <span key={c.id} className={`hc-w sync ${c.step}`}>{c.slot}</span>)}</span>
+                  <span className="hc-ws">{CARDS.map((c, i) => <span key={c.id} className={`hc-w sync ${step(c, i)}`}>{c.slot}</span>)}</span>
                 </div>
                 <div className="hc-slot" aria-hidden="true"><b>+</b><span>Avatar</span></div>
                 <Link className="cta hc-go" to={start}>
                   Créer
                   {/* Le prix du modèle au centre, le même que dans le studio. */}
                   <small className="hc-costs" aria-hidden="true">
-                    {CARDS.map((c) => <span key={c.id} className={`hc-cost sync ${c.step}`}><Cauri size={14} />{jetonLabel(c.cost)}</span>)}
+                    {CARDS.map((c, i) => <span key={c.id} className={`hc-cost sync ${step(c, i)}`}><Cauri size={14} />{jetonLabel(c.cost)}</span>)}
                   </small>
                 </Link>
               </div>
