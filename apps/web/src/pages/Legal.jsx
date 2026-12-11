@@ -6,7 +6,7 @@ import SiteFooter from '../components/SiteFooter.jsx'
 import { internalHref, renderLegal } from '../lib/legal.js'
 import terms from '../content/legal/terms.md?raw'
 import privacy from '../content/legal/privacy.md?raw'
-import '../styles/home.css'
+import '../styles/public.css'
 import '../styles/legal.css'
 
 // Pages publiques, sans connexion. Le texte vit dans src/content/legal ; marked n'est chargé qu'avec cette page (React.lazy).

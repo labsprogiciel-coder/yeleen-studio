@@ -1,33 +1,36 @@
-/* Pied de page public (accueil, /terms, /privacy) : marque, réseaux et paiement à gauche, colonnes de liens titrées, barre du bas (droits, éditeur, crédit). */
-.sf{margin-top:72px;border-top:1px solid var(--fill);color:var(--ink-3);font-size:14px;font-family:var(--font-body)}
-.sf-in,.sf-bar{max-width:1440px;margin:0 auto;padding:0 24px;box-sizing:border-box}
-.sf-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:32px 56px;padding-top:44px;padding-bottom:36px}
-.sf-name{font-size:18px;color:var(--ink)}
-.sf-brand p{margin:8px 0 0;max-width:36ch;line-height:1.5}
-.sf-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:24px 32px}
-.sf-cols>div{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
-.sf .sf-cols h2{margin:0 0 6px;font:600 12px/1.4 var(--font-body);color:var(--ink-4);text-transform:uppercase;letter-spacing:.06em}
-.sf-cols a{display:inline-flex;align-items:center;min-height:34px;color:var(--ink-2);overflow-wrap:anywhere}
-.sf-cols a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
-.sf-soc{list-style:none;margin:12px 0 0 -10px;padding:0;display:flex;gap:2px}
-.sf-soc a{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;color:var(--ink-2)}
-.sf-soc a:hover{background:var(--fill)}
-/* Filet du haut dessiné en fond pour suivre les marges intérieures (il s'arrête au bord du texte, pas de l'écran). */
-.sf-bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;padding-top:16px;padding-bottom:28px;font-size:13px;color:var(--ink-4);background-image:linear-gradient(var(--fill),var(--fill));background-size:calc(100% - 48px) 1px;background-position:24px 0;background-repeat:no-repeat}
-.sf-bar a{text-decoration:underline;text-underline-offset:3px}
-@media (max-width:900px){.sf-in{grid-template-columns:1fr}}
-@media (max-width:560px){
-  .sf{margin-top:56px}
-  .sf-in,.sf-bar{padding-left:16px;padding-right:16px}
-  .sf-bar{background-size:calc(100% - 32px) 1px;background-position:16px 0;flex-direction:column}
-  .sf-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 16px}
-  .sf-cols a{min-height:44px}
-}
-.sf-cols a.sf-all{color:var(--lime-ink);font-weight:600}
-.sf-pay{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:13px;color:var(--ink-3)}
+/* Pied de page public (accueil, /terms, /privacy) : un panneau Plum aux couleurs fixes (le même dans les deux thèmes), marque,
+   réseaux et paiement à gauche, colonnes de liens titrées, bande décorative, puis la barre du bas (droits, éditeur, crédit). */
+.sf{padding:24px 32px;font-family:var(--font-body);font-size:16px;line-height:1.5}
+.sf-panel{max-width:1136px;margin:0 auto;padding:56px 48px 0;border-radius:32px;background:#3a1456;color:#eef1f6;overflow:hidden}
+.sf-top{display:flex;justify-content:space-between;gap:40px 48px;flex-wrap:wrap}
+.sf-brand{display:flex;flex-direction:column;align-items:flex-start;gap:18px;max-width:360px}
+.sf-logo{display:block;height:34px;width:auto}
+.sf-brand p{margin:0;font-size:17px;color:#d8d3e4}
+.sf-soc{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px}
+.sf-soc a{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;border:1px solid rgba(238,241,246,.25);background:rgba(255,255,255,.06);color:#eef1f6;transition:background-color .15s,color .15s,border-color .15s}
+.sf-soc a:hover{color:#3a1456;background:#ff5a1f;border-color:#ff5a1f}
+.sf-pay{display:flex;align-items:center;gap:10px;font-size:14px;color:#d8d3e4}
 .sf-ops{display:inline-flex}
-.sf-op{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;box-shadow:0 0 0 1px var(--fill);border-radius:50%;border:2px solid var(--bg);box-sizing:border-box;font-style:normal;font-weight:800;font-size:14px;color:#fff}
+.sf-op{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;border:2px solid #3a1456;overflow:hidden;font-style:normal}
 .sf-op+.sf-op{margin-left:-7px}
-.sf-op-orange{background:#000;overflow:hidden}
-.sf-op-moov{background:#0060a9;overflow:hidden}
-.sf-op-wave{background:#1dc8f2;overflow:hidden}
+.sf-cols{display:grid;grid-template-columns:repeat(3,minmax(140px,auto));gap:24px 48px}
+.sf-cols>div{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.sf .sf-cols h2{margin:0 0 6px;font:700 13px/1.4 var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:#ff8a5c} /* 6,3:1 sur Plum */
+.sf-cols a{display:flex;align-items:center;min-height:44px;padding:6px 0;color:#d8d3e4;font-weight:500;overflow-wrap:anywhere}
+.sf-cols a:hover{color:#fff}
+.sf :focus-visible{outline:2px solid #eef1f6;outline-offset:2px}
+/* La bande déborde des marges du panneau et s'efface vers le bas. */
+.sf-strip{margin:48px -48px 0;height:150px;-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent)}
+.sf-strip svg{display:block}
+.sf-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0 24px;padding:6px 0 14px;border-top:1px solid rgba(238,241,246,.15);font-size:14px;color:#b9b1cc}
+.sf-bar small{font-size:inherit}
+.sf-bar a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline;text-underline-offset:3px}
+.sf-bar a:hover{color:#fff}
+@media (max-width:900px){
+  .sf{padding:24px 16px}
+  .sf-panel{padding:40px 20px 0;border-radius:24px}
+  .sf-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;width:100%}
+  .sf-strip{margin:32px -20px 0;height:110px}
+  .sf-bar{flex-direction:column;align-items:flex-start;padding-top:12px}
+}
+@media (prefers-reduced-motion:reduce){.sf-soc a{transition:none}}

@@ -1,5 +1,5 @@
 /* Pages légales (/terms, /privacy) : une colonne de lecture sous l'en-tête de l'accueil. Les blancs à remplir gardent leurs couleurs claires dans les deux thèmes. */
-.legal .lgp{max-width:760px;padding-top:8px}
+.legal .lgp{max-width:760px;padding-top:8px;padding-bottom:48px} /* de l’air avant le panneau du pied de page */
 .legal .lg-doc{padding:8px 0 0;color:var(--ink-2);font-size:16px;line-height:1.65}
 .legal .lg-doc h1{text-transform:none;letter-spacing:-.02em;font-family:var(--font-body);font-weight:700;color:var(--ink);font-size:32px;line-height:1.15;margin:24px 0 8px;text-wrap:balance}
 .legal .lg-doc h2{text-transform:none;font-family:var(--font-body);font-weight:700;letter-spacing:-.01em;color:var(--ink);font-size:20px;line-height:1.25;margin:36px 0 8px;scroll-margin-top:96px;text-wrap:balance}
