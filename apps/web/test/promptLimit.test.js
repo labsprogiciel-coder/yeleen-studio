@@ -29,6 +29,15 @@ test('limite de Happy Wan : les pièces jointes « @Image 1 » de Cinéma, réé
   assert.equal(promptLimit(hw, { plans: [{ text: ref.texts[0] }], references: ref.references }).length, 'Image 1 sourit'.length)
 })
 
+test('limite de Happy Wan : les 25 000 caractères se comptent sur les textes réécrits par resolveAttachments (Générateur de vidéos)', () => {
+  const attached = [1, 2, 3].map((n) => ({ id: `x${n}`, token: `Image ${n}`, asset: { id: `p${n}`, kind: 'image', name: `photo ${n}` } }))
+  // « @Image 1 » (8 caractères) part en « Image 1 » (7) : le texte tapé dépasse d'un caractère, le texte envoyé tient.
+  const over = `${'x'.repeat(24993)}@Image 1`
+  const ref = resolveAttachments({ attached, texts: [over], caps: hw.caps })
+  assert.equal(promptLimit(hw, { plans: [{ text: over }] }).over, true) // compté tel que tapé : refusé à tort
+  assert.deepEqual(promptLimit(hw, { plans: [{ text: ref.texts[0] }], references: ref.references }), { max: 25000, length: 25000, over: false })
+})
+
 test('vidéo à refaire : références envoyées = fichiers fixes et entrées remplies, comme côté API', () => {
   const inputs = [
     { idx: 0, slot: 'reference', kind: 'image', mode: 'fixed' },

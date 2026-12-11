@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
-import { cleanOutput, enhanceInput, ENHANCE_MODEL, parseShots, shotModel } from '../src/enhance.js'
+import { cleanOutput, enhanceInput, ENHANCE_MODEL, parseShots, shotModel, tokensOf } from '../src/enhance.js'
 
 /** L'API avec le vrai Account (stockage en mémoire) et un faux fal ; `calls` : les appels faits à fal. */
 function setup(fal, vars = {}) {
@@ -80,6 +80,17 @@ test('nettoyage : préfixe et guillemets retirés, références @ gardées', () 
   const long = cleanOutput('x'.repeat(3000), 'un plan @Image1 @Video2')
   assert.equal(long.length, 2000)
   assert.ok(long.endsWith(' @Image1 @Video2'))
+})
+
+test('pièces jointes numérotées : « @Image 1 » et « @Image 12 » sont deux citations, numéro compris', () => {
+  assert.deepEqual(tokensOf('@Image 1 et @Image 12, @Audio 2, @Vidéo 3 puis @marche-de-ouaga'), ['@Image 1', '@Image 12', '@Audio 2', '@Vidéo 3', '@marche-de-ouaga'])
+})
+
+test('nettoyage : @Image 2 perdu est rajouté, @Image 12 ne compte pas pour @Image 1', () => {
+  assert.equal(cleanOutput('@Image 1 marche vers la mer.', '@Image 1 marche vers @Image 2'), '@Image 1 marche vers la mer. @Image 2')
+  assert.equal(cleanOutput('@Image 12 sourit.', '@Image 1 sourit'), '@Image 12 sourit. @Image 1')
+  assert.equal(cleanOutput('@Image sourit.', '@Image 1 sourit'), '@Image sourit. @Image 1') // numéro perdu : la citation revient en entier
+  assert.equal(cleanOutput('@Image 1 sourit à @Image 2.', '@Image 2 et @Image 1'), '@Image 1 sourit à @Image 2.')
 })
 
 test('entrée : le modèle visé et ses limites sont décrits', () => {

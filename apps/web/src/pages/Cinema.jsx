@@ -9,7 +9,9 @@ import Menu from '../components/Menu.jsx'
 import MentionTextarea from '../components/MentionTextarea.jsx'
 import PlanTabs from '../components/PlanTabs.jsx'
 import Segmented from '../components/Segmented.jsx'
-import { Section, AddMedia, RefTile, PromptBox, GenerateButton, StyleSection } from '../components/GenPanel.jsx'
+import { Section, PromptBox, GenerateButton, StyleSection } from '../components/GenPanel.jsx'
+import RefsSection from '../components/RefsSection.jsx'
+import useAttachments from '../lib/useAttachments.js'
 import { StyleChip } from '../components/StyleChip.jsx'
 import { findStyle } from '@studio/catalog/styles'
 import BrandToggle from '../components/BrandToggle.jsx'
@@ -32,7 +34,7 @@ import { useAssets } from '../lib/assets.jsx'
 import { useBrand } from '../lib/brand.jsx'
 import { useHandoff } from '../lib/handoff.jsx'
 import { jetons, useJobs } from '../lib/jobs.jsx'
-import { ATTACH_PATTERN, labelAttachments, resolveAttachments } from '../lib/mentions.js'
+import { ATTACH_PATTERN } from '../lib/mentions.js'
 import { logoFor } from '../lib/modelLogos.js'
 import { modelItem } from '../lib/modelItem.js'
 import { promptLimit, templateReferences } from '../lib/promptLimit.js'
@@ -133,7 +135,6 @@ export default function Cinema() {
   const [picking, setPicking] = useState(null) // 'recent' | 'video' | 'styles' : la fenêtre des références est ouverte (sur cet onglet)
   const [styleId, setStyleId] = useState(null) // style choisi dans l'onglet Styles : l'API ajoute sa consigne au texte (voir packages/catalog/src/styles.js)
   const pickedLook = findStyle(styleId)
-  const [att, setAtt] = useState([]) // pièces jointes : [{ id, assetId }], dans l'ordre d'ajout
 
   // Vidéo : le panneau de réglages partagé avec l'écran Vidéo (durées, résolutions, formats, son selon le modèle)
   const [videoId, setVideoId] = useState(CINEMA[0])
@@ -201,7 +202,7 @@ export default function Cinema() {
   const recreate = (t) => {
     track('template_used', { template: t.id, genjutsu: Boolean(t.genjutsu), model: t.genjutsu?.tool ?? t.modelId ?? null })
     if (t.genjutsu) { openTool(t.genjutsu.tool); setGenTpl(t); setView('creations'); return } // la vidéo est la source : seulement des photos
-    openTool('video-refs'); setTask('refs'); setAtt([]); setStyleId(null); setVideoId(t.modelId); setTpl(t); setView('creations') // la vidéo à refaire a déjà son rendu
+    openTool('video-refs'); setTask('refs'); clearAtt(); setStyleId(null); setVideoId(t.modelId); setTpl(t); setView('creations') // la vidéo à refaire a déjà son rendu
   }
   // Lien direct `?tpl=<id>` (« Essayer sur mon compte » de l'administration) : la vidéo à refaire publiée, sinon, pour un compte
   // administrateur, le modèle non publié tel que Cinéma le recevrait (marqué `preview`). Le paramètre est retiré une fois appliqué.
@@ -249,8 +250,13 @@ export default function Cinema() {
   const setText = (v) => (video ? s.patch(s.active, { text: v }) : setItext(v))
   const model = video ? vmodel : imodel
   const caps = vmodel.caps
-  const attached = useMemo(() => labelAttachments(att, pool), [att, pool])
-  const ref = useMemo(() => resolveAttachments({ attached, texts: video ? s.plans.map((p) => p.text) : [itext], caps }), [attached, s.plans, itext, video, caps])
+  // Pièces jointes : [{ id, assetId, kind }], dans l'ordre d'ajout, partagées avec le Générateur de vidéos (voir lib/useAttachments.js).
+  // Pas de plafond à l'ajout : les vidéos jointes servent à Suite et Modifier même avec Happy Wan, et l'excédent est « non utilisé ».
+  const { att, attached, ref, lost, attach, detach, purge, clear: clearAtt } = useAttachments({
+    pool, adopt, caps, toast, modelName: vmodel.name,
+    texts: video ? s.plans.map((p) => p.text) : [itext],
+    onTexts: (fn) => (video ? s.plans.forEach((p, i) => s.patch(i, { text: fn(p.text) })) : setItext(fn)),
+  })
   // Vidéo à refaire avec des entrées : elles remplacent les pièces jointes libres (la numérotation doit suivre le texte du modèle).
   const tplIn = useMemo(() => tplInputs(startTpl), [startTpl])
   // Vidéo à refaire suivie : son modèle est verrouillé et aucun style (ni celui de la marque) ne s'ajoute, pour que le résultat ressemble à l'exemple.
@@ -298,17 +304,6 @@ export default function Cinema() {
     : text.length > 600 ? `${fr(text.length)} caractères` : null
   const tooLong = limit.over // l'API le refuserait : le bouton s'éteint
   const blocked = emptyPlan >= 0 || needsStart || needsClip || missing.length > 0 || tooLong
-
-  const attach = (list) => {
-    adopt(list.filter((a) => a.source === 'yeleen')) // les éléments de la Bibliothèque Qreativ se joignent comme les autres références
-    return setAtt((x) => [...x, ...list.filter((a) => !x.some((y) => y.assetId === a.id)).map((a) => ({ id: crypto.randomUUID(), assetId: a.id }))])
-  }
-  const detach = (id) => {
-    const gone = attached.find((x) => x.id === id)
-    setAtt((x) => x.filter((y) => y.id !== id))
-    const drop = (t) => t.replace(new RegExp(`@${gone.token}(?!\\d) ?`, 'g'), '') // une pièce retirée ne reste pas citée
-    if (gone) { if (video) s.plans.forEach((p, i) => s.patch(i, { text: drop(p.text) })); else setItext(drop) }
-  }
 
   const generate = async () => {
     setError('')
@@ -492,29 +487,26 @@ export default function Cinema() {
 
       {video && (
         <Section id="cn-refs" title="Références">
-          {!hasIn && attached.length > 0 && (
-            <div className="ep-tiles">
-              {attached.map((x) => (
-                <RefTile key={x.id} asset={x.asset} token={x.token} off={roles[x.token] === 'unused'} onCite={() => area.current?.insertAt(x.token)} onRemove={() => detach(x.id)} />
-              ))}
-            </div>
-          )}
-          {startTpl && (
-            <div className="ep-from">
-              <video src={`${startTpl.video}#t=0.1`} muted loop playsInline preload="metadata" aria-hidden="true" onMouseEnter={(e) => e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} />
-              <span><small>{startTpl.preview ? 'Aperçu : modèle non publié' : 'D’après la vidéo'}</small><b>{startTpl.name}</b></span>
-              <button type="button" className="ep-x" aria-label={`Ne plus suivre « ${startTpl.name} »`} title="Continuer sans cette vidéo" onClick={() => setStartTpl(null)}><Icon name="close" size={12} /></button>
-            </div>
-          )}
-          {hasIn && (
-            <TemplateInputs inputs={tplIn} given={tin} onGiven={(idx, a) => { setTin((x) => ({ ...x, [idx]: a ?? undefined })); setError('') }}
-              prompts={tprompts} onPrompt={(idx, v) => { setTprompts((x) => ({ ...x, [idx]: v })); setError('') }}
-              busy={tbusy} costs={tcosts} onMake={makeImage} onCite={(tok) => area.current?.insertAt(tok)} />
-          )}
-          {look && <StyleChip style={look} onOpen={() => setPicking('styles')} onClear={() => setStyleId(null)} />}
-          {!hasIn && (tplOn
-            ? <AddMedia label="Ajouter des références" onAdd={attach} />
-            : <AddMedia label="Ajouter des références" onAdd={attach} style={styleId} onStyle={setStyleId} />)}
+          <RefsSection
+            attached={hasIn ? [] : attached} roles={roles} caps={caps} modelName={vmodel.name} lost={hasIn ? [] : lost} onPurge={purge}
+            onAdd={hasIn ? null : attach} taken={att.map((x) => x.assetId)} style={tplOn ? undefined : styleId} onStyle={tplOn ? undefined : setStyleId}
+            onCite={(token) => area.current?.insertAt(token)} onRemove={detach}
+            extra={<>
+              {startTpl && (
+                <div className="ep-from">
+                  <video src={`${startTpl.video}#t=0.1`} muted loop playsInline preload="metadata" aria-hidden="true" onMouseEnter={(e) => e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} />
+                  <span><small>{startTpl.preview ? 'Aperçu : modèle non publié' : 'D’après la vidéo'}</small><b>{startTpl.name}</b></span>
+                  <button type="button" className="ep-x" aria-label={`Ne plus suivre « ${startTpl.name} »`} title="Continuer sans cette vidéo" onClick={() => setStartTpl(null)}><Icon name="close" size={12} /></button>
+                </div>
+              )}
+              {hasIn && (
+                <TemplateInputs inputs={tplIn} given={tin} onGiven={(idx, a) => { setTin((x) => ({ ...x, [idx]: a ?? undefined })); setError('') }}
+                  prompts={tprompts} onPrompt={(idx, v) => { setTprompts((x) => ({ ...x, [idx]: v })); setError('') }}
+                  busy={tbusy} costs={tcosts} onMake={makeImage} onCite={(tok) => area.current?.insertAt(tok)} />
+              )}
+              {look && <StyleChip style={look} onOpen={() => setPicking('styles')} onClear={() => setStyleId(null)} />}
+            </>}
+          />
         </Section>
       )}
 
