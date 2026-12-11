@@ -1,6 +1,8 @@
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { attachmentTokens, resolveAttachments } from './mentions.js'
-import { addAttachments, missingAssets, refLimits, refusalText, renumber, replaceAttachment, slotRefs } from './attachments.js'
+import {
+  addAttachments, citableNumbers, lostCitations, missingAssets, numbersChanged, refLimits, refusalText, renumber, replaceAttachment, slotRefs,
+} from './attachments.js'
 
 const newId = () => crypto.randomUUID()
 
@@ -14,15 +16,21 @@ const newId = () => crypto.randomUUID()
  * - `caps` : le modèle choisi ; `files` : les cases remplies du panneau (Seedance 2.5 : elles partent aussi en références et
  *   réduisent les plafonds, voir lib/attachments.js) ;
  * - `texts` : les textes à résoudre (les plans en vidéo, la description en image dans Cinéma) ; `onTexts(fn)` applique `fn` à chacun
- *   (une pièce retirée n'y reste pas citée, et les suivantes y suivent leur nouveau numéro : voir `renumber`) ;
+ *   (une pièce retirée n'y reste pas citée, et les suivantes, comme les cases, y suivent leur nouveau numéro : voir `renumber`) ;
  * - `cap` : plafonner à l'ajout (Générateur). Cinéma ne plafonne pas : il garde les vidéos pour Suite et Modifier, et l'excédent y est
  *   marqué « non utilisé » ;
  * - `toast` et `modelName` : le refus du surplus est annoncé (« Happy Wan prend 50 images au plus : 3 images non ajoutées. »).
  *
- * Rend { att, attached, ref, limits, slots, lost, attach, detach, purge, clear, replace } : `attached` les pièces libellées
- * (« Image 1 »), `ref` le résultat de `resolveAttachments` (rôles, textes réécrits, références à envoyer), `limits` les plafonds (null
- * sans références), `slots` les cases remplies qui partent en références avec leur numéro (Seedance 2.5, voir `slotRefs`), `lost` les
- * numéros des pièces dont l'asset a disparu de la bibliothèque (['Image 1']) ; `purge()` les retire pour de bon.
+ * Rend { att, attached, ref, limits, slots, lost, lostCited, attach, detach, purge, clear, replace } : `attached` les pièces
+ * libellées (« Image 1 »), `ref` le résultat de `resolveAttachments` (rôles, textes réécrits, références à envoyer), `limits` les
+ * plafonds (null sans références), `slots` les cases remplies qui partent en références avec leur numéro (Seedance 2.5, voir
+ * `slotRefs`), `lost` les numéros des pièces dont l'asset a disparu de la bibliothèque (['Image 1']) ; `purge()` les retire pour de
+ * bon. `lostCited` : celles de `lost` encore citées dans `texts` ; Générer reste éteint tant qu'il y en a (voir `lostCitedText`).
+ *
+ * Renumérotation : les numéros citables (`citableNumbers`) dépendent des pièces, mais aussi du modèle et des cases remplies, que le
+ * panneau change sans passer par ici (vider Départ, changer de modèle, retirer la piste audio). Après chaque rendu, on les compare
+ * à ceux du rendu précédent, et les textes suivent (`renumber`) avant l'affichage : une seule renumérotation, quelle que soit la
+ * cause, même pour deux ajouts dans le même rendu. Sans changement, rien n'est appelé : pas de boucle de rendu.
  */
 export default function useAttachments({ pool, adopt, caps, texts, onTexts, files = {}, cap = false, toast, modelName }) {
   const [att, setAtt] = useState([])
@@ -37,21 +45,16 @@ export default function useAttachments({ pool, adopt, caps, texts, onTexts, file
   const rcaps = limits && (limits.images !== caps.references.images || limits.audios !== caps.references.audios) ? { ...caps, references: limits } : caps
   const slots = slotRefs(caps, files, attached, lost)
   const ref = resolveAttachments({ attached, texts, caps: rcaps, cited: slots.filter((x) => x.token) })
+  const lostCited = lostCitations(texts, lost)
 
-  /** Les numéros citables d'une liste de pièces : les pièces (introuvables comprises) puis les cases remplies (« Image 4 »). */
-  const numbered = (list) => {
-    const all = attachmentTokens(list, pool)
-    const cases = slotRefs(caps, files, all.filter((x) => !x.missing), all.filter((x) => x.missing).map((x) => x.token))
-    return [...all, ...cases.filter((x) => x.token).map((x) => ({ id: `case-${x.slot}`, token: x.token }))]
-  }
-  /** Remplace les pièces jointes et fait suivre aux citations leur nouveau numéro, dans tous les textes (voir `renumber`). */
-  const commit = (next) => {
-    const before = numbered(cur.current)
-    cur.current = next
-    setAtt(next)
-    const after = numbered(next)
-    if (before.some((x, i) => x.id !== after[i]?.id || x.token !== after[i]?.token)) onTexts((t) => renumber(t, before, after))
-  }
+  const numbers = citableNumbers(att, pool, caps, files)
+  const known = useRef(null) // les numéros auxquels les textes correspondent ; null : à reprendre tels quels (montage, `clear`)
+  useLayoutEffect(() => {
+    const before = known.current
+    known.current = numbers
+    if (before && numbersChanged(before, numbers)) onTexts((t) => renumber(t, before, numbers))
+  })
+  const commit = (next) => { cur.current = next; setAtt(next) }
   const drop = (keep) => commit(cur.current.filter(keep))
   const attach = (list) => {
     adopt(list.filter((a) => a.source === 'yeleen')) // les éléments de la Bibliothèque Qreativ se joignent comme les autres références
@@ -64,12 +67,13 @@ export default function useAttachments({ pool, adopt, caps, texts, onTexts, file
   const detach = (id) => drop((y) => y.id !== id) // une pièce retirée ne reste pas citée, les suivantes changent de numéro
   /** Retire les pièces introuvables : leurs citations disparaissent, les suivantes changent de numéro. */
   const purge = () => { const gone = missingAssets(cur.current, pool); drop((y) => !gone.includes(y)) }
-  const clear = () => { cur.current = []; setAtt([]) }
+  /** Vide les pièces sans toucher aux textes (Cinéma : une vidéo à refaire remplace le texte et ses citations). */
+  const clear = () => { cur.current = []; known.current = null; setAtt([]) }
   /** Échange l'asset d'une pièce sans changer sa place ni son numéro (« Refaire » une image de référence). */
   const replace = (id, asset) => {
     if (asset.source === 'yeleen') adopt([asset])
     cur.current = replaceAttachment(cur.current, id, asset)
     setAtt(cur.current)
   }
-  return { att, attached, ref, limits, slots, lost, attach, detach, purge, clear, replace }
+  return { att, attached, ref, limits, slots, lost, lostCited, attach, detach, purge, clear, replace }
 }

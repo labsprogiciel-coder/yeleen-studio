@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { VIDEO_MODELS, findModel } from '@studio/catalog'
 import { attachmentTokens, labelAttachments, resolveAttachments } from '../src/lib/mentions.js'
 import {
-  acceptFor, addAttachments, citedTokens, countLabel, dropToken, keptText, lostText, missingAssets, overLimit, overText, refCounts,
-  refLimits, refusalText, renumber, replaceAttachment, slotNote, slotRefs, strayText,
+  acceptFor, addAttachments, citableNumbers, citedTokens, countLabel, dropToken, keptText, lostCitations, lostCitedText, lostText,
+  missingAssets, numbersChanged, orphanText, overLimit, overText, refCounts, refLimits, refusalText, renumber, replaceAttachment, slotNote,
+  slotRefs, strayText,
 } from '../src/lib/attachments.js'
 
 const hw = findModel(VIDEO_MODELS, 'happy-wan')
@@ -96,7 +97,8 @@ test('Seedance avec Départ rempli : 29 images au plus', () => {
   const { att, refused } = addAttachments([], many('image', 30), seedance.caps, ids(), { start })
   assert.equal(att.length, 29)
   assert.equal(refused.image, 1)
-  assert.equal(refusalText(refused, seedance.caps, seedance.name, { start }), 'Seedance 2.5 prend 29 images au plus : 1 image non ajoutée.')
+  // Le plafond annoncé est celui du modèle, comme dans overText, et la case qui en prend une part est nommée.
+  assert.equal(refusalText(refused, seedance.caps, seedance.name, { start }), 'Seedance 2.5 prend 30 images au plus, dont votre image de départ : 1 image non ajoutée.')
   // Happy Wan n'a pas de case Départ : un fichier égaré ne réduit rien.
   assert.deepEqual(refLimits(hw.caps, { start }), { images: 50, videos: 0, audios: 10 })
   assert.equal(refLimits(kling.caps, { start }), null)
@@ -244,4 +246,126 @@ test('Refaire : replace garde la place et le numéro d’Image', () => {
 
 test('refCounts compte pièces jointes et pièces libellées', () => {
   assert.deepEqual(refCounts([{ kind: 'image' }, { asset: { kind: 'audio' } }, { kind: 'video' }]), { image: 1, video: 1, audio: 1 })
+})
+
+// --- Relecture du lot A : cases Départ/Fin, pièces introuvables citées, retrait de la dernière pièce, texte du refus ---
+
+const blob = new Blob(['x'])
+/** Le hook en pur : les numéros citables avant et après un changement (pièces, cases ou modèle), puis le texte renuméroté. */
+const follow = (text, from, to) => {
+  const before = citableNumbers(from.att, from.pool, from.caps, from.files)
+  const after = citableNumbers(to.att, to.pool, to.caps, to.files)
+  return numbersChanged(before, after) ? renumber(text, before, after) : text
+}
+
+test('citableNumbers : les pièces, puis les cases remplies qui partent en références (case-start, case-end)', () => {
+  const pool = many('image', 3)
+  const { att } = addAttachments([], pool, seedance.caps, ids())
+  assert.deepEqual(citableNumbers(att, pool, seedance.caps, { start: blob, end: blob }).map((x) => [x.id, x.token]),
+    [['x1', 'Image 1'], ['x2', 'Image 2'], ['x3', 'Image 3'], ['case-start', 'Image 4'], ['case-end', 'Image 5']])
+  // Cinéma n'a pas de cases : seulement les pièces.
+  assert.deepEqual(citableNumbers(att, pool, hw.caps).map((x) => x.token), ['Image 1', 'Image 2', 'Image 3'])
+  assert.equal(numbersChanged(citableNumbers(att, pool, seedance.caps, { start: blob }), citableNumbers(att, pool, seedance.caps, { start: blob })), false)
+  assert.equal(numbersChanged(citableNumbers(att, pool, seedance.caps, { start: blob }), citableNumbers(att, pool, seedance.caps, {})), true)
+})
+
+test('Seedance : vider Départ renumérote Fin et garde la citation de Départ sous son nom (scénario A)', () => {
+  const pool = many('image', 3)
+  const { att } = addAttachments([], pool, seedance.caps, ids())
+  const from = { att, pool, caps: seedance.caps, files: { start: blob, end: blob } }
+  const to = { ...from, files: { end: blob } }
+  const text = follow('départ @Image 4, fin @Image 5', from, to)
+  assert.equal(text, 'départ @Image de départ, fin @Image 4')
+  // Envoyé : Fin part comme « @Image4 » ; le nom de Départ ne désigne aucune image, et la note le dit.
+  const attached = labelAttachments(att, pool)
+  const slots = slotRefs(seedance.caps, to.files, attached)
+  assert.equal(resolveAttachments({ attached, texts: [text], caps: seedance.caps, cited: slots }).texts[0], 'départ @Image de départ, fin @Image4')
+  assert.equal(orphanText([text], slots), '@Image de départ : votre image de départ n’est plus envoyée comme référence, ce mot partira tel quel.')
+  // Remplir de nouveau Départ : la citation reprend son numéro, Fin le sien.
+  assert.equal(follow(text, to, from), 'départ @Image 4, fin @Image 5')
+})
+
+test('Seedance : remplir Départ décale la Fin déjà citée (scénario B)', () => {
+  const pool = many('image', 3)
+  const { att } = addAttachments([], pool, seedance.caps, ids())
+  const from = { att, pool, caps: seedance.caps, files: { end: blob } }
+  const text = follow('fin @Image 4', from, { ...from, files: { start: blob, end: blob } })
+  assert.equal(text, 'fin @Image 5')
+  const attached = labelAttachments(att, pool)
+  const slots = slotRefs(seedance.caps, { start: blob, end: blob }, attached)
+  assert.equal(resolveAttachments({ attached, texts: [text], caps: seedance.caps, cited: slots }).texts[0], 'fin @Image5') // la Fin, pas le Départ
+})
+
+test('Seedance : vider Départ (ou passer à Happy Wan) puis joindre une image, la citation de Départ ne vise pas la nouvelle', () => {
+  const pool = many('image', 2)
+  const one = addAttachments([], pool.slice(0, 1), seedance.caps, ids()).att
+  const from = { att: one, pool, caps: seedance.caps, files: { start: blob } }
+  for (const to of [{ ...from, files: {} }, { ...from, caps: hw.caps }]) { // Départ vidé ; Happy Wan, qui n'a pas cette case
+    const text = follow('@Image 1 court vers @Image 2', from, to)
+    assert.equal(text, '@Image 1 court vers @Image de départ')
+    const two = addAttachments(one, pool.slice(1), to.caps, () => 'x9', to.files).att
+    assert.equal(follow(text, to, { ...to, att: two }), '@Image 1 court vers @Image de départ') // « Image 2 » est la nouvelle : pas citée
+  }
+})
+
+test('Seedance : un modèle sans références, ou trop de pièces pour le plafond, rend la case non citable sans effacer sa citation', () => {
+  const pool = many('image', 3)
+  const { att } = addAttachments([], pool, seedance.caps, ids())
+  const from = { att, pool, caps: seedance.caps, files: { start: blob } }
+  assert.equal(follow('@Image 4 vole', from, { ...from, caps: kling.caps }), '@Image de départ vole')
+  assert.equal(follow('@Image de départ vole', { ...from, caps: kling.caps }, from), '@Image 4 vole') // retour à Seedance
+  // Piste audio retirée alors qu'elle seule faisait de l'image de départ une référence.
+  const solo = { att: [], pool, caps: seedance.caps, files: { start: blob, audio: blob } }
+  assert.equal(follow('@Image 1 danse sur @Audio 1', solo, { ...solo, files: { start: blob } }), '@Image de départ danse sur @Piste audio')
+})
+
+test('orphanText : note des cases devenues non citables, et numéro à citer si elles le sont de nouveau', () => {
+  assert.equal(orphanText(['rien']), '')
+  assert.equal(orphanText(['@Image de départ puis @Image de fin']), '@Image de départ, @Image de fin : vos images de départ et de fin ne sont plus envoyées comme références, ces mots partiront tels quels.')
+  assert.equal(orphanText(['@Piste audio']), '@Piste audio : votre piste audio n’est plus envoyée comme référence, ce mot partira tel quel.')
+  // Trois cases (Seedance → Happy Wan avec Départ, Fin et Piste audio remplis) : un seul « et », avant le dernier nom.
+  assert.equal(orphanText(['@Image de départ puis @Image de fin sur @Piste audio']), '@Image de départ, @Image de fin, @Piste audio : votre image de départ, votre image de fin et votre piste audio ne sont plus envoyées comme références, ces mots partiront tels quels.')
+  assert.equal(orphanText(['@Image de départ sur @Piste audio']), '@Image de départ, @Piste audio : votre image de départ et votre piste audio ne sont plus envoyées comme références, ces mots partiront tels quels.')
+  assert.equal(orphanText(['@Image de fin sur @Piste audio']), '@Image de fin, @Piste audio : votre image de fin et votre piste audio ne sont plus envoyées comme références, ces mots partiront tels quels.')
+  assert.equal(orphanText(['@Image de départ'], [{ slot: 'start', token: 'Image 4' }]), '@Image de départ : votre image de départ est envoyée comme Image 4, citez-la « @Image 4 ».')
+})
+
+test('renumber : retirer la dernière pièce jointe ne supprime pas la citation de la case Départ', () => {
+  const pool = many('image', 1)
+  const { att } = addAttachments([], pool, seedance.caps, ids())
+  const from = { att, pool, caps: seedance.caps, files: { start: blob } }
+  // Image 1 retirée : sa citation part ; Départ, qui n'est plus une référence (plus de pièce jointe), garde la sienne sous son nom.
+  assert.equal(follow('@Image 1 et @Image 2 départ', from, { ...from, att: [] }), 'et @Image de départ départ')
+  // Même règle directement : seule une pièce absente de `after`, hors case, s'efface.
+  assert.equal(renumber('@Image 1 et @Image 2', [{ id: 'x1', token: 'Image 1' }, { id: 'case-start', token: 'Image 2' }], []), 'et @Image de départ')
+})
+
+test('pièce introuvable encore citée : repérée et Générer bloqué avec « Retirer »', () => {
+  const pool = many('image', 2)
+  const { att } = addAttachments([], pool, hw.caps, ids())
+  const left = pool.filter((a) => a.id !== 'image-0')
+  const lost = attachmentTokens(att, left).filter((x) => x.missing).map((x) => x.token)
+  assert.deepEqual(lostCitations(['@Image 1 marche vers @Image 2'], lost), ['Image 1'])
+  assert.deepEqual(lostCitations(['@Image 2 seule'], lost), []) // pas citée : rien ne bloque, la bande le dit
+  assert.deepEqual(lostCitations(['@Image 12'], lost), [])
+  assert.equal(lostCitedText(['Image 1']), '@Image 1 est citée mais n’est plus dans la bibliothèque : retirez-la (« Retirer », dans Références) pour pouvoir générer.')
+  assert.equal(lostCitedText(['Audio 1']), '@Audio 1 est cité mais n’est plus dans la bibliothèque : retirez-le (« Retirer », dans Références) pour pouvoir générer.')
+  assert.equal(lostCitedText(['Image 1', 'Image 3']), '@Image 1, @Image 3 sont citées mais ne sont plus dans la bibliothèque : retirez-les (« Retirer », dans Références) pour pouvoir générer.')
+  assert.equal(lostCitedText([]), '')
+  // « Retirer » (purge) efface la citation et rapproche la suivante : plus rien d'ambigu à envoyer.
+  const before = citableNumbers(att, left, hw.caps)
+  const after = citableNumbers(att.filter((x) => !missingAssets(att, left).includes(x)), left, hw.caps)
+  const text = renumber('@Image 1 marche vers @Image 2', before, after)
+  assert.equal(text, 'marche vers @Image 1')
+  assert.deepEqual(lostCitations([text], []), [])
+})
+
+test('refusalText : plafond du modèle et cases nommées, comme overText', () => {
+  const pool = many('audio', 10)
+  const { att, refused } = addAttachments([], pool, seedance.caps, ids(), { audio: blob })
+  assert.equal(att.length, 9)
+  assert.equal(refusalText(refused, seedance.caps, seedance.name, { audio: blob }), 'Seedance 2.5 prend 10 audio au plus, dont votre piste audio : 1 audio non ajouté.')
+  const r2 = addAttachments([], many('image', 30), seedance.caps, ids(), { start: blob, end: blob }).refused
+  assert.equal(refusalText(r2, seedance.caps, seedance.name, { start: blob, end: blob }), 'Seedance 2.5 prend 30 images au plus, dont vos images de départ et de fin : 2 images non ajoutées.')
+  assert.equal(refusalText({ image: 2, video: 0, audio: 0 }, hw.caps, hw.name, { start: blob }), 'Happy Wan prend 50 images au plus : 2 images non ajoutées.') // pas de case Départ
 })
