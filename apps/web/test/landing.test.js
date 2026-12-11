@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PACKS } from '@studio/catalog/packs'
 import { RECIPES, recipeCost } from '@studio/catalog/recipes'
-import { CAROUSEL, CENTER, PACK_INFO, carouselCards, cauris, costRows, faq, isVideo, mosaicColumns, nearestIndex, packFor, perCauri, usage, welcomeText } from '../src/lib/landing.js'
+import { CAROUSEL, CENTER, PACK_INFO, SKELETON, TEMPLATE_BATCH, allTemplatesLabel, carouselCards, cauris, columnHeights, costRows, faq, isVideo, masonry, mixCategories, mosaicColumns, nearestIndex, needLine, packFor, perCauri, ratioHeight, templateBatch, usage, welcomeText } from '../src/lib/landing.js'
 
 const ids = new Set(RECIPES.map((r) => r.id))
 
@@ -96,8 +96,8 @@ test('packs : « Meilleur prix » sur celui où le cauri coûte le moins', () =>
   for (const p of PACKS) assert.ok(PACK_INFO[p.id], p.id)
 })
 
-test('usage d’un pack : en vraies vidéos, et le petit pack dit qu’il ne suffit pas', () => {
-  assert.match(usage(PACKS[0].jetons), /pas assez pour une vidéo/)
+test('usage d’un pack : en vraies vidéos, le petit pack en logos sans mention négative', () => {
+  assert.match(usage(PACKS[0].jetons), /^≈ \d+ logos ou retouches$/)
   assert.match(usage(PACKS.at(-1).jetons), /^≈ \d+ vidéos ou [\d\s ]+ logos$/)
   assert.match(usage(recipeCost('wf-photo-to-video')), /^≈ 1 vidéo ou/)
 })
@@ -116,4 +116,69 @@ test('questions : les opérateurs donnés, les prix des packs et du catalogue', 
   assert.ok(text.includes(cauris(recipeCost('wf-logo_maker'))))
   const cheapestVideo = Math.min(...RECIPES.filter((r) => isVideo(r.id)).map((r) => recipeCost(r.id)))
   assert.ok(text.includes(cauris(cheapestVideo)))
+})
+
+// Modèles publiés : une liste au format de GET /templates (catégories et formats comme en production, 24 verticales pour 10 paysages).
+const CATS = ['pub', 'produit', 'pub', 'pub', 'cinema', 'cinema', 'animaux', 'mode', 'mode', 'immobilier', 'explication', 'lifestyle', 'lifestyle', 'musique', 'danse', 'danse', 'mode', 'pub']
+const TPLS = Array.from({ length: 34 }, (_, i) => ({ id: `t${i}`, name: `Modèle ${i}`, category: CATS[i % CATS.length], ratio: i % 7 === 1 || i % 7 === 4 || i % 5 === 3 ? '16:9' : '9:16' }))
+const tall = (t) => ratioHeight(t.ratio) > 1
+
+test('modèles : format d’une vidéo, 16:9 si « auto » ou inconnu', () => {
+  assert.equal(ratioHeight('9:16'), 16 / 9)
+  assert.equal(ratioHeight('16:9'), 9 / 16)
+  assert.equal(ratioHeight('1:1'), 1)
+  for (const r of ['auto', undefined, null, '', '0:16', 'abc']) assert.equal(ratioHeight(r), 9 / 16, String(r))
+})
+
+test('modèles : catégories mêlées, sans perte ni doublon', () => {
+  const mixed = mixCategories(TPLS)
+  assert.equal(mixed.length, TPLS.length)
+  assert.equal(new Set(mixed).size, TPLS.length)
+  const firstCats = mixed.slice(0, new Set(CATS).size).map((t) => t.category)
+  assert.equal(new Set(firstCats).size, firstCats.length, 'une vidéo de chaque catégorie avant la deuxième d’une catégorie')
+})
+
+test('modèles : premier lot de 12, un tiers de verticales, plusieurs catégories, toujours le même', () => {
+  const b = templateBatch(TPLS)
+  assert.equal(b.length, TEMPLATE_BATCH)
+  assert.equal(new Set(b.map((t) => t.id)).size, b.length)
+  assert.equal(b.filter(tall).length, 4)
+  assert.ok(new Set(b.map((t) => t.category)).size >= 6)
+  assert.deepEqual(templateBatch(TPLS).map((t) => t.id), b.map((t) => t.id))
+  // Peu de vidéos : toutes ; un seul format : l'autre complète.
+  assert.equal(templateBatch(TPLS.slice(0, 5)).length, 5)
+  assert.equal(templateBatch(TPLS.filter(tall)).length, TEMPLATE_BATCH)
+  assert.equal(templateBatch([]).length, 0)
+})
+
+test('modèles : mosaïque à 4 et à 2 colonnes, chaque tuile une fois, colonnes de même hauteur', () => {
+  const b = templateBatch(TPLS)
+  for (const [n, extra] of [[4, 0.25], [2, 0.5]]) {
+    for (const list of [b, SKELETON]) {
+      const cols = masonry(list, n, extra)
+      assert.equal(cols.length, n)
+      assert.deepEqual(cols.flat().map((t) => t.id).sort(), list.map((t) => t.id).sort())
+      const h = columnHeights(cols, extra)
+      assert.ok(Math.max(...h) - Math.min(...h) < 1e-9, `${n} colonnes : ${h}`)
+    }
+  }
+  // Une liste quelconque : l'écart entre colonnes ne dépasse jamais la plus haute tuile.
+  const cols = masonry(TPLS.slice(0, 11), 4, 0.25)
+  const h = columnHeights(cols, 0.25)
+  assert.ok(Math.max(...h) - Math.min(...h) <= 16 / 9 + 0.25 + 1e-9)
+  // Dans une colonne, verticales et paysages alternent tant qu'il y a des deux.
+  for (const col of masonry(b, 4, 0.25)) for (let i = 1; i < col.length; i++) if (tall(col[i]) && tall(col[i - 1])) assert.ok(col.slice(i).every(tall))
+})
+
+test('modèles : lien vers tous les modèles, avec le vrai nombre', () => {
+  assert.equal(allTemplatesLabel(34), 'Voir les 34 modèles')
+  assert.equal(allTemplatesLabel(1), 'Voir tous les modèles')
+  assert.equal(allTemplatesLabel(0), 'Voir tous les modèles')
+})
+
+test('modèles : ce qu’il faut apporter, rien d’inventé quand il n’y a rien', () => {
+  assert.equal(needLine(['Votre photo']), 'Votre photo')
+  assert.equal(needLine(['Une photo de la personne', 'Une photo du lieu']), 'Une photo de la personne · Une photo du lieu')
+  assert.equal(needLine([]), null)
+  assert.equal(needLine(undefined), null)
 })
