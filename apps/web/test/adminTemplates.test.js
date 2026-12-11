@@ -156,6 +156,16 @@ test('problèmes du brouillon : comme l’API (entrées, plans, vidéo, Genjutsu
   assert.deepEqual(planIssues(KLING, [{ text: '', dur: 0 }]), [{ code: 'bad_plans' }])
 })
 
+test('texte d’un plan : 8 000 caractères au plus, comme l’API (script minuté de Happy Wan)', async () => {
+  const { PLAN_TEXT_MAX } = await import('@studio/catalog/template-slots')
+  const { issueText } = await import('../src/lib/adminTemplates.js')
+  const HW = findVideoModel('happy-wan')
+  assert.equal(PLAN_TEXT_MAX, 8000)
+  assert.deepEqual(planIssues(HW, [{ text: 'x'.repeat(8000), dur: 45 }]), [])
+  assert.deepEqual(planIssues(HW, [{ text: 'x'.repeat(8001), dur: 45 }]), [{ code: 'bad_plans' }])
+  assert.match(issueText({ code: 'bad_plans' }), /8 000 caractères/)
+})
+
 test('réglages : son au choix, durées du modèle (plus la valeur actuelle), pastilles et avertissement Seedance', () => {
   assert.equal(soundChoice(KLING), true)
   assert.equal(soundChoice(findVideoModel('kling-4')), false) // son toujours généré

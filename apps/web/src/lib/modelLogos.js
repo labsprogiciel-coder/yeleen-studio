@@ -26,6 +26,7 @@ const BY_PREFIX = [
   ['krea', { src: krea, color: false, brand: 'Krea' }],
   ['qwen', { src: qwen, color: true, brand: 'Qwen' }],
   ['wan-', { src: alibaba, color: true, brand: 'Alibaba' }], // pas de logo « Wan » dans la collection : celui d'Alibaba, son éditeur
+  ['happy-wan', { src: alibaba, color: true, brand: 'Alibaba' }], // Happy Wan : publié par Alibaba (fal), même logo que Wan
   ['veo', { src: deepmind, color: true, brand: 'Google DeepMind' }], // pas de logo « Veo » dans la collection : celui de Google DeepMind, son éditeur
 ]
 export const logoFor = (modelId) => BY_PREFIX.find(([p]) => modelId?.startsWith(p))?.[1] ?? null

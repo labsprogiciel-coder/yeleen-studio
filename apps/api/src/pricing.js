@@ -1,6 +1,7 @@
 import { AUDIO_MODELS, IMAGE_MODELS, TRYON_MODEL, VIDEO_MODELS, findModel, imageCost, tryonCost, videoCost, voiceCost } from '@studio/catalog'
 import { findWorkflow, workflowCost, workflowInputIssue } from '@studio/catalog/workflows'
 import { VOICES } from '@studio/catalog/voices'
+import { sentVideoText } from '@studio/catalog/text'
 import { findTool, isFileField, toolCheck, toolCost, toolEndpoint, toolInputIssue } from '@studio/catalog/tools'
 
 const LANGS = ['auto', 'fr', 'en', 'es', 'pt', 'de', 'ar']
@@ -93,6 +94,10 @@ function priceVideo(req, model, isFile) {
   const needsText = c.audioRef !== 'required'
   if (needsText && !plans.some((p) => p.text?.trim()) && !refs.length) return { ok: false, error: 'invalid_text' }
   if (c.promptRequired && !plans.some((p) => p.text?.trim())) return { ok: false, error: 'invalid_text' } // des références ne remplacent pas le texte (Cinema Studio 4.0)
+  // Limite du fournisseur (Happy Wan : 25 000 caractères chez fal) : refusé ici plutôt que débité puis remboursé après le refus de fal.
+  // Compté comme il part chez le fournisseur (sentVideoText : plans, style, style de la marque, citations « Image 1 » de Happy Wan),
+  // pas sur les plans seuls.
+  if (c.promptMax && plans.every((p) => typeof p?.text === 'string') && sentVideoText(model, { ...req, plans, references: refs }).length > c.promptMax) return { ok: false, error: 'prompt_too_long' }
 
   const secs = req.secs
   if (badDuration(c, secs, task)) return { ok: false, error: 'invalid_duration' }

@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { VIDEO_MODELS } from '@studio/catalog'
-import { LIMITS, findVideoModel, inputIssues } from '@studio/catalog/template-slots'
+import { LIMITS, PLAN_TEXT_MAX, findVideoModel, inputIssues } from '@studio/catalog/template-slots'
 import { INPUT_COLS, TEMPLATE_COLS, inputsOf, publicTemplate, templateRow, templateSnapshot } from './library.js'
 import { mediaInfo } from './media.js'
 import { badDuration } from './pricing.js'
@@ -72,9 +72,9 @@ const MAGIC = {
 /** Le contenu (ses premiers octets) correspond-il au type annoncé ? */
 export const magicOk = (type, bytes) => Boolean(MAGIC[type]?.(bytes))
 
-/** Plans illisibles pour ce modèle : 1 à 4 plans { text, dur > 0 }, plusieurs seulement s'il sait enchaîner des plans. */
+/** Plans illisibles pour ce modèle : 1 à 4 plans { text (PLAN_TEXT_MAX caractères au plus), dur > 0 }, plusieurs seulement s'il sait enchaîner des plans. */
 const badPlans = (plans, model) => !Array.isArray(plans) || !plans.length || plans.length > 4 || (plans.length > 1 && !model?.caps?.multiShot)
-  || plans.some((p) => typeof p?.text !== 'string' || p.text.length > 2000 || !(typeof p.dur === 'number' && Number.isFinite(p.dur) && p.dur > 0))
+  || plans.some((p) => typeof p?.text !== 'string' || p.text.length > PLAN_TEXT_MAX || !(typeof p.dur === 'number' && Number.isFinite(p.dur) && p.dur > 0))
 /** Source Genjutsu inutilisable : outil, vidéo source, durée (4 à 20 s), consigne et rôles (1 à 8). */
 const genjutsuIncomplete = (g) => !TOOLS.includes(g.tool) || !isKey(g.sourceKey) || !(g.secs >= 4 && g.secs <= 20) || typeof g.prompt !== 'string' || !g.prompt.trim()
   || g.prompt.length > 10000 || !Array.isArray(g.roles) || !g.roles.length || g.roles.length > 8 || g.roles.some((r) => typeof r !== 'string' || !r.trim() || r.length > 120)

@@ -18,6 +18,11 @@ export const SLOTS = ['start', 'end', 'element', 'reference', 'audio', 'source']
 export const KINDS = ['image', 'video', 'audio']
 export const MODES = ['fixed', 'user', 'generated']
 export const LIMITS = { label: 120, prompt: 2000, inputs: 50 }
+/**
+ * Longueur maximale du texte d'un plan de vidéo à refaire (API, éditeur, Cinéma). 8 000 : un script minuté de 45 s (Happy Wan, dont
+ * fal accepte 25 000 caractères) y tient. `LIMITS.prompt` reste celle du prompt d'une image générée (Krea 3).
+ */
+export const PLAN_TEXT_MAX = 8000
 
 /** Ce que le modèle vidéo accepte, ramené aux entrées d'un modèle de vidéo. */
 export function slotRules(model) {

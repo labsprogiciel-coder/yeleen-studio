@@ -35,6 +35,7 @@ import { jetons, useJobs } from '../lib/jobs.jsx'
 import { ATTACH_PATTERN, labelAttachments, resolveAttachments } from '../lib/mentions.js'
 import { logoFor } from '../lib/modelLogos.js'
 import { modelItem } from '../lib/modelItem.js'
+import { promptLimit, templateReferences } from '../lib/promptLimit.js'
 import { useToast } from '../lib/toasts.jsx'
 import useDocumentTitle from '../lib/useDocumentTitle.js'
 import useGenSettings from '../lib/useGenSettings.js'
@@ -56,7 +57,7 @@ import '../styles/studio.css'
 // Le modèle audio vers vidéo se pilote par un fichier audio : il a sa place dans l'écran Vidéo, pas ici.
 const VIDEO_LIST = VIDEO_MODELS.filter((m) => m.input !== 'audio')
 const STYLES_VIEW = { tab: 'styles' } // la fenêtre des références ouverte sur ses styles (objet fixe : la fenêtre ne se réinitialise pas à chaque rendu)
-const CINEMA = ['seedance-2-5', 'kling-3-pro', 'h3-max'] // modèles pensés pour le récit : références, personnages, plans fidèles au texte
+const CINEMA = ['seedance-2-5', 'kling-3-pro', 'h3-max', 'happy-wan'] // modèles pensés pour le récit : références, personnages, plans fidèles au texte (le premier est le modèle par défaut)
 const rank = (id) => (CINEMA.includes(id) ? CINEMA.indexOf(id) : CINEMA.length)
 const VIDEO_ITEMS = [...VIDEO_LIST]
   .sort((a, b) => rank(a.id) - rank(b.id))
@@ -284,8 +285,19 @@ export default function Cinema() {
   const idle = video && attached.length > 0 && ref.items.every((i) => i.role === 'unused') ? 'Ce modèle n’utilise pas ces références.' : null
   const planHint = video && s.multi && s.plans.findIndex((p) => !p.text.trim()) >= 0 && s.current.text.trim() ? `Décrivez aussi le plan ${s.plans.findIndex((p) => !p.text.trim()) + 1}.` : null
   const emptyPlan = video ? s.plans.findIndex((p) => !p.text.trim()) : (itext.trim() ? -1 : 0) // premier plan sans texte
-  const blocked = emptyPlan >= 0 || needsStart || needsClip || missing.length > 0
-  const long = text.length > 600 ? `${text.length.toLocaleString('fr-FR')} caractères` : null // information : les modèles coupent ou ignorent les prompts très longs
+  // Information : la plupart des modèles coupent ou ignorent les prompts très longs (au-delà de 600 caractères, on affiche la longueur).
+  // Un modèle qui annonce sa limite (`caps.promptMax`, Happy Wan : 25 000) accepte un script minuté : rien à dire avant cette limite,
+  // comptée comme l'API sur le texte envoyé (plans, style, style de la marque, citations), pas sur le plan tapé.
+  const fr = (n) => n.toLocaleString('fr-FR')
+  const limit = video ? promptLimit(vmodel, {
+    plans: s.plans.map((p, i) => ({ text: hasIn ? p.text : ref.texts[i] })), style: look?.id, brandStyle: styled ? style : undefined,
+    references: hasIn ? templateReferences(tplIn, tin) : ref.references,
+  }) : { max: null, over: false }
+  const promptMax = limit.max
+  const long = promptMax ? (limit.over ? `${fr(limit.length)} caractères envoyés : ce modèle en accepte ${fr(promptMax)} au plus.` : null)
+    : text.length > 600 ? `${fr(text.length)} caractères` : null
+  const tooLong = limit.over // l'API le refuserait : le bouton s'éteint
+  const blocked = emptyPlan >= 0 || needsStart || needsClip || missing.length > 0 || tooLong
 
   const attach = (list) => {
     adopt(list.filter((a) => a.source === 'yeleen')) // les éléments de la Bibliothèque Qreativ se joignent comme les autres références
@@ -571,7 +583,8 @@ export default function Cinema() {
       {video && s.multi && <p className="tf-hint">{Math.round(s.total * 10) / 10} s au total</p>}
 
       <GenerateButton price={cost} disabled={blocked} error={error} onClick={generate}
-        title={needs ?? (emptyPlan >= 0 ? (s.multi ? `Décrivez le plan ${emptyPlan + 1}` : 'Décrivez d’abord la scène') : (video && !hasIn && caps.startFrame === 'required' && !ref.slots.start ? 'Ajoutez une image dans Références' : undefined))} />
+        note={video && vmodel.renderMins ? `Rendu : ${vmodel.renderMins[0]} à ${vmodel.renderMins[1]} min environ` : null}
+        title={needs ?? (tooLong ? `Raccourcissez le texte : ${fr(promptMax)} caractères au plus` : emptyPlan >= 0 ? (s.multi ? `Décrivez le plan ${emptyPlan + 1}` : 'Décrivez d’abord la scène') : (video && !hasIn && caps.startFrame === 'required' && !ref.slots.start ? 'Ajoutez une image dans Références' : undefined))} />
     </div>
   )
 

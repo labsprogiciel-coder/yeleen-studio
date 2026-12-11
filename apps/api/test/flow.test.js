@@ -533,3 +533,23 @@ test('audio vers vidéo : un audio à la durée maximale, mesuré un peu au-dess
     assert.equal((await (await job((await upload(10.6)).url)).json()).error, 'invalid_duration')
   } finally { t.restore() }
 })
+
+test('Happy Wan : la limite de 25 000 caractères compte le texte envoyé à fal (citations « Image 1 ») ; au-delà, refusé avant le débit', async () => {
+  const sent = []
+  const t = setup((url, init) => {
+    if (url.includes('/alibaba/happy-wan/')) { sent.push(JSON.parse(init.body)); return { body: queued } }
+    return { body: {} }
+  })
+  const hw = (n) => ({ kind: 'video', modelId: 'happy-wan', plans: [{ text: `${'x'.repeat(n)} <<<image_1>>>`, dur: 20 }], secs: 20, resolution: '720p', ratio: '9:16', sound: true, references: [{ kind: 'image', url: 'https://v3b.fal.media/files/b/hw/1.png' }] })
+  try {
+    const ok = await t.req('/jobs', post(hw(24988))) // 25 002 caractères tapés, 24 996 envoyés
+    assert.equal(ok.status, 202)
+    assert.equal(sent[0].prompt.length, 24996)
+    const start = (await (await t.req('/wallet')).json()).balance
+    const no = await t.req('/jobs', post(hw(24994))) // 25 002 envoyés
+    assert.equal(no.status, 400)
+    assert.equal((await no.json()).error, 'prompt_too_long')
+    assert.equal((await (await t.req('/wallet')).json()).balance, start)
+    assert.equal(sent.length, 1)
+  } finally { t.restore() }
+})

@@ -23,6 +23,8 @@ import { fcfa, shortfall } from '../lib/topups.js'
 import BusySpin from './BusySpin.jsx'
 import { StyleChip } from './StyleChip.jsx'
 import { findStyle } from '@studio/catalog/styles'
+import { ENHANCE_CHARS } from '@studio/catalog/text'
+import { promptLimit } from '../lib/promptLimit.js'
 
 /** Section à intitulé en petites capitales. */
 export function Section({ id, title, children }) {
@@ -190,9 +192,12 @@ export function EnhanceButton({ value, onChange, onPlans, kind, ...spec }) {
   const current = useRef(value) // le texte au retour de l'appel : une saisie faite entre-temps n'est pas écrasée
   current.current = value
   if (!apiEnabled) return null
-  const short = value.trim().length < 3
+  // Mêmes bornes que l'API (POST /enhance) : hors d'elles, l'étincelle s'éteint et dit pourquoi, au lieu d'un refus mal expliqué.
+  const short = value.trim().length < ENHANCE_CHARS.min
+  const long = value.trim().length > ENHANCE_CHARS.max
   const voice = kind === 'voice'
   const label = voice ? 'Écrire le script à partir de cette idée' : kind === 'shots' ? 'Découper cette idée en plans' : 'Améliorer le texte'
+  const why = short ? 'Écrivez d’abord quelques mots' : long ? `Améliorer : ${ENHANCE_CHARS.max.toLocaleString('fr-FR')} caractères au plus` : label
   const run = async () => {
     const before = value
     setBusy(true)
@@ -207,7 +212,7 @@ export function EnhanceButton({ value, onChange, onPlans, kind, ...spec }) {
     } finally { setBusy(false) }
   }
   return (
-    <button type="button" className="ep-ai" aria-label={label} title={short ? 'Écrivez d’abord quelques mots' : label} aria-busy={busy} disabled={busy || short} onClick={run}>
+    <button type="button" className="ep-ai" aria-label={label} title={why} aria-busy={busy} disabled={busy || short || long} onClick={run}>
       <Icon name="sparkle" size={16} />
     </button>
   )
@@ -377,8 +382,9 @@ export function OptionChips({ s, fixedSecs = null }) {
  * qu'un double appui ne lance pas deux générations payantes (voir lib/useLaunch.js). Un refus le rallume tout de suite.
  * Solde connu et trop court : le coût se voit avant de cliquer (solde, coût, ce qui manque, une barre qui déborde) et le bouton devient
  * « Recharger », qui ouvre la recharge sur le plus petit pack qui comble l'écart.
+ * `note` : une information sous le bouton, qui reste visible avec lui (Happy Wan : la durée du rendu).
  */
-export function GenerateButton({ price, disabled, error, title, onClick }) {
+export function GenerateButton({ price, disabled, error, title, onClick, note }) {
   const [busy, run] = useLaunch(onClick)
   const view = useBalance()
   const { openRecharge } = useRecharge()
@@ -401,6 +407,7 @@ export function GenerateButton({ price, disabled, error, title, onClick }) {
             Recharger · dès {fcfa(short.pack.fcfa)}<span><Cauri size={18} />{jetons(price)}</span>
           </button>
         </div>
+        {note && <p className="ep-gnote">{note}</p>}
       </div>
     )
   }
@@ -412,6 +419,7 @@ export function GenerateButton({ price, disabled, error, title, onClick }) {
       <button type="button" className={`gen${busy ? ' busy' : ''}`} disabled={disabled} {...busyProps(busy)} title={title} onClick={() => run()}>
         {busy ? <span className="gen-send"><BusySpin />Envoi…</span> : 'Générer'}<span><Cauri size={18} />{jetons(price)}</span>
       </button>
+      {note && <p className="ep-gnote">{note}</p>}
     </div>
   )
 }
@@ -431,6 +439,13 @@ export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText 
   const sourceSecs = live?.sourceSecs ?? 0
   const inputSecs = (preview ? preview.references.filter((r) => r.kind === 'video').reduce((n, r) => n + (r.asset.secs || 0), 0) : 0) + sourceSecs
   const price = (preview && live?.model) ? videoCost(live.model, secs, s.resolutions ? s.res : undefined, { inputSecs, sound: s.sound }) : cost
+  // Limite du fournisseur (Happy Wan : 25 000 caractères) : le bouton s'éteint, comme dans Cinéma, plutôt qu'un refus de l'API. Comptée
+  // comme l'API sur le texte envoyé : plans (références réécrites), style, style de la marque, citations.
+  const limit = promptLimit(live?.model, {
+    plans: s.plans.map((p, i) => ({ text: preview ? preview.texts[i] : p.text })), style: live?.style, brandStyle: styled ? style : undefined,
+    references: [...(live?.source ? [{ kind: 'video' }] : []), ...(preview?.references ?? [])],
+  })
+  const { max: promptMax, over: tooLong } = limit
   const onClick = async () => {
     const prompt = s.plans.map((p) => p.text.trim()).filter(Boolean).join(' / ')
     const base = meta ?? `${s.total} s · ${s.ratio} · ${s.draft ? '480p' : s.res}`
@@ -469,6 +484,8 @@ export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText 
     return r.ok
   }
   return (
-    <GenerateButton price={price} error={error} title={blocker ?? undefined} disabled={(needsText && !s.ready) || Boolean(blocker)} onClick={onClick} />
+    <GenerateButton price={price} error={error} title={blocker ?? (tooLong ? `Raccourcissez le texte : ${limit.length.toLocaleString('fr-FR')} caractères envoyés, ${promptMax.toLocaleString('fr-FR')} au plus` : undefined)}
+      disabled={(needsText && !s.ready) || Boolean(blocker) || tooLong} onClick={onClick}
+      note={live?.model?.renderMins ? `Rendu : ${live.model.renderMins[0]} à ${live.model.renderMins[1]} min environ` : null} />
   )
 }

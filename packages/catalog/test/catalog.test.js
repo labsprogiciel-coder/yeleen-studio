@@ -202,6 +202,36 @@ test('Cinema Studio 4.0 (Higgsfield) : dans la liste vidéo, options du schéma 
   for (const e of ENTRIES.filter((x) => x.kind === 'video')) assert.notEqual(e.model.provider, 'higgsfield', e.id)
 })
 
+test('Happy Wan (fal) : texte ou références, 2 à 45 s, 480p et 720p, prix fal au tarif normal, sous le plafond d’une génération', async () => {
+  const { ENTRIES } = await import('../src/chainDefs.js')
+  const { slotRules } = await import('../src/templateSlots.js')
+  const { durationOptions, priceLabel, lowestRate } = await import('../src/models.js')
+  const m = VIDEO_MODELS.find((x) => x.id === 'happy-wan')
+  assert.deepEqual([m.provider, m.endpoint, m.textEndpoint, m.input, m.verified], [undefined, 'alibaba/happy-wan/reference-to-video', 'alibaba/happy-wan/text-to-video', 'text', true])
+  assert.deepEqual(m.caps.resolutions, ['480p', '720p']) // 1080p : pas en v1
+  assert.deepEqual(m.caps.ratios, ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'])
+  assert.deepEqual(durationOptions(m.caps, '720p'), [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45])
+  assert.deepEqual([m.caps.audio, m.caps.startFrame, m.caps.endFrame, m.caps.strictFiles, m.caps.multiShot, m.caps.promptRequired, m.caps.promptMax], ['toggle', 'none', false, true, false, true, 25000])
+  assert.deepEqual(slotRules(m), { start: null, end: false, elements: 0, references: { image: 50, video: 0, audio: 10 }, audio: null, multiShot: false })
+  assert.deepEqual(m.renderMins, [5, 15])
+  // 0,05 $/s en 480p, 0,10 $/s en 720p : 45 s en 720p = 161,9 cauris, moins de la moitié de Seedance 2.5 à la seconde.
+  assert.equal(videoCost(m, 45, '720p'), 161.9)
+  assert.equal(videoCost(m, 45, '480p'), 80.9)
+  assert.equal(videoCost(m, 20, '720p'), 71.9)
+  assert.equal(videoCost(m, 45, '720p', { sound: false }), 161.9) // même prix sans le son
+  for (const res of m.caps.resolutions) for (const d of durationOptions(m.caps, res)) assert.ok(videoCost(m, d, res) <= 600, `${d} s ${res}`)
+  assert.ok(videoCost(m, 10, '720p') * 2 < videoCost(findModel(VIDEO_MODELS, 'seedance-2-5'), 10, '720p'))
+  assert.deepEqual(lowestRate(m), { usd: 0.05, from: true })
+  assert.equal(priceLabel(m), 'dès ≈ 1,8 cauri / s')
+  // 35 à 45 s n'apparaissent pour aucun autre modèle (aucun ne dépasse 30 s).
+  for (const x of VIDEO_MODELS.filter((v) => v.id !== 'happy-wan')) {
+    for (const res of x.caps.resolutions ?? [undefined]) assert.ok(durationOptions(x.caps, res, 25).every((d) => d <= 30), x.id)
+  }
+  // Chaînes (fal) : présent, en texte seul (pas d'image de départ).
+  const e = ENTRIES.find((x) => x.id === 'vid:happy-wan')
+  assert.deepEqual([e.kind, e.takes], ['video', ['text']])
+})
+
 test('Genjutsu Light : deux outils Higgsfield, 4 à 15 s, trois résolutions, facturés à la seconde de la source', async () => {
   const { findTool, toolCost, toolEndpoint } = await import('../src/tools.js')
   for (const [id, path] of [['motion-transfer-light', 'higgsfield/genjutsu-light/motion-transfer/v1.0'], ['object-swap-light', 'higgsfield/genjutsu-light/object-swap/v1.0']]) {

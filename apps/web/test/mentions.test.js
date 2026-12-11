@@ -138,3 +138,19 @@ test('Cinema Studio 4.0 : images et audio joints deviennent des références, un
   assert.deepEqual(r.references.map((x) => [x.kind, x.asset.id]), [['image', 'a1'], ['audio', 'a4'], ['image', 'a2']])
   assert.deepEqual(r.slots, {})
 })
+
+test('Happy Wan : cinq images jointes deviennent @Image1 à @Image5, un audio @Audio1, une vidéo n’est pas utilisée, aucune image de départ', async () => {
+  const { VIDEO_MODELS } = await import('@studio/catalog')
+  const caps = VIDEO_MODELS.find((m) => m.id === 'happy-wan').caps
+  const five = [1, 2, 3, 4, 5].map((n) => ({ id: `p${n}`, kind: 'image', name: `Photo ${n}` }))
+  const all = [...five, clip, voice]
+  const attached = labelAttachments([...five, clip, voice].map((a, i) => ({ id: `x${i}`, assetId: a.id })), all)
+  const r = resolveAttachments({ attached, texts: ['@Image 5 parle à @Image 1 devant @Image 3, voix @Audio 1, @Vidéo 1'], caps })
+  assert.deepEqual(r.items.map((i) => [i.token, i.role, i.n]), [
+    ['Image 1', 'reference', 1], ['Image 2', 'reference', 2], ['Image 3', 'reference', 3], ['Image 4', 'reference', 4], ['Image 5', 'reference', 5],
+    ['Vidéo 1', 'unused', undefined], ['Audio 1', 'reference', 1],
+  ])
+  assert.deepEqual(r.texts, ['@Image5 parle à @Image1 devant @Image3, voix @Audio1, Clip'])
+  assert.deepEqual(r.references.map((x) => x.kind), ['image', 'image', 'image', 'image', 'image', 'audio'])
+  assert.deepEqual(r.slots, {})
+})

@@ -6,6 +6,7 @@ import { createLaunchGuard, launchKey } from './launchGuard.js'
 import { useAuthState } from './auth.jsx'
 import { api, apiEnabled } from './api.js'
 import { track } from './posthog.js'
+import { VIDEO_MODELS } from '@studio/catalog'
 
 /**
  * Moteur de générations simulé, calqué sur la file d'un fournisseur (fal : IN_QUEUE → IN_PROGRESS → COMPLETED).
@@ -23,6 +24,11 @@ const START_BALANCE = 240
 const cancelPatch = (r) => cancelReply(r, FAILURES)
 const BASE_MS = { image: 6000, video: 18000, audio: 5000, montage: 3000 }
 const LIVE_MS = { image: 16000, video: 90000, audio: 8000 } // durée typique chez le fournisseur : sert à estimer la progression, fal n'en donne pas
+/** Durée typique d'une génération réelle : celle que le modèle vidéo annonce (`renderMins`, Happy Wan : 5 à 15 min), sinon celle du type. */
+const liveMs = (spec) => {
+  const mins = spec.kind === 'video' ? VIDEO_MODELS.find((m) => m.id === spec.live?.modelId)?.renderMins : null
+  return mins ? ((mins[0] + mins[1]) / 2) * 60_000 : LIVE_MS[spec.kind]
+}
 
 export const jetons = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 // En français, « 1 cauri » mais « 2 cauris » (le singulier couvre aussi 1,5).
@@ -74,6 +80,11 @@ export const FAILURES = {
   media: {
     message: 'Fichier refusé',
     hint: 'Ce fichier est trop long ou trop court pour cet outil, de trop haute résolution, ou dans un format que le service ne sait pas mesurer (préférez MP4, MP3 ou WAV). Aucun cauri n’a été débité.',
+    retry: false,
+  },
+  too_long: {
+    message: 'Texte trop long',
+    hint: 'Ce modèle limite la longueur du texte (Happy Wan : 25 000 caractères, style compris). Raccourcissez-le, puis relancez : aucun cauri n’a été débité.',
     retry: false,
   },
   duration: {
@@ -251,7 +262,7 @@ export function JobsProvider({ children }) {
       eta: 0,
       live,
       remoteId: null,
-      duration: live ? LIVE_MS[kind] : BASE_MS[kind] * (0.8 + Math.random() * 0.4),
+      duration: live ? liveMs(spec) : BASE_MS[kind] * (0.8 + Math.random() * 0.4),
       failure,
       failAt: moderated ? 4 : 35 + Math.random() * 45,
       steps: STEPS[kind],
@@ -264,7 +275,7 @@ export function JobsProvider({ children }) {
   // Échec d'un appel à l'API (avant ou pendant l'envoi à fal) : la génération échoue, avec le remboursement que le serveur confirme.
   const failLive = useCallback((id, err) => {
     const code = err.body?.error
-    const failure = ['unmeasured_media', 'media_too_long', 'media_too_short', 'media_too_large'].includes(code) ? 'media' : code === 'invalid_duration' ? 'duration' : code === 'account_blocked' ? 'blocked' : code === 'moderation' ? 'moderation' : code === 'insufficient' ? 'insufficient' : code === 'too_expensive' ? 'too_expensive' : code === 'too_many_active' ? 'busy' : err.status === 401 || code === 'unauthorized' ? 'auth' : err.status === 0 ? 'unreachable' : err.status === 400 ? 'rejected' : 'provider'
+    const failure = ['unmeasured_media', 'media_too_long', 'media_too_short', 'media_too_large'].includes(code) ? 'media' : code === 'invalid_duration' ? 'duration' : code === 'prompt_too_long' ? 'too_long' : code === 'account_blocked' ? 'blocked' : code === 'moderation' ? 'moderation' : code === 'insufficient' ? 'insufficient' : code === 'too_expensive' ? 'too_expensive' : code === 'too_many_active' ? 'busy' : err.status === 401 || code === 'unauthorized' ? 'auth' : err.status === 0 ? 'unreachable' : err.status === 400 ? 'rejected' : 'provider'
     const job = ref.current.jobs.find((j) => j.id === id)
     dispatch({
       type: 'REMOTE', id, balance: err.body?.balance,

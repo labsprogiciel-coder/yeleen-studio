@@ -8,6 +8,7 @@ import { splitLines } from '@studio/catalog/workflows'
 import { toolInput } from '@studio/catalog/tools'
 import { dims } from '@studio/catalog/edit-models'
 import { styleText } from '@studio/catalog/styles'
+import { citeHappyWan, videoText } from '@studio/catalog/text' // le même texte que compte l'application
 
 // `style` : identifiant d'un style du catalogue (voir packages/catalog/src/styles.js), traduit ici en consigne.
 const joinPrompt = (req) => [req.prompt?.trim(), req.styleHint, styleText(req.style), req.brandStyle].filter(Boolean).join(', ')
@@ -16,7 +17,6 @@ const shotText = (req, t, max = Infinity) => {
   const style = styleText(req.style)
   return style ? `${t.trim().slice(0, Math.max(0, max - style.length - 2))}, ${style}` : t.trim().slice(0, max)
 }
-const videoText = (req) => [req.plans.map((p) => p.text.trim()).filter(Boolean).join(' '), styleText(req.style), req.brandStyle].filter(Boolean).join(', ')
 const ratio = (r) => (!r || r === 'Auto' ? 'auto' : r)
 
 /** Les champs d'un workflow : textes nettoyés, et chaque champ `lines` réparti sur les entrées que fal attend. */
@@ -107,9 +107,11 @@ const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 
 /**
  * Le point d'accès d'un modèle : chez fal et Higgsfield, son endpoint ; chez Runware, son identifiant (AIR). Un modèle à deux points d'accès
- * (Kling 4.0, Wan 3.0) passe par `textEndpoint` quand la demande n'a pas d'image de départ.
+ * passe par `textEndpoint` quand la demande n'a ni image de départ (Kling 4.0, Wan 3.0, Flux 3 Max) ni référence (Happy Wan). Les
+ * modèles sans `caps.references` n'en reçoivent jamais : pricing.js les refuse avant l'envoi.
  */
-export const endpointFor = (model, req = {}) => (model.provider === 'runware' ? model.air : model.textEndpoint && !req.startImageUrl ? model.textEndpoint : model.endpoint)
+export const endpointFor = (model, req = {}) => (model.provider === 'runware' ? model.air
+  : model.textEndpoint && !req.startImageUrl && !req.references?.length ? model.textEndpoint : model.endpoint)
 
 function videoInput(model, req) {
   const text = videoText(req)
@@ -133,6 +135,23 @@ function videoInput(model, req) {
       generate_audio: sound, // vrai par défaut chez Higgsfield : toujours envoyé, pour qu'une vidéo muette le reste
       image_urls: listOrNone(urls.image),
       audio_urls: listOrNone(urls.audio),
+    })
+  }
+  if (model.id === 'happy-wan') {
+    // fal, Happy Wan (https://fal.ai/models/alibaba/happy-wan/reference-to-video/llms.txt) : références citées en clair, par position,
+    // « Image 1 », « Audio 1 » (vérifié par un appel réel). On traduit nos « @Image3 », et les « <<<image_3>>> » de Higgsfield collés
+    // tels quels ; un numéro sans fichier reste tel quel (citeHappyWan, partagé avec la limite de texte). Sans référence, le même corps
+    // part vers text-to-video (voir endpointFor).
+    const refs = req.references ?? []
+    const urls = { image: refs.filter((r) => r.kind === 'image').map((r) => r.url), audio: refs.filter((r) => r.kind === 'audio').map((r) => r.url) }
+    return clean({
+      prompt: citeHappyWan(text, refs),
+      duration: Math.round(secs),
+      resolution: res, // toujours envoyé : 1080p par défaut chez fal
+      aspect_ratio: !req.ratio || req.ratio === 'auto' ? 'adaptive' : req.ratio,
+      audio: sound, // toujours envoyé : vrai par défaut chez fal, une vidéo muette le reste
+      reference_image_urls: listOrNone(urls.image),
+      reference_audio_urls: listOrNone(urls.audio),
     })
   }
   if (model.id === 'h3-max' || model.id === 'h3-max-turbo') {

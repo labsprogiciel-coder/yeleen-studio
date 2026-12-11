@@ -1,6 +1,6 @@
 import { IMAGE_MODELS, VIDEO_MODELS, durationOptions, findModel, imageCost, videoCost } from '@studio/catalog'
 import { findTool, toolCost } from '@studio/catalog/tools'
-import { KINDS, LIMITS, findVideoModel, inputIssues, slotRules, slotTokens, userInputs } from '@studio/catalog/template-slots'
+import { KINDS, LIMITS, PLAN_TEXT_MAX, findVideoModel, inputIssues, slotRules, slotTokens, userInputs } from '@studio/catalog/template-slots'
 import { adminError } from './admin.js'
 import { TOKEN_PATTERN } from './templateRun.js'
 
@@ -127,7 +127,7 @@ const ISSUES = {
   audio_unsupported: 'Ce modèle ne prend pas de son à suivre.',
   audio_required: 'Ce modèle exige un son.',
   no_video: 'Ajoutez la vidéo d’exemple.',
-  bad_plans: 'Plans invalides : de 1 à 4 (plusieurs seulement si le modèle les accepte), chacun avec une durée et 2 000 caractères au plus.',
+  bad_plans: 'Plans invalides : de 1 à 4 (plusieurs seulement si le modèle les accepte), chacun avec une durée et 8 000 caractères au plus.',
   genjutsu_incomplete: 'Genjutsu incomplet : vidéo source, durée (4 à 20 s), consigne et au moins un rôle.',
   invalid_template: 'Le modèle n’est pas valide : corrigez les points signalés.',
   too_large: 'Fichier trop lourd : images 10 Mo, sons 15 Mo, vidéo d’exemple 20 Mo, autres vidéos 100 Mo au plus.',
@@ -379,7 +379,7 @@ export const isDirty = (draft, saved) => JSON.stringify(toPayload(draft)) !== JS
 export function planIssues(model, plans) {
   const max = model?.caps?.multiShot ? 4 : 1
   const ok = Array.isArray(plans) && plans.length >= 1 && plans.length <= max
-    && plans.every((p) => typeof p.text === 'string' && p.text.length <= 2000 && Number(p.dur) > 0)
+    && plans.every((p) => typeof p.text === 'string' && p.text.length <= PLAN_TEXT_MAX && Number(p.dur) > 0)
   return ok ? [] : [{ code: 'bad_plans' }]
 }
 
