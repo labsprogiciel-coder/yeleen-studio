@@ -507,6 +507,26 @@ test('publication : plans vides et durées hors des règles du modèle signalés
   } finally { t.restore() }
 })
 
+test('texte d’un plan : 8 000 caractères au plus (script minuté de Happy Wan), au-delà refusé', async () => {
+  const t = setup()
+  try {
+    const { id } = (await t.admin('/admin/templates', json('POST', { name: 'Mockumentaire' }))).body.template
+    const videoKey = `templates/${id}/v.mp4`
+    t.objects.set(videoKey, { buf: new ArrayBuffer(1), type: 'video/mp4' })
+    t.objects.set('templates/x/decor.png', { buf: new ArrayBuffer(1), type: 'image/png' })
+    const script = (n) => `@Image1 ${'x'.repeat(n - 8)}`
+    const happy = (n) => seedance({ videoKey, modelId: 'happy-wan', resolution: '720p', ratio: '16:9', plans: [{ text: script(n), dur: 45 }] })
+    const ok = await t.admin(`/admin/templates/${id}`, json('PUT', happy(8000)))
+    assert.equal(ok.status, 200, JSON.stringify(ok.body))
+    assert.deepEqual(ok.body.template.issues, [])
+    assert.equal(ok.body.template.plans[0].text.length, 8000)
+    const no = await t.admin(`/admin/templates/${id}`, json('PUT', happy(8001)))
+    assert.equal(no.status, 400)
+    assert.ok(no.body.issues.some((i) => i.code === 'bad_plans'), JSON.stringify(no.body.issues))
+    assert.equal(JSON.parse(t.rows('SELECT plans FROM templates WHERE id = ?', id)[0].plans)[0].text.length, 8000) // rien d'écrit
+  } finally { t.restore() }
+})
+
 test('publication : fichiers absents de R2 ou de la mauvaise sorte refusés (publication et enregistrement d’un publié), pas pour un brouillon', async () => {
   const t = setup()
   try {

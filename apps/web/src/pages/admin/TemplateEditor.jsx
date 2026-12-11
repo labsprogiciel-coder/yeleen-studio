@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import useLeaveGuard from './useLeaveGuard.js'
 import { VIDEO_MODELS } from '@studio/catalog'
 import { findTool } from '@studio/catalog/tools'
-import { findVideoModel } from '@studio/catalog/template-slots'
+import { PLAN_TEXT_MAX, findVideoModel } from '@studio/catalog/template-slots'
 import Icon from '../../lib/icons.jsx'
 import Menu from '../../components/Menu.jsx'
 import ModelLogo from '../../components/ModelLogo.jsx'
@@ -526,7 +526,7 @@ function Plans({ model, plans, inputs, onChange, bare = false }) {
           emptyHint="Ajoutez un ingrédient pour pouvoir le citer ici."
           placeholder={s.multi ? `Ce qui se passe dans le plan ${active + 1}. Tapez @ pour citer un ingrédient.` : 'Ce qui se passe dans la vidéo. Tapez @ pour citer un ingrédient.'}
           aria-label={s.multi ? `Plan ${active + 1}` : 'Plan'}
-          maxLength={2000}
+          maxLength={PLAN_TEXT_MAX}
           rows={4}
         />
       </PromptBox>
