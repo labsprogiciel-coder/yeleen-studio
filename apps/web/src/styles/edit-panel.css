@@ -148,3 +148,6 @@
 .mn-btn.ep-msel .ep-price{margin-left:auto;color:var(--cobalt);font-size:13px}
 .mn-btn.ep-msel>svg:last-child{box-sizing:border-box;width:28px;height:28px;padding:6px;margin-left:4px;border-radius:8px;background:var(--fill);color:var(--ink-2)}
 .mn-btn.ep-msel .ep-ell+svg:last-child{margin-left:auto}
+.ep-msel.ep-locked{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;color:var(--ink);cursor:default}
+.ep-msel.ep-locked>svg:last-child{flex:none;margin-left:6px;color:var(--ink-2)}
+.ep-lockn{margin:6px 2px 0;font-size:13px;color:var(--ink-2)}

@@ -131,7 +131,7 @@ export default function Cinema() {
   const [error, setError] = useState('')
   const [picking, setPicking] = useState(null) // 'recent' | 'video' | 'styles' : la fenêtre des références est ouverte (sur cet onglet)
   const [styleId, setStyleId] = useState(null) // style choisi dans l'onglet Styles : l'API ajoute sa consigne au texte (voir packages/catalog/src/styles.js)
-  const look = findStyle(styleId)
+  const pickedLook = findStyle(styleId)
   const [att, setAtt] = useState([]) // pièces jointes : [{ id, assetId }], dans l'ordre d'ajout
 
   // Vidéo : le panneau de réglages partagé avec l'écran Vidéo (durées, résolutions, formats, son selon le modèle)
@@ -253,7 +253,10 @@ export default function Cinema() {
   const ref = useMemo(() => resolveAttachments({ attached, texts: video ? s.plans.map((p) => p.text) : [itext], caps }), [attached, s.plans, itext, video, caps])
   // Vidéo à refaire avec des entrées : elles remplacent les pièces jointes libres (la numérotation doit suivre le texte du modèle).
   const tplIn = useMemo(() => tplInputs(startTpl), [startTpl])
-  const hasIn = video && tool === 'video-refs' && tplIn.length > 0 && vmodel.id === startTpl.modelId
+  // Vidéo à refaire suivie : son modèle est verrouillé et aucun style ne s'ajoute, pour que le résultat ressemble à l'exemple.
+  const tplOn = video && tool === 'video-refs' && Boolean(startTpl) && vmodel.id === startTpl.modelId
+  const hasIn = tplOn && tplIn.length > 0
+  const look = tplOn ? null : pickedLook
   const tplTokens = useMemo(() => tokenItems(tplIn), [tplIn])
   const missing = hasIn ? missingInputs(tplIn, tin, s.plans.map((p) => p.text)) : []
   const roles = hasIn ? {} : Object.fromEntries(ref.items.map((i) => [i.token, i.role]))
@@ -446,7 +449,7 @@ export default function Cinema() {
 
   const modelItems = video ? VIDEO_ITEMS : IMAGE_ITEMS
   const modelValue = video ? videoId : imageId
-  // Autre modèle vidéo : la vidéo à refaire (faite pour son modèle) n'est plus suivie, comme avec son ×.
+  // Le menu est verrouillé tant qu'une vidéo à refaire est suivie ; par sécurité, un autre modèle la laisse de côté, comme son ×.
   const onModel = video ? (id) => { if (startTpl && id !== startTpl.modelId) setStartTpl(null); setVideoId(id) } : setImageId
   const logo = logoFor(model.id)
   const durations = s.picks.map((d) => ({ id: d, title: `${d} s` }))
@@ -456,9 +459,16 @@ export default function Cinema() {
   const composer = (
     <div className="ep">
       <Section id="cn-model" title="Modèle">
-        <Menu items={modelItems} value={modelValue} onChange={onModel} label={video ? 'Modèle vidéo' : 'Modèle image'} menuWidth={460} search="Rechercher un modèle…" className="ep-msel">
-          {logo ? <ModelLogo logo={logo} size={18} /> : <Icon name="sparkle" size={18} />}<span className="ep-ell">{model.name}</span><span className="ep-price">{priceLabel(model)}</span>
-        </Menu>
+        {tplOn ? (
+          <div className="mn-btn ep-msel ep-locked" title={`Fixé par « ${startTpl.name} » : retirez la vidéo pour changer de modèle`}>
+            {logo ? <ModelLogo logo={logo} size={18} /> : <Icon name="sparkle" size={18} />}<span className="ep-ell">{model.name}</span><span className="ep-price">{priceLabel(model)}</span><Icon name="lock" size={16} />
+          </div>
+        ) : (
+          <Menu items={modelItems} value={modelValue} onChange={onModel} label={video ? 'Modèle vidéo' : 'Modèle image'} menuWidth={460} search="Rechercher un modèle…" className="ep-msel">
+            {logo ? <ModelLogo logo={logo} size={18} /> : <Icon name="sparkle" size={18} />}<span className="ep-ell">{model.name}</span><span className="ep-price">{priceLabel(model)}</span>
+          </Menu>
+        )}
+        {tplOn && <p className="ep-lockn">Le modèle de « {startTpl.name} » reste fixé pour un résultat fidèle à l’exemple.</p>}
       </Section>
 
       {video && !hasIn && modeItems.length > 1 && (
@@ -489,9 +499,9 @@ export default function Cinema() {
               busy={tbusy} costs={tcosts} onMake={makeImage} onCite={(tok) => area.current?.insertAt(tok)} />
           )}
           {look && <StyleChip style={look} onOpen={() => setPicking('styles')} onClear={() => setStyleId(null)} />}
-          {hasIn
-            ? !look && <button type="button" className="ep-add" aria-haspopup="dialog" onClick={() => setPicking('styles')}><span className="ep-chips" aria-hidden="true"><i><Icon name="palette" size={14} /></i></span><span>Choisir un style</span></button>
-            : <AddMedia label="Ajouter des références" onAdd={attach} style={styleId} onStyle={setStyleId} />}
+          {!hasIn && (tplOn
+            ? <AddMedia label="Ajouter des références" onAdd={attach} />
+            : <AddMedia label="Ajouter des références" onAdd={attach} style={styleId} onStyle={setStyleId} />)}
         </Section>
       )}
 
