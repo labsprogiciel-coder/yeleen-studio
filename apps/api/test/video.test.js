@@ -239,6 +239,74 @@ test('Flux 3 Max (fal) : point d’accès texte ou image, entrée, prix au tarif
   assert.deepEqual(f.price.byRes, { '720p': 0.17, '1080p': 0.29 }) // tarif normal, pas la remise temporaire
 })
 
+// --- Happy Wan (fal) ---------------------------------------------------------
+const HW = { kind: 'video', modelId: 'happy-wan', plans: [{ text: 'Shot 1 (0-5s): medium shot, a shop owner smiles', dur: 20 }], secs: 20, resolution: '720p', ratio: '9:16', sound: true }
+const img = (n) => ({ kind: 'image', url: `https://v3b.fal.media/files/b/hw/${n}.png` })
+const aud = (n) => ({ kind: 'audio', url: `https://v3b.fal.media/files/b/hw/${n}.mp3` })
+
+test('Happy Wan (fal) : texte seul vers text-to-video, une image ou un audio de référence vers reference-to-video', () => {
+  const hw = m('happy-wan')
+  assert.equal(endpointFor(hw, HW), 'alibaba/happy-wan/text-to-video')
+  assert.equal(endpointFor(hw, { ...HW, references: [] }), 'alibaba/happy-wan/text-to-video')
+  assert.equal(endpointFor(hw, { ...HW, references: [img(1)] }), 'alibaba/happy-wan/reference-to-video')
+  assert.equal(endpointFor(hw, { ...HW, references: [aud(1)] }), 'alibaba/happy-wan/reference-to-video')
+  // Les autres modèles à deux points d'accès ne reçoivent jamais de références (refusées par le prix) : seule l'image de départ compte.
+  assert.equal(endpointFor(m('wan-3'), { ...HW, startImageUrl: F }), 'alibaba/wan-3.0/image-to-video')
+  assert.equal(endpointFor(m('kling-4'), HW), 'kling/v4/text-to-video')
+})
+
+test('Happy Wan (fal) : corps exact, « auto » devient « adaptive », résolution et son toujours envoyés, aucun champ d’un autre modèle', () => {
+  const hw = m('happy-wan')
+  assert.deepEqual(buildInput('video', hw, HW), { prompt: 'Shot 1 (0-5s): medium shot, a shop owner smiles', duration: 20, resolution: '720p', aspect_ratio: '9:16', audio: true })
+  const refs = [img(1), aud(1), img(2)]
+  const body = buildInput('video', hw, { ...HW, ratio: 'auto', resolution: '480p', sound: false, secs: 45, plans: [{ text: '@Image1 holds @Image2. Voice from @Audio1.', dur: 45 }], references: refs })
+  assert.deepEqual(body, {
+    prompt: 'Image 1 holds Image 2. Voice from Audio 1.',
+    duration: 45,
+    resolution: '480p',
+    aspect_ratio: 'adaptive',
+    audio: false, // son coupé : envoyé, sinon fal le génère
+    reference_image_urls: [img(1).url, img(2).url],
+    reference_audio_urls: [aud(1).url],
+  })
+  for (const k of ['fps', 'generate_audio', 'image_url', 'start_image_url', 'end_image_url', 'image_urls', 'audio_urls', 'camera_motion', 'enable_safety_checker']) assert.equal(k in body, false, k)
+  assert.equal(buildInput('video', hw, { ...HW, ratio: undefined }).aspect_ratio, 'adaptive')
+})
+
+test('Happy Wan (fal) : citations « Image N » / « Audio N » ; les « <<<image_N>>> » collés tels quels aussi ; un numéro sans fichier reste tel quel', () => {
+  const hw = m('happy-wan')
+  const five = [1, 2, 3, 4, 5].map(img)
+  const say = (text, references = five) => buildInput('video', hw, { ...HW, plans: [{ text, dur: 20 }], references }).prompt
+  assert.equal(say('@Image5 waves at @Image1'), 'Image 5 waves at Image 1')
+  assert.equal(say('<<<image_2>>> sits by <<<IMAGE_3>>>, voice from <<<audio_1>>>', [...five, aud(1)]), 'Image 2 sits by Image 3, voice from Audio 1')
+  assert.equal(say('@Image9 and <<<image_9>>> and @Audio1'), '@Image9 and <<<image_9>>> and @Audio1') // 5 images, pas d'audio
+  assert.equal(say('@Image12 then @Image1', five), '@Image12 then Image 1') // « @Image12 » n'est pas « @Image1 » suivi de 2
+  assert.equal(say('@Image1', []), '@Image1') // texte seul : rien à citer
+})
+
+test('Happy Wan (fal) : prix serveur ; image de départ, vidéo de référence, plus de 45 s et 1080p refusés', () => {
+  const hw = m('happy-wan')
+  const ok = { ...HW, secs: 45, plans: [{ text: '@Image1 au marché', dur: 45 }], references: [1, 2, 3, 4, 5].map(img) }
+  assert.deepEqual([priceJob(ok).ok, priceJob(ok).cost], [true, videoCost(hw, 45, '720p')])
+  assert.equal(priceJob(ok).cost, 161.9)
+  assert.equal(priceJob({ ...ok, resolution: '480p' }).cost, 80.9)
+  assert.equal(priceJob({ ...ok, references: [...ok.references, aud(1)] }).cost, 161.9) // l'audio de référence est gratuit
+  assert.equal(priceJob({ ...ok, startImageUrl: F }).error, 'start_unsupported')
+  assert.equal(priceJob({ ...ok, endImageUrl: F }).error, 'end_unsupported')
+  assert.equal(priceJob({ ...ok, audioUrl: A }).error, 'audio_unsupported')
+  assert.equal(priceJob({ ...ok, references: [{ kind: 'video', url: V }] }).error, 'too_many_references')
+  assert.equal(priceJob({ ...ok, references: Array.from({ length: 51 }, (_, i) => img(i)) }).error, 'too_many_references')
+  assert.equal(priceJob({ ...ok, references: Array.from({ length: 11 }, (_, i) => aud(i)) }).error, 'too_many_references')
+  assert.equal(priceJob({ ...ok, secs: 46, plans: [{ text: 'a', dur: 46 }] }).error, 'invalid_duration')
+  assert.equal(priceJob({ ...ok, secs: 1, plans: [{ text: 'a', dur: 1 }] }).error, 'invalid_duration')
+  assert.equal(priceJob({ ...ok, secs: 12.5, plans: [{ text: 'a', dur: 12.5 }] }).error, 'invalid_duration')
+  assert.equal(priceJob({ ...ok, resolution: '1080p' }).error, 'unsupported_resolution')
+  assert.equal(priceJob({ ...ok, plans: [{ text: '  ', dur: 45 }] }).error, 'invalid_text') // des références ne remplacent pas le texte
+  assert.equal(priceJob({ ...ok, plans: [{ text: 'a', dur: 20 }, { text: 'b', dur: 25 }] }).error, 'single_plan_only') // les plans s'écrivent dans le texte
+  assert.equal(priceJob({ ...ok, plans: [{ text: 'x'.repeat(25000), dur: 45 }] }).ok, true) // limite de fal : 25 000 caractères
+  assert.equal(priceJob({ ...ok, plans: [{ text: 'x'.repeat(25001), dur: 45 }] }).error, 'prompt_too_long')
+})
+
 test('Image de fin sans image de départ refusée là où le modèle l’ignorerait ; plusieurs plans : leur somme est la durée facturée', () => {
   const F = 'https://v3b.fal.media/files/a.png'
   for (const id of ['kling-4', 'wan-3', 'flux-3-max']) {

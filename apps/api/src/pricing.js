@@ -93,6 +93,8 @@ function priceVideo(req, model, isFile) {
   const needsText = c.audioRef !== 'required'
   if (needsText && !plans.some((p) => p.text?.trim()) && !refs.length) return { ok: false, error: 'invalid_text' }
   if (c.promptRequired && !plans.some((p) => p.text?.trim())) return { ok: false, error: 'invalid_text' } // des références ne remplacent pas le texte (Cinema Studio 4.0)
+  // Limite du fournisseur (Happy Wan : 25 000 caractères chez fal) : refusé ici plutôt que débité puis remboursé après le refus de fal.
+  if (c.promptMax && plans.reduce((n, p) => n + (typeof p.text === 'string' ? p.text.length : 0), 0) > c.promptMax) return { ok: false, error: 'prompt_too_long' }
 
   const secs = req.secs
   if (badDuration(c, secs, task)) return { ok: false, error: 'invalid_duration' }
