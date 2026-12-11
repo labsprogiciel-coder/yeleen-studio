@@ -248,15 +248,16 @@ export default function Cinema() {
   const setText = (v) => (video ? s.patch(s.active, { text: v }) : setItext(v))
   const model = video ? vmodel : imodel
   const caps = vmodel.caps
-  const styled = features.brand && kit.apply && Boolean(style) // sans l'écran Marque, personne ne peut régler (ni retirer) un style de marque
   const attached = useMemo(() => labelAttachments(att, pool), [att, pool])
   const ref = useMemo(() => resolveAttachments({ attached, texts: video ? s.plans.map((p) => p.text) : [itext], caps }), [attached, s.plans, itext, video, caps])
   // Vidéo à refaire avec des entrées : elles remplacent les pièces jointes libres (la numérotation doit suivre le texte du modèle).
   const tplIn = useMemo(() => tplInputs(startTpl), [startTpl])
-  // Vidéo à refaire suivie : son modèle est verrouillé et aucun style ne s'ajoute, pour que le résultat ressemble à l'exemple.
+  // Vidéo à refaire suivie : son modèle est verrouillé et aucun style (ni celui de la marque) ne s'ajoute, pour que le résultat ressemble à l'exemple.
   const tplOn = video && tool === 'video-refs' && Boolean(startTpl) && vmodel.id === startTpl.modelId
   const hasIn = tplOn && tplIn.length > 0
   const look = tplOn ? null : pickedLook
+  // Sans l'écran Marque, personne ne peut régler (ni retirer) un style de marque ; une vidéo à refaire ne le prend pas non plus.
+  const styled = !tplOn && features.brand && kit.apply && Boolean(style)
   const tplTokens = useMemo(() => tokenItems(tplIn), [tplIn])
   const missing = hasIn ? missingInputs(tplIn, tin, s.plans.map((p) => p.text)) : []
   const roles = hasIn ? {} : Object.fromEntries(ref.items.map((i) => [i.token, i.role]))
@@ -565,7 +566,7 @@ export default function Cinema() {
             </span>
           </>
         )}
-        {features.brand && <BrandToggle className={phone ? 'ep-chip ep-chip-ic' : undefined} iconOnly={phone} />}
+        {features.brand && !tplOn && <BrandToggle className={phone ? 'ep-chip ep-chip-ic' : undefined} iconOnly={phone} />}
       </div>
       {video && s.multi && <p className="tf-hint">{Math.round(s.total * 10) / 10} s au total</p>}
 
