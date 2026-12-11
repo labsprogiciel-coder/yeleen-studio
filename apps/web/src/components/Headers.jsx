@@ -98,10 +98,44 @@ function HomeAccount() {
   return (<><NavLink to="/sign-in" className="pb si">Connexion</NavLink><NavLink to="/sign-up" className="lim">Créer un compte</NavLink></>)
 }
 
-/** En-tête de la page d'accueil. La navigation (Explorer, Cinéma, Bibliothèque) mène à des écrans réservés : elle n'est montrée qu'une fois connecté. */
-/** En-tête public. `home` : posé par l'accueil, « Tarifs » reste sur place ; ailleurs (/terms, /privacy), il y ramène, à la bonne section. */
-export function HomeHeader({ home = false }) {
+/** Accueil : connexion et « Commencer », ou le studio et le menu du compte une fois connecté. Sans Clerk, la connexion reste un emplacement. */
+function LandingAccount() {
   const { signedIn } = useAuthState()
+  if (authEnabled && signedIn) return (<><Link to="/cinema" className="ld-cta">Ouvrir le studio</Link><AccountMenu /></>)
+  return (
+    <>
+      {authEnabled ? <Link to="/sign-in" className="ld-nl ld-login">Se connecter</Link> : <a href="#" className="ld-nl ld-login">Se connecter</a>}
+      <Link to={signedIn ? '/cinema' : '/sign-up'} className="ld-cta">Commencer</Link>
+    </>
+  )
+}
+
+/** En-tête de l'accueil, transparent sur la première image : les sections de la page, puis le compte. Masqué sous 900 px, le menu laisse le logo et l'action. */
+function LandingHeader() {
+  return (
+    <header className="ld-head">
+      <div className="ld-bar">
+        <Link to="/" className="ld-logo" aria-label="Qreativ, accueil"><img src={lockup} alt="" width="126" height="26" /></Link>
+        <nav className="ld-nav" aria-label="Sections de la page">
+          <a className="ld-nl" href="#modeles">Modèles</a>
+          <a className="ld-nl" href="#comment">Comment ça marche</a>
+          <a className="ld-nl" href="#tarifs">Tarifs</a>
+          <a className="ld-nl" href="#faq">Questions</a>
+        </nav>
+        <div className="ld-acct"><LandingAccount /></div>
+      </div>
+    </header>
+  )
+}
+
+/** En-tête de la page d'accueil. La navigation (Explorer, Cinéma, Bibliothèque) mène à des écrans réservés : elle n'est montrée qu'une fois connecté. */
+/**
+ * En-tête public. `home` : posé par l'accueil, « Tarifs » reste sur place ; ailleurs (/terms, /privacy), il y ramène, à la bonne section.
+ * `variant="landing"` : l'en-tête transparent de l'accueil (styles dans home.css).
+ */
+export function HomeHeader({ home = false, variant }) {
+  const { signedIn } = useAuthState()
+  if (variant === 'landing') return <LandingHeader />
   return (
     <header className="nv">
       <Logo />

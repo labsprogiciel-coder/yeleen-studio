@@ -1,170 +1,237 @@
-.home a{color:inherit;text-decoration:none}
-.pg.home{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;min-height:100%}
-.home h1,.home h2,.home h3,.home .hd{font-family:var(--font-display);font-stretch:78%;font-weight:800;text-transform:uppercase;margin:0;letter-spacing:-.01em}
-.home .nv{position:sticky;top:0;z-index:var(--z-sticky);background:rgba(13,14,16,.92);height:64px;display:flex;align-items:center;gap:16px;padding:0 24px;box-sizing:border-box;flex-wrap:nowrap}
-.home .lg{height:38px;padding:0 2px;background:none;display:flex;align-items:center;flex:none}
-.home .lg img{display:block;height:26px;width:auto}
-.home .nls{display:flex;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;align-items:center}
-.home .nls::-webkit-scrollbar{display:none}
-.home .nl{color:var(--ink-4);padding:8px 10px;font-size:15px;font-weight:500;display:flex;gap:6px;align-items:center;white-space:nowrap;flex:none}
-.home .nl.on{color:var(--lime)}
-.home .nl:hover{color:var(--ink-hi)}
-.home .bd{font-style:normal;font-size:10px;font-weight:700;border-radius:5px;padding:2px 6px;background:var(--lime-tint);color:var(--lime-ink);text-transform:uppercase}
-.home .rt{display:flex;gap:8px;align-items:center;flex:none;margin-left:auto}
-.home .pb{background:var(--raised);border:1px solid var(--fill);border-radius:10px;padding:8px 14px;font-size:14px;font-weight:600;position:relative;white-space:nowrap}
-.home .lim{background:var(--lime);color:var(--on-light);font-weight:700;border-radius:10px;padding:9px 16px;font-size:14px;display:inline-block;white-space:nowrap}
-.home .lim:hover{filter:brightness(.92)}
-.home .wrap{padding:0 24px;max-width:1440px;margin:0 auto;box-sizing:border-box}
+/* Accueil public. Couleurs fixes de la charte (Plum, Tangerine, Cobalt, Fog) dans les deux thèmes : c'est une page de marque,
+   claire, avec une première image sombre. Les pages /terms et /privacy n'utilisent pas ce fichier (public.css). */
+.pg.home.landing{position:relative;background:#eef1f6;color:#3a1456;font-size:16px;line-height:1.5}
+.landing .wrap{max-width:1200px;padding:0 32px}
+.landing :focus-visible{outline:2px solid #2b3bff;outline-offset:2px}
+/* Surfaces Plum (première image, pack Studio, dernier appel, pied de page) : anneau blanc, le Cobalt y tombe à 2,2:1. */
+.landing :is(.ld-head,.hx,.end-card,.price.top,.sf) :focus-visible{outline-color:#fff}
+.landing .disp{font-family:var(--font-display);font-weight:800;letter-spacing:-.02em;line-height:1.05}
+.landing .k{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#a3370a} /* 5,6:1 sur Fog */
 
+/* Boutons : Tangerine (l'action), contour Plum (secondaire) */
+.landing .cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 24px;border:0;border-bottom:3px solid #c9420f;border-radius:14px;background:#ff5a1f;color:#3a1456;font:700 17px/1.2 var(--font-body);text-align:center;cursor:pointer;transition:background-color .15s}
+.landing .cta:hover{background:#ff6c35}
+.landing .cta2{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 24px;border:1.5px solid #3a1456;border-radius:14px;color:#3a1456;font-weight:700;font-size:17px;transition:background-color .15s,color .15s}
+.landing .cta2:hover{background:#3a1456;color:#fff}
 
-/* Première image : la promesse, une seule action, et quatre vrais modèles */
-.home .lh{padding:48px 0 64px}
-.home .lhi{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center}
-.home .lh h1{font-family:var(--font-body);text-transform:none;font-size:clamp(34px,4.6vw,64px);font-weight:700;line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
-.home .lc>p{margin:20px 0 0;max-width:46ch;font-size:17px;line-height:1.55;color:var(--ink-2)}
-.home .la{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin:28px 0 14px}
-.home .lim.big{min-height:48px;padding:0 28px;font-size:16px;display:inline-flex;align-items:center}
-.home .ll{display:inline-flex;align-items:center;min-height:44px;color:var(--ink-2);font-weight:600;text-decoration:underline;text-underline-offset:4px}
-.home .ll:hover{color:var(--ink)}
-.home .lc>small{color:var(--ink-3);font-size:13px}
-.home .lm{list-style:none;margin:0;padding:0 0 28px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.home .lm li{position:relative;aspect-ratio:4/5;border-radius:16px;overflow:hidden;background:var(--raised)}
-.home .lm li:nth-child(even){transform:translateY(28px)}
-.home .lm li>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.home .lm li>span{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-direction:column;gap:1px;padding:8px 10px;border-radius:10px;background:rgba(13,14,16,.92);font-size:12px;color:#c4c4c0} /* voile fixe sur l'image : couleurs fixes */
-.home .lm li>span>b{font-size:14px;font-weight:700;color:#fff}
+/* En-tête transparent, posé sur la première image (HomeHeader variant="landing") */
+.landing .ld-head{position:absolute;top:0;left:0;right:0;z-index:var(--z-sticky)}
+.landing .ld-bar{max-width:1200px;height:76px;margin:0 auto;padding:0 32px;display:flex;align-items:center;gap:24px}
+.landing .ld-logo{display:flex;align-items:center;flex:none;min-height:44px}
+.landing .ld-logo img{display:block;height:26px;width:auto}
+.landing .ld-nav{display:flex;gap:4px;flex:1;min-width:0}
+.landing .ld-nl{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 12px;border-radius:10px;color:#d8d3e4;font-weight:600;white-space:nowrap}
+.landing .ld-nl:hover{color:#fff;background:rgba(255,255,255,.1)}
+.landing .ld-acct{display:flex;align-items:center;gap:10px;margin-left:auto}
+.landing .ld-cta{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-bottom:3px solid #c9420f;border-radius:14px;background:#ff5a1f;color:#3a1456;font-weight:700;font-size:15px;white-space:nowrap}
+.landing .ld-cta:hover{background:#ff6c35}
 
-/* Bande claire : les buts, puis les modèles */
-.home .paper{background:var(--paper);color:var(--paper-ink);padding:72px 0 88px}
-.home .paper :focus-visible{outline-color:var(--paper-ink)}
-.home .lt h2,.home .lmh h2,.home .ph h2,.home .lend h2{font-family:var(--font-body);text-transform:none;font-weight:700;letter-spacing:-.02em;line-height:1.1}
-.home .lt h2,.home .lmh h2{font-size:clamp(26px,3vw,38px)}
-.home .lt p{margin:8px 0 0;color:var(--paper-ink-2);font-size:16px}
+/* Première image : fond Plum profond, trame de points, halo Tangerine derrière le carrousel */
+.landing .hx{position:relative;overflow:hidden;padding-top:76px;background:#1d0a2c;color:#eef1f6}
+.landing .hx::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.09) 1px,transparent 1.4px);background-size:26px 26px;-webkit-mask-image:radial-gradient(90% 80% at 50% 40%,#000 30%,transparent);mask-image:radial-gradient(90% 80% at 50% 40%,#000 30%,transparent)}
+.landing .hx-main{position:relative;display:flex;flex-direction:column;align-items:center;gap:22px;padding-top:28px;padding-bottom:72px;text-align:center}
+.landing .hx-badge{margin:0;display:inline-flex;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);font-size:14px;font-weight:600}
+.landing .hx-h1{margin:0;max-width:900px;font-size:60px;color:#fff}
+.landing .hx-note{margin:0;font-size:14px;color:#d8d3e4}
 
-/* Quatre buts, en mosaïque : un grand, deux moyens, un large */
-.home .goals{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:minmax(232px,auto);gap:16px}
-.home .goals li{min-width:0;display:flex}
-.home .g-pub{grid-column:span 5;grid-row:span 2}
-.home .g-mode{grid-column:span 4}
-.home .g-clip{grid-column:span 3}
-.home .g-logo{grid-column:span 7}
-.home .goals button{position:relative;flex:1;min-width:0;padding:0;border:0;border-radius:16px;overflow:hidden;background:var(--paper-ink);color:#fff;font:inherit;text-align:left;cursor:pointer}
-.home .goals button>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.25,1,.5,1)}
-.home .goals button:hover>img{transform:scale(1.03)}
-.home .goals button::after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 40%,rgba(13,14,16,.82));pointer-events:none}
-.home .goals button>span{position:absolute;z-index:var(--z-raised);left:20px;right:20px;bottom:18px;display:flex;flex-direction:column;gap:4px}
-.home .goals b{font-size:clamp(18px,1.7vw,24px);font-weight:700;line-height:1.15;letter-spacing:-.01em}
-.home .goals small{font-size:13px;color:#e4e0d8}
+/* Carrousel : six cartes, un cran toutes les 4 s (24 s le tour). Chaque carte part d'une position (k0 à k5) par un délai négatif ;
+   sans animation (navigateur, préférence de mouvement réduit), ces mêmes classes posent l'éventail fixe, k2 au centre. */
+.landing .hx-stage{position:relative;width:100%}
+.landing .hx-fan{position:relative;width:100%;height:340px;margin:6px 0 10px}
+.landing .hx-fan::before{content:"";position:absolute;left:50%;top:50%;width:760px;height:420px;transform:translate(-50%,-50%);background:radial-gradient(closest-side,rgba(255,90,31,.42),rgba(90,33,131,.35) 55%,transparent);filter:blur(10px)}
+.landing .fc{position:absolute;left:50%;top:50%;width:380px;height:320px;margin:-160px 0 0 -190px;border-radius:18px;overflow:hidden;background:#2a1240;animation:ld-fan 24s cubic-bezier(.6,0,.3,1) infinite both}
+.landing .fc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.landing .fc span{position:absolute;left:14px;bottom:14px;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:rgba(29,10,44,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;font-size:14px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.landing .fc span::before{content:"";width:7px;height:7px;border-radius:50%;background:#ff5a1f}
+.landing .fc,.landing .fc.k0,.landing .fc.k1,.landing .fc.k3,.landing .fc.k4{box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
+.landing .fc.k0{transform:translateX(600px) scale(.58);z-index:1}
+.landing .fc.k1{transform:translateX(340px) scale(.74);z-index:2}
+.landing .fc.k2{transform:none;z-index:3;box-shadow:0 40px 80px -24px rgba(0,0,0,.8),0 0 0 2px rgba(255,90,31,.75)}
+.landing .fc.k3{transform:translateX(-340px) scale(.74);z-index:2}
+.landing .fc.k4{transform:translateX(-600px) scale(.58);z-index:1}
+.landing .fc.k5{transform:translateX(760px) scale(.5);z-index:0;opacity:0}
+@keyframes ld-fan{
+  0%,13.5%{transform:translateX(600px) scale(.58);z-index:1;opacity:1;box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
+  16.67%,30.2%{transform:translateX(340px) scale(.74);z-index:2;opacity:1;box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
+  33.33%,46.8%{transform:translateX(0) scale(1);z-index:3;opacity:1;box-shadow:0 40px 80px -24px rgba(0,0,0,.8),0 0 0 2px rgba(255,90,31,.75)}
+  50%,63.5%{transform:translateX(-340px) scale(.74);z-index:2;opacity:1;box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
+  66.67%,80.2%{transform:translateX(-600px) scale(.58);z-index:1;opacity:1;box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
+  83.33%{transform:translateX(-760px) scale(.5);z-index:0;opacity:0}
+  83.4%,96.6%{transform:translateX(760px) scale(.5);z-index:0;opacity:0}
+  100%{transform:translateX(600px) scale(.58);z-index:1;opacity:1;box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
+}
+/* Ce qui suit la carte du centre (demande, emplacement, prix) : visible pendant que sa carte y est, même délai, même durée. */
+@keyframes ld-sync{0%,33.6%{opacity:0;transform:translateY(6px)}35.5%,48.5%{opacity:1;transform:none}50.3%,100%{opacity:0;transform:translateY(-6px)}}
+.landing .sync{opacity:0;animation:ld-sync 24s infinite both}
+.landing .sync.k2{opacity:1}
+/* Le mode bascule d'un coup quand la carte arrive au centre (33,33 % à 50 % de son tour), sans fondu ni trou entre deux cartes. */
+@keyframes ld-swap{0%{opacity:0}33.33%{opacity:1}50%{opacity:0}}
+.landing .swap{opacity:0;animation:ld-swap 24s step-end infinite both}
+.landing .swap.k2{opacity:1}
+.landing .k0{animation-delay:0s}
+.landing .k1{animation-delay:-4s}
+.landing .k2{animation-delay:-8s}
+.landing .k3{animation-delay:-12s}
+.landing .k4{animation-delay:-16s}
+.landing .k5{animation-delay:-20s}
+.landing .hx:has(.hx-fan:hover) :is(.fc,.sync,.swap),.landing .hx.paused :is(.fc,.sync,.swap){animation-play-state:paused}
+.landing .hx-pause{position:absolute;right:0;bottom:6px;z-index:4;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid rgba(255,255,255,.25);border-radius:50%;background:rgba(29,10,44,.6);color:#eef1f6;cursor:pointer}
+.landing .hx-pause:hover{background:rgba(255,255,255,.14)}
 
-/* Filtre et modèles */
-.home .lmod{margin-top:72px;scroll-margin-top:88px}
-.home .lmod:focus{outline:0}
-.home .lmh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px}
-.home .chips{display:flex;flex-wrap:wrap;gap:8px}
-.home .chips button{min-height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--paper-card);color:var(--paper-ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:background-color .15s,color .15s}
-.home .chips button:hover{background:#e6e1d7}
-.home .chips button[aria-pressed="true"]{background:var(--paper-ink);color:var(--paper)}
-.home .lcount{margin:10px 0 0;color:var(--paper-ink-3);font-size:14px}
-.home .mgrid{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.home .md{display:flex;flex-direction:column;gap:6px;height:100%;padding-bottom:16px;border-radius:16px;overflow:hidden;background:var(--paper-card);color:var(--paper-ink);transition:background-color .15s}
-.home .md:hover{background:#fff}
-.home .mi{display:block;aspect-ratio:4/3;overflow:hidden;background:var(--paper);margin-bottom:8px}
-.home .mi img{display:block;width:100%;height:100%;object-fit:cover}
-.home .md>b,.home .mb,.home .mp{padding:0 16px}
-.home .md>b{font-size:17px}
-.home .mb{color:var(--paper-ink-2);font-size:14px;line-height:1.45}
-.home .mp{margin-top:auto;padding-top:8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-variant-numeric:tabular-nums}
-.home .mp b{font-size:14px;color:var(--paper-ink)}
-.home .mp small{font-size:12px;color:var(--paper-ink-3);text-align:right}
+/* Champ d'exemple : mode, demande, formats, emplacements d'envoi, puis « Créer » et son prix */
+.landing .hc-wrap{display:flex;align-items:stretch;gap:12px;width:100%;max-width:1100px;margin-top:10px}
+.landing .hc,.landing .hc-mode{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);box-shadow:0 30px 80px -30px rgba(0,0,0,.8)}
+.landing .hc{flex:1;min-width:0;display:flex;align-items:stretch;gap:10px;padding:8px;border-radius:26px;text-align:left}
+.landing .hc-mode{flex:none;display:grid;padding:6px;border-radius:26px}
+.landing .hc-modes{grid-area:1/1;display:flex;flex-direction:column;gap:4px}
+.landing .hc-modes>span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex:1;width:76px;padding:5px 0;border-radius:13px;font-size:13px;font-weight:700;color:#cfc6df}
+.landing .hc-modes>span.on{background:#fff;color:#3a1456}
+.landing .hc-in{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:13px;padding:14px;border-radius:18px;background:#fff;color:#3a1456}
+.landing .hx-prs{position:relative;min-width:0;height:24px;font-size:17px;color:#6c6581} /* 5,7:1 sur blanc */
+.landing .hx-pr{position:absolute;inset:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.landing .hc-chips{display:flex;flex-wrap:wrap;gap:8px}
+.landing .hc-chips span{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:10px;background:#f1eff6;font-size:14px;font-weight:600}
+.landing .hc-slot{flex:none;width:104px;display:flex;flex-direction:column;justify-content:space-between;padding:10px;border-radius:16px;background:rgba(255,255,255,.06);border:1px dashed rgba(255,255,255,.35);font-size:13px;font-weight:700;color:#fff;line-height:1.25}
+.landing .hc-slot b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(255,255,255,.6);font-weight:500}
+.landing .hc-ws{position:relative;display:block;height:1.25em}
+.landing .hc-w{position:absolute;left:0;top:0;white-space:nowrap}
+.landing .hc-go{flex:none;flex-direction:column;gap:4px;min-width:150px;padding:0 22px;border-radius:18px}
+.landing .hc-costs{position:relative;display:block;width:100%;height:18px;font-size:13px;font-weight:700}
+.landing .hc-cost{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
 
-/* Fin de page */
-.home .pricing,.home .lend{margin-top:72px}
-.home .lend{padding:56px 24px;border-radius:16px;background:var(--raised);text-align:center;display:flex;flex-direction:column;align-items:center;gap:20px}
-.home .lend h2{font-size:clamp(28px,3.4vw,46px)}
-.home .faq{margin-top:72px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px 48px;align-items:start;scroll-margin-top:88px}
-.home .faq h2{font-family:var(--font-body);text-transform:none;font-weight:700;letter-spacing:-.02em;line-height:1.1;font-size:clamp(26px,3vw,38px)}
-.home .faq details{border-bottom:1px solid var(--fill)}
-.home .faq details:first-child{border-top:1px solid var(--fill)}
-.home .faq summary{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:56px;padding:12px 0;font-weight:600;font-size:16px;cursor:pointer;list-style:none}
-.home .faq summary::-webkit-details-marker{display:none}
-.home .faq summary::after{content:'+';flex:none;font-size:22px;line-height:1;color:var(--ink-3)}
-.home .faq details[open] summary::after{content:'–'}
-.home .faq details p{margin:0 0 18px;max-width:60ch;color:var(--ink-2);line-height:1.6}
+/* Sections claires */
+.landing .sec{padding:96px 0}
+.landing .sec-white{background:#fff;border-top:1px solid #e1ddeb;border-bottom:1px solid #e1ddeb}
+.landing .sec-in{display:flex;flex-direction:column;gap:40px}
+.landing .sh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px}
+.landing .sh-t{display:flex;flex-direction:column;gap:12px}
+.landing .sh-t h2{margin:0;max-width:640px;font-size:48px}
+.landing .sh>p,.landing .sh-t>p{margin:0;max-width:380px;color:#4a5068}
+.landing .sh-narrow{max-width:680px}
+.landing .sh-narrow :is(h2,p){max-width:none}
 
-/* Tablette et téléphone */
+/* Modèles : mosaïque pleine, quatre colonnes de deux tuiles de hauteurs différentes */
+.landing .mas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;height:560px}
+.landing .mas-c{display:flex;flex-direction:column;gap:16px;min-height:0}
+.landing .tile{position:relative;display:block;flex:1 1 0;min-height:0;border-radius:18px;overflow:hidden;background:#d6dbe5}
+.landing .tile>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.25,1,.5,1)}
+.landing .tile:hover>img{transform:scale(1.04)}
+.landing .mas-c:nth-child(1) .tile:nth-child(1),.landing .mas-c:nth-child(2) .tile:nth-child(2){flex-grow:1.26}
+.landing .mas-c:nth-child(1) .tile:nth-child(2),.landing .mas-c:nth-child(3) .tile:nth-child(1),.landing .mas-c:nth-child(4) .tile:nth-child(1){flex-grow:.8}
+.landing .mas-c:nth-child(2) .tile:nth-child(1),.landing .mas-c:nth-child(4) .tile:nth-child(2){flex-grow:.56}
+.landing .mas-c:nth-child(3) .tile:nth-child(2){flex-grow:.65}
+.landing .pill{position:absolute;left:8px;bottom:8px;display:inline-flex;align-items:center;padding:2px 8px 2px 6px;border-radius:999px;background:rgba(36,12,54,.7);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;font-size:11.5px;font-weight:700;line-height:18px}
+.landing .pill .amt{gap:4px}
+.landing .pill .cauri{height:12px}
+.landing .cta2{align-self:center}
+
+/* Comment ça marche : trois étapes, éclairées tour à tour, une seule fois (classe lit posée à leur arrivée à l'écran) */
+.landing .steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.landing .step{display:flex;flex-direction:column;gap:14px;padding:24px;border:1px solid #e1ddeb;border-radius:22px;background:#f6f5fa}
+.landing .steps.lit .step{animation:ld-lit 6s}
+.landing .steps.lit .step:nth-child(2){animation-delay:2s}
+.landing .steps.lit .step:nth-child(3){animation-delay:4s}
+@keyframes ld-lit{0%,30%{box-shadow:0 0 0 3px #ff5a1f;border-color:#ff5a1f}34%,100%{box-shadow:0 0 0 0 rgba(255,90,31,0);border-color:#e1ddeb}}
+.landing .num{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#ffe6dc;color:#a3370a;font-weight:800}
+.landing .step-img{position:relative;display:block;height:200px;border-radius:18px;overflow:hidden;background:#d6dbe5}
+.landing .step-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.landing .step h3{margin:0;font-size:22px;font-weight:700}
+.landing .step p{margin:0;color:#4a5068}
+
+/* Tarifs : les packs, puis ce que coûte une création */
+.landing .prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.landing .price{display:flex;flex-direction:column;gap:12px;padding:24px;border:1px solid #e1ddeb;border-radius:22px;background:#fff}
+.landing .price.top{background:#3a1456;border-color:#3a1456;color:#eef1f6}
+.landing .price p{margin:0}
+.landing .pr-name{margin:0;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px;font-weight:700}
+.landing .pr-tag{padding:2px 10px;border-radius:999px;background:#ff5a1f;color:#3a1456;font-size:13px}
+.landing .pr-sub,.landing .pr-use,.landing .pr-amt>span{color:#4a5068}
+.landing .pr-sub{margin-top:-8px!important;font-size:14px}
+.landing .pr-fcfa{font-size:40px;color:#3a1456}
+.landing .pr-amt{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;font-weight:700}
+.landing .pr-amt>span{font-size:14px;font-weight:500}
+.landing .top :is(.pr-sub,.pr-use,.pr-amt>span){color:#d8d3e4}
+.landing .top .pr-fcfa{color:#fff}
+.landing .price .cta{width:100%;margin-top:auto}
+.landing .price .pr-use{margin-bottom:8px}
+.landing .cta-w{background:#fff;border:1px solid #d6dbe5;border-bottom:3px solid #d6dbe5}
+.landing .cta-w:hover{background:#f6f5fa}
+.landing .perks{list-style:none;margin:-16px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px 28px;color:#4a5068;font-size:15px}
+.landing .perks li::before{content:"✓";margin-right:8px;color:#a3370a;font-weight:700}
+.landing .costs{padding:8px 24px 10px;border:1px solid #e1ddeb;border-radius:22px;background:#fff}
+.landing .costs table{width:100%;border-collapse:collapse}
+.landing .costs th,.landing .costs td{padding:14px 0;text-align:left;vertical-align:middle}
+.landing .costs thead th{font-weight:700}
+.landing .costs thead th+th{text-align:right;color:#4a5068;font-weight:600}
+.landing .costs tbody th,.landing .costs tbody td{border-top:1px solid #e1ddeb}
+.landing .costs tbody th{font-weight:400}
+.landing .cs-kind{color:#4a5068}
+.landing .costs td{text-align:right;font-weight:700;white-space:nowrap}
+.landing .cs-cost{display:inline-flex;align-items:baseline;justify-content:flex-end;flex-wrap:wrap;gap:2px 16px}
+.landing .costs td small{font-size:13px;font-weight:500;color:#4a5068}
+.landing .pfoot{margin:-24px 0 0;font-size:13px;color:#4a5068}
+
+/* Questions */
+.landing .faq-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:40px;align-items:start}
+.landing .faqs{display:flex;flex-direction:column;gap:12px}
+.landing .faq{border:1px solid #e1ddeb;border-radius:18px;background:#fff}
+.landing .faq summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:68px;padding:18px 22px;border-radius:18px;font-weight:700;font-size:17px;line-height:1.3;cursor:pointer;list-style:none}
+.landing .faq summary::-webkit-details-marker{display:none}
+.landing .faq summary::after{content:"+";flex:none;font-size:22px;font-weight:500;line-height:1;color:#4a5068}
+.landing .faq[open] summary::after{content:"–"}
+.landing .faq p{margin:-8px 0 0;padding:0 22px 20px;color:#4a5068}
+
+/* Dernier appel : carte Plum sur une bande pêche */
+.landing .end{padding:88px 0;background:linear-gradient(180deg,#fff 0%,#ffe6dc 100%);border-bottom:1px solid #f3c9b6}
+.landing .end-card{display:flex;flex-direction:column;align-items:center;gap:20px;padding:64px 48px;border-radius:32px;background:radial-gradient(120% 140% at 50% 0%,#5a2183 0%,#3a1456 60%);box-shadow:0 24px 60px -24px rgba(58,20,86,.45);color:#eef1f6;text-align:center}
+.landing .end-card h2{margin:0;max-width:760px;font-size:52px;color:#fff}
+.landing .end-card>p{margin:0;max-width:560px;font-size:18px;color:#d8d3e4}
+.landing .end-box{display:flex;align-items:center;gap:12px;width:100%;max-width:680px;margin-top:4px;padding:10px 10px 10px 14px;border-radius:20px;background:#fff;color:#3a1456;box-shadow:0 24px 70px rgba(10,2,20,.45);text-align:left}
+.landing .end-plus{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#f1eff6;font-size:22px;font-weight:600}
+.landing .end-ph{flex:1;min-width:0;font-size:17px;color:#6c6581;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.landing .end-go{flex:none;min-height:48px}
+
+/* Tablette et téléphone : carrousel en défilement horizontal (carte du centre en premier), champ d'exemple empilé */
 @media (max-width:900px){
-.home .lhi{grid-template-columns:1fr;gap:32px}
-.home .faq{grid-template-columns:1fr}
-.home .lh{padding-top:28px}
-.home .lm{max-width:520px}
-.home .goals{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:200px}
-.home .g-pub,.home .g-mode,.home .g-clip,.home .g-logo{grid-column:span 1;grid-row:span 1}
-.home .mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.home .rt .pb:not(.si){display:none}
+  .landing .wrap,.landing .ld-bar{padding:0 16px}
+  .landing .ld-nav,.landing .ld-login{display:none}
+  .landing .hx-main{padding-top:20px;padding-bottom:48px}
+  .landing .hx-h1{font-size:44px}
+  .landing .hx-fan{display:flex;gap:12px;height:auto;margin:0 -16px;padding:8px 16px 16px;width:calc(100% + 32px);overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .landing .hx-fan::-webkit-scrollbar{display:none}
+  .landing .hx-fan::before{width:100%;height:100%}
+  .landing .hx-fan .fc{position:relative;left:auto;top:auto;flex:none;width:230px;height:270px;margin:0;z-index:1;transform:none;opacity:1;animation:none;scroll-snap-align:center}
+  .landing .hx-fan .fc.c{order:-1}
+  .landing .hx-pause{display:none}
+  .landing :is(.sync,.swap){animation:none}
+  .landing .hc-wrap{flex-direction:column}
+  .landing .hc{flex-wrap:wrap}
+  .landing .hc-mode{width:100%;border-radius:20px}
+  .landing .hc-modes{flex-direction:row}
+  .landing .hc-modes>span{flex-direction:row;width:auto;padding:8px}
+  .landing .hc-in{flex-basis:100%}
+  .landing .hx-prs{height:auto;min-height:48px}
+  .landing .hx-pr{position:static;display:none;white-space:normal}
+  .landing .hx-pr.k2{display:block}
+  .landing .hc-slot{flex:1;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;width:auto}
+  .landing .hc-go{width:100%;min-height:62px}
+  .landing .mas{grid-template-columns:repeat(2,minmax(0,1fr));height:auto;grid-auto-rows:380px}
+  .landing .steps,.landing .prices{grid-template-columns:minmax(0,1fr)}
+  .landing .end-card{padding:48px 24px}
+  .landing .end-card h2{font-size:44px}
+  .landing .end-box{flex-wrap:wrap}
+  .landing .end-ph{flex-basis:calc(100% - 56px);white-space:normal}
+  .landing .end-go{width:100%}
 }
-@media (max-width:600px){
-.home .wrap{padding:0 16px}
-.home .nv{gap:8px;padding:0 12px}
-.home .lh{padding:20px 0 48px}
-.home .lc>p{font-size:16px}
-.home .la{margin-top:22px}
-.home .lim.big{width:100%;justify-content:center}
-.home .paper{padding:48px 0 56px}
-.home .goals{gap:12px;grid-auto-rows:168px}
-.home .goals button>span{left:12px;right:12px;bottom:12px}
-.home .goals b{font-size:16px}
-.home .goals small{font-size:12px}
-.home .lmod{margin-top:48px}
-.home .mgrid{grid-template-columns:1fr;gap:12px}
-.home .md{display:grid;grid-template-columns:104px minmax(0,1fr);column-gap:14px;row-gap:4px;padding:0 0 12px;align-content:start}
-.home .mi{grid-row:1/4;aspect-ratio:auto;width:104px;height:100%;min-height:112px;margin:0}
-.home .md>b,.home .mb,.home .mp{grid-column:2;padding:0 12px 0 0}
-.home .md>b{padding-top:12px}
-.home .mb{font-size:13px}
-.home .lend{padding:40px 16px}
-.home .pricing,.home .lend,.home .faq{margin-top:56px}
+@media (max-width:420px){
+  .landing .costs{padding:8px 16px 10px}
+  .landing .cs-kind{display:block}
+  .landing .cs-sep{display:none}
 }
-@media (pointer:coarse){
-.home .pb,.home .lim,.home .nl{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+/* Mouvement réduit : l'éventail fixe (k2 au centre) et sa demande, sans rien qui bouge. */
+@media (prefers-reduced-motion:reduce){
+  .landing :is(.fc,.sync,.swap,.step){animation:none!important}
+  .landing .hx-pause{display:none}
+  .landing :is(.cta,.cta2,.tile>img,.ld-cta){transition:none}
+  .landing .tile:hover>img{transform:none}
 }
-@media (prefers-reduced-motion:reduce){.home .md,.home .chips button,.home .goals button>img{transition:none}.home .goals button:hover>img{transform:none}}
-
-/* Pricing */
-.home .pricing{position:relative;scroll-margin-top:88px}
-/* grands cauris estompés, coupés par les bords de la page ; ni cliquables ni lus, absents du téléphone */
-.home .deco{position:absolute;inset:0;overflow:visible;pointer-events:none;user-select:none}
-.home .deco .cauri{position:absolute;height:auto;opacity:.16;filter:saturate(.6)}
-.home .deco .d1{width:132px;top:-34px;right:-30px;transform:rotate(18deg)}
-.home .deco .d2{width:96px;top:150px;left:-48px;transform:rotate(-24deg)}
-.home .deco .d3{width:116px;bottom:-12px;right:6%;transform:rotate(-8deg)}
-@media (max-width:900px){.home .deco{display:none}}
-.home .plans,.home .ph,.home .pfoot{position:relative}
-.home .ph{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
-.home .ph h2{font-size:clamp(28px,3vw,40px);line-height:1}
-.home .ph p{margin:8px 0 0;color:var(--ink-3);font-size:15px}
-.home .plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.home .plan{position:relative;background:var(--raised);border:1px solid var(--fill);border-radius:18px;padding:26px 22px 24px;display:flex;flex-direction:column;gap:6px}
-.home .plan.feat{border-color:var(--lime);background:linear-gradient(180deg,color-mix(in oklab,var(--lime) 10%,var(--raised)),var(--raised) 55%)}
-.home .plan h3{font-size:26px}
-.home .pop{position:absolute;top:-12px;left:28px;background:var(--lime);color:var(--on-light);font-size:12px;font-weight:700;border-radius:999px;padding:4px 12px}
-.home .ps2{margin:0;color:var(--ink-3);font-size:14px}
-.home .pp{display:flex;align-items:baseline;gap:4px 8px;margin-top:14px;flex-wrap:wrap}
-.home .pp b{font-family:var(--font-display);font-stretch:78%;font-weight:800;font-size:clamp(34px,3vw,44px);line-height:1;font-variant-numeric:tabular-nums}
-.home .pp span{color:var(--ink-3);font-size:14px}
-.home .pn{color:var(--ink-3);font-size:12px;min-height:18px}
-.home .plan .lim,.home .pbtn{margin:10px 0 18px;text-align:center;padding:12px 16px}
-.home .pbtn{background:var(--fill);border-radius:10px;font-weight:700;font-size:14px;transition:background-color .15s}
-.home .pbtn:hover{background:var(--fill-hover)}
-.home .plan button.lim,.home button.pbtn{width:100%;border:0;font-family:inherit;cursor:pointer}
-.home button.pbtn{color:var(--ink)}
-.home .plan ul{list-style:none;margin:0;padding:18px 0 0;border-top:1px solid var(--fill);display:grid;gap:10px;font-size:14px;color:var(--ink-2)}
-.home .plan li:before{content:"✓";margin-right:10px;color:var(--lime)}
-@media (max-width:900px){.home .plans{grid-template-columns:1fr}}
-
-.home .jt{display:flex;flex-direction:column;gap:3px;background:var(--field);border:1px solid var(--fill);border-radius:12px;padding:12px 14px;margin:8px 0 4px}
-.home .jt>b{font-size:16px}
-.home .jt>b span{font-weight:500;color:var(--ink-3);font-size:13px}
-.home .jt small{color:var(--ink-3);font-size:12px}
-.home .pfoot{margin:14px 0 0;color:var(--ink-4);font-size:12px}
-@media (max-width:900px){.home .plans{grid-template-columns:1fr}}
-.home .pn{min-height:32px}

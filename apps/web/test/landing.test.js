@@ -1,0 +1,92 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { PACKS } from '@studio/catalog/packs'
+import { RECIPES, recipeCost } from '@studio/catalog/recipes'
+import { CAROUSEL, CENTER, PACK_INFO, carouselCards, cauris, costRows, faq, isVideo, mosaicColumns, packFor, perCauri, usage, welcomeText } from '../src/lib/landing.js'
+
+const ids = new Set(RECIPES.map((r) => r.id))
+
+test('carrousel : six modèles distincts du catalogue, au vrai prix, la carte du centre en k2', () => {
+  const cards = carouselCards()
+  assert.equal(cards.length, 6)
+  assert.equal(new Set(cards.map((c) => c.id)).size, 6)
+  for (const [i, c] of cards.entries()) {
+    assert.ok(ids.has(c.id), c.id)
+    assert.equal(c.cost, recipeCost(c.id))
+    assert.equal(c.step, `k${i}`)
+    assert.match(c.slot, /^\p{L}[\p{L}-]*$/u, 'emplacement : un seul mot')
+    assert.ok(c.prompt.length > 20 && c.tag.length > 0)
+  }
+  assert.deepEqual(cards.filter((c) => c.center).map((c) => c.step), [`k${CENTER}`])
+})
+
+test('carrousel : un emplacement d’envoi seulement pour un modèle qui prend une photo', () => {
+  for (const c of CAROUSEL) assert.ok(RECIPES.find((r) => r.id === c.id).photos.length > 0, c.id)
+})
+
+// Le carrousel ne tourne qu'en CSS : on lit home.css pour vérifier que cartes, demande, emplacement et prix gardent le même pas.
+const css = readFileSync(new URL('../src/styles/home.css', import.meta.url), 'utf8')
+
+test('carrousel : une carte au centre toutes les 4 s, chacune son tour sur les 24 s, en phase avec la demande et le prix', () => {
+  for (const name of ['ld-fan', 'ld-sync', 'ld-swap']) assert.match(css, new RegExp(`animation:${name} 24s[^;}]* infinite`), name)
+  // kN démarre avec 4·N s d'avance : sa phase au départ est 4N/24 du tour.
+  for (let n = 0; n < CAROUSEL.length; n++) {
+    assert.ok(css.includes(`.landing .k${n}{animation-delay:${n ? `-${4 * n}s` : '0s'}}`), `k${n}`)
+  }
+  assert.ok(!css.includes(`.landing .k${CAROUSEL.length}{`))
+  assert.equal(CAROUSEL.length * 4, 24)
+  // Le centre occupe 33,33 % à 50 % du tour dans ld-fan, ld-sync et ld-swap : au départ, c'est donc la carte k(CENTER).
+  assert.equal((4 * CENTER) / 24, 1 / 3)
+  assert.match(css, /33\.33%,46\.8%\{transform:translateX\(0\) scale\(1\)/)
+  assert.match(css, /@keyframes ld-swap\{0%\{opacity:0\}33\.33%\{opacity:1\}50%\{opacity:0\}\}/)
+  assert.match(css, /@keyframes ld-sync\{0%,33\.6%\{opacity:0[^}]*\}35\.5%,48\.5%\{opacity:1/)
+  // Sans animation, l'éventail fixe montre la même carte que la demande.
+  for (const sel of [`.fc.k${CENTER}{transform:none`, `.sync.k${CENTER}{opacity:1}`, `.swap.k${CENTER}{opacity:1}`]) assert.ok(css.includes(sel), sel)
+})
+
+test('mosaïque : quatre colonnes de deux modèles distincts, au vrai prix', () => {
+  const cols = mosaicColumns()
+  assert.equal(cols.length, 4)
+  const all = cols.flat()
+  assert.ok(cols.every((c) => c.length === 2))
+  assert.equal(new Set(all.map((t) => t.id)).size, 8)
+  for (const t of all) assert.equal(t.cost, recipeCost(t.id))
+})
+
+test('coûts : triés, de l’image à la vidéo, avec le pack qui les paie (aucun au-delà du plus grand)', () => {
+  const rows = costRows()
+  assert.deepEqual(rows.map((r) => r.cost), [...rows.map((r) => r.cost)].sort((a, b) => a - b))
+  assert.equal(rows[0].kind, 'Image')
+  assert.ok(rows.some((r) => r.kind === 'Vidéo'))
+  for (const r of rows) assert.equal(r.pack, PACKS.find((p) => p.jetons >= r.cost))
+  assert.equal(packFor(PACKS.at(-1).jetons + 1), undefined)
+})
+
+test('packs : « Meilleur prix » sur celui où le cauri coûte le moins', () => {
+  const best = PACKS.reduce((a, b) => (perCauri(b) < perCauri(a) ? b : a))
+  assert.deepEqual(Object.keys(PACK_INFO).filter((k) => PACK_INFO[k].tag), [best.id])
+  for (const p of PACKS) assert.ok(PACK_INFO[p.id], p.id)
+})
+
+test('usage d’un pack : en vraies vidéos, et le petit pack dit qu’il ne suffit pas', () => {
+  assert.match(usage(PACKS[0].jetons), /pas assez pour une vidéo/)
+  assert.match(usage(PACKS.at(-1).jetons), /^≈ \d+ vidéos ou [\d\s ]+ logos$/)
+  assert.match(usage(recipeCost('wf-photo-to-video')), /^≈ 1 vidéo ou/)
+})
+
+test('crédit offert : rien à 0, sinon le nombre accordé', () => {
+  assert.equal(welcomeText(0), null)
+  assert.equal(welcomeText(1), '1 cauri offert à l’inscription')
+  assert.equal(welcomeText(20), '20 cauris offerts à l’inscription')
+  assert.equal(cauris(5.4), '5,4 cauris')
+})
+
+test('questions : les opérateurs donnés, les prix des packs et du catalogue', () => {
+  const text = faq('Orange Money et Moov Money').flat().join(' ')
+  assert.match(text, /Orange Money et Moov Money/)
+  assert.ok(text.includes(PACKS[0].fcfa.toLocaleString('fr-FR')))
+  assert.ok(text.includes(cauris(recipeCost('wf-logo_maker'))))
+  const cheapestVideo = Math.min(...RECIPES.filter((r) => isVideo(r.id)).map((r) => recipeCost(r.id)))
+  assert.ok(text.includes(cauris(cheapestVideo)))
+})
