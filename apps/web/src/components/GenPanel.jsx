@@ -11,7 +11,8 @@ import { useToast } from '../lib/toasts.jsx'
 import { api, apiEnabled, uploadPercent } from '../lib/api.js'
 import MentionTextarea from './MentionTextarea.jsx'
 import PlanTabs from './PlanTabs.jsx'
-import { ROLE_LABEL, resolveMentions, tokenFor, tokensIn } from '../lib/mentions.js'
+import { ATTACH_PATTERN, ROLE_LABEL, resolveMentions, tokenFor, tokensIn } from '../lib/mentions.js'
+import { citedTokens } from '../lib/attachments.js'
 import { KINDS } from '../lib/assets.jsx'
 import { useBrand } from '../lib/brand.jsx'
 import { DURATIONS, QUALITY, MODES, next } from '../lib/useGenSettings.js'
@@ -135,22 +136,26 @@ export function StyleSection({ id = 'ep-style', value, onChange }) {
   )
 }
 
+// Pastilles du bouton « Ajouter » ; celles d'un type de fichier n'apparaissent que si `accept` le propose.
+const CHIPS = [['img', 'image/'], ['vid', 'video/'], ['mus', 'audio/'], ['user'], ['shapes'], ['palette'], ['plus']]
+
 /**
  * Ligne « Ajouter un média » : ouvre la bibliothèque pour choisir plusieurs fichiers d'un coup. `onAdd(assets)` les reçoit
  * (Cinéma les cite dans le plan, voir pages/video/CreateTab.jsx) ; `accept` limite les types proposés. `style` / `onStyle` ajoutent
- * l'onglet Styles à la fenêtre (voir AssetModal).
+ * l'onglet Styles à la fenêtre (voir AssetModal). `taken` : identifiants déjà joints, que la fenêtre grise.
  */
-export function AddMedia({ label = 'Ajouter un média', onAdd, accept = 'image/*,video/*,audio/*', style, onStyle }) {
+export function AddMedia({ label = 'Ajouter un média', onAdd, accept = 'image/*,video/*,audio/*', taken, style, onStyle }) {
   const [picking, setPicking] = useState(false)
   return (
     <>
       <button type="button" className="ep-add" aria-haspopup="dialog" onClick={() => setPicking(true)}>
         <span className="ep-chips" aria-hidden="true">
-          {['img', 'vid', 'mus', 'user', 'shapes', 'palette', 'plus'].map((n) => <i key={n}><Icon name={n} size={14} /></i>)}
+          {/* Les pastilles suivent `accept` : pas d'icône vidéo pour Happy Wan, qui n'en prend pas. */}
+          {CHIPS.filter(([, type]) => !type || accept.includes(type)).map(([n]) => <i key={n}><Icon name={n} size={14} /></i>)}
         </span>
         <span>{label}</span>
       </button>
-      <AssetModal open={picking} onClose={() => setPicking(false)} onAdd={(assets) => onAdd?.(assets)} accept={accept} style={style} onStyle={onStyle} />
+      <AssetModal open={picking} onClose={() => setPicking(false)} onAdd={(assets) => onAdd?.(assets)} accept={accept} taken={taken} style={style} onStyle={onStyle} />
     </>
   )
 }
@@ -161,9 +166,10 @@ export function AddMedia({ label = 'Ajouter un média', onAdd, accept = 'image/*
  */
 export function RefTile({ asset, token, off = false, onCite, onRemove }) {
   return (
-    <div className={`ep-tile has pic${off ? ' unused' : ''}`} title={off ? `${token} : non utilisé par ce modèle` : undefined}>
+    // Un audio a pour aperçu une onde sur fond clair : son nom garde la couleur du texte (le blanc ombré ne se lirait pas).
+    <div className={`ep-tile has${asset.kind === 'audio' ? '' : ' pic'}${off ? ' unused' : ''}`} title={off ? `${token} : non utilisé par ce modèle` : undefined}>
       <AssetThumb asset={asset} />
-      <button type="button" className="ep-pick" aria-label={`Citer ${token} (${asset.name}) dans le texte`} onClick={onCite} />
+      <button type="button" className="ep-pick" aria-label={`Citer ${token} (${asset.name}) dans le texte${off ? ', référence non utilisée par ce modèle' : ''}`} onClick={onCite} />
       <Icon name={asset.kind === 'video' ? 'vid' : asset.kind === 'audio' ? 'mus' : 'img'} size={20} />
       <span>{token}</span>
       {onRemove && <button type="button" className="ep-x" aria-label={`Retirer ${token}`} onClick={onRemove}><Icon name="close" size={12} /></button>}
@@ -251,24 +257,30 @@ export function citeAssets(s, assets) {
 
 /**
  * Plans (onglets numérotés) et zone d'instruction. `modeItems` remplace le menu Manuel / Auto
-
  * (par ex. la direction d'une extension) ; `hint` est le texte d'aide du plan unique.
  * `mentions` ({ files }) active les références « @asset » dans le texte ; `files` : les fichiers déjà posés dans les cases du panneau.
+ * `attach` ({ items, roles, isRef }) : à la place, les pièces jointes numérotées (« @Image 1 », voir lib/useAttachments.js) ; « @ »
+ * propose alors les pièces jointes et non la bibliothèque. `area` : la référence de la zone de texte, pour citer depuis une vignette.
+ * `note` : une ligne de plus sous le texte.
+ * Les mentions lisent `pool` (Ma bibliothèque et les éléments adoptés de la Bibliothèque Qreativ) : un élément Qreativ choisi
+ * dans la fenêtre des références n'est pas ignoré.
  */
-export function PlanSection({ s, hint, modeItems = MODES, modeLabel = 'Mode de découpage', modeValue, onMode, single = false, singleReason, mentions = null }) {
-  const area = useRef(null)
-  const { assets } = useAssets()
-  const resolved = mentions && s.caps ? resolveMentions({ plans: s.plans, refs: s.refs, assets, caps: s.caps, files: mentions.files }) : null
+export function PlanSection({ s, hint, modeItems = MODES, modeLabel = 'Mode de découpage', modeValue, onMode, single = false, singleReason, mentions = null, attach = null, area: areaProp = null, note: extraNote = null }) {
+  const ownArea = useRef(null)
+  const area = areaProp ?? ownArea
+  const { pool } = useAssets()
+  const resolved = mentions && !attach && s.caps ? resolveMentions({ plans: s.plans, refs: s.refs, assets: pool, caps: s.caps, files: mentions.files }) : null
   // Les assets de la bibliothèque proposés par « @ », chacun avec son mot-clé (nom sans espaces ni accents)
-  const libraryItems = mentions ? assets.map((a) => { const token = tokenFor(a, s.refs); return { key: a.id, token, label: a.name, sub: `${KINDS[a.kind]} · @${token}`, asset: a } }) : []
-  const roles = resolved ? Object.fromEntries(resolved.mentions.map((m) => [m.token, m.role])) : {}
-  const unused = resolved ? tokensIn(s.current.text, s.refs).filter((t) => roles[t] === 'unused') : [] // cités dans ce plan mais inutilisables par le modèle
+  const libraryItems = mentions && !attach ? pool.map((a) => { const token = tokenFor(a, s.refs); return { key: a.id, token, label: a.name, sub: `${KINDS[a.kind]} · @${token}`, asset: a } }) : []
+  const roles = attach ? attach.roles : resolved ? Object.fromEntries(resolved.mentions.map((m) => [m.token, m.role])) : {}
+  const unused = attach ? citedTokens([s.current.text]).filter((t) => roles[t] === 'unused')
+    : resolved ? tokensIn(s.current.text, s.refs).filter((t) => roles[t] === 'unused') : [] // cités dans ce plan mais inutilisables par le modèle
   const value = modeValue ?? s.mode
   // Mode Auto sur un modèle multi-plans : l'étincelle découpe l'idée du plan affiché en plans (instruction et durée chacun).
   const split = !modeValue && s.mode === 'auto' && s.caps?.multiShot
   const idea = split && !s.multi ? 'Décrivez toute votre idée : l’étincelle la découpe en plans.' : hint
   const onPlans = (ps) => { s.replacePlans(ps); const before = s.plans; return () => s.replacePlans(before, ps) }
-  const insertAt = () => (mentions ? area.current?.insertAt() : (s.patch(s.active, { text: `${s.current.text}@` }), area.current?.focus()))
+  const insertAt = () => (mentions || attach ? area.current?.insertAt() : (s.patch(s.active, { text: `${s.current.text}@` }), area.current?.focus()))
   return (
     <section className="ep-sec" aria-labelledby="ep-plan">
       <div className="ep-row">
@@ -281,7 +293,10 @@ export function PlanSection({ s, hint, modeItems = MODES, modeLabel = 'Mode de d
         role={s.multi ? 'tabpanel' : undefined} id="plan-panel" aria-labelledby={s.multi ? `plan-tab-${s.active}` : undefined}
         canClear={Boolean(s.current.text)} onClear={() => s.patch(s.active, { text: '' })} clearLabel="Effacer l’instruction"
         enhance={{ value: s.current.text, onChange: (text) => s.patch(s.active, { text }), onPlans, kind: split ? 'shots' : 'video', modelId: s.modelId }}
-        note={unused.length > 0 && <p className="ep-refnote">{unused.map((t) => `@${t}`).join(', ')} : {ROLE_LABEL.unused.toLowerCase()}.</p>}
+        note={(unused.length > 0 || extraNote) && <>
+          {unused.length > 0 && <p className="ep-refnote">{unused.map((t) => `@${t}`).join(', ')} : {ROLE_LABEL.unused.toLowerCase()}.</p>}
+          {extraNote}
+        </>}
         foot={<>
           <button type="button" className="ep-at" aria-label="Insérer une référence" onClick={insertAt}><Icon name="at" size={16} /></button>
           {s.caps?.cameraMotion && (
@@ -296,7 +311,22 @@ export function PlanSection({ s, hint, modeItems = MODES, modeLabel = 'Mode de d
           )}
         </>}
       >
-        {mentions ? (
+        {attach ? (
+          <MentionTextarea
+            ref={area}
+            value={s.current.text}
+            onChange={(text) => s.patch(s.active, { text })}
+            items={attach.items}
+            pattern={ATTACH_PATTERN}
+            isRef={attach.isRef}
+            roles={roles}
+            emptyHint="Joignez des fichiers dans Références : vous pourrez les citer ici."
+            placeholder={s.multi ? `Décrivez le plan ${s.active + 1}. Tapez @ pour citer une référence jointe.` : (idea?.includes('@') ? idea : `${idea ?? 'Décrivez la scène.'} Tapez @ pour citer une référence jointe.`)}
+            aria-label={s.multi ? `Instruction du plan ${s.active + 1}` : 'Instruction'}
+            rows={4}
+            data-prompt
+          />
+        ) : mentions ? (
           <MentionTextarea
             ref={area}
             value={s.current.text}
@@ -427,15 +457,19 @@ export function GenerateButton({ price, disabled, error, title, onClick, note })
 /**
  * Bouton Générer collé en bas du panneau défilant : soumet une génération vidéo et affiche le coût en cauris.
  * `blocker` : raison pour laquelle le modèle choisi ne peut pas encore générer (ex. image de départ requise). `onDone` : après l'envoi.
+ * `resolved` : les pièces jointes déjà résolues (`resolveAttachments`, voir lib/useAttachments.js) ; elles remplacent les mentions
+ * « @asset » pour le prix, la limite de texte et les fichiers envoyés. Sans lui, les mentions sont lues dans `pool` (Ma bibliothèque
+ * et les éléments adoptés de la Bibliothèque Qreativ).
  */
-export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText = true, secs = s.total, brand = false, live = null, onDone }) {
+export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText = true, secs = s.total, brand = false, live = null, resolved = null, onDone }) {
   const { submit } = useJobs()
   const { brand: kit, style } = useBrand()
   const styled = brand && kit.apply && Boolean(style) // style visuel de la marque, ajouté à la description
   const [error, setError] = useState('')
-  const { assets, getFile } = useAssets()
+  const { pool, getFile } = useAssets()
+  const mention = (caps) => resolved ?? resolveMentions({ plans: s.plans, refs: s.refs, assets: pool, caps, files: live.files })
   // Modèle à références (Seedance) : les vidéos citées sont facturées en entrée, le prix affiché en tient compte.
-  const preview = live?.model?.caps?.references ? resolveMentions({ plans: s.plans, refs: s.refs, assets, caps: live.model.caps, files: live.files }) : null
+  const preview = live?.model?.caps?.references ? mention(live.model.caps) : null
   const sourceSecs = live?.sourceSecs ?? 0
   const inputSecs = (preview ? preview.references.filter((r) => r.kind === 'video').reduce((n, r) => n + (r.asset.secs || 0), 0) : 0) + sourceSecs
   const price = (preview && live?.model) ? videoCost(live.model, secs, s.resolutions ? s.res : undefined, { inputSecs, sound: s.sound }) : cost
@@ -452,7 +486,7 @@ export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText 
     // Demande réelle : le modèle choisi, les options retenues et les fichiers d'entrée que ce modèle accepte.
     const c = live?.model?.caps
     // Assets cités par « @ » : ce que le modèle peut en faire (image de départ, élément…) et leurs fichiers.
-    const ref = (live && c) ? resolveMentions({ plans: s.plans, refs: s.refs, assets, caps: c, files: live.files }) : null
+    const ref = (live && c) ? mention(c) : null
     let extra = {}
     if (ref) {
       try {

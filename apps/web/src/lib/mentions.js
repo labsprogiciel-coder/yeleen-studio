@@ -79,30 +79,46 @@ function assignRoles(list, caps, files) {
 const KIND_WORD = { image: 'Image', video: 'Vidéo', audio: 'Audio' }
 export const ATTACH_PATTERN = '(?:Image|Vidéo|Audio) \\d+'
 
-/** Numérote les pièces jointes par type, dans l'ordre d'ajout : [{ id, asset, token: 'Image 1' }, …]. */
-export function labelAttachments(attachments, assets) {
+/**
+ * Numéro de chaque pièce jointe, par type et dans l'ordre d'ajout : [{ id, token: 'Image 1', asset, missing }]. Une pièce dont l'asset
+ * a disparu de la bibliothèque (supprimé dans Créations) garde sa place grâce au `kind` gardé avec elle (`missing: true`, `asset`
+ * null) : les suivantes ne changent pas de numéro, et les « @Image N » déjà écrits visent toujours la même image. Sans `kind`, elle
+ * ne compte pas.
+ */
+export function attachmentTokens(attachments, assets) {
   const byId = new Map(assets.map((a) => [a.id, a]))
   const count = {}
-  return attachments.filter((x) => byId.has(x.assetId)).map((x) => {
-    const asset = byId.get(x.assetId)
-    count[asset.kind] = (count[asset.kind] ?? 0) + 1
-    return { id: x.id, asset, token: `${KIND_WORD[asset.kind]} ${count[asset.kind]}` }
-  })
+  const out = []
+  for (const x of attachments) {
+    const asset = byId.get(x.assetId) ?? null
+    const kind = asset?.kind ?? x.kind
+    if (!KIND_WORD[kind]) continue
+    count[kind] = (count[kind] ?? 0) + 1
+    out.push({ id: x.id, asset, token: `${KIND_WORD[kind]} ${count[kind]}`, missing: !asset })
+  }
+  return out
+}
+
+/** Les pièces jointes présentes dans la bibliothèque, numérotées (voir `attachmentTokens`) : [{ id, asset, token: 'Image 1' }, …]. */
+export function labelAttachments(attachments, assets) {
+  return attachmentTokens(attachments, assets).filter((x) => !x.missing).map(({ id, asset, token }) => ({ id, asset, token }))
 }
 
 /**
  * Comme `resolveMentions`, mais le rôle vient des pièces jointes et non de ce que le texte cite : tout ce qui est joint
  * est envoyé (c'est ce que l'on voit dans la bande), le texte n'a plus qu'à nommer chaque pièce par « @Image 1 ».
+ * `cited` : d'autres numéros citables, hors pièces jointes (Seedance 2.5 : l'image de départ envoyée comme « Image 4 », voir
+ * `slotRefs` dans lib/attachments.js) : [{ token, kind, n }]. Ils sont réécrits comme des références (« @Image4 »).
  * @returns { items: [{ token, asset, role, n? }], texts, slots, elements }
  */
-export function resolveAttachments({ attached, texts, caps, files = {} }) {
+export function resolveAttachments({ attached, texts, caps, files = {}, cited = [] }) {
   const { rows, slots, elements, references } = assignRoles(attached.map(({ token, asset }) => ({ token, asset })), caps, files)
   // Un modèle à éléments qui exige aussi une image de départ (Kling) prend la première image jointe pour départ.
   if (caps.elements && caps.startFrame === 'required' && !files.start) {
     const first = rows.find((r) => r.asset.kind === 'image')
     if (first) slots.start = first.asset
   }
-  const by = Object.fromEntries(rows.map((m) => [m.token, m]))
+  const by = Object.fromEntries([...cited.map((c) => [c.token, { role: 'reference', asset: { kind: c.kind }, n: c.n }]), ...rows.map((m) => [m.token, m])])
   const re = new RegExp(`@(${ATTACH_PATTERN})`, 'g')
   return { items: rows, texts: texts.map((t) => t.replace(re, (all, tok) => rewrite(by[tok], all))), slots, elements, references }
 }

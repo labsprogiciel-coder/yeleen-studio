@@ -154,3 +154,15 @@ test('Happy Wan : cinq images jointes deviennent @Image1 à @Image5, un audio @A
   assert.deepEqual(r.references.map((x) => x.kind), ['image', 'image', 'image', 'image', 'image', 'audio'])
   assert.deepEqual(r.slots, {})
 })
+
+test('Happy Wan, pièces jointes du Générateur : 3 images et 1 audio, « @Image 2 » réécrit « @Image2 », références dans l’ordre d’ajout', async () => {
+  const { VIDEO_MODELS } = await import('@studio/catalog')
+  const caps = VIDEO_MODELS.find((m) => m.id === 'happy-wan').caps
+  const p = [1, 2, 3].map((n) => ({ id: `p${n}`, kind: 'image', name: `Photo ${n}` }))
+  const order = [p[0], voice, p[1], p[2]] // l'audio joint entre deux images
+  const attached = labelAttachments(order.map((a, i) => ({ id: `x${i}`, assetId: a.id, kind: a.kind })), order)
+  assert.deepEqual(attached.map((x) => x.token), ['Image 1', 'Audio 1', 'Image 2', 'Image 3'])
+  const r = resolveAttachments({ attached, texts: ['@Image 2 rejoint @Image 1 sur @Audio 1, puis @Image 12'], caps })
+  assert.deepEqual(r.texts, ['@Image2 rejoint @Image1 sur @Audio1, puis @Image 12']) // « @Image 12 » n'existe pas : laissé tel quel
+  assert.deepEqual(r.references.map((x) => [x.kind, x.asset.id]), [['image', 'p1'], ['audio', 'a4'], ['image', 'p2'], ['image', 'p3']])
+})

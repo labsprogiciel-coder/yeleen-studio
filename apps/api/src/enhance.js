@@ -16,7 +16,9 @@ export const ENHANCE_MODEL = 'google/gemini-2.5-flash'
 export const MIN_CHARS = ENHANCE_CHARS.min // partagés avec l'application, qui éteint l'étincelle hors de ces limites
 export const MAX_CHARS = ENHANCE_CHARS.max
 
-const TOKEN = /@[\p{L}\p{N}_-]+/gu
+// Une pièce jointe numérotée (« @Image 6 », écran Cinéma et Générateur de vidéos) est une seule référence, numéro compris : sans
+// l'espace, « @Image 6 » se lirait « @Image » et une réécriture qui perd le numéro passerait sans rien signaler.
+const TOKEN = /@(?:(?:Image|Vidéo|Audio) \d+(?!\d)|[\p{L}\p{N}_-]+)/gu
 export const tokensOf = (text) => [...new Set(text.match(TOKEN) ?? [])]
 
 /** Ce que l'on sait du modèle visé, en une ligne pour le modèle de texte. */
@@ -41,7 +43,7 @@ const SYSTEM = `Tu réécris l'instruction d'un utilisateur pour un modèle de g
 Règles :
 - Garde la langue de l'utilisateur (français par défaut) et son idée : ne change ni le sujet, ni l'action, ni le lieu.
 - Précise ce qui manque : sujet, décor, lumière, cadrage, mouvement de caméra (vidéo), ambiance, style.
-- Recopie à l'identique chaque mot commençant par @ (ce sont des références à des fichiers).
+- Recopie à l'identique chaque mot commençant par @ (ce sont des références à des fichiers), numéro compris (« @Image 1 »).
 - Une seule instruction, 40 à 90 mots, en texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.
 - Décris uniquement ce qui doit être vu ou entendu.`
 
@@ -69,7 +71,7 @@ const SYSTEM_SHOTS = `Tu découpes l'idée d'un utilisateur en plans successifs 
 Règles :
 - Garde la langue de l'utilisateur (français par défaut) et son idée : même sujet, mêmes personnages, même lieu, une histoire qui se suit.
 - 2 à 4 plans. Chaque plan : une instruction autonome de 25 à 60 mots (sujet, action, cadrage, mouvement de caméra, lumière, sons) et une durée en secondes.
-- Recopie à l'identique chaque mot commençant par @ (des références à des fichiers) dans les plans où ils apparaissent.
+- Recopie à l'identique chaque mot commençant par @ (des références à des fichiers), numéro compris (« @Image 1 »), dans les plans où ils apparaissent.
 - Réponds uniquement par un tableau JSON, sans texte autour : [{"text": "…", "dur": 5}, …]`
 
 export const MAX_SHOTS = 4
@@ -120,7 +122,7 @@ Règles :
 - Garde la langue de l'utilisateur (français par défaut) et son intention : ne change ni ce qu'il veut modifier, ni le sujet.
 - Dis clairement ce qui change (décor, lumière, couleurs, matières, cadrage) et ce qui doit rester identique (le sujet, le produit, son texte et ses couleurs).
 - Ne décris pas l'image d'origine que tu ne vois pas ; n'invente ni marque, ni texte à écrire.
-- Recopie à l'identique chaque mot commençant par @.
+- Recopie à l'identique chaque mot commençant par @, numéro compris (« @Image 1 »).
 - Une seule instruction, 20 à 60 mots, en texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
 
 /** Le champ texte d'un workflow que « Améliorer » peut préciser, ou null (inconnu, pas un texte, ou `enhance: false`). */

@@ -12,9 +12,13 @@ import { useAssets } from '../../lib/assets.jsx'
 import { useHandoff } from '../../lib/handoff.jsx'
 import { useToast } from '../../lib/toasts.jsx'
 import { gradient } from '../../lib/gradients.js'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import RefsSection from '../../components/RefsSection.jsx'
+import useAttachments from '../../lib/useAttachments.js'
+import { acceptFor, keptText, slotNote, strayText } from '../../lib/attachments.js'
 
 const g = (i) => gradient(i, 'video')
+const SLOT_SUB = { start: 'Votre image de départ', end: 'Votre image de fin', audio: 'Votre piste audio' } // sous « Image 4 » dans le menu « @ »
 const PRESETS = ['Travelling avant', 'Orbite 360°', 'Zoom explosif', 'Plan drone', 'Ralenti', 'Plongée', 'Caméra épaule', 'Ambiance néon']
 
 // Audio dont la durée fixe le prix (audio vers vidéo) : seulement les formats que le serveur sait mesurer (apps/api/src/media.js).
@@ -59,16 +63,50 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
   const [styleId, setStyleId] = useState(null) // style choisi dans l'onglet Styles : l'API ajoute sa consigne au texte
   const setFile = (key) => (f) => setFiles((o) => ({ ...o, [key]: f }))
 
-  // Un asset envoyé depuis la bibliothèque : on l'installe dans la bonne entrée et, si besoin, on change de modèle.
-  const { pending, take } = useHandoff()
   const lib = useAssets()
   const toast = useToast()
+  const audioSecs = useMediaSecs(files.audio)
+  const sourceSecs = useMediaSecs(files.source, 'video')
+  const s = useGenSettings(model, { audioSecs })
+  const area = useRef(null)
+
+  // Modèle à références (Happy Wan, Seedance 2.5, Cinema Studio 4.0) : les pièces jointes numérotées de Cinéma, citées « @Image 1 ».
+  // Elles restent en mémoire, cachées et non envoyées, avec un modèle qui n'en prend pas.
+  const refMode = mode !== 'edit' && Boolean(caps.references)
+  const tiles = mode === 'edit' ? {} : { start: caps.startFrame !== 'none', end: Boolean(caps.endFrame), audio: Boolean(caps.audioRef) }
+  const slotFiles = { start: tiles.start ? files.start : null, end: tiles.end ? files.end : null, audio: tiles.audio ? files.audio : null }
+  const refs = useAttachments({
+    pool: lib.pool, adopt: lib.adopt, caps, files: slotFiles, cap: true, toast, modelName: model.name,
+    texts: s.plans.map((p) => p.text),
+    onTexts: (fn) => s.plans.forEach((p, i) => s.patch(i, { text: fn(p.text) })),
+  })
+  const roles = Object.fromEntries(refs.ref.items.map((i) => [i.token, i.role]))
+  // « @ » propose les pièces jointes, puis les cases remplies qui partent en références (Seedance 2.5 : « Image 4 », votre image de départ).
+  const cited = refs.slots.filter((x) => x.token)
+  const attachItems = [
+    ...refs.attached.map((x) => ({ key: x.id, token: x.token, label: x.token, sub: x.asset.name, asset: x.asset })),
+    ...cited.map((x) => ({ key: `slot-${x.slot}`, token: x.token, label: x.token, sub: SLOT_SUB[x.slot] })),
+  ]
+  const note = slotNote(caps, slotFiles, refs.attached, refs.lost)
+  const wasRef = useRef(refMode)
+  useEffect(() => { // passage à un modèle sans références : les pièces jointes sont gardées, on le dit une fois
+    if (wasRef.current && !refMode) { const t = keptText(refs.att, caps); if (t) toast(t) }
+    wasRef.current = refMode
+  }, [refMode]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Un asset envoyé depuis la bibliothèque : on l'installe dans la bonne entrée et, si besoin, on change de modèle. Avec un modèle à
+  // références qui n'a pas cette case (Happy Wan), il est joint, sans changer de modèle.
+  const { pending, take } = useHandoff()
   useEffect(() => {
     if (pending?.target !== 'video.create') return
     const h = take('video.create')
     if (!h) return
     const asset = lib.assets.find((a) => a.id === h.assetId)
     if (!asset) return
+    if (refMode && !h.modelId && !h.frame && modelFor(h.slot, model) !== model.id && acceptFor(caps).includes(`${asset.kind}/`)) {
+      refs.attach([asset])
+      return
+    }
     const wanted = h.modelId ?? modelFor(h.slot, model)
     if (wanted !== model.id) {
       setModelId(wanted)
@@ -78,10 +116,8 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending])
 
-  const audioSecs = useMediaSecs(files.audio)
-  const sourceSecs = useMediaSecs(files.source, 'video')
-  const s = useGenSettings(model, { audioSecs })
-
+  // Des « @Image 1 » restés dans le texte sans modèle à références (ou en « Modifier la vidéo ») partent tels quels : on le dit.
+  const stray = refMode ? '' : strayText(s.plans.map((p) => p.text), mode === 'edit' ? '« Modifier la vidéo » ne prend pas de références' : undefined)
   const items = models.map((m) => modelItem(m, 'video'))
   const range = caps.duration.fromAudio
   const blocker = mode === 'edit' && !files.source ? 'Joignez une vidéo à modifier.'
@@ -109,23 +145,32 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
         </Menu>
       </Section>
 
+      {/* Seulement les cases que le modèle prend (jamais de case grise) ; avec des références, la bande des pièces jointes. */}
       <Section id="ep-ref" title="Références">
-        <div className={`ep-tiles${mode === 'edit' ? ' one' : ''}`}>
-          {mode === 'edit' ? (
+        {mode === 'edit' ? (
+          <div className="ep-tiles one">
             <DropTile icon="vid" label="Vidéo source" accept="video/*" file={files.source ?? null} onFile={setFile('source')} required />
-          ) : (
-            <>
-              <DropTile icon="img" label="Départ" accept="image/*" file={files.start ?? null} onFile={setFile('start')} required={caps.startFrame === 'required'} disabled={caps.startFrame === 'none'} reason={caps.references ? 'Pas d’image de départ : citez vos images de référence avec @ dans le texte' : 'Ce modèle part du texte seul : pas d’image de départ'} />
-              <DropTile icon="img" label="Fin" accept="image/*" file={files.end ?? null} onFile={setFile('end')} disabled={!caps.endFrame} reason={caps.startFrame === 'none' && !caps.references ? 'Texte seul : pas d’images en entrée' : 'Ce modèle n’accepte pas d’image de fin'} />
-              <DropTile icon="mus" label="Piste audio" accept={range ? MEASURED_AUDIO : 'audio/*'} file={files.audio ?? null} onFile={setFile('audio')} required={caps.audioRef === 'required'} disabled={!caps.audioRef} reason="Ce modèle n’accepte pas de piste audio en entrée" />
-            </>
-          )}
-        </div>
+          </div>
+        ) : (tiles.start || tiles.end || tiles.audio) ? (
+          <div className="ep-tiles">
+            {tiles.start && <DropTile icon="img" label="Départ" accept="image/*" file={files.start ?? null} onFile={setFile('start')} required={caps.startFrame === 'required'} />}
+            {tiles.end && <DropTile icon="img" label="Fin" accept="image/*" file={files.end ?? null} onFile={setFile('end')} />}
+            {tiles.audio && <DropTile icon="mus" label="Piste audio" accept={range ? MEASURED_AUDIO : 'audio/*'} file={files.audio ?? null} onFile={setFile('audio')} required={caps.audioRef === 'required'} />}
+          </div>
+        ) : !refMode && !caps.elements && <p className="ep-none">Ce modèle part du texte seul.</p>}
+        {refMode && (
+          <RefsSection
+            attached={refs.attached} roles={roles} caps={caps} files={slotFiles} modelName={model.name} lost={refs.lost} onPurge={refs.purge}
+            onAdd={refs.attach} accept={acceptFor(caps)} taken={refs.att.map((x) => x.assetId)}
+            onCite={(token) => area.current?.insertAt(token)} onRemove={refs.detach}
+            notes={note && <p className="ep-refinfo">{note}</p>}
+          />
+        )}
         {mode !== 'edit' && caps.elements && (
           <AddMedia
             key={model.id}
             label={addLabel}
-            onAdd={(assets) => citeAssets(s, assets)}
+            onAdd={(assets) => { lib.adopt(assets.filter((a) => a.source === 'yeleen')); citeAssets(s, assets) }}
           />
         )}
       </Section>
@@ -134,10 +179,13 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
 
       <PlanSection
         s={s}
+        area={area}
         mentions={{ files }}
+        attach={refMode ? { items: attachItems, roles, isRef: (t) => refs.attached.some((x) => x.token === t) || cited.some((x) => x.token === t) } : null}
+        note={stray ? <p className="ep-refnote">{stray}</p> : null}
         single={mode === 'edit'}
         singleReason="La durée suit la vidéo source"
-        hint={cfg.hint ?? (caps.audioRef === 'required' ? 'Décrivez la scène (obligatoire sans image de départ), ou comment animer votre image au rythme de l’audio.' : caps.startFrame === 'required' ? HINT : caps.startFrame === 'none' ? 'Décrivez la scène : sujet, décor, lumière, mouvement de caméra.' : 'Décrivez la scène, ou ajoutez une image de départ pour l’animer.')}
+        hint={cfg.hint ?? (refMode ? 'Décrivez la scène et citez vos références avec @.' : caps.audioRef === 'required' ? 'Décrivez la scène (obligatoire sans image de départ), ou comment animer votre image au rythme de l’audio.' : caps.startFrame === 'required' ? HINT : caps.startFrame === 'none' ? 'Décrivez la scène : sujet, décor, lumière, mouvement de caméra.' : 'Décrivez la scène, ou ajoutez une image de départ pour l’animer.')}
       />
       <OptionChips s={s} fixedSecs={mode === 'edit' ? (sourceSecs ?? 0) : null} />
       <GenerateBar
@@ -149,6 +197,7 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
         brand
         secs={mode === 'edit' ? Math.max(4, Math.ceil(sourceSecs || 0)) : s.total}
         live={{ model, files, source: files.source, sourceSecs: sourceSecs || 0, task: mode === 'edit' ? 'editing' : undefined, style: styleId ?? undefined }}
+        resolved={refMode ? refs.ref : null}
         onDone={onDone}
       />
     </div>
