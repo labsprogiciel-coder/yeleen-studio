@@ -10,15 +10,18 @@ import { useAuthState } from '../lib/auth.jsx'
 import { RechargeButton } from '../lib/rechargeDialog.jsx'
 import { jetonLabel } from '../lib/jobs.jsx'
 import { PREVIEW } from '../lib/templatePreviews.js'
-import { operatorsText, topupOperators } from '../lib/topups.js'
-import { CENTER, PACK_INFO, PERKS, carouselCards, costRows, faq, fcfa, mosaicColumns, nearestIndex, perCauri, usage, welcomeText } from '../lib/landing.js'
+import { OPERATORS, operatorsText, topupOperators } from '../lib/topups.js'
+import { CENTER, PACK_INFO, PERKS, SKELETON, allTemplatesLabel, carouselCards, cauris, costRows, faq, fcfa, masonry, mosaicColumns, nearestIndex, needLine, perCauri, ratioHeight, templateBatch, usage, welcomeText } from '../lib/landing.js'
+import { categoryLabel, loadTemplates, templateCost } from '../lib/templates.js'
+import { needsShort } from '../lib/templateRun.js'
 import '../styles/public.css'
 import '../styles/home.css'
 
 // Crédit offert à l'inscription : à régler sur WELCOME_JETONS côté API (0 par défaut). Tant qu'il est à 0, la page n'en parle pas.
 const WELCOME = Number(import.meta.env?.VITE_WELCOME_CAURIS) || 0
 const GIFT = welcomeText(WELCOME)
-const PAY = operatorsText(topupOperators(import.meta.env.VITE_TOPUP_COUNTRIES))
+const OPS = topupOperators(import.meta.env.VITE_TOPUP_COUNTRIES)
+const PAY = operatorsText(OPS)
 
 const CARDS = carouselCards()
 const COLUMNS = mosaicColumns()
@@ -37,24 +40,152 @@ const VideoIcon = () => <svg {...svg} width="20" height="20" strokeWidth="1.8"><
 const PosterIcon = () => <svg {...svg} width="16" height="16" strokeWidth="1.9"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 7h8M8 11h5" /><path d="m5 18 4-4 3 3 2-2 5 5" /></svg>
 const PortraitIcon = () => <svg {...svg} width="16" height="16" strokeWidth="1.9"><rect x="7" y="3" width="10" height="18" rx="2" /></svg>
 
-/** Un pack : prix en FCFA, cauris, ce qu'ils permettent de lancer, et l'achat. */
+/** Un pack : prix en FCFA, puis le reçu (cauris, prix du cauri, ce qu'ils permettent de lancer), et l'achat. */
 function Pack({ pack, signedIn }) {
   const info = PACK_INFO[pack.id] ?? { name: pack.id, sub: '' }
   const top = Boolean(info.tag)
-  const cls = top ? 'cta' : 'cta cta-w'
+  const cls = top ? 'cta' : 'cta cta-o'
   const label = <>Recharger<span className="sr-only"> : pack {info.name}</span></>
   return (
     <article className={`price${top ? ' top' : ''}`}>
-      <h3 className="pr-name">{info.name}{info.tag && <span className="pr-tag">{info.tag}</span>}</h3>
-      <p className="pr-sub">{info.sub}</p>
-      <p className="disp pr-fcfa">{fcfa(pack.fcfa)} FCFA</p>
-      <p className="pr-amt"><Amount n={pack.jetons} size={18} word /><span>≈ {perCauri(pack)} FCFA le cauri</span></p>
-      <p className="pr-use">{usage(pack.jetons)}</p>
+      <div className="pr-head">
+        {/* Le badge reste dans le titre (nom accessible « Studio Meilleur prix ») ; posé sur le bord de la carte en CSS */}
+        <h3 className="pr-name">{info.name}{info.tag && <span className="pr-tag">{info.tag}</span>}</h3>
+        <p className="pr-sub">{info.sub}</p>
+      </div>
+      <p className="disp pr-fcfa">{fcfa(pack.fcfa)} <span>FCFA</span></p>
+      <div className="pr-rc">
+        <p className="pr-amt"><Amount n={pack.jetons} size={22} word /><span className="pr-per">≈ {perCauri(pack)} FCFA le cauri</span></p>
+        <p className="pr-use"><span>De quoi lancer</span>{usage(pack.jetons)}</p>
+      </div>
       {/* Connecté : la fenêtre de recharge s'ouvre ici. Sinon, connexion d'abord, puis la fenêtre s'ouvre sur le studio. */}
       {signedIn
         ? <RechargeButton pack={pack.id} className={cls}>{label}</RechargeButton>
         : <Link to={`/recharge?pack=${pack.id}`} className={cls}>{label}</Link>}
     </article>
+  )
+}
+
+/** Requêtes média lues au moment du geste (survol, focus) : la lecture suit le réglage du moment. */
+const media = (q) => typeof window !== 'undefined' && Boolean(window.matchMedia?.(q).matches)
+/** Lecture au survol ou au focus : seulement avec une souris (pas sur un écran tactile), et jamais en mouvement réduit. */
+const canPlay = () => media('(hover:hover) and (pointer:fine)') && !media('(prefers-reduced-motion: reduce)')
+/** Prix d'un modèle, ou null s'il ne peut pas être calculé (modèle ou outil retiré du catalogue) : la vidéo n'est alors pas montrée. */
+const costOf = (t) => { try { const c = templateCost(t); return Number.isFinite(c) ? c : null } catch { return null } }
+
+/** Vidéos à refaire publiées, avec leur prix : undefined pendant le chargement, [] si la liste ne vient pas (la page montre alors la mosaïque fixe). */
+function useLandingTemplates() {
+  const [list, setList] = useState(undefined)
+  useEffect(() => {
+    let alive = true
+    const done = (l) => { if (alive) setList(l) }
+    loadTemplates()
+      .then((all) => done((all ?? []).flatMap((t) => { const cost = t?.video ? costOf(t) : null; return cost == null ? [] : [{ ...t, cost }] })))
+      .catch(() => done([]))
+    return () => { alive = false }
+  }, [])
+  return list
+}
+
+/** Deux colonnes jusqu'à 900 px (comme le reste de la page), quatre au-delà. */
+function useMasonryCols() {
+  const q = '(max-width:900px)'
+  const [narrow, setNarrow] = useState(() => media(q))
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined
+    const mq = window.matchMedia(q)
+    const sync = () => setNarrow(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+  return narrow ? 2 : 4
+}
+
+/**
+ * Tuile d'un modèle : la première image de sa vidéo, lue sans le son au survol ou au focus (souris seulement, jamais en mouvement
+ * réduit), avec son nom, sa catégorie, ce qu'il faut apporter et son prix. La vidéo n'est demandée qu'à l'approche de l'écran
+ * (200 px avant) ; avant, un cadre neutre au format de la vidéo.
+ */
+function VideoTile({ t, to }) {
+  const box = useRef(null)
+  const vid = useRef(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el || typeof IntersectionObserver === 'undefined') { setNear(true); return undefined }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); io.disconnect() } }, { rootMargin: '200px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  const play = () => { const v = vid.current; if (v && canPlay()) v.play().catch(() => {}) }
+  const stop = () => { const v = vid.current; if (v && !v.paused) { v.pause(); try { v.currentTime = 0.1 } catch { /* pas encore de données */ } } }
+  const cat = categoryLabel(t.category)
+  const need = needLine(needsShort(t))
+  return (
+    <Link ref={box} to={to} className="vt" aria-label={[t.name, cat, need, cauris(t.cost)].filter(Boolean).join(', ')}
+      onMouseEnter={play} onMouseLeave={stop} onFocus={play} onBlur={stop}>
+      <span className="vt-v" style={{ aspectRatio: `1 / ${ratioHeight(t.ratio)}` }}>
+        {near && <video ref={vid} src={`${t.video}#t=0.1`} muted loop playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />}
+        <span className="pill" aria-hidden="true"><Amount n={t.cost} /></span>
+      </span>
+      <span className="vt-t" aria-hidden="true">
+        <b>{t.name}</b>
+        <small><span className="vt-cat">{cat}</span>{need && <> · {need}</>}</small>
+      </span>
+    </Link>
+  )
+}
+
+/**
+ * Modèles : un premier lot de vraies vidéos à refaire (catégories mêlées), en mosaïque à leur format, et le lien vers toutes.
+ * Pendant le chargement, des cadres d'attente ; si la liste ne vient pas ou est vide, la mosaïque fixe d'avant, sans message d'erreur.
+ */
+function TemplatesSection({ start }) {
+  const list = useLandingTemplates()
+  const n = useMasonryCols()
+  const extra = n === 2 ? 0.5 : 0.25 // légende et espace sous chaque tuile, en largeurs de colonne
+  if (list === undefined) {
+    return (
+      <>
+        <div className="mv" aria-hidden="true">
+          {masonry(SKELETON, n, extra).map((col, i) => (
+            <div key={i} className="mv-c">{col.map((t) => <span key={t.id} className="vt vt-sk"><span className="vt-v" style={{ aspectRatio: `1 / ${ratioHeight(t.ratio)}` }} /><span className="vt-t"><b /><small /></span></span>)}</div>
+          ))}
+        </div>
+        <Link className="cta2" to={start}>Voir tous les modèles</Link>
+      </>
+    )
+  }
+  if (!list.length) {
+    return (
+      <>
+        <div className="mas">
+          {COLUMNS.map((col) => (
+            <div key={col[0].id} className="mas-c">
+              {col.map((t) => (
+                <Link key={t.id} to={start} className="tile">
+                  <img src={PREVIEW[t.id].poster} alt="" width="640" height="640" loading="lazy" />
+                  <span className="sr-only">{t.name}, </span>
+                  <span className="pill"><Amount n={t.cost} /></span>
+                </Link>
+              ))}
+            </div>
+          ))}
+        </div>
+        <Link className="cta2" to={start}>Voir tous les modèles</Link>
+      </>
+    )
+  }
+  return (
+    <>
+      <div className="mv">
+        {masonry(templateBatch(list), n, extra).map((col, i) => (
+          <div key={i} className="mv-c">{col.map((t) => <VideoTile key={t.id} t={t} to={start} />)}</div>
+        ))}
+      </div>
+      <Link className="cta2" to={start}>{allTemplatesLabel(list.length)}</Link>
+    </>
   )
 }
 
@@ -179,20 +310,7 @@ export default function Home() {
               </div>
               <p>Plan, modèle et réglages sont déjà faits. Ajoutez votre photo ou votre produit, le prix est sur chaque modèle.</p>
             </div>
-            <div className="mas">
-              {COLUMNS.map((col) => (
-                <div key={col[0].id} className="mas-c">
-                  {col.map((t) => (
-                    <Link key={t.id} to={start} className="tile">
-                      <img src={PREVIEW[t.id].poster} alt="" width="640" height="640" loading="lazy" />
-                      <span className="sr-only">{t.name}, </span>
-                      <span className="pill"><Amount n={t.cost} /></span>
-                    </Link>
-                  ))}
-                </div>
-              ))}
-            </div>
-            <Link className="cta2" to={start}>Voir tous les modèles</Link>
+            <TemplatesSection start={start} />
           </div>
         </section>
 
@@ -228,7 +346,10 @@ export default function Home() {
             <div className="prices">
               {PACKS.map((p) => <Pack key={p.id} pack={p} signedIn={signedIn} />)}
             </div>
-            <ul className="perks">{PERKS.map((x) => <li key={x}>{x}</li>)}</ul>
+            <div className="pay">
+              <div className="pay-ops"><span className="pay-k">Payez avec</span><ul>{OPS.map((o) => <li key={o}>{OPERATORS[o] ?? o}</li>)}</ul></div>
+              <ul className="perks">{PERKS.map((x) => <li key={x}>{x}</li>)}</ul>
+            </div>
             <div className="costs">
               <table>
                 <caption className="sr-only">Ce que coûte une création, en cauris</caption>

@@ -17,11 +17,11 @@ export const isVideo = (id) => !IMAGE_IDS.includes(id)
 export const VIDEOS = RECIPES.filter((r) => isVideo(r.id))
 
 const ref = { video: recipeCost('wf-photo-to-video'), logo: recipeCost('wf-logo_maker') }
-/** Ce que vaut un pack, en lancements de vrais modèles (pas en moyennes) : le plus petit ne couvre pas une vidéo. */
+/** Ce que vaut un pack, en lancements de vrais modèles (pas en moyennes) ; le plus petit se dit en logos. */
 export const usage = (n) => {
   const videos = Math.floor(n / ref.video)
   const logos = Math.floor(n / ref.logo)
-  return videos ? `≈ ${fcfa(videos)} vidéo${videos > 1 ? 's' : ''} ou ${fcfa(logos)} logos` : `≈ ${fcfa(logos)} logos ou retouches, pas assez pour une vidéo`
+  return videos ? `≈ ${fcfa(videos)} vidéo${videos > 1 ? 's' : ''} ou ${fcfa(logos)} logos` : `≈ ${fcfa(logos)} logos ou retouches`
 }
 /** Le plus petit pack qui paie ce modèle d'un coup (undefined si aucun n'y suffit). */
 export const packFor = (cost) => PACKS.find((p) => p.jetons >= cost)
@@ -101,3 +101,81 @@ export const faq = (pay) => [
   ['Combien de temps faut-il attendre ?', 'Une vidéo peut prendre plusieurs minutes, et un modèle long davantage. L’avancement s’affiche pendant l’attente.'],
   ['Ai-je besoin d’un compte ?', 'Oui, un compte gratuit, sans abonnement. Il suffit pour parcourir le studio ; vous rechargez des cauris au moment de lancer un modèle.'],
 ]
+
+/**
+ * Modèles (vidéos à refaire, `GET /templates`) : la section en montre un premier lot, chaque vidéo à son format, en mosaïque.
+ * Fonctions pures : la page charge la liste, retire les vidéos sans prix et pose le prix (`cost`) avant de les appeler.
+ */
+export const TEMPLATE_BATCH = 12
+/** Hauteur d'une vidéo pour une largeur de 1, d'après son format « l:h » (16:9 s'il est « auto » ou inconnu, comme dans Cinéma). */
+export const ratioHeight = (ratio) => {
+  const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(ratio ?? '')
+  return m && Number(m[1]) > 0 && Number(m[2]) > 0 ? Number(m[2]) / Number(m[1]) : 9 / 16
+}
+const isTall = (t) => ratioHeight(t.ratio) > 1
+
+/** Toute la liste, une catégorie après l'autre (catégories dans l'ordre où la liste les montre, vidéos dans leur ordre). */
+export function mixCategories(list) {
+  const groups = new Map()
+  for (const t of list) {
+    const k = t.category ?? ''
+    if (!groups.has(k)) groups.set(k, [])
+    groups.get(k).push(t)
+  }
+  const queues = [...groups.values()]
+  const out = []
+  for (let i = 0; out.length < list.length; i++) for (const q of queues) if (i < q.length) out.push(q[i])
+  return out
+}
+
+/**
+ * Premier lot : `n` vidéos aux catégories mêlées, dont `tall` verticales et les autres en paysage. Un tiers de verticales (4 sur 12)
+ * donne des colonnes de même hauteur à 4 colonnes comme à 2 (une verticale et deux paysages par colonne, ou le double) ; s'il manque
+ * un format, l'autre complète. Le lot garde l'ordre mêlé.
+ */
+export function templateBatch(list, n = TEMPLATE_BATCH, tall = Math.round(n / 3)) {
+  const mixed = mixCategories(list)
+  const talls = mixed.filter(isTall)
+  const wides = mixed.filter((t) => !isTall(t))
+  const nt = Math.min(talls.length, Math.max(tall, n - wides.length))
+  const keep = new Set([...talls.slice(0, nt), ...wides.slice(0, n - nt)])
+  return mixed.filter((t) => keep.has(t))
+}
+
+/**
+ * Mosaïque en `n` colonnes de même hauteur autant que possible : les tuiles les plus hautes d'abord, chacune dans la colonne la plus
+ * courte (à égalité, la plus à gauche), l'ordre du lot départageant les tuiles de même format. Hauteur d'une tuile, pour une colonne
+ * de largeur 1 : celle de sa vidéo plus `extra` (sa légende et l'espace qui la suit). Dans chaque colonne, verticales et paysages
+ * alternent, une colonne sur deux commençant par un paysage, pour que la mosaïque ne se lise pas en rangées.
+ */
+export function masonry(list, n, extra = 0) {
+  const cols = Array.from({ length: Math.max(1, n) }, () => ({ h: 0, items: [] }))
+  const order = list.map((t, i) => [t, i]).sort((a, b) => ratioHeight(b[0].ratio) - ratioHeight(a[0].ratio) || a[1] - b[1])
+  for (const [t] of order) {
+    const c = cols.reduce((a, b) => (b.h < a.h - 1e-9 ? b : a))
+    c.items.push(t)
+    c.h += ratioHeight(t.ratio) + extra
+  }
+  return cols.map((c, ci) => {
+    const byList = (a, b) => list.indexOf(a) - list.indexOf(b)
+    const tall = c.items.filter(isTall).sort(byList)
+    const wide = c.items.filter((t) => !isTall(t)).sort(byList)
+    const out = []
+    let pickTall = ci % 2 === 0
+    while (tall.length || wide.length) {
+      const from = (pickTall && tall.length) || !wide.length ? tall : wide
+      out.push(from.shift())
+      pickTall = !pickTall
+    }
+    return out
+  })
+}
+/** Hauteur de chaque colonne (mêmes unités que `masonry`). */
+export const columnHeights = (cols, extra = 0) => cols.map((c) => c.reduce((h, t) => h + ratioHeight(t.ratio) + extra, 0))
+
+/** Lien sous la mosaïque : le nombre réel de modèles publiés. */
+export const allTemplatesLabel = (n) => (n >= 2 ? `Voir les ${fcfa(n)} modèles` : 'Voir tous les modèles')
+/** Ce qu'il faut apporter, en une ligne courte, ou null quand il n'y a rien à fournir (on n'invente rien). */
+export const needLine = (needs) => (Array.isArray(needs) && needs.length ? needs.join(' · ') : null)
+/** Tuiles d'attente pendant le chargement, aux proportions du lot (4 verticales, 8 paysages) : la section garde sa hauteur. */
+export const SKELETON = Array.from({ length: TEMPLATE_BATCH }, (_, i) => ({ id: `sk${i}`, ratio: i % 3 === 0 ? '9:16' : '16:9' }))
