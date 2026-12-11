@@ -207,7 +207,7 @@ test('Happy Wan (fal) : texte ou références, 2 à 45 s, 480p et 720p, prix fal
   const { slotRules } = await import('../src/templateSlots.js')
   const { durationOptions, priceLabel, lowestRate } = await import('../src/models.js')
   const m = VIDEO_MODELS.find((x) => x.id === 'happy-wan')
-  assert.deepEqual([m.provider, m.endpoint, m.textEndpoint, m.input, m.verified], [undefined, 'alibaba/happy-wan/reference-to-video', 'alibaba/happy-wan/text-to-video', 'text', false])
+  assert.deepEqual([m.provider, m.endpoint, m.textEndpoint, m.input, m.verified], [undefined, 'alibaba/happy-wan/reference-to-video', 'alibaba/happy-wan/text-to-video', 'text', true])
   assert.deepEqual(m.caps.resolutions, ['480p', '720p']) // 1080p : pas en v1
   assert.deepEqual(m.caps.ratios, ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'])
   assert.deepEqual(durationOptions(m.caps, '720p'), [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45])

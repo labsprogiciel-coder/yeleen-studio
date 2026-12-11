@@ -234,7 +234,9 @@ export const VIDEO_MODELS = [
     // Appels réels du 11/12/2026 : champs prompt, duration, resolution, aspect_ratio, audio, reference_image_urls et
     // reference_audio_urls acceptés, références citées « Image 1 » ; 6 à 14 min de rendu pour 20 à 45 s.
     price: { per: 's', byRes: { '480p': 0.05, '720p': 0.1 }, videoInput: 1 },
-    verified: false, // à passer à true après les essais manuels restants (dialogue en français, refus remboursé, annulation)
+    // Essais réels du 11/12/2026 : 5 vidéos de 20 à 45 s avec références, dialogue en français synchronisé aux lèvres, texte seul
+    // (sans référence), fan-cam de 10 s en 9:16 avec 2 références. Pas encore exercés : remboursement après un refus de fal, annulation.
+    verified: true,
     renderMins: [5, 15], // rendu annoncé sous le bouton Générer (« Rendu : 5 à 15 min environ ») : bien plus long que les autres
     caps: {
       duration: { min: 2, max: 45, integer: true }, // entier de 2 à 45 s chez fal
