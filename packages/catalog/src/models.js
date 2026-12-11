@@ -220,6 +220,42 @@ export const VIDEO_MODELS = [
     },
   },
   {
+    id: 'happy-wan',
+    input: 'text',
+    endpoint: 'alibaba/happy-wan/reference-to-video', // avec au moins une image ou un audio de référence
+    textEndpoint: 'alibaba/happy-wan/text-to-video', // sans référence (voir endpointFor dans apps/api/src/inputs.js)
+    name: 'Happy Wan',
+    tagline: 'Récits jusqu’à 45 s, audio natif, moins de la moitié du prix de Seedance',
+    badge: 'NOUVEAU',
+    tags: ['Jusqu’à 45 s', 'Références', 'Audio natif', 'Multi-plans'],
+    // fal (https://fal.ai/models/alibaba/happy-wan/reference-to-video/llms.txt) : 0,05 / 0,10 / 0,20 $ la seconde en 480p / 720p /
+    // 1080p, son compris ; images et audio de référence gratuits ; vidéos d'entrée facturées en plus au tarif de la sortie
+    // (`videoInput`, pas encore proposées). fal fait −50 % jusqu'au 14/01/2027 : on garde le tarif normal (comme Flux 3 Max).
+    // Appels réels du 11/12/2026 : champs prompt, duration, resolution, aspect_ratio, audio, reference_image_urls et
+    // reference_audio_urls acceptés, références citées « Image 1 » ; 6 à 14 min de rendu pour 20 à 45 s.
+    price: { per: 's', byRes: { '480p': 0.05, '720p': 0.1 }, videoInput: 1 },
+    verified: false, // à passer à true après les essais manuels restants (dialogue en français, refus remboursé, annulation)
+    renderMins: [5, 15], // rendu annoncé sous le bouton Générer (« Rendu : 5 à 15 min environ ») : bien plus long que les autres
+    caps: {
+      duration: { min: 2, max: 45, integer: true }, // entier de 2 à 45 s chez fal
+      resolutions: ['480p', '720p'], // 1080p (défaut chez fal, d'où l'envoi systématique de `resolution`) : pas en v1
+      ratios: ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'], // auto : « adaptive », le modèle choisit
+      audio: 'toggle', // audio: true|false, même prix ; toujours envoyé (vrai par défaut chez fal)
+      startFrame: 'none', // pas d'image de départ ni de fin : une image jointe est une référence (reference_image_urls)
+      endFrame: false,
+      audioRef: false,
+      strictFiles: true, // une image de départ, de fin ou une piste audio est refusée (voir apps/api/src/pricing.js)
+      elements: false,
+      multiShot: false, // les plans s'écrivent dans le texte (« Shot 1 (0-5s): … ») : un seul prompt
+      cameraMotion: false,
+      // « @Image1 », « @Audio1 » dans le prompt, traduits en « Image 1 », « Audio 1 » (voir inputs.js). Vidéos de référence, edit et
+      // extend : plus tard (elles changent le tarif).
+      references: { images: 50, videos: 0, audios: 10 },
+      promptRequired: true,
+      promptMax: 25000, // `maxLength` du schéma fal : un prompt plus long est refusé à l'envoi (et remboursé)
+    },
+  },
+  {
     id: 'flux-3-max',
     input: 'both',
     endpoint: 'blackforestlabs/flux-3-max/image-to-video',
@@ -662,7 +698,7 @@ export const AUDIO_MODELS = [
 
 export const findModel = (list, id) => list.find((m) => m.id === id) ?? list[0]
 
-const DURATION_PICKS = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30]
+const DURATION_PICKS = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45] // 35 à 45 s : Happy Wan
 
 /** Durées proposées : une liste fixe (éventuellement limitée selon résolution et fréquence) ou une plage. */
 export const durationOptions = (caps, res, fps) => {
