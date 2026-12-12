@@ -1,4 +1,4 @@
-/* Qreativ Originals (accueil) : bande sombre, mosaïque des séries, « Comment on l'a fait », appel à créer, et la fenêtre de
+/* Qreativ Originals (accueil) : bande sombre, vitrine des séries (une à la fois), « Comment on l'a fait », appel à créer, et la fenêtre de
    lecture. Couleurs fixes de la charte, comme home.css, dans les deux thèmes. */
 .landing .og{position:relative;padding:96px 0;background:#0f0717;color:#eef1f6;border-top:1px solid rgba(255,255,255,.08)}
 .landing .og :focus-visible,.landing .ov :focus-visible{outline-color:#fff}
@@ -8,38 +8,70 @@
 .landing .og-h{margin:0;font-size:clamp(36px,4.1vw,48px);color:#fff}
 .landing .og-head>p{margin:4px 0 0;max-width:640px;color:#d8d3e4}
 
-/* Mosaïque : 4 colonnes, rangées de 250 px ; la taille de chaque tuile vient de tileSizes() (series.js) */
-.landing .ob{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:250px;grid-auto-flow:row dense;gap:16px}
-.landing .ob>li{min-width:0;min-height:0}
-.landing .ob-f{grid-column:span 4;grid-row:span 2}
-.landing .ob-l{grid-column:span 2;grid-row:span 2}
-.landing .ob-w{grid-column:span 2}
-.landing .ob-t{position:relative;display:block;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:22px;overflow:hidden;background:#1d0a2c;color:#fff;font:inherit;text-align:left;box-shadow:0 0 0 1px rgba(255,255,255,.1);transition:box-shadow .2s}
-button.ob-t{cursor:pointer}
-.landing button.ob-t:is(:hover,:focus-visible){box-shadow:0 0 0 2px #ff5a1f}
-.landing .ob-t>img,.landing .ob-t>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.25,1,.5,1)}
-.landing .ob-s .ob-t>img{object-position:50% 22%}
-/* La bande-annonce reste invisible tant qu'elle ne joue pas : l'affiche dessous, sans cadre noir. */
-.landing .ob-t>video{opacity:0;transition:opacity .3s,transform .5s cubic-bezier(.25,1,.5,1)}
-.landing .ob-t>video.on{opacity:1}
-.landing button.ob-t:is(:hover,:focus-visible)>:is(img,video){transform:scale(1.04)}
-.landing .ob-t::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,7,23,0) 38%,rgba(15,7,23,.92));pointer-events:none}
-.landing .ob-tag{position:absolute;z-index:1;left:14px;top:14px;display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:rgba(15,7,23,.7);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
-.landing .ob-tag.new::before{content:"";width:7px;height:7px;border-radius:50%;background:#ff5a1f}
-.landing .ob-play{position:absolute;z-index:1;right:18px;top:18px;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#ff5a1f;color:#3a1456;box-shadow:0 0 0 8px rgba(255,90,31,.25);transition:transform .2s}
-.landing button.ob-t:is(:hover,:focus-visible) .ob-play{transform:scale(1.08)}
-.landing .ob-play svg{margin-left:3px}
-.landing .ob-txt{position:absolute;z-index:1;left:20px;right:20px;bottom:18px;display:flex;flex-direction:column;gap:6px}
-.landing .ob-txt>b{font-size:22px;color:#fff}
-.landing :is(.ob-l,.ob-f) .ob-txt>b{font-size:44px}
-.landing .ob-pitch{font-size:15px;color:#d8d3e4;max-width:440px}
-/* Grandes tuiles : le résumé tient sur une ligne sur grand écran (ci-dessous) */
-.landing :is(.ob-l,.ob-f) .ob-pitch{max-width:none;font-size:14px}
-.landing .ob-eps{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.landing .ob-eps>span{padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.14);font-size:13px;font-weight:600;color:#fff}
-.landing .ob-eps>span.soon{background:rgba(255,255,255,.06);color:#cfc6df}
+/* Vitrine : une série à la fois. Onglets et flèches au-dessus ; la scène (16:9, deux tiers) et ses épisodes en colonne à droite */
+.landing .os{display:flex;flex-direction:column;gap:20px;min-width:0}
+.landing .os-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0}
+/* Les onglets défilent si la place manque ; la marge laisse voir l'anneau de focus */
+.landing .os-tabs{display:flex;gap:10px;min-width:0;margin:-4px;padding:4px;overflow-x:auto;scrollbar-width:none}
+.landing .os-tabs::-webkit-scrollbar{display:none}
+.landing .os-tab{flex:none;display:flex;align-items:center;gap:12px;min-height:56px;margin:0;padding:6px 18px 6px 6px;border:1px solid rgba(255,255,255,.12);border-radius:16px;background:rgba(255,255,255,.04);color:#eef1f6;font:inherit;text-align:left;cursor:pointer;transition:background-color .2s,border-color .2s,box-shadow .2s}
+.landing .os-tab:hover{background:rgba(255,255,255,.09)}
+.landing .os-tab[aria-selected="true"]{border-color:#ff5a1f;box-shadow:0 0 0 1px #ff5a1f;background:rgba(255,90,31,.1)}
+.landing .os-tab img{flex:none;width:64px;height:36px;border-radius:9px;object-fit:cover;background:#1d0a2c}
+.landing .os-tab>span{display:flex;flex-direction:column;gap:1px;white-space:nowrap}
+.landing .os-tab b{font-size:15px;color:#fff}
+.landing .os-tab small{font-size:12.5px;font-weight:600;color:#b9b1cc}
+.landing .os-tab[aria-selected="true"] small{color:#ff8a5c}
+.landing .os-nav{flex:none;display:flex;align-items:center;gap:6px}
+.landing .os-arr{display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:1px solid rgba(255,255,255,.16);border-radius:50%;background:rgba(255,255,255,.04);color:#fff;cursor:pointer;transition:background-color .2s,border-color .2s,color .2s}
+.landing .os-arr:hover{background:#ff5a1f;border-color:#ff5a1f;color:#3a1456}
+.landing .os-count{min-width:40px;font-size:14px;font-weight:600;text-align:center;color:#b9b1cc;font-variant-numeric:tabular-nums}
+.landing .os-count b{color:#fff}
 
-/* Sous la mosaïque : comment on l'a fait (2 colonnes) et l'appel à créer (2 colonnes) */
+.landing .os-panel{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start}
+.landing .os-stage{position:relative;aspect-ratio:16/9;border-radius:22px;overflow:hidden;background:#1d0a2c;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
+.landing .os-media{position:absolute;inset:0}
+.landing .os-media img,.landing .os-media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* Changement de série : la nouvelle couche (et son texte) apparaît en fondu sur l'affiche de la précédente */
+.landing .os-layer{position:absolute;inset:0;animation:os-in .45s ease both}
+/* La bande-annonce reste invisible tant qu'elle ne joue pas : l'affiche dessous, sans cadre noir. */
+.landing .os-layer>video{opacity:0;transition:opacity .4s}
+.landing .os-layer>video.on{opacity:1}
+/* Voile : le texte reste lisible sur l'image, à gauche et en bas */
+.landing .os-media::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,7,23,.9),rgba(15,7,23,.55) 40%,rgba(15,7,23,0) 70%),linear-gradient(180deg,rgba(15,7,23,0) 40%,rgba(15,7,23,.7));pointer-events:none}
+.landing .os-copy{position:absolute;z-index:1;left:0;bottom:0;display:flex;flex-direction:column;align-items:flex-start;gap:12px;max-width:min(540px,76%);padding:32px;animation:os-in .45s ease both}
+.landing .os-tag{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:rgba(15,7,23,.7);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#fff}
+.landing .os-tag.new::before{content:"";width:7px;height:7px;border-radius:50%;background:#ff5a1f}
+.landing .os-copy h3{margin:0;font-size:clamp(40px,4.4vw,56px);line-height:1.02;color:#fff}
+.landing .os-copy p{margin:0;font-size:16px;line-height:1.5;color:#d8d3e4}
+.landing .os-go{margin-top:6px;gap:10px;padding:0 22px 0 18px}
+.landing .os-pause{position:absolute;z-index:1;right:16px;top:16px;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:50%;background:rgba(15,7,23,.6);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;cursor:pointer;transition:background-color .2s}
+.landing .os-pause:hover{background:rgba(15,7,23,.88)}
+@keyframes os-in{from{opacity:0}to{opacity:1}}
+
+/* Épisodes de la série : une carte par épisode ; ceux annoncés en pointillés, sans action (comme la fenêtre de lecture).
+   Carte positionnée : sa durée en texte caché (.sr-only, en absolu) reste dans la rangée qui défile, sans élargir la page. */
+.landing .os-eps{display:flex;flex-direction:column;gap:12px;min-width:0}
+.landing .os-eps h4{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#b9b1cc}
+.landing .os-eps h4>span{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:rgba(255,255,255,.1);font-size:12px;letter-spacing:0;color:#fff}
+.landing .os-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;animation:os-in .45s ease both}
+.landing .os-ep{position:relative;display:flex;align-items:center;gap:14px;width:100%;min-height:86px;margin:0;padding:8px 16px 8px 8px;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#eef1f6;font:inherit;text-align:left;transition:background-color .2s,border-color .2s}
+button.os-ep{cursor:pointer}
+.landing button.os-ep:hover{background:rgba(255,255,255,.09);border-color:rgba(255,90,31,.7)}
+.landing .os-th{position:relative;flex:none;width:122px;aspect-ratio:16/9;border-radius:11px;overflow:hidden;background:#1d0a2c}
+.landing .os-th img{display:block;width:100%;height:100%;object-fit:cover}
+.landing .os-ph{position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 8px,rgba(255,255,255,.02) 8px 16px)}
+.landing .os-th-p{position:absolute;inset:0;margin:auto;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#ff5a1f;color:#3a1456;box-shadow:0 0 0 4px rgba(255,90,31,.25);transition:transform .2s}
+.landing .os-th-p svg{margin-left:2px}
+.landing button.os-ep:hover .os-th-p{transform:scale(1.1)}
+.landing .os-ep-t{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.landing .os-ep small{font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#ff8a5c}
+.landing .os-ep b{font-size:16px}
+.landing .os-ep em{flex:none;font-style:normal;font-size:13px;color:#b9b1cc}
+.landing .os-ep.soon{border-style:dashed;color:#b9b1cc}
+.landing .os-ep.soon small{color:#b9b1cc}
+
+/* Sous la vitrine : comment on l'a fait (2 colonnes) et l'appel à créer (2 colonnes) */
 .landing .ob-more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .landing .ob-mk{display:flex;flex-direction:column;gap:16px;min-width:0;padding:20px 24px;border-radius:22px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1)}
 .landing .ob-mk-t{display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -97,21 +129,41 @@ button.ov-nx-i{cursor:pointer}
 .landing .ov-nx-i b{position:absolute;z-index:1;left:14px;bottom:12px;font-size:15px}
 .landing .ov-nx-p{position:absolute;z-index:1;right:12px;bottom:12px;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#ff5a1f;color:#3a1456}
 
-/* Grand écran (colonne pleine, 1136 px) : titre et résumés des grandes tuiles sur une ligne ; plus étroit, ils reviennent à la ligne */
+/* Grand écran (colonne pleine, 1136 px) : titre sur une ligne ; plus étroit, il revient à la ligne */
 @media (min-width:1200px){
   .landing .og-h{white-space:nowrap}
-  .landing :is(.ob-l,.ob-f) .ob-pitch{font-size:12.5px;letter-spacing:-.01em;white-space:nowrap}
 }
-/* Tablette et téléphone : tuiles empilées pleine largeur ; la fenêtre occupe l'écran, épisodes sous la vidéo */
+/* Entre deux (901 à 1100 px) : scène plus basse, texte et vignettes resserrés pour tenir sur l'image */
+@media (min-width:901px) and (max-width:1100px){
+  .landing .os-copy{gap:10px;padding:24px}
+  .landing .os-copy h3{font-size:40px}
+  .landing .os-copy p{font-size:15px}
+  .landing .os-ep{gap:12px;padding-right:12px}
+  .landing .os-th{width:96px}
+}
+/* Tablette et téléphone : la scène puis son texte dessous, les épisodes en rangée qui défile (textes sur une ligne, hauteur fixe :
+   changer de série ne décale pas la suite) ; la fenêtre occupe l'écran, épisodes sous la vidéo */
 @media (max-width:900px){
   .landing .og{padding:64px 0;scroll-margin-top:16px} /* ancre : le titre reste sous la barre flottante (76 px) */
   .landing .og-h{font-size:34px}
-  .landing .ob{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}
-  .landing .ob>li{grid-column:auto;grid-row:auto;aspect-ratio:16/11}
-  .landing .ob-txt{left:16px;right:16px;bottom:14px}
-  .landing .ob-txt>b,.landing :is(.ob-l,.ob-f) .ob-txt>b{font-size:30px}
-  .landing .ob-pitch,.landing :is(.ob-l,.ob-f) .ob-pitch{font-size:14px;line-height:1.4}
-  .landing .ob-play{width:48px;height:48px;right:14px;top:14px;box-shadow:0 0 0 6px rgba(255,90,31,.25)}
+  .landing .os{gap:16px}
+  .landing .os-bar{gap:10px}
+  .landing .os-panel{grid-template-columns:minmax(0,1fr);gap:16px}
+  .landing .os-stage{aspect-ratio:auto;background:rgba(255,255,255,.04)}
+  .landing .os-media{position:relative;aspect-ratio:16/9;overflow:hidden}
+  .landing .os-media::after{background:linear-gradient(180deg,rgba(15,7,23,.35),rgba(15,7,23,0) 35%)}
+  .landing .os-copy{position:static;max-width:none;gap:10px;padding:16px 18px 20px}
+  .landing .os-tag{position:absolute;z-index:1;left:12px;top:12px}
+  .landing .os-copy h3{font-size:32px}
+  .landing .os-copy p{min-height:4.5em;font-size:15px} /* trois lignes gardées : la hauteur ne bouge pas d'une série à l'autre */
+  .landing .os-go{align-self:stretch;margin-top:4px}
+  .landing .os-pause{right:12px;top:12px}
+  .landing .os-list{flex-direction:row;margin:-4px;padding:4px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:4px;scrollbar-width:none}
+  .landing .os-list::-webkit-scrollbar{display:none}
+  .landing .os-list>li{flex:1 0 min(280px,82%);scroll-snap-align:start}
+  .landing .os-ep{min-height:76px}
+  .landing .os-th{width:104px}
+  .landing .os-ep :is(small,b){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .landing .ob-more{grid-template-columns:minmax(0,1fr)}
   .landing .ob-mk{padding:20px}
   .landing .ob-mk-i{flex-wrap:wrap}
@@ -129,12 +181,33 @@ button.ov-nx-i{cursor:pointer}
   .landing .ov-head h2{font-size:30px}
   .landing .ov-nx{padding-top:16px;margin:0 16px;padding-left:0;padding-right:0}
 }
+/* Téléphone : onglets sans vignette, pour tenir avec les flèches sur une ligne */
+@media (max-width:600px){
+  .landing .os-bar{gap:8px}
+  .landing .os-tab{min-height:48px;padding:5px 12px}
+  .landing .os-nav{gap:2px}
+  .landing .os-count{min-width:36px}
+  .landing .os-tab img{display:none}
+  .landing .os-tab b{font-size:14px}
+  .landing .os-tab small{font-size:12px}
+}
 @media (max-width:420px){
   .landing .og-h{font-size:30px}
-  .landing .ob>li{aspect-ratio:4/3}
 }
-/* Mouvement réduit : rien ne bouge (la bande-annonce ne démarre pas, cf. canPlay) */
+/* Petits téléphones (360 px et moins) : sans le compteur (l'onglet choisi le montre), les deux onglets tiennent avec les flèches ;
+   cartes d'épisode plus larges et vignette plus petite, pour garder titre et durée sur une ligne */
+@media (max-width:380px){
+  .landing .os-bar,.landing .os-tabs{gap:6px}
+  .landing .os-tab{padding:5px 8px}
+  .landing .os-count{display:none}
+  .landing .os-list>li{flex-basis:88%}
+  .landing .os-ep{gap:10px;padding-right:12px}
+  .landing .os-th{width:80px}
+}
+/* Mouvement réduit : rien ne bouge, pas de fondu (la bande-annonce ne démarre pas, cf. useTrailerOk) */
 @media (prefers-reduced-motion:reduce){
-  .landing :is(.ob-t,.ob-t>img,.ob-t>video,.ob-play){transition:none}
-  .landing button.ob-t:is(:hover,:focus-visible) :is(img,video,.ob-play){transform:none}
+  .landing :is(.os-layer,.os-copy,.os-list){animation:none}
+  .landing .os-under{display:none}
+  .landing :is(.os-tab,.os-arr,.os-ep,.os-th-p,.os-pause){transition:none}
+  .landing button.os-ep:hover .os-th-p{transform:none}
 }
