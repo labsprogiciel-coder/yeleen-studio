@@ -107,8 +107,8 @@ function useMasonryCols() {
 
 /**
  * Tuile d'un modèle : la première image de sa vidéo, lue sans le son au survol ou au focus (souris seulement, jamais en mouvement
- * réduit), avec son nom, sa catégorie, ce qu'il faut apporter et son prix. La vidéo n'est demandée qu'à l'approche de l'écran
- * (200 px avant) ; avant, un cadre neutre au format de la vidéo.
+ * réduit), avec son prix seul à l'écran ; nom, catégorie et ce qu'il faut apporter ne sont lus que par les lecteurs d'écran.
+ * La vidéo n'est demandée qu'à l'approche de l'écran (200 px avant) ; avant, un cadre neutre au format de la vidéo.
  */
 function VideoTile({ t, to }) {
   const box = useRef(null)
@@ -132,10 +132,6 @@ function VideoTile({ t, to }) {
         {near && <video ref={vid} src={`${t.video}#t=0.1`} muted loop playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />}
         <span className="pill" aria-hidden="true"><Amount n={t.cost} /></span>
       </span>
-      <span className="vt-t" aria-hidden="true">
-        <b>{t.name}</b>
-        <small><span className="vt-cat">{cat}</span>{need && <> · {need}</>}</small>
-      </span>
     </Link>
   )
 }
@@ -147,13 +143,13 @@ function VideoTile({ t, to }) {
 function TemplatesSection({ start }) {
   const list = useLandingTemplates()
   const n = useMasonryCols()
-  const extra = n === 2 ? 0.5 : 0.25 // légende et espace sous chaque tuile, en largeurs de colonne
+  const extra = n === 2 ? 0.09 : 0.08 // espace sous chaque tuile, en largeurs de colonne
   if (list === undefined) {
     return (
       <>
         <div className="mv" aria-hidden="true">
           {masonry(SKELETON, n, extra).map((col, i) => (
-            <div key={i} className="mv-c">{col.map((t) => <span key={t.id} className="vt vt-sk"><span className="vt-v" style={{ aspectRatio: `1 / ${ratioHeight(t.ratio)}` }} /><span className="vt-t"><b /><small /></span></span>)}</div>
+            <div key={i} className="mv-c">{col.map((t) => <span key={t.id} className="vt vt-sk"><span className="vt-v" style={{ aspectRatio: `1 / ${ratioHeight(t.ratio)}` }} /></span>)}</div>
           ))}
         </div>
         <Link className="cta2" to={start}>Voir tous les modèles</Link>
