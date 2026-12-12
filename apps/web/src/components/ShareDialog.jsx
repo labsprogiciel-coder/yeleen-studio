@@ -8,7 +8,6 @@ import { useToast } from '../lib/toasts.jsx'
 import { exportFile } from './SendToMenu.jsx'
 import '../styles/share.css'
 
-const KIND = { image: 'Image', video: 'Vidéo', audio: 'Audio' }
 const APPS = [
   { id: 'whatsapp', name: 'WhatsApp', glyph: 'W' },
   { id: 'tiktok', name: 'TikTok', glyph: 'T' },
@@ -76,7 +75,6 @@ export default function ShareDialog({ asset, onClose }) {
     <dialog ref={dlg} className="sh-dlg" aria-labelledby="sh-title" onCancel={(e) => { e.preventDefault(); onClose() }} onClick={(e) => { if (e.target === dlg.current) onClose() }}>
       <header className="sh-top">
         <h2 id="sh-title">Partager</h2>
-        <span className="sh-kind">{KIND[asset.kind] ?? 'Fichier'}</span>
         <button type="button" className="sh-x" onClick={onClose} aria-label="Fermer"><Icon name="close" size={18} /></button>
       </header>
       <div className="sh-apps" role="group" aria-label="Partager vers" aria-busy={!ready}>

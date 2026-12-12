@@ -7,9 +7,8 @@ import { splitLines } from '@studio/catalog/workflows'
 
 const STEP_LABEL = { IN_QUEUE: 'En attente', IN_PROGRESS: 'En cours', COMPLETED: 'Terminé', FAILED: 'Échec', CANCELED: 'Annulé' }
 
-/** Avancement du lancement en cours. Un workflow fal peut durer plusieurs minutes : on le dit tant qu'il n'est pas terminé. */
+/** Avancement du lancement en cours : l'état de chaque étape. */
 export function RunStrip({ jobs, onDone }) {
-  const active = jobs.some((j) => j.status === 'IN_QUEUE' || j.status === 'IN_PROGRESS')
   return (
     <div className="rc-runbar">
       <ol className="rc-run" aria-label="Avancement du modèle">
@@ -17,7 +16,7 @@ export function RunStrip({ jobs, onDone }) {
           <li key={j.id} data-s={j.status}>
             <span className="rc-dot" aria-hidden="true">{j.status === 'COMPLETED' ? <Icon name="check" size={12} /> : <Icon name="clock" size={12} />}</span>
             <b>{j.spec.recipe.label}</b>
-            <span>{STEP_LABEL[j.status]}{active ? ' · cela peut prendre plusieurs minutes' : ''}</span>
+            <span>{STEP_LABEL[j.status]}</span>
           </li>
         ))}
       </ol>

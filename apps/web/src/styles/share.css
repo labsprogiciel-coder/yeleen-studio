@@ -4,7 +4,6 @@ dialog.sh-dlg[open]{display:flex;flex-direction:column;gap:14px}
 dialog.sh-dlg::backdrop{background:rgba(0,0,0,.55)}
 .sh-top{display:flex;align-items:center;gap:10px}
 .sh-top h2{margin:0;font-family:var(--font-display);font-size:20px;line-height:1.1}
-.sh-kind{color:var(--ink-3);font-size:13px}
 .sh-x{margin:-8px -8px -8px auto;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--ink-2);cursor:pointer}
 .sh-x:hover{background:var(--fill)}
 .sh-apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}

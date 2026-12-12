@@ -412,9 +412,8 @@ export function OptionChips({ s, fixedSecs = null }) {
  * qu'un double appui ne lance pas deux générations payantes (voir lib/useLaunch.js). Un refus le rallume tout de suite.
  * Solde connu et trop court : le coût se voit avant de cliquer (solde, coût, ce qui manque, une barre qui déborde) et le bouton devient
  * « Recharger », qui ouvre la recharge sur le plus petit pack qui comble l'écart.
- * `note` : une information sous le bouton, qui reste visible avec lui (Happy Wan : la durée du rendu).
  */
-export function GenerateButton({ price, disabled, error, title, onClick, note }) {
+export function GenerateButton({ price, disabled, error, title, onClick }) {
   const [busy, run] = useLaunch(onClick)
   const view = useBalance()
   const { openRecharge } = useRecharge()
@@ -437,7 +436,6 @@ export function GenerateButton({ price, disabled, error, title, onClick, note })
             Recharger · dès {fcfa(short.pack.fcfa)}<span><Cauri size={18} />{jetons(price)}</span>
           </button>
         </div>
-        {note && <p className="ep-gnote">{note}</p>}
       </div>
     )
   }
@@ -449,7 +447,6 @@ export function GenerateButton({ price, disabled, error, title, onClick, note })
       <button type="button" className={`gen${busy ? ' busy' : ''}`} disabled={disabled} {...busyProps(busy)} title={title} onClick={() => run()}>
         {busy ? <span className="gen-send"><BusySpin />Envoi…</span> : 'Générer'}<span><Cauri size={18} />{jetons(price)}</span>
       </button>
-      {note && <p className="ep-gnote">{note}</p>}
     </div>
   )
 }
@@ -519,7 +516,6 @@ export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText 
   }
   return (
     <GenerateButton price={price} error={error} title={blocker ?? (tooLong ? `Raccourcissez le texte : ${limit.length.toLocaleString('fr-FR')} caractères envoyés, ${promptMax.toLocaleString('fr-FR')} au plus` : undefined)}
-      disabled={(needsText && !s.ready) || Boolean(blocker) || tooLong} onClick={onClick}
-      note={live?.model?.renderMins ? `Rendu : ${live.model.renderMins[0]} à ${live.model.renderMins[1]} min environ` : null} />
+      disabled={(needsText && !s.ready) || Boolean(blocker) || tooLong} onClick={onClick} />
   )
 }

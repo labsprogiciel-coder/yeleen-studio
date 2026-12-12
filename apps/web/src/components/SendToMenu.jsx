@@ -51,7 +51,7 @@ export function useSendActions(asset, { withLibrary = false } = {}) {
       { id: 'weather', icon: 'vid', title: 'Changer la météo (Météo à la carte)', aside: 'Cinéma · Modèles', run: to({ target: 'cinema.recipe', recipeId: 'wf-weather' }) },
       { id: 'fancam', icon: 'vid', title: 'Faire ma fan-cam', aside: 'Cinéma · Modèles', run: to({ target: 'cinema.recipe', recipeId: 'wf-fan-cam' }) },
       { id: 'hug', icon: 'vid', title: 'Retrouvailles (1re personne)', aside: 'Cinéma · Modèles', run: to({ target: 'cinema.recipe', recipeId: 'wf-photo-to-video' }) },
-      { id: 'logo', icon: 'palette', title: 'Logo de la marque', aside: 'Marque', run: () => { patchBrand({ logoId: asset.id }); toast('Logo de la marque mis à jour'); navigate('/brand') } },
+      { id: 'logo', icon: 'palette', title: 'Logo de la marque', run: () => { patchBrand({ logoId: asset.id }); toast('Logo de la marque mis à jour'); navigate('/brand') } },
     )
   } else if (asset.kind === 'video') {
     list.push(
@@ -65,7 +65,7 @@ export function useSendActions(asset, { withLibrary = false } = {}) {
       { id: 'audio', icon: 'sound', title: 'Piste audio', aside: 'Vidéo · Audio → vidéo', run: to({ target: 'video.create', slot: 'audio', modelId: 'ltx-2-3-a2v' }, 'Audio envoyé vers Vidéo · Audio → vidéo') },
     )
   }
-  if (withLibrary) list.push({ id: 'lib', icon: 'folder', title: 'Voir dans la bibliothèque', aside: 'Bibliothèque', run: () => openLibrary({ focus: asset.id }) })
+  if (withLibrary) list.push({ id: 'lib', icon: 'folder', title: 'Voir dans la bibliothèque', run: () => openLibrary({ focus: asset.id }) })
   list.push({ id: 'share', icon: 'share', title: 'Partager', aside: 'WhatsApp, TikTok…', run: () => openShare(asset) })
   list.push({ id: 'dl', icon: 'download', title: 'Télécharger', run: () => downloadAsset(assets, asset).catch(() => toast('Téléchargement impossible : fichier introuvable.')) })
   // Destinations éteintes par drapeau : Vidéo (créer, modifier) et Marque.

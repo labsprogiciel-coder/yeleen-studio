@@ -324,13 +324,14 @@ export function JobsProvider({ children }) {
       const stopped = !r?.status || r.status === 'CANCELED'
       const goesOn = r?.status === 'IN_QUEUE' || r?.status === 'IN_PROGRESS' // le serveur ne l'a pas arrêtée (ses fichiers s'enregistrent)
       const patch = { ...cancelPatch(r), cancelPending: false }
-      if (goesOn) { patch.canceledBy = undefined; patch.logs = [{ msg: 'Arrêt impossible : la génération continue' }] }
+      // `warn` : message que les cartes gardent affiché (components/generation/shared.jsx, stopNotice).
+      if (goesOn) { patch.canceledBy = undefined; patch.logs = [{ msg: 'Arrêt impossible : la génération continue', warn: true }] }
       dispatch({ type: 'REMOTE', id, balance: r.balance, patch, message: !j ? undefined : goesOn ? `L’arrêt n’a pas abouti : ${j.title} continue.` : !stopped ? undefined : r.refund > 0 ? `${j.title} annulée. ${jetons(r.refund)} cauris remboursés.` : `${j.title} annulée, sans remboursement.` })
       return !goesOn
     })
     .catch(() => {
       const j = ref.current.jobs.find((x) => x.id === id)
-      if (j?.status === 'CANCELED' && j.cancelPending) dispatch({ type: 'REMOTE', id, patch: { status: j.canceledFrom, finishedAt: null, cancelPending: false, canceledBy: undefined, logs: [{ msg: 'Arrêt impossible : la génération continue' }] }, message: `L’arrêt n’a pas abouti : ${j.title} continue.` })
+      if (j?.status === 'CANCELED' && j.cancelPending) dispatch({ type: 'REMOTE', id, patch: { status: j.canceledFrom, finishedAt: null, cancelPending: false, canceledBy: undefined, logs: [{ msg: 'Arrêt impossible : la génération continue', warn: true }] }, message: `L’arrêt n’a pas abouti : ${j.title} continue.` })
       return false
     }), [])
 

@@ -47,7 +47,6 @@
 .audio .vc i{width:36px;height:36px;border-radius:50%;display:block}
 .audio .vc b{display:block;font-size:13px}
 .audio .vc span{font-size:11px;color:var(--ink-4)}
-.audio .hp{position:absolute;right:20px;bottom:18px;width:30px;height:30px;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;color:var(--ink-4);font-size:13px}
 @media (max-width:900px){.audio .app{flex-direction:column}
 .audio .lp{width:auto}
 .audio .two{grid-template-columns:minmax(0,1fr)}

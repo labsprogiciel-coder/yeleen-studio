@@ -1,7 +1,6 @@
 import useDocumentTitle from '../lib/useDocumentTitle.js'
 import { useEffect, useState } from 'react'
 import Icon from '../lib/icons.jsx'
-import { gradient } from '../lib/gradients.js'
 import { ShellHeader, SkipLink } from '../components/Headers.jsx'
 import useTabKeys from '../lib/useTabKeys.js'
 import GenerationTray from '../components/GenerationTray.jsx'
@@ -15,7 +14,6 @@ import '../styles/shell.css'
 import '../styles/video.css'
 
 const TABS = ['Créer une vidéo', 'Modifier', 'Mouvement']
-const g = (i) => gradient(i, 'video')
 
 export default function Video() {
   useDocumentTitle('Vidéo')
@@ -28,9 +26,8 @@ export default function Video() {
     if (pending?.target === 'video.edit') { setTab(TABS[1]); setTool(pending.tool) }
     else if (pending?.target === 'video.create') setTab(TABS[0])
   }, [pending])
-  const showHelp = tab !== TABS[2]
   const onTabKeys = useTabKeys()
-  // Tant qu'une génération vidéo existe, la scène remplace l'état vide (aide, presets, aperçu de l'outil).
+  // Tant qu'une génération vidéo existe, la scène remplace l'état vide (presets, aperçu de l'outil).
   const stage = useJobs().jobs.some((j) => j.kind === 'video') && tab !== TABS[2]
   const panel = { role: 'tabpanel', id: 'video-panel', 'aria-labelledby': `vt-${TABS.indexOf(tab)}` }
 
@@ -60,13 +57,6 @@ export default function Video() {
           {!stage && tab === TABS[0] && <CreateRight />}
           {!stage && tab === TABS[1] && <EditRight key={tool} tool={tool} />}
           {tab === TABS[2] && <MotionRight />}
-          {showHelp && !stage && (
-            <a href="#" className="help">
-              <div className="hs">{[1, 5, 7].map((n) => <i key={n} style={{ background: g(n) }} />)}</div>
-              <div><b>Besoin d'aide pour commencer ?</b><span>Visitez l'académie et suivez le parcours</span></div>
-              <Icon name="chevR" size={16} />
-            </a>
-          )}
         </section>
       </main>
     </div>

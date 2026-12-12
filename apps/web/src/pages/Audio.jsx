@@ -135,7 +135,6 @@ export default function Audio() {
         <section className="mp">
           <div className="bar">
             <a href="#"><Icon name="folder" size={14} />Historique</a>
-            <a href="#"><Icon name="book" size={14} />Comment ça marche</a>
             <a href="#" className="f"><Icon name="filter" size={13} />Filtres</a>
           </div>
           <div className="cv">
@@ -191,7 +190,7 @@ export default function Audio() {
             </div>
 
             <div className="sec">
-              <div className="h"><b>Toutes les voix</b><span>{VOICES.length} voix</span></div>
+              <div className="h"><b>Toutes les voix</b></div>
               <div className="vr">
                 {VOICES.map((v, k) => (
                   <button key={v.id} type="button" className="vc" aria-pressed={v.id === voiceId} onClick={() => pickVoice(v.id)}>
@@ -200,7 +199,6 @@ export default function Audio() {
                 ))}
               </div>
             </div>
-            <span className="hp">?</span>
           </div>
         </section>
       </main>
