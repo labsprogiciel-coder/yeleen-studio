@@ -40,9 +40,12 @@ export function falClient({ key, fetch: f = fetch }) {
     return body
   }
   return {
-    /** Appel direct, sans file : la réponse du modèle arrive dans la même requête. Réservé aux appels courts (texte). */
-    run(endpoint, input) {
-      return call(`${RUN}/${endpoint}`, { method: 'POST', body: JSON.stringify(input), signal: AbortSignal.timeout(RUN_TIMEOUT) }, 'run')
+    /**
+     * Appel direct, sans file : la réponse du modèle arrive dans la même requête. Réservé aux appels courts (texte). `timeout` (ms)
+     * remplace RUN_TIMEOUT pour un appel plus long (un scénario de 25 000 caractères à lire).
+     */
+    run(endpoint, input, { timeout = RUN_TIMEOUT } = {}) {
+      return call(`${RUN}/${endpoint}`, { method: 'POST', body: JSON.stringify(input), signal: AbortSignal.timeout(timeout) }, 'run')
     },
     async submit(endpoint, input, { webhookUrl } = {}) {
       const qs = webhookUrl ? `?fal_webhook=${encodeURIComponent(webhookUrl)}` : ''

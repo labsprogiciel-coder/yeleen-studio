@@ -166,3 +166,75 @@
 .ep-tiles .ep-tile.ep-more{align-items:center;justify-content:center;border-style:solid;border-color:var(--line);font:inherit;font-size:16px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
 .ep-tiles .ep-tile.ep-more:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .ep-none{margin:0;padding:10px 12px;border-radius:12px;background:var(--field);font-size:13px;line-height:1.4;color:var(--ink-2)}
+
+/* « Créer les références avec l’IA » (components/RefsAI.jsx), sous « Ajouter des références ». La raison d'un bouton éteint est toujours
+   visible (.rai-why, jamais .ep-gwhy, masqué hors téléphone). Cartes empilées d'environ 72 px fermées ; cibles de 44 px. */
+.rai{display:flex;flex-direction:column;gap:6px}
+.rai-go{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 14px;border:1.5px solid var(--line-strong);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer;transition:border-color .15s,background-color .15s}
+.rai-go svg{flex:none;color:var(--lime-ink)}
+.rai-go:hover:not(:disabled){border-color:var(--ink-4);background:var(--line-soft)}
+.rai-go:disabled{color:var(--ink-4);border-style:dashed;cursor:not-allowed;background:var(--field)}
+.rai-go:disabled svg{color:var(--ink-4)}
+.rai-go[aria-busy="true"]{cursor:progress}
+.rai-go:focus-visible,.rai-close:focus-visible,.rai-title:focus-visible,.rai-desc summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.rai-go .busy-spin{width:16px;height:16px;border-width:2px}
+.rai-why{margin:0;font-size:12.5px;line-height:1.4;color:var(--ink-2)}
+.rai-help{margin:0;font-size:12.5px;line-height:1.4;color:var(--ink-3)}
+.rai-err{margin:0;padding:8px 10px;border-radius:10px;background:var(--danger-bg);color:var(--danger-ink);font-size:13px;line-height:1.4}
+.rai-box{display:flex;flex-direction:column;gap:10px;margin-top:6px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--field)}
+.ep .rai-box .rai-title{margin:0;font-family:var(--font-body);font-size:15px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
+.rai-title:focus{outline:none}
+.rai-note{margin:0;font-size:13px;line-height:1.4;color:var(--ink-2)}
+.rai-cards{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.rai-card{display:flex;flex-direction:column;gap:6px;min-height:72px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.rai-card.is-ready{border-color:var(--lime)}
+.rai-card.is-failed{border-color:var(--danger-line)}
+.rai-card.is-canceled{opacity:.8}
+.rai-head{display:flex;align-items:flex-start;gap:10px}
+.rai-check{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-8px -4px -8px -10px;cursor:pointer}
+.rai-check input{width:20px;height:20px;margin:0;accent-color:var(--lime);cursor:pointer}
+.rai-check input:disabled{cursor:default}
+.rai-check:has(:focus-visible){outline:2px solid var(--focus);outline-offset:-4px;border-radius:10px}
+.rai-thumb{flex:none;width:44px;height:44px;border-radius:8px;overflow:hidden;background:var(--fill)}
+.rai-thumb>.at{width:100%;height:100%;aspect-ratio:auto;border-radius:0}
+.rai-thumb img{width:100%;height:100%;object-fit:cover}
+.rai-id{flex:1;min-width:0}
+.rai-name{margin:0;font-size:14px;line-height:1.35;color:var(--ink)}
+.rai-name b{font-weight:700;overflow-wrap:anywhere}
+.rai-kind{font-size:12px;font-weight:600;color:var(--ink-3)}
+.rai-role{margin:2px 0 0;font-size:12.5px;line-height:1.35;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rai-meta{flex:none;font-size:12px;line-height:1.35;color:var(--ink-3);text-align:right;font-variant-numeric:tabular-nums}
+.rai-state{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:600;line-height:1.35;color:var(--ink-2)}
+.rai-card.is-ready .rai-state{color:var(--lime-ink)}
+.rai-card.is-failed .rai-state,.rai-fail{color:var(--danger-ink)}
+.rai-state .busy-spin{width:14px;height:14px;border-width:2px}
+.rai-fail{margin:0;font-size:12.5px;line-height:1.4}
+.rai-desc summary{display:flex;align-items:center;min-height:44px;margin:-8px 0;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer;list-style-position:inside}
+.rai-desc[open] summary{margin-bottom:4px}
+.rai-desc textarea{box-sizing:border-box;width:100%;min-height:96px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);font:inherit;font-size:13px;line-height:1.45;resize:vertical}
+.rai-desc textarea:focus{outline:none;border-color:var(--lime)}
+.rai-desc textarea:disabled{color:var(--ink-3)}
+.rai-acts{display:flex;flex-wrap:wrap;gap:8px}
+.rai-acts .ep-chip{min-height:44px;padding:0 12px}
+.rai-acts .ep-start{width:auto;margin-top:0;flex:1 1 140px}
+.rai-look{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.rai-look input{box-sizing:border-box;width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:400}
+.rai-look input:focus{outline:none;border-color:var(--lime)}
+.rai-rules{margin:0;font-size:12.5px;line-height:1.4;color:var(--ink-3)}
+.rai-foot{display:flex;flex-direction:column;gap:8px}
+.rai-total{margin:0;font-size:14px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.rai-foot .ep-start{margin-top:0;min-height:48px}
+.rai-pay:not(:disabled):not([aria-disabled="true"]){background:var(--lime);border-color:var(--lime-edge);color:var(--on-lime)}
+.rai-pay:not(:disabled):not([aria-disabled="true"]):hover{background:var(--lime-hover)}
+.rai-pay:not(:disabled):not([aria-disabled="true"]) .ep-price{color:var(--on-lime)}
+.rai-stop,.rai-cite{width:100%;min-height:44px}
+.rai-close{align-self:flex-start;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--ink-2);font:inherit;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.rai-close:hover{color:var(--ink-hi)}
+/* Au téléphone, le total et le bouton payant restent sous le doigt tant que le bloc est visible (pas sur grand écran : Générer y est
+   déjà collé en bas du panneau ; pas dans Cinéma, où Générer l'est aussi au téléphone). Collé au bas du bloc seulement : passé le
+   bloc, il le suit et ne masque pas le reste du panneau. */
+@media (max-width:900px){
+  .rai-foot{position:sticky;bottom:0;z-index:var(--z-sticky);margin:0 -12px -12px;padding:10px 12px 12px;border-radius:0 0 14px 14px;background:var(--field);box-shadow:0 -6px 12px -8px rgba(0,0,0,.35)}
+  /* Cinéma : Générer y reste collé en bas de l'écran (studio.css) ; deux pieds collés au même endroit, Générer recouvrirait celui-ci. */
+  .cx-panel .rai-foot{position:static;box-shadow:none}
+}

@@ -8,11 +8,12 @@ import { legacyOpen } from './legacy.js'
 import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, sealWebhook, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
 import { VIDEO_MODELS, audioBilledSecs } from '@studio/catalog'
+import { REFS_CHARS } from '@studio/catalog/text'
 import { findTool } from '@studio/catalog/tools'
 import { slotTokens } from '@studio/catalog/template-slots'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES, templateSource, videoTemplate } from './library.js'
 import { mediaInfo } from './media.js'
-import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, cleanOutput, enhanceInput, parseShots, shotModel, today } from './enhance.js'
+import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, cleanExisting, cleanOutput, enhanceInput, parseRefs, parseShots, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today } from './enhance.js'
 import { ledgerOf } from './mirror.js'
 import { checkedText, isBlocked } from './moderation.js'
 import { PaygateError, paygateClient, verifySignature } from './paygate.js'
@@ -335,12 +336,13 @@ async function mediaIssue(c, tool, inputs) {
 // « Améliorer » (bouton étincelle des zones de texte) : réécrit l'instruction pour le modèle choisi, écrit un script de voix off
 // (kind: 'voice', dans la langue choisie) ou précise le texte d'un modèle de la page Modèles (kind: 'template', workflowId + field).
 // Gratuit, MAX_ENHANCE_PER_DAY fois par jour et par compte (30 par défaut, partagé) ; un échec ne compte pas. Le texte est contrôlé
-// avant et après, comme une génération.
+// avant et après, comme une génération. La proposition de références (kind: 'refs') a ses bornes et ses quotas : voir proposeRefs.
 app.post('/enhance', notBlocked, async (c) => {
   const req = await c.req.json().catch(() => ({}))
+  const kind = ['image', 'edit', 'voice', 'template', 'shots', 'refs'].includes(req.kind) ? req.kind : 'video' // avant les bornes du texte
+  if (kind === 'refs') return proposeRefs(c, req)
   const text = typeof req.text === 'string' ? req.text.trim() : ''
   if (text.length < MIN_CHARS || text.length > MAX_CHARS) return c.json({ error: 'invalid_text', min: MIN_CHARS, max: MAX_CHARS }, 400)
-  const kind = ['image', 'edit', 'voice', 'template', 'shots'].includes(req.kind) ? req.kind : 'video'
   const input = enhanceInput({ text, kind, modelId: req.modelId, language: req.language, workflowId: req.workflowId, field: req.field }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
   if (!input) return c.json({ error: 'not_enhanceable' }, 400) // champ de modèle inconnu ou à garder tel quel, modèle vidéo sans plans multiples
   if (isBlocked(text)) return c.json({ error: 'moderation' }, 422)
@@ -362,6 +364,62 @@ app.post('/enhance', notBlocked, async (c) => {
   if (isBlocked(kind === 'shots' ? out.map((p) => p.text).join('\n') : out)) { await undo(); return c.json({ error: 'moderation' }, 422) }
   return c.json({ ...(kind === 'shots' ? { plans: out } : { text: out }), remaining: quota.remaining })
 })
+
+/**
+ * « Créer les références avec l’IA » : lit le scénario (`text`, REFS_CHARS) d'un modèle à références (`modelId`) et propose les
+ * personnages, lieux et objets à créer en image. Requête { kind: 'refs', modelId, text, ratio, have: { images, audios }, existing: [noms] },
+ * réponse { refs: [{ kind, name, role, prompt, describe }], look, skipped: [{ name, reason }], remaining }.
+ * Essai réservé : REFS_ALLOW (identifiants séparés par des virgules, « * » pour tous ; vide : les administrateurs seulement), 403 sinon.
+ * Gratuit, MAX_REFS_PER_DAY fois par jour (10 par défaut, distinct des 30 « Améliorer »). Un échec rend la proposition mais compte dans
+ * MAX_REFS_FAILURES_PER_DAY (5 par défaut) : fal facture l'appel même quand la réponse est inutilisable. Au-delà, plus d'appel du jour
+ * (429 daily_failures), ou 429 busy si d'autres propositions du compte sont encore en cours (elles occupent le plafond d'avance).
+ */
+async function proposeRefs(c, req) {
+  if (!refsAllowed(c.env.REFS_ALLOW, accountId(c), isAdmin(c))) return c.json({ error: 'refs_not_allowed' }, 403)
+  const text = typeof req.text === 'string' ? req.text.trim() : ''
+  if (text.length < REFS_CHARS.min || text.length > REFS_CHARS.max) return c.json({ error: 'invalid_text', min: REFS_CHARS.min, max: REFS_CHARS.max }, 400)
+  const model = refsModel(req.modelId)
+  if (!model) return c.json({ error: 'not_enhanceable' }, 400) // modèle sans images de référence
+  const room = refsRoom(model, refsHave(req.have))
+  if (!room) return c.json({ error: 'no_room', max: model.caps.references.images }, 400) // plus de place d'image : rien à proposer
+  const existing = cleanExisting(req.existing)
+  if (isBlocked(text) || isBlocked(existing.join('\n'))) return c.json({ error: 'moderation' }, 422)
+  const input = enhanceInput({ text, kind: 'refs', modelId: model.id, room, existing }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
+  const day = today()
+  // Propositions en cours (`refs-busy`) : un plafond d'échecs atteint à cause d'elles n'est pas « revenez demain » mais « en cours ».
+  // Un appel interrompu (Worker arrêté) garde sa place jusqu'au lendemain : le message seul en dépend, jamais un appel de plus.
+  const busy = await call(c, '/quota/use', { name: 'refs-busy', day, max: BUSY_MAX })
+  const others = busy.ok ? BUSY_MAX - 1 - busy.remaining : 0
+  try {
+    return await askRefs(c, { day, input, room, existing, others })
+  } finally {
+    if (busy.ok) await call(c, '/quota/use', { name: 'refs-busy', day, undo: true })
+  }
+}
+const BUSY_MAX = 1_000_000
+
+async function askRefs(c, { day, input, room, existing, others }) {
+  // L'échec est compté d'avance et rendu au succès : le plafond tient même pour des appels simultanés, sans lecture à part.
+  const fails = await call(c, '/quota/use', { name: 'refs-fail', day, max: Number(c.env.MAX_REFS_FAILURES_PER_DAY ?? 5) })
+  if (!fails.ok) return others > 0 ? c.json({ error: 'busy' }, 429) : c.json({ error: 'daily_failures', max: fails.max }, 429)
+  const quota = await call(c, '/quota/use', { name: 'refs', day, max: Number(c.env.MAX_REFS_PER_DAY ?? 10) })
+  if (!quota.ok) { await call(c, '/quota/use', { name: 'refs-fail', day, undo: true }); return c.json(quota, 429) } // { error: 'daily_limit', max }
+  const failed = async (error, status) => { await call(c, '/quota/use', { name: 'refs', day, undo: true }); return c.json({ error }, status) } // l'échec reste compté
+  let out
+  try {
+    const r = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: REFS_TIMEOUT })
+    if (r.error) throw new Error(String(r.error))
+    out = parseRefs(r.output, { room, existing, partial: r.partial === true }) // `partial` : sortie coupée à max_tokens, JSON tronqué
+  } catch (e) {
+    console.error('références', e.message)
+    return failed('provider', 502)
+  }
+  if (!out) return failed('provider', 502)
+  const said = [out.look, ...out.refs.flatMap((r) => [r.name, r.role, r.prompt, r.describe]), ...out.skipped.map((s) => s.name)].join('\n')
+  if (isBlocked(said)) return failed('moderation', 422)
+  await call(c, '/quota/use', { name: 'refs-fail', day, undo: true })
+  return c.json({ ...out, remaining: quota.remaining })
+}
 
 /**
  * Fichiers d'une vidéo à refaire, dans l'ordre des entrées (la source d'une image créée ne va pas au modèle vidéo) : fixes → adresse
@@ -559,6 +617,7 @@ app.get('/jobs/:id', async (c) => {
 app.get('/files/*', (c) => serveFile(c.env.FILES, c.req.path.slice('/files/'.length), c.req.raw.headers))
 
 // Annulation : remboursement complet si la génération n'a pas commencé ; sinon le fournisseur la facture, rien n'est remboursé.
+// Avec `?queued=1`, une génération déjà commencée n'est pas annulée (rendue telle quelle).
 // Runware ne sait pas annuler : la génération continue chez lui (et lui est payée), on cesse seulement de la suivre.
 app.post('/jobs/:id/cancel', async (c) => {
   const getJob = () => account(c).fetch(`https://account/job/get?id=${c.req.param('id')}`).then((r) => r.json())
@@ -587,6 +646,8 @@ app.post('/jobs/:id/cancel', async (c) => {
     if (ended(job)) return c.json(view(job, { balance: await balance() })) // terminée pendant ce suivi : rendue telle quelle
     if (storing(job)) return c.json(view({ ...job, status: 'IN_PROGRESS' }, { balance: await balance() }))
   }
+  // `?queued=1` (« Arrêter les images en attente ») : seulement si elle attend encore ; déjà en cours, elle continue et sera livrée.
+  if (c.req.query('queued') === '1' && job.status !== 'IN_QUEUE') return c.json(view(job, { balance: await balance() }))
   const confirmed = await providerCancel(c.env, job)
   // En file mais annulation en erreur chez le fournisseur : l'annuler ici ferait payer une génération jamais reçue. Elle reste
   // active et suivie (ni remboursée ni perdue) ; l'utilisateur peut réannuler.

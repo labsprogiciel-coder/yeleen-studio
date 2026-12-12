@@ -45,7 +45,8 @@ export const api = {
   wallet: () => request('/wallet'),
   createJob: (spec) => request('/jobs', { method: 'POST', body: JSON.stringify(spec) }),
   job: (id) => request(`/jobs/${id}`),
-  cancelJob: (id) => request(`/jobs/${id}/cancel`, { method: 'POST' }),
+  /** Arrêt d'une génération ; `queued` : seulement si elle attend encore (déjà commencée, le serveur la laisse continuer). */
+  cancelJob: (id, { queued = false } = {}) => request(`/jobs/${id}/cancel${queued ? '?queued=1' : ''}`, { method: 'POST' }),
   /**
    * Recharges Mobile Money : moyen disponible pour ce numéro, lancement (ou nouvel essai avec `reference` et `preAuthCode`), suivi, historique.
    * Le numéro part dans le corps, pas dans l'adresse (gardée par les journaux de l'API), sauf repli vers une API d'avant ce changement
