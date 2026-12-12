@@ -116,8 +116,9 @@ function LandingAccount() {
   )
 }
 
-// :focus-visible inconnu (Safari < 15.4) : matches() lèverait une erreur.
-const focusVisible = (el) => { try { return el.matches(':focus-visible') } catch { return false } }
+// :focus-visible inconnu (Safari < 15.4) : matches() lève une erreur. Repli : tout focus compte, car Safari
+// ne donne pas le focus à un lien cliqué à la souris (seul le clavier l'y met).
+const focusVisible = (el) => { try { return el.matches(':focus-visible') } catch { return true } }
 const SECTIONS = [['#modeles', 'Modèles'], ['#comment', 'Comment ça marche'], ['#tarifs', 'Tarifs'], ['#faq', 'Questions']]
 // Épisodes que l'on peut regarder, comme la section ; « Bientôt » sinon.
 const episodes = (s) => (s.status === 'live' && playable(s).length ? episodesLabel(s) : 'Bientôt')
