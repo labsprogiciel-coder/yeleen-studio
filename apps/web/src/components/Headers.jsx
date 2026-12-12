@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import Icon from '../lib/icons.jsx'
 import BalanceChip from './BalanceChip.jsx'
 import Cauri from './Cauri.jsx'
@@ -10,6 +10,9 @@ import { useLibrary } from '../lib/libraryDialog.jsx'
 import useIsAdmin from '../lib/useIsAdmin.jsx'
 import { RechargeButton } from '../lib/rechargeDialog.jsx'
 import useEdgeFade from '../lib/useEdgeFade.js'
+import { PROMPT_MAX } from '../lib/promptLink.js'
+import { heroMode, sendIdea } from '../lib/landingPrompt.js'
+import { SERIES, episodesLabel, playable } from './originals/series.js'
 import lockup from '../assets/brand/qreativ-lockup-horizontal-reversed.svg'
 import mark from '../assets/brand/qreativ-mark-reversed.svg'
 import '../styles/chrome.css'
@@ -98,31 +101,176 @@ function HomeAccount() {
   return (<><NavLink to="/sign-in" className="pb si">Connexion</NavLink><NavLink to="/sign-up" className="lim">Créer un compte</NavLink></>)
 }
 
-/** Accueil : connexion et « Commencer », ou le studio et le menu du compte une fois connecté. Sans Clerk, la connexion reste un emplacement. */
+/**
+ * Accueil : connexion et « Commencer », ou le studio et le menu du compte une fois connecté. Sans Clerk, la connexion reste un emplacement.
+ * Les éléments `ld-swap` laissent la place au champ du menu flottant.
+ */
 function LandingAccount() {
   const { signedIn } = useAuthState()
-  if (authEnabled && signedIn) return (<><Link to="/cinema" className="ld-cta">Ouvrir le studio</Link><AccountMenu /></>)
+  if (authEnabled && signedIn) return (<><Link to="/cinema" className="ld-cta ld-swap">Ouvrir le studio</Link><AccountMenu /></>)
   return (
     <>
-      {authEnabled ? <Link to="/sign-in" className="ld-nl ld-login">Se connecter</Link> : <a href="#" className="ld-nl ld-login">Se connecter</a>}
-      <Link to={signedIn ? '/cinema' : '/sign-up'} className="ld-cta">Commencer</Link>
+      {authEnabled ? <Link to="/sign-in" className="ld-login ld-swap">Se connecter</Link> : <a href="#" className="ld-login ld-swap">Se connecter</a>}
+      <Link to={signedIn ? '/cinema' : '/sign-up'} className="ld-cta ld-swap">Commencer</Link>
     </>
   )
 }
 
-/** En-tête de l'accueil, transparent sur la première image : les sections de la page, puis le compte. Masqué sous 900 px, le menu laisse le logo et l'action. */
-function LandingHeader() {
+// :focus-visible inconnu (Safari < 15.4) : matches() lèverait une erreur.
+const focusVisible = (el) => { try { return el.matches(':focus-visible') } catch { return false } }
+const SECTIONS = [['#modeles', 'Modèles'], ['#comment', 'Comment ça marche'], ['#tarifs', 'Tarifs'], ['#faq', 'Questions']]
+// Épisodes que l'on peut regarder, comme la section ; « Bientôt » sinon.
+const episodes = (s) => (s.status === 'live' && playable(s).length ? episodesLabel(s) : 'Bientôt')
+
+/**
+ * Sections de la page, dans une pastille Plum : une capsule claire glisse sous le lien survolé ou focalisé (position mesurée).
+ * « Originals » ouvre la liste des séries au survol et au focus ; Échap ou la sortie la referme.
+ */
+function LandingNav() {
+  const nav = useRef(null)
+  const origin = useRef(null)
+  const inside = useRef(false) // pointeur sur la pastille (ou sa liste)
+  const shut = useRef(false) // fermée par Échap : le focus rendu au lien ne la rouvre pas
+  const [ind, setInd] = useState({ x: 0, w: 0, on: false, snap: true })
+  const [open, setOpen] = useState(false)
+
+  const place = (el) => {
+    const box = nav.current?.getBoundingClientRect()
+    if (!box || !el) return
+    const r = el.getBoundingClientRect()
+    // Première apparition : posée d'un coup, sans glisser depuis l'ancienne place.
+    setInd((p) => ({ x: r.left - box.left - nav.current.clientLeft, w: r.width, on: true, snap: !p.on }))
+  }
+  // Pointeur sorti : la capsule revient au lien focalisé au clavier, sinon disparaît.
+  const settle = () => {
+    const a = document.activeElement
+    const top = nav.current?.contains(a) && focusVisible(a) ? (a.closest('.ld-nlw')?.querySelector('.ld-nl') ?? a) : null
+    if (top) place(top)
+    else setInd((p) => ({ ...p, on: false }))
+  }
+  const onBlur = (e) => { if (!nav.current?.contains(e.relatedTarget) && !inside.current) setInd((p) => ({ ...p, on: false })) }
+  const hot = { onPointerEnter: (e) => place(e.currentTarget), onFocus: (e) => place(e.currentTarget) }
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      shut.current = true
+      setOpen(false)
+      if (nav.current?.querySelector('.ld-nlw')?.contains(document.activeElement)) origin.current?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
+  const pick = (id) => {
+    setOpen(false)
+    if (id) window.dispatchEvent(new CustomEvent('qreativ:open-serie', { detail: { id } }))
+  }
+
   return (
-    <header className="ld-head">
+    <nav className="ld-nav" ref={nav} aria-label="Sections de la page" onBlur={onBlur}
+      onPointerEnter={() => { inside.current = true }} onPointerLeave={() => { inside.current = false; settle() }}>
+      <span className={`ld-ind${ind.on ? ' on' : ''}${ind.snap ? ' snap' : ''}`} style={{ left: ind.x, width: ind.w }} aria-hidden="true" />
+      <div className={`ld-nlw${open ? ' open' : ''}`}
+        onPointerEnter={() => { shut.current = false; setOpen(true) }} onPointerLeave={() => setOpen(false)}
+        onFocus={() => { if (!shut.current) setOpen(true) }}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { shut.current = false; setOpen(false) } }}>
+        <a ref={origin} className="ld-nl" href="#originals" aria-expanded={open} aria-controls="ld-series" onClick={() => setOpen(false)} {...hot}>Originals</a>
+        <div id="ld-series" className="ld-panel">
+          <ul aria-label="Séries Originals">
+            {SERIES.map((s) => (
+              <li key={s.id}>
+                <a className="ld-serie" href="#originals" data-serie={s.id} onClick={() => pick(s.id)}>
+                  <img src={s.thumb} alt="" width="76" height="52" loading="lazy" />
+                  <span><b>{s.title}</b><small>{episodes(s)}</small></span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <a className="ld-all" href="#originals" onClick={() => pick()}>Voir les Originals <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      {SECTIONS.map(([href, label]) => <a key={href} className="ld-nl" href={href} {...hot}>{label}</a>)}
+    </nav>
+  )
+}
+
+const Sparkle = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z" /><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z" />
+  </svg>
+)
+
+/** Champ du menu flottant : l'idée part comme depuis la barre de création (mode de la barre, sinon vidéo). Vide : le curseur revient au champ. */
+function MiniIdea({ onHold }) {
+  const navigate = useNavigate()
+  const { signedIn } = useAuthState()
+  const [idea, setIdea] = useState('')
+  const field = useRef(null)
+  const submit = (e) => {
+    e.preventDefault()
+    if (!sendIdea(navigate, idea, heroMode(), signedIn)) field.current?.focus()
+  }
+  return (
+    <form className="ld-mini" aria-label="Créer depuis le menu" onSubmit={submit}
+      onFocus={() => onHold(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) onHold(false) }}>
+      <Sparkle />
+      <input ref={field} type="text" value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={PROMPT_MAX}
+        placeholder="Décrivez votre idée…" aria-label="Décrivez votre idée" enterKeyHint="go" autoComplete="off" />
+      <button type="submit" className="ld-go">Créer</button>
+    </form>
+  )
+}
+
+/**
+ * Défilement de l'accueil : `float` passé 24 px (barre flottante), `past` une fois la barre de création sortie par le haut
+ * (cachée sous l'en-tête compris). IntersectionObserver, sinon mesure au défilement.
+ */
+function useLandingScroll() {
+  const [float, setFloat] = useState(false)
+  const [past, setPast] = useState(false)
+  useEffect(() => {
+    const form = document.querySelector('form.hc-wrap')
+    const io = form && typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver(([e]) => setPast(!e.isIntersecting && e.boundingClientRect.top < 0), { rootMargin: '-76px 0px 0px 0px' })
+      : null
+    if (io) io.observe(form)
+    let raf = 0
+    const read = () => {
+      raf = 0
+      setFloat(window.scrollY > 24)
+      if (!io && form) setPast(form.getBoundingClientRect().bottom < 76)
+    }
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(read) }
+    read()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); io?.disconnect() }
+  }, [])
+  return { float, past }
+}
+
+/**
+ * En-tête de l'accueil, transparent sur la première image puis barre flottante au défilement ; une fois la barre de création
+ * passée, un champ compact remplace « Se connecter » et « Commencer » (le menu du compte reste). Sous 900 px, sans la navigation.
+ */
+function LandingHeader() {
+  const { float, past } = useLandingScroll()
+  const [hold, setHold] = useState(false) // le champ garde sa place tant qu'il a le focus
+  const mini = (float && past) || hold
+  return (
+    <header className={`ld-head${float ? ' float' : ''}${mini ? ' mini' : ''}`}>
       <div className="ld-bar">
-        <Link to="/" className="ld-logo" aria-label="Qreativ, accueil"><img src={lockup} alt="" width="126" height="26" /></Link>
-        <nav className="ld-nav" aria-label="Sections de la page">
-          <a className="ld-nl" href="#modeles">Modèles</a>
-          <a className="ld-nl" href="#comment">Comment ça marche</a>
-          <a className="ld-nl" href="#tarifs">Tarifs</a>
-          <a className="ld-nl" href="#faq">Questions</a>
-        </nav>
-        <div className="ld-acct"><LandingAccount /></div>
+        <Link to="/" className="ld-logo" aria-label="Qreativ, accueil">
+          {/* La marque seule quand la place manque (petite tablette, champ du menu sur téléphone) */}
+          <img className="ld-lock" src={lockup} alt="" width="126" height="26" />
+          <img className="ld-mark" src={mark} alt="" width="28" height="28" />
+        </Link>
+        <LandingNav />
+        <div className="ld-acct">
+          <MiniIdea onHold={setHold} />
+          <LandingAccount />
+        </div>
       </div>
     </header>
   )
