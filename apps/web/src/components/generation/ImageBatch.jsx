@@ -15,7 +15,7 @@ import BusySpin from '../BusySpin.jsx'
  * suivi d'une rangée de réactions (j'aime, je n'aime pas, régénérer, partager, plus).
  */
 export default function ImageBatch({ job }) {
-  const { running, rerun, dismiss } = useJobs()
+  const { rerun, dismiss } = useJobs()
   const lib = useAssets()
   const toast = useToast()
   const [sending, regenerate] = useLaunch(() => rerun(job)) // génération payante : un double appui n'en lance qu'une
@@ -74,12 +74,12 @@ export default function ImageBatch({ job }) {
               <Menu items={moreItems} value={null} onChange={onMore} label="Plus d’options" menuWidth={240} className="send icon ib-rb">
                 <Icon name="dots" size={19} />
               </Menu>
-              <span className="gx-detail"><StatusLine job={job} running={running} /></span>
+              <StatusLine job={job} as="span" />
             </div>
           )}
         </>
       )}
-      {isActive(job) && <p className="gx-detail"><StatusLine job={job} running={running} /></p>}
+      {isActive(job) && <StatusLine job={job} />}
     </li>
   )
 }

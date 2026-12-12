@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../../lib/icons.jsx'
 import { useAssetUrl } from '../AssetThumb.jsx'
-import { useJobs } from '../../lib/jobs.jsx'
 import { useAssets } from '../../lib/assets.jsx'
 import SendToMenu from '../SendToMenu.jsx'
-import { AssetActions, FailureNotice, RefundNote, StatusChip, StatusLine, isActive } from './shared.jsx'
+import { AssetActions, FailureNotice, RefundNote, StatusChip, StatusLine } from './shared.jsx'
 
 const BARS = 56
 
@@ -28,7 +27,6 @@ function PlayDisc({ asset }) {
 
 /** Bande audio : la forme d'onde se révèle au fil de la génération ; un disque d'état précède chaque sortie. */
 export default function VoiceStrip({ job }) {
-  const { running } = useJobs()
   const lib = useAssets()
   const outs = job.status === 'COMPLETED' ? lib.byJob(job.key) : []
   const first = outs[0] ?? null
@@ -61,7 +59,7 @@ export default function VoiceStrip({ job }) {
         </div>
       )}
 
-      {isActive(job) || job.status === 'COMPLETED' ? <p className="gx-detail"><StatusLine job={job} running={running} /></p> : null}
+      <StatusLine job={job} />
     </li>
   )
 }

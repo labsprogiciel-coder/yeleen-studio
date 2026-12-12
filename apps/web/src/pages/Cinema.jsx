@@ -595,7 +595,6 @@ export default function Cinema() {
       {video && s.multi && <p className="tf-hint">{Math.round(s.total * 10) / 10} s au total</p>}
 
       <GenerateButton price={cost} disabled={blocked} error={error} onClick={generate}
-        note={video && vmodel.renderMins ? `Rendu : ${vmodel.renderMins[0]} à ${vmodel.renderMins[1]} min environ` : null}
         title={needs ?? (tooLong ? `Raccourcissez le texte : ${fr(promptMax)} caractères au plus` : emptyPlan >= 0 ? (s.multi ? `Décrivez le plan ${emptyPlan + 1}` : 'Décrivez d’abord la scène') : (video && !hasIn && caps.startFrame === 'required' && !ref.slots.start ? 'Ajoutez une image dans Références' : undefined))} />
     </div>
   )

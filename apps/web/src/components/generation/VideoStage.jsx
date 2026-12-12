@@ -2,53 +2,25 @@ import { useEffect, useState } from 'react'
 import Icon from '../../lib/icons.jsx'
 import { gradient } from '../../lib/gradients.js'
 import { vividIndex } from '../../lib/media.js'
-import { MAX_PARALLEL, jetonLabel, useJobs } from '../../lib/jobs.jsx'
+import { jetonLabel, useJobs } from '../../lib/jobs.jsx'
 import { useAssets } from '../../lib/assets.jsx'
 import SendToMenu from '../SendToMenu.jsx'
-import { AssetActions, FailureNotice, RefundNote, StatusChip, StatusLine, clamp, isActive, remaining, seconds } from './shared.jsx'
+import { AssetActions, FailureNotice, RefundNote, StatusChip, StatusLine, clamp, isActive, stopNotice } from './shared.jsx'
 import { Amount } from '../Cauri.jsx'
 
 const poster = (job) => gradient(vividIndex(job.seeds[0]), 'video')
 
-/** Les chapitres de la barre : une portion par étape de la génération, remplie selon l'avancement. */
+/** Les chapitres de la barre : une portion par étape de la génération, remplie selon l'avancement (sans libellé). */
 function Chapters({ job }) {
   // Génération réelle : le fournisseur ne détaille pas ses étapes, on montre une seule barre d'estimation.
   const marks = job.live ? [0, 100] : [0, ...job.steps.map(([p]) => p), 100]
-  const names = job.live ? ['Génération'] : ['Préparation', ...job.steps.map(([, m]) => m)]
   return (
     <ol className="vs-chap" aria-hidden="true">
-      {names.map((name, i) => {
-        const [a, b] = [marks[i], marks[i + 1]]
-        const fill = clamp((job.progress - a) / (b - a))
-        const current = job.status === 'IN_PROGRESS' && job.progress >= a && job.progress < b
-        return (
-          <li key={name} className={current ? 'cur' : fill >= 1 ? 'done' : undefined}>
-            <i><b style={{ transform: `scaleX(${fill})` }} /></i>
-            <span>{name}</span>
-          </li>
-        )
+      {marks.slice(1).map((b, i) => {
+        const a = marks[i]
+        return <li key={i}><i><b style={{ transform: `scaleX(${clamp((job.progress - a) / (b - a))})` }} /></i></li>
       })}
     </ol>
-  )
-}
-
-/** File d'attente vue comme des couloirs : les jobs en cours devant, votre place derrière. */
-function Lanes({ job, all }) {
-  const running = all.filter((j) => j.status === 'IN_PROGRESS')
-  return (
-    <div className="vs-lanes" aria-hidden="true">
-      {Array.from({ length: MAX_PARALLEL }, (_, i) => {
-        const r = running[i]
-        return (
-          <div key={i} className="lane">
-            <span>Worker {i + 1}</span>
-            <i><b style={{ transform: `scaleX(${r ? r.progress / 100 : 0})` }} /></i>
-            <em>{r ? `${Math.round(r.progress)} %` : 'libre'}</em>
-          </div>
-        )
-      })}
-      <div className="lane you"><span>Vous</span><i /><em>{job.queuePosition > 0 ? `n° ${job.queuePosition}` : 'bientôt'}</em></div>
-    </div>
   )
 }
 
@@ -74,7 +46,7 @@ function Thumb({ job, on, onPick, url }) {
  * l'aperçu qui se précise, les chapitres de la génération et l'attente ; les autres jobs sont en dessous.
  */
 export default function VideoStage({ jobs }) {
-  const { running, jobs: all, clearDone } = useJobs()
+  const { clearDone } = useJobs()
   const lib = useAssets()
   const lastId = jobs[jobs.length - 1].id
   const [focus, setFocus] = useState(lastId)
@@ -106,15 +78,13 @@ export default function VideoStage({ jobs }) {
             {job.status === 'IN_PROGRESS' && (
               <>
                 <p className="vs-pct" aria-hidden="true">{Math.round(job.progress)}<small>%</small></p>
-                <p className="vs-step">{job.logs[job.logs.length - 1].msg}</p>
-                <p className="vs-eta">≈ {remaining(job)} s {job.live ? '(estimation)' : 'restantes'}</p>
+                {stopNotice(job) && <p className="vs-step">{stopNotice(job)}</p>}
               </>
             )}
             {job.status === 'IN_QUEUE' && (
               <>
                 <p className="vs-pct" aria-hidden="true">{job.live && !job.queuePosition ? <i className="gx-spin" style={{ width: 30, height: 30 }} /> : <><small>n°</small>{job.queuePosition}</>}</p>
-                <p className="vs-step">{job.live ? 'En file chez le fournisseur' : `En file d’attente · ≈ ${seconds(job.eta)} s`}</p>
-                {!job.live && <Lanes job={job} all={all} />}
+                <p className="vs-step">En file d’attente</p>
               </>
             )}
             {job.status === 'COMPLETED' && !real && <span className="vs-play" aria-hidden="true"><Icon name="vid" size={30} /></span>}
@@ -129,7 +99,7 @@ export default function VideoStage({ jobs }) {
       </div>
 
       <div className="vs-foot">
-        {job.status === 'COMPLETED' && <p className="gx-detail"><StatusLine job={job} running={running} /></p>}
+        {job.status === 'COMPLETED' && <StatusLine job={job} />}
       </div>
 
       {jobs.length > 1 && (

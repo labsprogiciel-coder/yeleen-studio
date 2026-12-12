@@ -10,22 +10,25 @@ import { Amount } from '../Cauri.jsx'
 
 export const LABEL = { IN_QUEUE: 'En file d’attente', IN_PROGRESS: 'En cours', COMPLETED: 'Terminée', FAILED: 'Échec', CANCELED: 'Annulée' }
 export const isActive = (j) => j.status === 'IN_QUEUE' || j.status === 'IN_PROGRESS'
-export const seconds = (ms) => Math.max(1, Math.round(ms / 1000))
 export const clamp = (n, a = 0, b = 1) => Math.min(b, Math.max(a, n))
-export const remaining = (job) => seconds(job.duration * (1 - job.progress / 100))
 
 export function StatusChip({ job }) {
   return <span className={`gx-chip gx-chip-${job.status.toLowerCase().replace('_', '-')}`}>{LABEL[job.status]}</span>
 }
 
-/** Phrase d'état unique, réutilisée par les trois mises en page. */
-export function StatusLine({ job, running }) {
-  if (job.live && job.status === 'IN_QUEUE') return <>{job.queuePosition > 0 ? `Position ${job.queuePosition} · ` : ''}en file chez le fournisseur</>
-  if (job.live && job.status === 'IN_PROGRESS') return <>≈ {Math.round(job.progress)} % (estimation) · {job.logs[job.logs.length - 1].msg}</>
-  if (job.status === 'IN_QUEUE') return <>Position {job.queuePosition} · attente ≈ {seconds(job.eta)} s · {running} en cours (limite : 2)</>
-  if (job.status === 'IN_PROGRESS') return <>{Math.round(job.progress)} % · ≈ {remaining(job)} s restantes · {job.logs[job.logs.length - 1].msg}</>
-  if (job.status === 'COMPLETED') return <>Terminée en {seconds(job.finishedAt - job.startedAt)} s · <Amount n={job.cost} word />{job.attempt > 1 ? ` · tentative ${job.attempt}` : ''}</>
-  return null
+/** Message d'arrêt à garder sous les yeux (« Arrêt impossible : la génération continue », voir lib/jobs.jsx), sinon `null`. */
+export const stopNotice = (job) => (job.logs[job.logs.length - 1]?.warn ? job.logs[job.logs.length - 1].msg : null)
+
+/**
+ * Ligne de détail, réutilisée par les trois mises en page : le pourcentage pendant le calcul, le coût une fois terminée. En file
+ * d'attente, l'état principal suffit : rien n'est rendu (pas d'élément vide). `as` : la balise de la ligne (`p` par défaut).
+ */
+export function StatusLine({ job, as: Tag = 'p' }) {
+  const notice = stopNotice(job)
+  let body = null
+  if (job.status === 'IN_PROGRESS') body = <>{Math.round(job.progress)} %{notice ? ` · ${notice}` : ''}</>
+  else if (job.status === 'COMPLETED') body = <Amount n={job.cost} word />
+  return body && <Tag className="gx-detail">{body}</Tag>
 }
 
 export function FailureNotice({ job }) {

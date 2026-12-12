@@ -48,11 +48,6 @@
 .video .ps{flex:none;width:136px}
 .video .pm{height:176px;border-radius:14px;padding:8px;box-sizing:border-box}
 .video .ps b{display:block;font-size:12px;margin-top:8px;font-weight:600}
-.video .help{margin-top:auto;background:var(--surface);color:var(--ink);border-radius:14px;padding:12px 16px;display:flex;align-items:center;gap:16px;justify-content:center}
-.video .help b{display:block;font-size:14px}
-.video .help span{color:var(--ink-4);font-size:12px}
-.video .hs{display:flex}
-.video .hs i{width:34px;height:44px;border-radius:8px;margin-left:-8px;border:2px solid var(--surface)}
 @media (max-width:900px){.video .app{flex-direction:column}
 .video .lp{width:auto}
 .video .steps{grid-template-columns:1fr}
@@ -108,12 +103,6 @@
 .video .ev h1{font-size:22px;line-height:1.1;margin:0}
 .video .ev p{font-size:14px;max-width:560px;text-wrap:pretty}
 
-.video .help{flex:none;margin-top:auto;justify-content:flex-start;gap:14px;padding:10px 14px;border:1px solid var(--line-soft);transition:border-color .15s,background-color .15s}
-.video .help:hover{border-color:var(--line-strong);background:var(--surface)}
-.video .help>div:nth-child(2){flex:1}
-.video .help>svg{color:var(--ink-4);flex:none}
-.video .hs i{width:28px;height:36px}
-
 /* Create tab: fit the panel height, no scroll */
 .video .mp{gap:clamp(10px,2vh,20px)}
 .video .mp h1{font-size:clamp(26px,min(3.2vw,5.2vh),44px)}
@@ -124,7 +113,6 @@
 .video .st b{margin:clamp(6px,1.4vh,12px) 0 2px}
 .video .pm{height:clamp(84px,17vh,176px)}
 .video .ps{width:clamp(104px,10vw,136px)}
-.video .help{padding:8px 14px}
 @media (max-height:600px){.video .st span,.video .sub{display:none}}
 .video .up{flex-direction:row;justify-content:center;align-items:flex-start;gap:10px;padding-top:7%;font-size:15px}
 .video .up svg{width:24px;height:24px;flex:none}

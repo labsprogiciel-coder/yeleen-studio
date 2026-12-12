@@ -437,9 +437,8 @@ export function ShortfallBlock({ price, what = 'générer' }) {
  * dès le premier appui le bouton s'éteint et montre « Envoi… » (le prix reste), pendant tout l'envoi puis un court délai, pour
  * qu'un double appui ne lance pas deux générations payantes (voir lib/useLaunch.js). Un refus le rallume tout de suite.
  * Solde connu et trop court : le coût se voit avant de cliquer (voir ShortfallBlock) et le bouton devient « Recharger ».
- * `note` : une information sous le bouton, qui reste visible avec lui (Happy Wan : la durée du rendu).
  */
-export function GenerateButton({ price, disabled, error, title, onClick, note }) {
+export function GenerateButton({ price, disabled, error, title, onClick }) {
   const [busy, run] = useLaunch(onClick)
   const view = useBalance()
   const short = !busy && view.known ? shortfall(view.balance, price) : null
@@ -450,7 +449,6 @@ export function GenerateButton({ price, disabled, error, title, onClick, note })
         {/* Outil bloqué (texte vide, image de départ manquante…) : la raison reste lisible, Recharger reste actif. */}
         {disabled && title && <p className="ep-gwhy">{title}</p>}
         <ShortfallBlock price={price} />
-        {note && <p className="ep-gnote">{note}</p>}
       </div>
     )
   }
@@ -462,7 +460,6 @@ export function GenerateButton({ price, disabled, error, title, onClick, note })
       <button type="button" className={`gen${busy ? ' busy' : ''}`} disabled={disabled} {...busyProps(busy)} title={title} onClick={() => run()}>
         {busy ? <span className="gen-send"><BusySpin />Envoi…</span> : 'Générer'}<span><Cauri size={18} />{jetons(price)}</span>
       </button>
-      {note && <p className="ep-gnote">{note}</p>}
     </div>
   )
 }
@@ -549,7 +546,6 @@ export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText 
   }
   return (
     <GenerateButton price={price} error={error} title={blocker ?? (tooLong ? `Raccourcissez le texte : ${limit.length.toLocaleString('fr-FR')} caractères envoyés, ${promptMax.toLocaleString('fr-FR')} au plus` : undefined)}
-      disabled={(needsText && !s.ready) || Boolean(blocker) || tooLong} onClick={onClick}
-      note={live?.model?.renderMins ? `Rendu : ${live.model.renderMins[0]} à ${live.model.renderMins[1]} min environ` : null} />
+      disabled={(needsText && !s.ready) || Boolean(blocker) || tooLong} onClick={onClick} />
   )
 }
