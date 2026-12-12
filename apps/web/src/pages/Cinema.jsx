@@ -12,6 +12,8 @@ import Segmented from '../components/Segmented.jsx'
 import { Section, PromptBox, GenerateButton, StyleSection } from '../components/GenPanel.jsx'
 import RefsSection from '../components/RefsSection.jsx'
 import useAttachments from '../lib/useAttachments.js'
+import RefsAI from '../components/RefsAI.jsx'
+import useRefsAI from '../lib/useRefsAI.js'
 import { StyleChip } from '../components/StyleChip.jsx'
 import { findStyle } from '@studio/catalog/styles'
 import BrandToggle from '../components/BrandToggle.jsx'
@@ -49,7 +51,7 @@ import { PHONE_MAX } from '../lib/accountMenu.js'
 import { loadTemplates, useTemplates, withInputs } from '../lib/templates.js'
 import { TOKEN_PATTERN, blockerText, generatedCost, missingInputs, sentInputs, todoText, tokenItems, tplInputs, tplParam, tplRatio } from '../lib/templateRun.js'
 import TemplateInputs from '../components/cinema/TemplateInputs.jsx'
-import { api } from '../lib/api.js'
+import { api, apiEnabled } from '../lib/api.js'
 import useIsAdmin from '../lib/useIsAdmin.jsx'
 import '../styles/shell.css'
 import { track } from '../lib/posthog.js'
@@ -200,7 +202,10 @@ export default function Cinema() {
     track('tool_opened', { tool: id, tab: t })
     if (t === 'recipe') pickRecipe(id)
   }
+  // « Créer les références avec l’IA » : une vidéo à refaire ouverte change de session (ses images en cours n'y sont pas jointes).
+  const [refsRun, setRefsRun] = useState(0)
   const recreate = (t) => {
+    setRefsRun((n) => n + 1)
     track('template_used', { template: t.id, genjutsu: Boolean(t.genjutsu), model: t.genjutsu?.tool ?? t.modelId ?? null })
     if (t.genjutsu) { openTool(t.genjutsu.tool); setGenTpl(t); setView('creations'); return } // la vidéo est la source : seulement des photos
     openTool('video-refs'); setTask('refs'); clearAtt(); setStyleId(null); setVideoId(t.modelId); setTpl(t); setView('creations') // la vidéo à refaire a déjà son rendu
@@ -253,7 +258,7 @@ export default function Cinema() {
   const caps = vmodel.caps
   // Pièces jointes : [{ id, assetId, kind }], dans l'ordre d'ajout, partagées avec le Générateur de vidéos (voir lib/useAttachments.js).
   // Pas de plafond à l'ajout : les vidéos jointes servent à Suite et Modifier même avec Happy Wan, et l'excédent est « non utilisé ».
-  const { att, attached, ref, lost, lostCited, attach, detach, purge, clear: clearAtt } = useAttachments({
+  const { att, attached, ref, limits, lost, lostCited, attach, detach, purge, replace, clear: clearAtt } = useAttachments({
     pool, adopt, caps, toast, modelName: vmodel.name,
     texts: video ? s.plans.map((p) => p.text) : [itext],
     onTexts: (fn) => (video ? s.plans.forEach((p, i) => s.patch(i, { text: fn(p.text) })) : setItext(fn)),
@@ -306,6 +311,16 @@ export default function Cinema() {
   const long = promptMax ? (limit.over ? `${fr(limit.length)} caractères envoyés : ce modèle en accepte ${fr(promptMax)} au plus.` : null)
     : text.length > 600 ? `${fr(text.length)} caractères` : null
   const tooLong = limit.over // l'API le refuserait : le bouton s'éteint
+  // « Créer les références avec l’IA » (voir lib/useRefsAI.js) : propose les références du plan, crée leurs images et les joint. La
+  // session change avec l'outil ouvert et chaque vidéo à refaire : une image demandée avant n'est pas jointe ensuite.
+  const castLimit = (after) => {
+    const l = promptLimit(vmodel, { plans: s.plans.map((p, i) => ({ text: ref.texts[i] ?? p.text })), style: look?.id, brandStyle: styled ? style : undefined, references: ref.references })
+    return { max: l.max, over: l.max != null && l.length + after.length - s.current.text.length > l.max }
+  }
+  const ai = useRefsAI({
+    text: s.current.text, setText: (t) => s.patch(s.active, { text: t }), model: vmodel, ratio: s.ratios ? s.ratio : undefined,
+    attached, attach, detach, replace, limits, limit: castLimit, hasIn, session: `${tool}|${refsRun}`, toast,
+  })
   const blocked = emptyPlan >= 0 || needsStart || needsClip || missing.length > 0 || tooLong || Boolean(stale)
 
   const generate = async () => {
@@ -509,7 +524,9 @@ export default function Cinema() {
               )}
               {look && <StyleChip style={look} onOpen={() => setPicking('styles')} onClear={() => setStyleId(null)} />}
             </>}
-          />
+          >
+            {features.refsai && apiEnabled && caps.references && <RefsAI ai={ai} />}
+          </RefsSection>
         </Section>
       )}
 

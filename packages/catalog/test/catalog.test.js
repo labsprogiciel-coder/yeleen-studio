@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { IMAGE_MODELS, VIDEO_MODELS, AUDIO_MODELS, imageCost, videoCost, voiceCost, toJetons, findModel } from '../src/models.js'
+import * as cat from '../src/models.js'
+import * as text from '../src/text.js'
 
 test('toJetons applique la marge ×2 et un plancher de 0,1', () => {
   assert.equal(toJetons(0), 0.1)
@@ -274,4 +276,17 @@ test('images Higgsfield : Soul Cinema et Soul Standard, sur le modèle de Soul 2
   for (const id of ['soul-2', 'soul-cinema']) assert.deepEqual(['720p', '1080p'].map((r) => imageCost(IMAGE_MODELS.find((x) => x.id === id), r, 1)), [0.1, 0.2], id)
   assert.deepEqual(['720p', '1080p'].map((r) => imageCost(IMAGE_MODELS.find((x) => x.id === 'soul-standard'), r, 1)), [3.4, 6.8])
   assert.match(priceLabel(IMAGE_MODELS.find((m) => m.id === 'soul-standard')), /^≈ 3,4 cauris \/ image$/)
+})
+
+test('références créées par l’IA : Nano Banana 2 en 1K à 2,9 cauris, 6 au plus, scénario aussi long qu’un texte Happy Wan', () => {
+  assert.equal(cat.REF_MODEL, 'nano-banana-2')
+  assert.equal(cat.REF_RES, '1K')
+  assert.equal(cat.MAX_REFS, 6)
+  assert.equal(cat.REF_COST, 2.9)
+  assert.equal(cat.REF_COST, imageCost(findModel(IMAGE_MODELS, 'nano-banana-2'), '1K', 1))
+  assert.ok(IMAGE_MODELS.some((m) => m.id === cat.REF_MODEL)) // pas le premier de la liste par défaut
+  assert.deepEqual(text.REFS_CHARS, { min: 20, max: 25000 })
+  assert.equal(text.REFS_CHARS.max, findModel(VIDEO_MODELS, 'happy-wan').caps.promptMax)
+  assert.equal(cat.REFS_CHARS, text.REFS_CHARS) // le même objet, par les deux chemins d'import
+  assert.equal(cat.REF_IMAGE_RULES, 'Personnes fictives. Aucun texte, lettre, logo, drapeau ni insigne dans l’image.')
 })

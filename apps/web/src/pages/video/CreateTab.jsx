@@ -16,6 +16,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import RefsSection from '../../components/RefsSection.jsx'
 import useAttachments from '../../lib/useAttachments.js'
 import { acceptFor, keptText, lostCitedText, orphanText, slotNote, strayText } from '../../lib/attachments.js'
+import RefsAI from '../../components/RefsAI.jsx'
+import useRefsAI from '../../lib/useRefsAI.js'
+import { features } from '../../lib/features.js'
+import { apiEnabled } from '../../lib/api.js'
+import { useBrand } from '../../lib/brand.jsx'
+import { promptLimit } from '../../lib/promptLimit.js'
 
 const g = (i) => gradient(i, 'video')
 const SLOT_SUB = { start: 'Votre image de départ', end: 'Votre image de fin', audio: 'Votre piste audio' } // sous « Image 4 » dans le menu « @ »
@@ -89,6 +95,17 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
     ...cited.map((x) => ({ key: `slot-${x.slot}`, token: x.token, label: x.token, sub: SLOT_SUB[x.slot] })),
   ]
   const note = slotNote(caps, slotFiles, refs.attached, refs.lost)
+  // « Créer les références avec l’IA » (voir lib/useRefsAI.js) : le hook vit ici, avec les pièces jointes, pour suivre les images
+  // même quand le modèle choisi n'a plus de références (elles sont alors jointes et gardées cachées).
+  const { brand: kit, style: brandStyle } = useBrand()
+  const castLimit = (after) => { // même compte que Générer : le texte envoyé, style et style de la marque compris
+    const l = promptLimit(model, { plans: s.plans.map((p, i) => ({ text: refs.ref.texts[i] ?? p.text })), style: styleId ?? undefined, brandStyle: kit.apply && brandStyle ? brandStyle : undefined, references: refs.ref.references })
+    return { max: l.max, over: l.max != null && l.length + after.length - s.current.text.length > l.max }
+  }
+  const ai = useRefsAI({
+    text: s.current.text, setText: (text) => s.patch(s.active, { text }), model, ratio: s.ratios ? s.ratio : undefined,
+    attached: refs.attached, attach: refs.attach, detach: refs.detach, replace: refs.replace, limits: refs.limits, limit: castLimit, toast,
+  })
   const wasRef = useRef(refMode)
   useEffect(() => { // passage à un modèle sans références : les pièces jointes sont gardées, on le dit une fois
     if (wasRef.current && !refMode) { const t = keptText(refs.att, caps); if (t) toast(t) }
@@ -170,7 +187,9 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
             onAdd={refs.attach} accept={acceptFor(caps)} taken={refs.att.map((x) => x.assetId)}
             onCite={(token) => area.current?.insertAt(token)} onRemove={refs.detach}
             notes={note && <p className="ep-refinfo">{note}</p>}
-          />
+          >
+            {features.refsai && apiEnabled && <RefsAI ai={ai} />}
+          </RefsSection>
         )}
         {mode !== 'edit' && caps.elements && (
           <AddMedia

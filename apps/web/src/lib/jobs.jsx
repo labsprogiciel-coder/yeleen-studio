@@ -173,7 +173,7 @@ function reducer(state, action) {
       if (j.live) {
         // Réel : annulée en file = remboursée en entier ; déjà en cours chez le fournisseur = facturée. C'est le serveur qui le dit :
         // tant qu'il n'a pas répondu (`cancelPending`), la carte n'annonce ni remboursement ni facturation (voir `sendCancel`).
-        const jobs = state.jobs.map((x) => (x.id === j.id ? { ...x, status: 'CANCELED', finishedAt: action.now, refund: 0, cancelPending: true, canceledBy: 'user', canceledFrom: j.status, logs: x.logs.concat({ msg: 'Annulé par l’utilisateur' }) } : x))
+        const jobs = state.jobs.map((x) => (x.id === j.id ? { ...x, status: 'CANCELED', finishedAt: action.now, refund: 0, cancelPending: true, canceledBy: 'user', canceledFrom: j.status, cancelQueued: action.queued || undefined, logs: x.logs.concat({ msg: 'Annulé par l’utilisateur' }) } : x))
         return { ...state, jobs, message: `${j.title} : arrêt demandé.` }
       }
       // En file : tout est remboursé. En cours : seule la part non consommée l'est.
@@ -318,7 +318,7 @@ export function JobsProvider({ children }) {
 
   // Arrêt d'une génération réelle : la carte n'annonce un remboursement (ou son absence) qu'avec la réponse du serveur. Sans réponse
   // (panne, coupure), rien n'a été arrêté ni rendu : la génération reprend son état et son suivi. Rend `false` si elle continue.
-  const sendCancel = useCallback((id, remoteId) => api.cancelJob(remoteId)
+  const sendCancel = useCallback((id, remoteId, queued = false) => api.cancelJob(remoteId, { queued })
     .then((r) => {
       const j = ref.current.jobs.find((x) => x.id === id)
       const stopped = !r?.status || r.status === 'CANCELED'
@@ -380,7 +380,8 @@ export function JobsProvider({ children }) {
           }
           dispatch({ type: 'REMOTE', id: job.id, balance: r.balance, patch: { ...patch, logs: [{ msg: 'Demande acceptée' }] } })
           // Annulée pendant l'envoi : on prévient le serveur dès qu'il a un identifiant.
-          if (ref.current.jobs.find((j) => j.id === job.id)?.status === 'CANCELED') sendCancel(job.id, r.jobId)
+          const cur = ref.current.jobs.find((j) => j.id === job.id)
+          if (cur?.status === 'CANCELED') sendCancel(job.id, r.jobId, cur.cancelQueued === true)
           return true
         })
         .catch((e) => { guard.current.drop(key, result); failLive(job.id, e); return false })
@@ -461,11 +462,12 @@ export function JobsProvider({ children }) {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', wake) }
   }, [liveActive])
 
-  const cancel = useCallback((id) => {
+  // `queued` : n'arrêter que si elle attend encore (« Arrêter les images en attente ») ; déjà commencée, elle continue.
+  const cancel = useCallback((id, { queued = false } = {}) => {
     const j = ref.current.jobs.find((x) => x.id === id)
-    dispatch({ type: 'CANCEL', id, now: Date.now() })
+    dispatch({ type: 'CANCEL', id, now: Date.now(), queued })
     // Encore en cours d'envoi (pas d'identifiant) : `submit` prévient le serveur dès qu'il en a un.
-    return j?.live && j.remoteId ? sendCancel(id, j.remoteId) : Promise.resolve(true)
+    return j?.live && j.remoteId ? sendCancel(id, j.remoteId, queued) : Promise.resolve(true)
   }, [sendCancel])
 
   const value = useMemo(() => ({

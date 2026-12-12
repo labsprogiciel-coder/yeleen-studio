@@ -26,3 +26,12 @@ export const sentVideoText = (model, req) => (model.id === 'happy-wan' ? citeHap
 
 /** « Améliorer » (POST /enhance) : longueur du texte accepté, espaces de début et de fin retirés. */
 export const ENHANCE_CHARS = { min: 3, max: 2000 }
+
+/**
+ * « Créer les références avec l’IA » (POST /enhance, `kind: 'refs'`) : longueur du scénario lu, distincte d'« Améliorer ». Le maximum
+ * est celui d'un texte Happy Wan (`caps.promptMax`), le modèle à références au texte le plus long.
+ */
+export const REFS_CHARS = { min: 20, max: 25000 }
+
+/** Règles redites à la fin de chaque image de référence, même si l'utilisateur a modifié sa description. */
+export const REF_IMAGE_RULES = 'Personnes fictives. Aucun texte, lettre, logo, drapeau ni insigne dans l’image.'

@@ -1,13 +1,13 @@
-import { IMAGE_MODELS, VIDEO_MODELS, findModel } from '@studio/catalog'
+import { IMAGE_MODELS, MAX_REFS, VIDEO_MODELS, findModel } from '@studio/catalog'
 import { findEditModel } from '@studio/catalog/edit-models'
 import { findWorkflow } from '@studio/catalog/workflows'
-import { ENHANCE_CHARS } from '@studio/catalog/text'
+import { ENHANCE_CHARS, REFS_CHARS } from '@studio/catalog/text'
 
 /**
  * « Améliorer » : réécrit l'instruction d'une génération (vidéo ou image) pour le modèle choisi, ou écrit le script d'une voix off
  * à partir d'une idée (`kind: 'voice'`), précise un texte d'un modèle de la page Modèles (`kind: 'template'`) ou une retouche
- * d'image (`kind: 'edit'`, outils image), ou découpe une idée en plans pour un modèle vidéo multi-plans (`kind: 'shots'`, mode Auto),
- * par un modèle de texte chez fal
+ * d'image (`kind: 'edit'`, outils image), découpe une idée en plans pour un modèle vidéo multi-plans (`kind: 'shots'`, mode Auto),
+ * ou lit un scénario pour proposer les images de référence à créer (`kind: 'refs'`, modèles à références), par un modèle de texte chez fal
  * (point d'accès `openrouter/router`, modèle réglable par ENHANCE_MODEL). Gratuit, avec un quota par jour et par compte.
  * Les références « @mot » de l'utilisateur doivent survivre telles quelles : sans elles, la génération perdrait ses images.
  */
@@ -125,14 +125,152 @@ Règles :
 - Recopie à l'identique chaque mot commençant par @, numéro compris (« @Image 1 »).
 - Une seule instruction, 20 à 60 mots, en texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
 
+// Références créées par l'IA : la liste de ce qui doit rester identique d'un plan à l'autre, avec la consigne de chaque image. `{room}` :
+// le nombre de références au plus. Un seul texte (les modèles à références n'ont qu'un plan) : pas de numéros de plans.
+export const SYSTEM_REFS = `Tu prépares les images de référence d'un film court généré par IA, à partir de son scénario.
+Règles :
+- Liste uniquement ce qui doit rester identique d'un plan à l'autre : personnages qui apparaissent, lieux, objets importants. Au plus {room} références, les plus importantes d'abord. Ignore ce qui est déjà joint.
+- Personnages : toujours des personnes fictives. Si le scénario nomme une personne réelle ou célèbre (artiste, sportif, homme politique…), ne la propose pas : mets-la dans "skipped" avec "reason": "real_person".
+- Consigne d'image ("prompt"), dans la langue de l'utilisateur, 40 à 120 mots, une seule image :
+  personnage : en pied, de face, debout, bras le long du corps, fond gris neutre uni, lumière douce ; âge, morphologie, coiffure, vêtements, couleurs.
+  lieu : le lieu vide, sans personne, plan large, au moment de la journée du scénario.
+  objet : l'objet seul, centré, sur fond neutre.
+- Jamais de texte, de lettres, de chiffres, de logo, de marque, de drapeau, d'insigne ni d'uniforme officiel dans l'image. Rien de sexuel, rien de violent.
+- "look" : une ligne commune à toutes les images (époque, lumière, rendu), tirée du scénario.
+- "describe" : une phrase dans la langue du scénario qui présente la référence pour le modèle vidéo et commence par [[ref]] (remplacé par le numéro de l'image), par exemple "[[ref]] : Awa, la vendeuse de beignets, 50 ans, pagne bleu."
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"look": "…", "refs": [{"kind": "character|place|object", "name": "…", "role": "…", "prompt": "…", "describe": "…"}], "skipped": [{"name": "…", "reason": "real_person"}]}`
+
+export const REFS_TIMEOUT = 60_000 // ms : un scénario de 25 000 caractères et 2 500 jetons en sortie dépassent parfois les 30 s d'un appel direct
+export const REF_KINDS = ['character', 'place', 'object']
+export const MAX_EXISTING = 20 // noms déjà joints envoyés au modèle de texte, 60 caractères chacun
+export const MAX_SKIPPED = 10
+
+/** Le modèle vidéo à références visé par une proposition (identifiant exact), ou null. */
+export function refsModel(modelId) {
+  const m = VIDEO_MODELS.find((x) => x.id === modelId)
+  return m?.caps?.references ? m : null
+}
+
+const count = (v) => Math.min(50, Math.max(0, Math.trunc(Number(v)) || 0))
+/** Pièces déjà jointes, déclarées par l'application : entiers de 0 à 50. */
+export const refsHave = (have) => ({ images: count(have?.images), audios: count(have?.audios) })
+
+/** Références à proposer au plus : MAX_REFS, et la place d'images qui reste au modèle. */
+export const refsRoom = (model, have) => Math.max(0, Math.min(MAX_REFS, model.caps.references.images - have.images))
+
+/** Une ligne : caractères de contrôle et invisibles retirés, espaces resserrés. */
+const line = (v) => (typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').replace(/\s+/g, ' ').trim() : '')
+/** Sans « @ » : un nom, un rôle ou une ligne citée ne doit viser aucune autre pièce jointe (« @Awa » devient « Awa »). */
+const plain = (v) => v.replace(/@/g, ' ').replace(/\s+/g, ' ').trim()
+/** Consigne d'image : les références « @mot » retirées en entier (une image n'a pas de références). */
+const noRefs = (v) => plain(v.replace(TOKEN, ' ')).replace(/\s+([,.;])/g, '$1')
+/** Numéros de pièces jointes, avec ou sans « @ » : Happy Wan lit « Image 1 » en clair comme une citation (`citeHappyWan`). */
+const PIECE = /@?(?<![\p{L}\p{N}])(?:Image|Vidéo|Video|Audio) ?\d+(?!\d)/giu
+/** Nom, rôle, phrase citée, ambiance : sans « @ » ni numéro de pièce jointe, qui viserait une autre pièce (« le fils de @Image 1 »). */
+const said = (v) => plain(v.replace(PIECE, ' ')).replace(/\s+([,.;])/g, '$1')
+/** Clé de comparaison d'un nom : sans casse, sans accents, apostrophes unifiées. */
+const fold = (v) => String(v).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim()
+const escape = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** `text` cite-t-il `name` en mots entiers (« Ali » ne se lit pas dans « réaliste ») ? */
+const cites = (text, name) => new RegExp(`(^|[^\\p{L}\\p{N}])${escape(fold(name))}(?![\\p{L}\\p{N}])`, 'u').test(fold(text))
+
+/**
+ * Noms des pièces déjà jointes (texte de l'utilisateur, envoyé au modèle de texte) : chaînes seulement, sans le préfixe « Référence · »
+ * de nos images créées, sans « @ », 60 caractères au plus, sans doublon (casse et accents compris), MAX_EXISTING au plus.
+ */
+export function cleanExisting(list) {
+  if (!Array.isArray(list)) return []
+  const out = []
+  const seen = new Set()
+  for (const v of list) {
+    const name = plain(line(v).replace(/^Référence\s*·\s*/iu, '')).slice(0, 60).trim()
+    if (!name || seen.has(fold(name))) continue
+    seen.add(fold(name))
+    out.push(name)
+    if (out.length === MAX_EXISTING) break
+  }
+  return out
+}
+
+/** Liste blanche de l'essai (`REFS_ALLOW`) : identifiants séparés par des virgules, « * » pour tous ; les administrateurs passent toujours. */
+export function refsAllowed(allow, uid, admin = false) {
+  if (admin) return true
+  const list = String(allow ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+  return list.includes('*') || (typeof uid === 'string' && list.includes(uid))
+}
+
+/**
+ * Proposition tirée de la réponse : l'objet JSON (même entouré de texte ou de ```). Chaque référence : `kind` connu, `name` de 1 à 40
+ * caractères, `role` de 80 au plus, `prompt` de 20 à 1200 sans « @mot », `describe` de 200 au plus avec [[ref]] (sinon construit) ;
+ * ni « @ » ni numéro de pièce jointe (« Image 1 ») dans le nom, le rôle, `describe` et `look`.
+ * Écartées : celles qui citent une personne de `skipped`, les noms en double et ceux de `existing` (casse et accents compris).
+ * `look` qui cite une personne de `skipped` : vidé.
+ * Au plus `room` (et MAX_REFS). Rend null si la réponse est coupée (`partial`) ou illisible ; rien trouvé n'est pas un échec.
+ */
+export function parseRefs(output, { room = MAX_REFS, existing = [], partial = false } = {}) {
+  if (partial) return null
+  const raw = String(output ?? '')
+  const start = raw.indexOf('{')
+  const end = raw.lastIndexOf('}')
+  if (start < 0 || end < start) return null
+  let data
+  try { data = JSON.parse(raw.slice(start, end + 1)) } catch { return null }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+  const skipped = []
+  for (const x of Array.isArray(data.skipped) ? data.skipped : []) {
+    const name = plain(line(x?.name)).slice(0, 60).trim()
+    if (!name || x?.reason !== 'real_person' || skipped.some((y) => fold(y.name) === fold(name))) continue
+    skipped.push({ name, reason: 'real_person' })
+    if (skipped.length === MAX_SKIPPED) break
+  }
+  const seen = new Set(existing.map(fold))
+  const refs = []
+  const max = Math.max(0, Math.min(MAX_REFS, room))
+  for (const r of Array.isArray(data.refs) ? data.refs : []) {
+    if (refs.length >= max) break
+    if (!REF_KINDS.includes(r?.kind)) continue
+    const name = said(line(r.name))
+    if (!name || name.length > 40 || seen.has(fold(name))) continue
+    const role = said(line(r.role)).slice(0, 80).trim()
+    const prompt = noRefs(line(typeof r.prompt === 'string' ? cleanOutput(r.prompt, '') ?? '' : '')) // '' : les « @mots » du scénario ne reviennent pas
+    if (prompt.length < 20 || prompt.length > 1200) continue
+    const given = said(line(r.describe))
+    const describe = given.includes('[[ref]]') && given.length <= 200 ? given : `[[ref]] : ${name}${role ? `, ${role.replace(/[.\s]+$/, '')}` : ''}.`.slice(0, 200)
+    if (skipped.some((s) => cites(`${name}\n${prompt}\n${describe}`, s.name))) continue // « un chanteur qui ressemble à … »
+    seen.add(fold(name))
+    refs.push({ kind: r.kind, name, role, prompt, describe })
+  }
+  if (!refs.length && !skipped.length) return { refs: [], look: '', skipped: [] }
+  let look = said(line(data.look))
+  if (look.length > 200) look = look.slice(0, look.lastIndexOf(' ', 200) > 0 ? look.lastIndexOf(' ', 200) : 200).trim()
+  if (skipped.some((s) => cites(look, s.name))) look = '' // l'ambiance part avec chaque image : jamais le nom d'une personne écartée
+  return { refs, look, skipped }
+}
+
 /** Le champ texte d'un workflow que « Améliorer » peut préciser, ou null (inconnu, pas un texte, ou `enhance: false`). */
 export function templateField(workflowId, key) {
   const f = findWorkflow(workflowId)?.inputs.find((x) => x.key === key)
   return f && f.type === 'text' && f.enhance !== false ? f : null
 }
 
-/** Entrée du point d'accès fal : réécrire `text` (vidéo, image), en tirer un script de voix off (voice) ou des plans (shots), ou préciser le texte d'un modèle (template). */
-export function enhanceInput({ text, kind, modelId, language, workflowId, field }, model = ENHANCE_MODEL) {
+/**
+ * Entrée du point d'accès fal : réécrire `text` (vidéo, image), en tirer un script de voix off (voice), des plans (shots) ou les
+ * références à créer (refs : `room` places au plus, `existing` noms déjà joints), ou préciser le texte d'un modèle (template).
+ */
+export function enhanceInput({ text, kind, modelId, language, workflowId, field, room, existing = [] }, model = ENHANCE_MODEL) {
+  if (kind === 'refs') {
+    const m = refsModel(modelId)
+    if (!m) return null
+    const n = Math.max(1, Math.min(MAX_REFS, room ?? m.caps.references.images))
+    return {
+      model,
+      system_prompt: SYSTEM_REFS.replace('{room}', String(n)),
+      prompt: `Modèle vidéo ${m.name}. Au plus ${n} références à proposer.\nDéjà jointes (à ignorer) : ${existing.length ? existing.join(', ') : 'aucune'}.\nScénario :\n${text}`,
+      temperature: 0.4,
+      max_tokens: 2500,
+    }
+  }
   if (kind === 'shots') {
     const m = shotModel(modelId)
     if (!m) return null

@@ -17,6 +17,11 @@
   // FAL_KEY est un secret : `wrangler secret put FAL_KEY` ou le tableau de bord, jamais ici.
   // « Améliorer » (texte réécrit par fal, openrouter/router) : MAX_ENHANCE_PER_DAY (30 par défaut, par compte) et ENHANCE_MODEL
   // (google/gemini-2.5-flash par défaut), à régler dans le tableau de bord si besoin ; la clé est FAL_KEY.
+  // « Créer les références avec l’IA » (même appel, kind: 'refs') : MAX_REFS_PER_DAY (10 propositions par jour et par compte par
+  // défaut, distinct de MAX_ENHANCE_PER_DAY) et MAX_REFS_FAILURES_PER_DAY (5 échecs par jour par défaut : un échec rend la proposition,
+  // mais fal l'a facturé ; au-delà, 429 daily_failures sans appel). REFS_ALLOW : comptes de l'essai, identifiants `user_…` séparés par
+  // des virgules, « * » pour tout le monde ; vide ou absente (défaut) : les administrateurs (ADMIN_USER_IDS) seulement, 403 pour les
+  // autres. Comme ADMIN_USER_IDS, à régler dans le tableau de bord, jamais ici (elle serait dans git et l'emporterait sur le tableau de bord).
   // Sentry : secret SENTRY_DSN (sans lui, rien n'est envoyé), variable SENTRY_RELEASE facultative (version affichée dans Sentry).
   // Recharges (paygate) : PAYGATE_URL (variable), PAYGATE_KEY et PAYGATE_WEBHOOK_SECRET (secrets), TOPUP_COUNTRIES (« BF » par défaut).
   "vars": { "ENV": "production", "ALLOWED_ORIGINS": "https://qreativ.app,https://www.qreativ.app,https://yeleen-studio.labsprogiciel.workers.dev",
