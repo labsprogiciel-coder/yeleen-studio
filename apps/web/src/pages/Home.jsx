@@ -5,6 +5,7 @@ import useDocumentTitle from '../lib/useDocumentTitle.js'
 import useHashScroll from '../lib/useHashScroll.js'
 import { HomeHeader, SkipLink } from '../components/Headers.jsx'
 import SiteFooter from '../components/SiteFooter.jsx'
+import OriginalsSection from '../components/originals/OriginalsSection.jsx'
 import Cauri, { Amount } from '../components/Cauri.jsx'
 import { useAuthState } from '../lib/auth.jsx'
 import { RechargeButton } from '../lib/rechargeDialog.jsx'
@@ -14,10 +15,11 @@ import { OPERATORS, operatorsText, topupOperators } from '../lib/topups.js'
 import { CENTER, PACK_INFO, PERKS, SKELETON, allTemplatesLabel, carouselCards, cauris, costRows, faq, fcfa, masonry, mosaicColumns, nearestIndex, needLine, perCauri, ratioHeight, templateBatch, usage, welcomeText } from '../lib/landing.js'
 import { categoryLabel, loadTemplates, templateCost } from '../lib/templates.js'
 import { needsShort } from '../lib/templateRun.js'
-import { PROMPT_MAX, cleanPrompt, startLink } from '../lib/promptLink.js'
-import { track } from '../lib/posthog.js'
+import { PROMPT_MAX, cleanPrompt } from '../lib/promptLink.js'
+import { sendIdea } from '../lib/landingPrompt.js'
 import '../styles/public.css'
 import '../styles/home.css'
+import '../styles/originals.css'
 
 // Crédit offert à l'inscription : à régler sur WELCOME_JETONS côté API (0 par défaut). Tant qu'il est à 0, la page n'en parle pas.
 const WELCOME = Number(import.meta.env?.VITE_WELCOME_CAURIS) || 0
@@ -242,8 +244,7 @@ export default function Home() {
     const text = cleanPrompt(idea)
     if (!text) return navigate(start)
     const mode = pick ?? shownMode()
-    track('landing_prompt', { mode, length: text.length }) // jamais le texte lui-même
-    navigate(startLink(text, mode, signedIn))
+    sendIdea(navigate, text, mode, signedIn) // mesure sans le texte, puis le studio
   }
   const create = (e) => { e.preventDefault(); go() }
   // Le prix du modèle au centre, le même que dans le studio ; caché une fois le mode choisi (il ne dirait plus le bon prix).
@@ -355,6 +356,8 @@ export default function Home() {
             <p className="hx-note">{GIFT ? `${GIFT} pour vos premières créations. ` : ''}Compte gratuit, sans abonnement.</p>
           </div>
         </section>
+
+        <OriginalsSection />
 
         <section id="modeles" className="sec" aria-labelledby="mod-title">
           <div className="wrap sec-in">
