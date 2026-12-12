@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { SERIES, episodesLabel, playable, serieById, tagLabel, tileSizes } from '../src/components/originals/series.js'
+import { SERIES, episodesLabel, playable, serieById, shortLabel, tagLabel, wrapIndex } from '../src/components/originals/series.js'
 
 const pub = (p) => new URL(`../public${p}`, import.meta.url)
 
@@ -42,19 +42,28 @@ test('médias : chaque fichier cité existe dans public/', () => {
 
 test('libellés : nombre d’épisodes regardables, pastille, recherche par identifiant', () => {
   const g = serieById('la-guerriere')
-  assert.equal(episodesLabel(g), '1 épisode')
-  assert.equal(tagLabel(g), 'Nouveau · 1 épisode')
+  assert.equal(episodesLabel(g), '3 épisodes')
+  assert.equal(tagLabel(g), 'Nouveau · 3 épisodes')
+  assert.equal(episodesLabel(serieById('la-vague')), '1 épisode')
   assert.equal(episodesLabel({ episodes: [{ src: 'a' }, { src: 'b' }] }), '2 épisodes')
   assert.equal(tagLabel({ status: 'soon', tag: 'x', episodes: [{ n: 1, soon: true }] }), 'Bientôt')
+  assert.equal(shortLabel(g), '3 épisodes')
+  assert.equal(shortLabel(serieById('la-vague')), '1 épisode')
+  assert.equal(shortLabel({ status: 'soon', episodes: [{ n: 1, soon: true }] }), 'Bientôt')
+  assert.equal(shortLabel({ status: 'live', episodes: [{ n: 1, soon: true }] }), 'Bientôt')
   assert.equal(serieById('inconnue'), null)
 })
 
-test('mosaïque : une tuile par série, deux séries en deux grandes tuiles', () => {
-  assert.deepEqual(tileSizes(0), [])
-  assert.deepEqual(tileSizes(1), ['f'])
-  assert.deepEqual(tileSizes(2), ['l', 'l'])
-  assert.deepEqual(tileSizes(3), ['l', 'w', 'w'])
-  assert.deepEqual(tileSizes(4), ['l', 'w', 's', 's'])
-  assert.equal(tileSizes(6).length, 6)
-  assert.equal(tileSizes(SERIES.length).length, SERIES.length)
+test('vitrine : série précédente et suivante en boucle', () => {
+  assert.equal(wrapIndex(0, 2), 0)
+  assert.equal(wrapIndex(2, 2), 0)
+  assert.equal(wrapIndex(-1, 2), 1)
+  assert.equal(wrapIndex(-1, 3), 2)
+  assert.equal(wrapIndex(7, 3), 1)
+  assert.equal(wrapIndex(5, 1), 0)
+  assert.equal(wrapIndex(1, 0), 0)
+})
+
+test('La Guerrière : trois épisodes à regarder, dans l’ordre', () => {
+  assert.deepEqual(playable(serieById('la-guerriere')).map((e) => e.title), ['La Tempête', 'La Fuite', 'La Colonne'])
 })

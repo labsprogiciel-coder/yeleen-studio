@@ -12,7 +12,7 @@ import { RechargeButton } from '../lib/rechargeDialog.jsx'
 import useEdgeFade from '../lib/useEdgeFade.js'
 import { PROMPT_MAX } from '../lib/promptLink.js'
 import { heroMode, sendIdea } from '../lib/landingPrompt.js'
-import { SERIES, episodesLabel, playable } from './originals/series.js'
+import { SERIES, shortLabel } from './originals/series.js'
 import lockup from '../assets/brand/qreativ-lockup-horizontal-reversed.svg'
 import mark from '../assets/brand/qreativ-mark-reversed.svg'
 import '../styles/chrome.css'
@@ -119,8 +119,6 @@ function LandingAccount() {
 // :focus-visible inconnu (Safari < 15.4) : matches() lèverait une erreur.
 const focusVisible = (el) => { try { return el.matches(':focus-visible') } catch { return false } }
 const SECTIONS = [['#modeles', 'Modèles'], ['#comment', 'Comment ça marche'], ['#tarifs', 'Tarifs'], ['#faq', 'Questions']]
-// Épisodes que l'on peut regarder, comme la section ; « Bientôt » sinon.
-const episodes = (s) => (s.status === 'live' && playable(s).length ? episodesLabel(s) : 'Bientôt')
 
 /**
  * Sections de la page, dans une pastille Plum : une capsule claire glisse sous le lien survolé ou focalisé (position mesurée).
@@ -207,7 +205,7 @@ function LandingNav() {
               <li key={s.id}>
                 <a className="ld-serie" href="#originals" data-serie={s.id} onClick={() => pick(s.id)}>
                   <img src={s.thumb} alt="" width="76" height="52" loading="lazy" />
-                  <span><b>{s.title}</b><small>{episodes(s)}</small></span>
+                  <span><b>{s.title}</b><small>{shortLabel(s)}</small></span>
                 </a>
               </li>
             ))}

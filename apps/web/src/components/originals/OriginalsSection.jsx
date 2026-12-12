@@ -3,41 +3,43 @@ import { Link } from 'react-router-dom'
 import { useAuthState } from '../../lib/auth.jsx'
 import { startLink } from '../../lib/promptLink.js'
 import { track } from '../../lib/posthog.js'
-import { SERIES, playable, serieById, tileSizes } from './series.js'
-import SerieTile from './SerieTile.jsx'
+import { SERIES, playable, serieById } from './series.js'
+import Showcase from './Showcase.jsx'
 import OriginalsViewer from './OriginalsViewer.jsx'
 import { ArrowIcon, STARTER } from './shared.jsx'
 
-const SIZES = tileSizes(SERIES.length)
 const MAKING = [
   { src: '/originals/making/planche-guerriere.webp', w: 800, h: 340, alt: 'Planche de personnage : la guerrière, de face, de dos et en gros plan' },
   { src: '/originals/making/planche-eclaireur.webp', w: 800, h: 446, alt: 'Planche de personnage : l’éclaireur, sous plusieurs angles, avec sa machette' },
 ]
 const FINAL = { src: '/originals/making/plan-final.webp', w: 800, h: 450, alt: 'Plan final : la guerrière agenouillée sous l’orage, devant le chef et ses archers' }
 
-/** Élément encore là et visible, qui peut reprendre le focus. */
-const focusable = (el) => Boolean(el?.isConnected && el !== document.body && el.getClientRects().length)
+/** Élément encore là et visible, qui peut reprendre le focus. La liste de l'en-tête refermée compte comme cachée, même
+ *  pendant son fondu de sortie : le focus rendu à l'un de ses liens la rouvrirait. */
+const focusable = (el) => Boolean(el?.isConnected && el !== document.body && el.getClientRects().length && !el.closest('.ld-nlw:not(.open) .ld-panel'))
 
 /**
- * Qreativ Originals : les séries faites avec le studio, en mosaïque (tailles selon leur nombre, series.js), comment on les a
- * faites, et l'appel à créer son épisode. Une tuile, ou l'événement `qreativ:open-serie` (detail.id, envoyé par l'en-tête),
- * ouvre la fenêtre de lecture.
+ * Qreativ Originals : les séries faites avec le studio, montrées une à la fois dans une vitrine (Showcase : onglets, scène avec
+ * bande-annonce, épisodes), comment on les a faites, et l'appel à créer son épisode. Le bouton « Regarder », une carte d'épisode,
+ * ou l'événement `qreativ:open-serie` (detail.id, envoyé par l'en-tête) ouvre la fenêtre de lecture ; l'événement amène aussi la
+ * vitrine sur cette série, comme le choix d'une autre série dans la fenêtre.
  */
 export default function OriginalsSection() {
   const { signedIn } = useAuthState()
   // Même chemin que la barre de l'accueil : le studio avec l'idée en mode vidéo, ou l'inscription qui y ramène.
   const create = startLink(STARTER, 'video', signedIn)
+  const [cur, setCur] = useState(SERIES[0].id) // série montrée par la vitrine
   const [open, setOpen] = useState(null) // { id, n }
   const opener = useRef(null)
-  const tiles = useRef(new Map())
-  const lastId = useRef(null)
+  const main = useRef(null) // bouton « Regarder » de la vitrine
 
   const show = useCallback((id, n, from, via) => {
     const s = serieById(id)
+    if (!s) return
+    setCur(id)
     const ep = playable(s)[0]
     if (!ep) return
     opener.current = opener.current ?? from // déjà ouverte : garder le premier
-    lastId.current = id
     setOpen({ id, n: n ?? ep.n })
     track('originals_open', { serie: id, via })
   }, [])
@@ -48,13 +50,14 @@ export default function OriginalsSection() {
     return () => window.removeEventListener('qreativ:open-serie', onEvent)
   }, [show])
 
-  // Fermée : le focus revient à qui l'a ouverte, sinon à la tuile de la dernière série vue (sans faire défiler la page).
-  // Un lien de la liste refermée de l'en-tête (cachée) refuse le focus : la tuile le reprend.
+  // Fermée : le focus revient à qui l'a ouverte, sinon au bouton « Regarder » de la vitrine, restée sur la dernière série vue
+  // (sans faire défiler la page). Un lien de la liste refermée de l'en-tête (cachée), ou une carte d'épisode d'une autre série,
+  // refuse le focus : le bouton le reprend.
   const onClosed = useCallback(() => {
     const el = opener.current
     opener.current = null
     if (focusable(el)) el.focus({ preventScroll: true })
-    if (!focusable(el) || document.activeElement !== el) tiles.current.get(lastId.current)?.focus({ preventScroll: true })
+    if (!focusable(el) || document.activeElement !== el) main.current?.focus({ preventScroll: true })
   }, [])
 
   const serie = open && serieById(open.id)
@@ -67,14 +70,8 @@ export default function OriginalsSection() {
           <p>Pas de tournage, pas d’équipe. Des personnages dessinés une fois, puis des épisodes de 45 secondes, son compris.</p>
         </div>
 
-        <ul className="ob" role="list">
-          {SERIES.map((s, i) => (
-            <li key={s.id} className={`ob-${SIZES[i]}`}>
-              <SerieTile serie={s} onOpen={(id, n, el) => show(id, n, el, 'tile')}
-                tileRef={(el) => { if (el) tiles.current.set(s.id, el); else tiles.current.delete(s.id) }} />
-            </li>
-          ))}
-        </ul>
+        <Showcase id={cur} onPick={setCur} busy={Boolean(open)} mainRef={main}
+          onOpen={(n, el, via) => show(cur, n, el, via)} />
 
         <div className="ob-more">
           <div className="ob-mk">
@@ -99,7 +96,7 @@ export default function OriginalsSection() {
       {serie && (
         <OriginalsViewer serie={serie} n={open.n} create={create}
           onEpisode={(n) => setOpen((o) => ({ ...o, n }))}
-          onSerie={(id) => { lastId.current = id; setOpen({ id, n: playable(serieById(id))[0].n }) }}
+          onSerie={(id) => { setCur(id); setOpen({ id, n: playable(serieById(id))[0].n }) }}
           onClose={() => setOpen(null)} onClosed={onClosed} />
       )}
     </section>

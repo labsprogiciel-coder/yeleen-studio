@@ -9,8 +9,8 @@ export const SERIES = [
     poster: '/originals/guerriere-poster.webp', thumb: '/originals/guerriere-thumb.webp', trailer: '/originals/guerriere-trailer.mp4',
     episodes: [
       { n: 1, title: 'La Tempête', src: '/originals/guerriere-ep1.mp4', thumb: '/originals/guerriere-thumb.webp', duration: 49 },
-      { n: 2, title: 'La Fuite', soon: true },
-      { n: 3, title: 'La Colonne', soon: true },
+      { n: 2, title: 'La Fuite', src: '/originals/guerriere-ep2.mp4', thumb: '/originals/guerriere-ep2-thumb.webp', duration: 49 },
+      { n: 3, title: 'La Colonne', src: '/originals/guerriere-ep3.mp4', thumb: '/originals/guerriere-ep3-thumb.webp', duration: 49 },
     ],
   },
   {
@@ -32,17 +32,11 @@ export const serieById = (id) => SERIES.find((s) => s.id === id) ?? null
 /** « 1 épisode », « 3 épisodes » : ceux que l'on peut regarder. */
 export const episodesLabel = (serie) => { const n = playable(serie).length; return `${n} épisode${n > 1 ? 's' : ''}` }
 
-/** Pastille d'une tuile : « Nouveau · 1 épisode » pour une série en ligne, sinon « Bientôt ». */
-export const tagLabel = (serie) => (serie.status === 'live' && playable(serie).length ? `${serie.tag} · ${episodesLabel(serie)}` : 'Bientôt')
+/** Libellé court (onglet de la vitrine, menu de l'en-tête) : « 3 épisodes » pour une série en ligne, sinon « Bientôt ». */
+export const shortLabel = (serie) => (serie.status === 'live' && playable(serie).length ? episodesLabel(serie) : 'Bientôt')
 
-/**
- * Taille de chaque tuile de la mosaïque (4 colonnes) selon le nombre de séries : f pleine largeur, l grande (2 × 2),
- * w large (2 × 1), s petite (1 × 1). Deux séries : deux grandes ; quatre : une grande, une large, deux petites.
- */
-export function tileSizes(n) {
-  if (n <= 0) return []
-  if (n === 1) return ['f']
-  if (n === 2) return ['l', 'l']
-  if (n === 3) return ['l', 'w', 'w']
-  return ['l', 'w', 's', 's', ...Array(n - 4).fill('s')]
-}
+/** Pastille d'une série (vitrine) : « Nouveau · 1 épisode » pour une série en ligne, sinon « Bientôt ». */
+export const tagLabel = (serie) => { const l = shortLabel(serie); return l === 'Bientôt' ? l : `${serie.tag} · ${l}` }
+
+/** Indice voisin dans une liste de n éléments, en boucle : après la dernière série, la première (et inversement). */
+export const wrapIndex = (i, n) => (n > 0 ? ((i % n) + n) % n : 0)
