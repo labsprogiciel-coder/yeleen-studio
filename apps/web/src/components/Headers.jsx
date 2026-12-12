@@ -125,12 +125,16 @@ const episodes = (s) => (s.status === 'live' && playable(s).length ? episodesLab
 /**
  * Sections de la page, dans une pastille Plum : une capsule claire glisse sous le lien survolé ou focalisé (position mesurée).
  * « Originals » ouvre la liste des séries au survol et au focus ; Échap ou la sortie la referme.
+ * Au toucher (pas de survol), un premier appui sur « Originals » ouvre la liste sans quitter la place, un second mène à la section ;
+ * un appui hors de la liste la referme.
  */
 function LandingNav() {
   const nav = useRef(null)
   const origin = useRef(null)
   const inside = useRef(false) // pointeur sur la pastille (ou sa liste)
   const shut = useRef(false) // fermée par Échap : le focus rendu au lien ne la rouvre pas
+  const wrap = useRef(null)
+  const tap = useRef(null) // appui en cours sur « Originals » : type de pointeur, et liste déjà ouverte ou non
   const [ind, setInd] = useState({ x: 0, w: 0, on: false, snap: true })
   const [open, setOpen] = useState(false)
 
@@ -157,11 +161,25 @@ function LandingNav() {
       if (e.key !== 'Escape') return
       shut.current = true
       setOpen(false)
-      if (nav.current?.querySelector('.ld-nlw')?.contains(document.activeElement)) origin.current?.focus()
+      if (wrap.current?.contains(document.activeElement)) origin.current?.focus()
     }
+    // Appui hors de la liste : fermée (Safari iOS ne donne pas le focus aux liens touchés, la sortie du focus ne suffit pas).
+    const onDown = (e) => { if (!wrap.current?.contains(e.target)) setOpen(false) }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onDown)
+    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown) }
   }, [open])
+
+  // Toucher : le premier appui ouvre la liste (sans suivre le lien), le second mène à la section. Souris et clavier : le lien, liste refermée.
+  const onOrigin = (e) => {
+    const t = tap.current
+    tap.current = null
+    if (t?.touch && !t.open) {
+      e.preventDefault()
+      shut.current = false
+      setOpen(true)
+    } else setOpen(false)
+  }
 
   const pick = (id) => {
     setOpen(false)
@@ -172,11 +190,17 @@ function LandingNav() {
     <nav className="ld-nav" ref={nav} aria-label="Sections de la page" onBlur={onBlur}
       onPointerEnter={() => { inside.current = true }} onPointerLeave={() => { inside.current = false; settle() }}>
       <span className={`ld-ind${ind.on ? ' on' : ''}${ind.snap ? ' snap' : ''}`} style={{ left: ind.x, width: ind.w }} aria-hidden="true" />
-      <div className={`ld-nlw${open ? ' open' : ''}`}
-        onPointerEnter={() => { shut.current = false; setOpen(true) }} onPointerLeave={() => setOpen(false)}
+      {/* Survol à la souris seulement (au toucher, l'appui décide). Pointeur sorti : la liste reste si le clavier y est. */}
+      <div ref={wrap} className={`ld-nlw${open ? ' open' : ''}`}
+        onPointerEnter={(e) => { if (e.pointerType !== 'touch') { shut.current = false; setOpen(true) } }}
+        onPointerLeave={(e) => {
+          const a = document.activeElement
+          if (e.pointerType !== 'touch' && !(e.currentTarget.contains(a) && focusVisible(a))) setOpen(false)
+        }}
         onFocus={() => { if (!shut.current) setOpen(true) }}
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { shut.current = false; setOpen(false) } }}>
-        <a ref={origin} className="ld-nl" href="#originals" aria-expanded={open} aria-controls="ld-series" onClick={() => setOpen(false)} {...hot}>Originals</a>
+        <a ref={origin} className="ld-nl" href="#originals" aria-expanded={open} aria-controls="ld-series"
+          onPointerDown={(e) => { tap.current = { touch: e.pointerType === 'touch', open } }} onPointerCancel={() => { tap.current = null }} onClick={onOrigin} {...hot}>Originals</a>
         <div id="ld-series" className="ld-panel">
           <ul aria-label="Séries Originals">
             {SERIES.map((s) => (
@@ -225,7 +249,7 @@ function MiniIdea({ onHold }) {
 
 /**
  * Défilement de l'accueil : `float` passé 24 px (barre flottante), `past` une fois la barre de création sortie par le haut
- * (cachée sous l'en-tête compris). IntersectionObserver, sinon mesure au défilement.
+ * (cachée sous l'en-tête compris). IntersectionObserver, et mesure à chaque défilement (regroupée par image).
  */
 function useLandingScroll() {
   const [float, setFloat] = useState(false)
@@ -240,7 +264,8 @@ function useLandingScroll() {
     const read = () => {
       raf = 0
       setFloat(window.scrollY > 24)
-      if (!io && form) setPast(form.getBoundingClientRect().bottom < 76)
+      // Toujours mesuré : un saut d'ancre entre deux positions hors de la barre ne réveille pas l'observateur.
+      if (form) setPast(form.getBoundingClientRect().bottom < 76)
     }
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(read) }
     read()

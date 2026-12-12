@@ -12,10 +12,13 @@ export default function OriginalsViewer({ serie, n, create, onEpisode, onSerie, 
   const dlg = useRef(null)
   const vid = useRef(null)
   const title = useRef(null)
+  const live = useRef(false) // monté : le nettoyage rejoué par React en développement (StrictMode) n'est pas une fermeture
+  const down = useRef(false) // appui commencé sur le fond (hors de la fenêtre)
   const ep = playable(serie).find((e) => e.n === n) ?? playable(serie)[0]
   const others = SERIES.filter((s) => s.id !== serie.id)
 
   useEffect(() => {
+    live.current = true
     const d = dlg.current
     const html = document.documentElement
     const prev = { overflow: html.style.overflow, pad: html.style.paddingRight }
@@ -25,11 +28,13 @@ export default function OriginalsViewer({ serie, n, create, onEpisode, onSerie, 
     if (!d.open) d.showModal()
     d.querySelector('.ov-x')?.focus() // sinon, sur téléphone, le focus irait au conteneur qui défile
     return () => {
+      live.current = false
       vid.current?.pause()
       if (d.open) d.close()
       html.style.overflow = prev.overflow
       html.style.paddingRight = prev.pad
-      onClosed()
+      // Effet relancé aussitôt (StrictMode) : rien n'est fermé, le focus reste dans la fenêtre.
+      queueMicrotask(() => { if (!live.current) onClosed() })
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -38,8 +43,13 @@ export default function OriginalsViewer({ serie, n, create, onEpisode, onSerie, 
   const label = `${serie.title}, épisode ${ep.n} : ${ep.title}`
 
   return (
-    <dialog ref={dlg} className="ov" aria-labelledby="ov-title" onCancel={(e) => { e.preventDefault(); onClose() }} onClose={onClose}
-      onClick={(e) => { if (e.target === dlg.current) onClose() }}>
+    // `close` arrive après coup : ignoré si la fenêtre a été rouverte entre-temps (effet rejoué en développement).
+    // Fond : fermée seulement si l'appui et le relâchement y sont (une sélection de texte tirée hors de la fenêtre ne la ferme pas).
+    <dialog ref={dlg} className="ov" aria-labelledby="ov-title" onCancel={(e) => { e.preventDefault(); onClose() }}
+      onClose={(e) => { if (!e.currentTarget.open) onClose() }}
+      onPointerDown={(e) => { down.current = e.target === dlg.current }}
+      onPointerUp={(e) => { if (e.target !== dlg.current) down.current = false }}
+      onClick={(e) => { if (down.current && e.target === dlg.current) onClose(); down.current = false }}>
       <div className="ov-m">
         <button type="button" className="ov-x" aria-label="Fermer" onClick={onClose}><CloseIcon /></button>
         <div className="ov-pl">

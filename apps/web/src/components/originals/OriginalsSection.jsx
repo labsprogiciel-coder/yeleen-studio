@@ -54,7 +54,7 @@ export default function OriginalsSection() {
     const el = opener.current
     opener.current = null
     if (focusable(el)) el.focus({ preventScroll: true })
-    if (!el || document.activeElement !== el) tiles.current.get(lastId.current)?.focus({ preventScroll: true })
+    if (!focusable(el) || document.activeElement !== el) tiles.current.get(lastId.current)?.focus({ preventScroll: true })
   }, [])
 
   const serie = open && serieById(open.id)
