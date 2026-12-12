@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { PACKS } from '@studio/catalog/packs'
 import useDocumentTitle from '../lib/useDocumentTitle.js'
 import useHashScroll from '../lib/useHashScroll.js'
@@ -14,6 +14,8 @@ import { OPERATORS, operatorsText, topupOperators } from '../lib/topups.js'
 import { CENTER, PACK_INFO, PERKS, SKELETON, allTemplatesLabel, carouselCards, cauris, costRows, faq, fcfa, masonry, mosaicColumns, nearestIndex, needLine, perCauri, ratioHeight, templateBatch, usage, welcomeText } from '../lib/landing.js'
 import { categoryLabel, loadTemplates, templateCost } from '../lib/templates.js'
 import { needsShort } from '../lib/templateRun.js'
+import { PROMPT_MAX, cleanPrompt, startLink } from '../lib/promptLink.js'
+import { track } from '../lib/posthog.js'
 import '../styles/public.css'
 import '../styles/home.css'
 
@@ -33,12 +35,13 @@ const STEPS = [
   { title: 'Partagez', poster: 'wf-photo-to-video', text: 'Téléchargez en haute qualité, ou partagez sur WhatsApp, TikTok et Facebook : vos amis verront l’œuvre !' },
 ]
 
-// Icônes du champ d'exemple (décoratif) : mode, format d'affiche, format vertical.
+// Icônes de la barre de création : mode, format d'affiche, format vertical (ces deux derniers décoratifs).
 const svg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false }
 const ImageIcon = () => <svg {...svg} width="20" height="20" strokeWidth="1.8"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="m21 16-5-5-9 9" /></svg>
 const VideoIcon = () => <svg {...svg} width="20" height="20" strokeWidth="1.8"><rect x="3" y="6" width="13" height="12" rx="2.5" /><path d="m16 10 5-3v10l-5-3" /></svg>
 const PosterIcon = () => <svg {...svg} width="16" height="16" strokeWidth="1.9"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 7h8M8 11h5" /><path d="m5 18 4-4 3 3 2-2 5 5" /></svg>
 const PortraitIcon = () => <svg {...svg} width="16" height="16" strokeWidth="1.9"><rect x="7" y="3" width="10" height="18" rx="2" /></svg>
+const MODES = [{ id: 'image', label: 'Image', Icon: ImageIcon }, { id: 'video', label: 'Vidéo', Icon: VideoIcon }]
 
 /** Un pack : prix en FCFA, puis le reçu (cauris, prix du cauri, ce qu'ils permettent de lancer), et l'achat. */
 function Pack({ pack, signedIn }) {
@@ -223,6 +226,50 @@ export default function Home() {
     return () => { mq.removeEventListener('change', sync); stop() }
   }, [])
   const step = (c, i) => (i === active ? `${c.step} cur` : c.step)
+  // Barre de création : l'idée tapée et le mode choisi partent vers le studio (lib/promptLink.js). Tant que personne n'a choisi
+  // ni écrit, le mode suit la carte du centre ; ensuite il reste celui de la personne.
+  const navigate = useNavigate()
+  const [idea, setIdea] = useState('')
+  const [pick, setPick] = useState(null)
+  const modeRef = useRef(null)
+  const ideaRef = useRef(null)
+  // Le mode montré en ce moment : la copie animée visible (CSS seul, rien dans l'état React sur grand écran), sinon la carte retenue.
+  const shownMode = () => {
+    const copies = [...(modeRef.current?.querySelectorAll('.swap') ?? [])]
+    const i = copies.findIndex((el) => Number(getComputedStyle(el).opacity) > 0.5)
+    return CARDS[i >= 0 ? i : active].video ? 'video' : 'image'
+  }
+  const onIdea = (v) => { setIdea(v); if (v && !pick) setPick(shownMode()) }
+  const hasIdea = cleanPrompt(idea) !== ''
+  // Sans idée, « Créer » reste le lien d'avant (nouvel onglet, copie du lien) ; avec une idée, il envoie le formulaire.
+  const go = () => {
+    const text = cleanPrompt(idea)
+    if (!text) return navigate(start)
+    const mode = pick ?? shownMode()
+    track('landing_prompt', { mode, length: text.length }) // jamais le texte lui-même
+    navigate(startLink(text, mode, signedIn))
+  }
+  const create = (e) => { e.preventDefault(); go() }
+  // Le prix du modèle au centre, le même que dans le studio ; caché une fois le mode choisi (il ne dirait plus le bon prix).
+  const costs = (
+    <small className="hc-costs" aria-hidden="true">
+      {CARDS.map((c, i) => <span key={c.id} className={`hc-cost sync ${step(c, i)}`}><Cauri size={14} />{jetonLabel(c.cost)}</span>)}
+    </small>
+  )
+  // Entrée crée, Maj+Entrée va à la ligne ; Entrée dans un champ vide ne fait rien (le bouton, lui, mène au studio).
+  // go() direct plutôt que form.requestSubmit(), absent avant Safari 16.
+  const onKey = (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return // 229 : saisie en cours (Safari)
+    e.preventDefault()
+    if (hasIdea) go()
+  }
+  // Sans field-sizing (Firefox, anciens Safari), le champ grandit en JS jusqu'à 120 px, comme la règle CSS.
+  useEffect(() => {
+    const el = ideaRef.current
+    if (!el || (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content'))) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`
+  }, [idea])
   // Les étapes s'éclairent une seule fois, à leur arrivée à l'écran : un clignotement sans fin ne se met pas en pause.
   const stepsRef = useRef(null)
   const [lit, setLit] = useState(false)
@@ -265,38 +312,50 @@ export default function Home() {
 
             <h1 id="hx-title" className="disp hx-h1">Tout ce que vous imaginez, en images et en vidéos.</h1>
 
-            <div className="hc-wrap">
-              {/* Le mode suit ce que donne le modèle au centre : une copie du sélecteur par carte, montrée pendant son tour. */}
-              <div className="hc-mode" aria-hidden="true">
+            <form className={`hc-wrap${pick ? ' picked' : ''}`} onSubmit={create}>
+              {/* Image ou Vidéo : tant que rien n'est choisi, les copies animées montrent le mode de la carte du centre (une par carte,
+                  montrée pendant son tour) et les vrais boutons, posés dessus, restent transparents. */}
+              <div ref={modeRef} className={`hc-mode${pick ? ' picked' : ''}`} role="radiogroup" aria-label="Type de création" aria-describedby="hc-mode-hint">
+                <span id="hc-mode-hint" className="sr-only">Sans choix de votre part, le mode de l’exemple affiché.</span>
                 {CARDS.map((c, i) => (
-                  <span key={c.id} className={`hc-modes swap ${step(c, i)}`}>
+                  <span key={c.id} className={`hc-modes swap ${step(c, i)}`} aria-hidden="true">
                     <span className={c.video ? '' : 'on'}><ImageIcon />Image</span>
                     <span className={c.video ? 'on' : ''}><VideoIcon />Vidéo</span>
                   </span>
                 ))}
+                <span className="hc-modes hc-pick">
+                  {MODES.map(({ id, label, Icon }) => (
+                    <label key={id} className={pick === id ? 'on' : ''}>
+                      <input type="radio" className="sr-only" name="hc-mode" value={id} checked={pick === id} onChange={() => setPick(id)} />
+                      <span className="hc-ml"><Icon />{label}</span>
+                    </label>
+                  ))}
+                </span>
               </div>
               <div className="hc">
-                {/* Champ d'exemple : la demande suit la carte du centre. Masqué aux lecteurs d'écran, qui l'entendraient en boucle. */}
-                <div className="hc-in" aria-hidden="true">
-                  <div className="hx-prs">
-                    {CARDS.map((c, i) => <span key={c.id} className={`hx-pr sync ${step(c, i)}`}>{c.prompt}</span>)}
+                {/* Un clic n'importe où dans la case blanche place le curseur dans le champ. */}
+                <div className={`hc-in${idea ? ' filled' : ''}`} onClick={(e) => { if (e.target !== ideaRef.current) ideaRef.current?.focus() }}>
+                  <div className="hc-field">
+                    <label htmlFor="hc-idea" className="sr-only">Décrivez votre idée</label>
+                    <textarea ref={ideaRef} id="hc-idea" className="hc-ta" rows={1} maxLength={PROMPT_MAX} value={idea}
+                      onChange={(e) => onIdea(e.target.value)} onKeyDown={onKey} enterKeyHint="go" aria-describedby="hc-keys" />
+                    <span id="hc-keys" className="sr-only">Entrée pour créer, Maj+Entrée pour aller à la ligne.</span>
+                    {/* Exemples qui suivent la carte du centre, en guise d'indication : cachés dès que l'on écrit (ou que le champ a le
+                        focus), masqués aux lecteurs d'écran qui les entendraient en boucle, et transparents aux clics. */}
+                    <div className="hx-prs" aria-hidden="true">
+                      {CARDS.map((c, i) => <span key={c.id} className={`hx-pr sync ${step(c, i)}`}>{c.prompt}</span>)}
+                    </div>
                   </div>
-                  <div className="hc-chips"><span><PosterIcon />Affiche</span><span><PortraitIcon />9:16</span></div>
+                  <div className="hc-chips" aria-hidden="true"><span><PosterIcon />Affiche</span><span><PortraitIcon />9:16</span></div>
                 </div>
                 <div className="hc-slot" aria-hidden="true">
                   <b>+</b>
                   <span className="hc-ws">{CARDS.map((c, i) => <span key={c.id} className={`hc-w sync ${step(c, i)}`}>{c.slot}</span>)}</span>
                 </div>
                 <div className="hc-slot" aria-hidden="true"><b>+</b><span>Avatar</span></div>
-                <Link className="cta hc-go" to={start}>
-                  Créer
-                  {/* Le prix du modèle au centre, le même que dans le studio. */}
-                  <small className="hc-costs" aria-hidden="true">
-                    {CARDS.map((c, i) => <span key={c.id} className={`hc-cost sync ${step(c, i)}`}><Cauri size={14} />{jetonLabel(c.cost)}</span>)}
-                  </small>
-                </Link>
+                {hasIdea ? <button type="submit" className="cta hc-go">Créer{costs}</button> : <Link className="cta hc-go" to={start}>Créer{costs}</Link>}
               </div>
-            </div>
+            </form>
             <p className="hx-note">{GIFT ? `${GIFT} pour vos premières créations. ` : ''}Compte gratuit, sans abonnement.</p>
           </div>
         </section>

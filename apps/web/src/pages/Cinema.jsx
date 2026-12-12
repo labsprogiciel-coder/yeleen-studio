@@ -41,6 +41,7 @@ import { lostCitedText } from '../lib/attachments.js'
 import { logoFor } from '../lib/modelLogos.js'
 import { modelItem } from '../lib/modelItem.js'
 import { promptLimit, templateReferences } from '../lib/promptLimit.js'
+import { readPromptLink } from '../lib/promptLink.js'
 import { useToast } from '../lib/toasts.jsx'
 import useDocumentTitle from '../lib/useDocumentTitle.js'
 import useGenSettings from '../lib/useGenSettings.js'
@@ -241,6 +242,22 @@ export default function Cinema() {
     })
     return () => { alive = false; if (asking && linked.current === linkId) linked.current = null }
   }, [linkId, adminReady, admin]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Idée tapée sur l'accueil (`?p=<texte>&m=image|video`, voir lib/promptLink.js) : l'outil du mode s'ouvre avec le texte (nettoyé et
+  // borné), puis les paramètres sont retirés. Cinéma ne garde pas de brouillon d'une visite à l'autre : le champ est vide à l'arrivée ;
+  // s'il ne l'était pas, l'idée de l'accueil le remplacerait quand même, c'est le dernier texte que la personne a tapé.
+  const landingKey = params.has('p') || params.has('m') ? params.toString() : null
+  useEffect(() => {
+    if (!landingKey) return
+    const got = readPromptLink(landingKey)
+    const id = got?.mode === 'image' ? 'image' : 'video-refs'
+    if (got && tabOf(id)) {
+      openTool(id)
+      if (got.mode === 'image') setItext(got.text)
+      else s.patch(s.active, { text: got.text })
+      setView('creations')
+    }
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('p'); n.delete('m'); return n }, { replace: true })
+  }, [landingKey]) // eslint-disable-line react-hooks/exhaustive-deps
   // Changer d'onglet montre la liste de ses outils.
   const openTab = (t) => { setError(''); setTab(t); setTool(null); setStartTpl(null); setGenTpl(null); setPview('creer') }
   useEffect(() => { // « Envoyer vers » un modèle : l'image arrive comme photo de départ, même si Cinéma est déjà ouvert

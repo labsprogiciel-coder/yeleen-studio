@@ -78,7 +78,7 @@
 .landing .hx-pause{position:absolute;right:0;bottom:6px;z-index:4;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid rgba(255,255,255,.25);border-radius:50%;background:rgba(29,10,44,.6);color:#eef1f6;cursor:pointer}
 .landing .hx-pause:hover{background:rgba(255,255,255,.14)}
 
-/* Champ d'exemple : mode, demande, formats, emplacements d'envoi, puis « Créer » et son prix */
+/* Barre de création : mode, idée, formats, emplacements d'envoi, puis « Créer » et son prix */
 .landing .hc-wrap{display:flex;align-items:stretch;gap:12px;width:100%;max-width:1100px;margin-top:10px}
 .landing .hc,.landing .hc-mode{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);box-shadow:0 30px 80px -30px rgba(0,0,0,.8)}
 .landing .hc{flex:1;min-width:0;display:flex;align-items:stretch;gap:10px;padding:8px;border-radius:26px;text-align:left}
@@ -86,8 +86,23 @@
 .landing .hc-modes{grid-area:1/1;display:flex;flex-direction:column;gap:4px}
 .landing .hc-modes>span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex:1;width:76px;padding:5px 0;border-radius:13px;font-size:13px;font-weight:700;color:#cfc6df}
 .landing .hc-modes>span.on{background:#fff;color:#3a1456}
-.landing .hc-in{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:13px;padding:14px;border-radius:18px;background:#fff;color:#3a1456}
-.landing .hx-prs{position:relative;min-width:0;height:24px;font-size:17px;color:#6c6581} /* 5,7:1 sur blanc */
+/* Vrais boutons Image / Vidéo, posés sur les copies animées : transparents tant que rien n'est choisi, puis seuls visibles. */
+.landing .hc-pick>label{display:flex;flex:1;width:76px;border-radius:13px;font-size:13px;font-weight:700;color:#cfc6df;cursor:pointer}
+.landing .hc-pick>label:has(:focus-visible){outline:2px solid #fff;outline-offset:2px}
+.landing .hc-ml{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex:1;padding:5px 0;opacity:0}
+.landing .hc-mode.picked .swap{visibility:hidden}
+.landing .hc-mode.picked .hc-ml{opacity:1}
+.landing .hc-mode.picked .hc-pick>label:not(.on):hover{background:rgba(255,255,255,.1);color:#fff}
+.landing .hc-pick>label.on{background:#fff;color:#3a1456}
+.landing .hc-in{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:13px;padding:14px;border-radius:18px;background:#fff;color:#3a1456;cursor:text}
+.landing .hc-in:focus-within{outline:2px solid #fff;outline-offset:2px}
+/* Le champ et les exemples dans la même case : la case prend la hauteur du plus grand, le champ s'y étire. */
+.landing .hc-field{display:grid;min-width:0}
+.landing .hc-field>:not(.sr-only){grid-area:1/1}
+.landing .hc-ta{display:block;width:100%;min-height:24px;max-height:120px;margin:0;padding:0;border:0;background:transparent;color:#3a1456;font:400 17px/1.5 var(--font-body);resize:none;field-sizing:content;overflow-y:auto}
+.landing .hc-ta:focus{outline:none} /* l'anneau est sur la case blanche */
+.landing .hx-prs{position:relative;min-width:0;height:24px;font-size:17px;color:#6c6581;pointer-events:none} /* 5,7:1 sur blanc */
+.landing .hc-field:focus-within .hx-prs,.landing .hc-in.filled .hx-prs{visibility:hidden}
 .landing .hx-pr{position:absolute;inset:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .landing .hc-chips{display:flex;flex-wrap:wrap;gap:8px}
 .landing .hc-chips span{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:10px;background:#f1eff6;font-size:14px;font-weight:600}
@@ -97,6 +112,7 @@
 .landing .hc-w{position:absolute;left:0;top:0;white-space:nowrap}
 .landing .hc-go{flex:none;flex-direction:column;gap:4px;min-width:150px;padding:0 22px;border-radius:18px}
 .landing .hc-costs{position:relative;display:block;width:100%;height:18px;font-size:13px;font-weight:700}
+.landing .hc-wrap.picked .hc-costs{visibility:hidden} /* mode choisi : le prix de la carte du centre ne vaut plus */
 .landing .hc-cost{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
 
 /* Sections claires */
@@ -251,6 +267,8 @@
   .landing .hc-mode{width:100%;border-radius:20px}
   .landing .hc-modes{flex-direction:row}
   .landing .hc-modes>span{flex-direction:row;width:auto;padding:8px}
+  .landing .hc-pick>label{width:auto}
+  .landing .hc-ml{flex-direction:row;padding:8px}
   .landing .hc-in{flex-basis:100%}
   .landing .hx-prs{height:auto;min-height:48px}
   .landing .hx-pr{position:static;display:none;white-space:normal}
