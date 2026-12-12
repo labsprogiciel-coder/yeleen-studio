@@ -6,10 +6,13 @@
  *
  * Écrans concernés : image, video, audio, spot (Spot pub), brand (Marque) ; catalog : la Bibliothèque Qreativ (personnages, objets, vidéos)
  * dans la fenêtre de choix des références, éteinte tant que ses contenus ne sont pas prêts ; tools : tous les outils de Cinéma (éteint : une sélection dans Image, Vidéo et Audio, l'onglet Modèles reste complet ;
- * voir SHOWN dans components/cinema/tools.js) ; home : la page d'accueil (éteinte : « / » mène au studio, donc à la connexion Clerk). C'est un choix de présentation, pas une protection :
- * l'API reste la même (la garde de l'accès, c'est Clerk). En développement, `.env.development` allume tout.
+ * voir SHOWN dans components/cinema/tools.js) ; home : la page d'accueil (éteinte : « / » mène au studio, donc à la connexion Clerk) ;
+ * refsai : le bouton « Créer les références avec l’IA » des modèles à références (éteint : il n'apparaît pas). Pour un essai réservé à
+ * quelques comptes, c'est l'API qui choisit (`REFS_ALLOW`, apps/api/wrangler.jsonc) : sinon, refus `refs_not_allowed`.
+ * C'est un choix de présentation, pas une protection : l'API reste la même (la garde de l'accès, c'est Clerk). En développement,
+ * `.env.development` allume tout.
  */
-export const FEATURE_NAMES = ['image', 'video', 'audio', 'spot', 'brand', 'catalog', 'tools', 'home']
+export const FEATURE_NAMES = ['image', 'video', 'audio', 'spot', 'brand', 'catalog', 'tools', 'home', 'refsai']
 
 export function parseFeatures(value) {
   const list = String(value ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)

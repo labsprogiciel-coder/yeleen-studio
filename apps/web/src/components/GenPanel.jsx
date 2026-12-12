@@ -407,36 +407,49 @@ export function OptionChips({ s, fixedSecs = null }) {
 }
 
 /**
+ * Bloc « solde trop court » : le coût se voit avant de cliquer (solde, coût, ce qui manque, une barre qui déborde) et « Recharger »
+ * ouvre la recharge sur le plus petit pack qui comble l'écart. Rien si le solde est inconnu ou suffit. `what` : ce que le prix paie,
+ * pour le nom du bouton (« pour générer », « pour créer les images »).
+ */
+export function ShortfallBlock({ price, what = 'générer' }) {
+  const view = useBalance()
+  const { openRecharge } = useRecharge()
+  const short = view.known ? shortfall(view.balance, price) : null
+  if (!short) return null
+  const pct = Math.round(short.ratio * 100)
+  return (
+    <div className="ep-short">
+      <p className="ep-short-l">
+        <span>Solde <b>{jetons(view.balance)}</b> · coût <b>{jetons(price)}</b></span>
+        <strong>Il en manque {jetons(short.missing)}</strong>
+      </p>
+      <div className="ep-short-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /><s style={{ width: `${100 - pct}%` }} /></div>
+      <button type="button" className="gen ep-topup" aria-haspopup="dialog" onClick={() => openRecharge({ pack: short.pack.id })}
+        aria-label={`Recharger : il manque ${jetons(short.missing)} cauris pour ${what} (coût ${jetons(price)}, solde ${jetons(view.balance)}). Pack conseillé : ${fcfa(short.pack.fcfa)}.`}>
+        Recharger · dès {fcfa(short.pack.fcfa)}<span><Cauri size={18} />{jetons(price)}</span>
+      </button>
+    </div>
+  )
+}
+
+/**
  * Bouton « Générer » avec son prix. `onClick` lance la génération (il peut être asynchrone) et rend `true` quand elle est partie :
  * dès le premier appui le bouton s'éteint et montre « Envoi… » (le prix reste), pendant tout l'envoi puis un court délai, pour
  * qu'un double appui ne lance pas deux générations payantes (voir lib/useLaunch.js). Un refus le rallume tout de suite.
- * Solde connu et trop court : le coût se voit avant de cliquer (solde, coût, ce qui manque, une barre qui déborde) et le bouton devient
- * « Recharger », qui ouvre la recharge sur le plus petit pack qui comble l'écart.
+ * Solde connu et trop court : le coût se voit avant de cliquer (voir ShortfallBlock) et le bouton devient « Recharger ».
  * `note` : une information sous le bouton, qui reste visible avec lui (Happy Wan : la durée du rendu).
  */
 export function GenerateButton({ price, disabled, error, title, onClick, note }) {
   const [busy, run] = useLaunch(onClick)
   const view = useBalance()
-  const { openRecharge } = useRecharge()
   const short = !busy && view.known ? shortfall(view.balance, price) : null
   if (short) {
-    const pct = Math.round(short.ratio * 100)
     return (
       <div className="ep-gen">
         {error && <p className="ep-gerr" role="alert">{error}</p>}
         {/* Outil bloqué (texte vide, image de départ manquante…) : la raison reste lisible, Recharger reste actif. */}
         {disabled && title && <p className="ep-gwhy">{title}</p>}
-        <div className="ep-short">
-          <p className="ep-short-l">
-            <span>Solde <b>{jetons(view.balance)}</b> · coût <b>{jetons(price)}</b></span>
-            <strong>Il en manque {jetons(short.missing)}</strong>
-          </p>
-          <div className="ep-short-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /><s style={{ width: `${100 - pct}%` }} /></div>
-          <button type="button" className="gen ep-topup" aria-haspopup="dialog" onClick={() => openRecharge({ pack: short.pack.id })}
-            aria-label={`Recharger : il manque ${jetons(short.missing)} cauris pour générer (coût ${jetons(price)}, solde ${jetons(view.balance)}). Pack conseillé : ${fcfa(short.pack.fcfa)}.`}>
-            Recharger · dès {fcfa(short.pack.fcfa)}<span><Cauri size={18} />{jetons(price)}</span>
-          </button>
-        </div>
+        <ShortfallBlock price={price} />
         {note && <p className="ep-gnote">{note}</p>}
       </div>
     )
@@ -451,6 +464,23 @@ export function GenerateButton({ price, disabled, error, title, onClick, note })
       </button>
       {note && <p className="ep-gnote">{note}</p>}
     </div>
+  )
+}
+
+/**
+ * Bouton d'une création payante et son prix (« Créer l'image de début », « Créer 4 images », « Refaire ») : « Envoi… » dès le premier
+ * appui et un seul envoi (lib/useLaunch.js) ; l'image lancée, il reste éteint le temps de sa création (`making`).
+ * `className` : des classes de plus ; `ariaLabel` : le nom annoncé, quand le texte visible ne dit pas tout (le total d'un lot).
+ */
+export function MakeButton({ making, disabled, onMake, label, cost, title, className = '', ariaLabel, makingLabel = 'Création de l’image…' }) {
+  const [sending, run] = useLaunch(onMake)
+  return (
+    <button type="button" className={`ep-chip ep-start${className ? ` ${className}` : ''}`} disabled={disabled || (making && !sending)} {...busyProps(sending)} onClick={() => run()} title={title}
+      aria-label={ariaLabel}>
+      {sending ? <BusySpin /> : <Icon name="sparkle" size={16} />}
+      {sending ? 'Envoi…' : making ? makingLabel : label}
+      <span className="ep-price">{jetons(cost)} cauris</span>
+    </button>
   )
 }
 

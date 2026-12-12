@@ -746,6 +746,15 @@ export const CAMERA_MOTIONS = [
   { id: 'static', title: 'Plan fixe' }, { id: 'focus_shift', title: 'Changement de point' },
 ]
 export const imageCost = (model, res, count) => Math.round(toJetons(model.price.usd * (model.caps.resUnits[res] ?? 1)) * count * 10) / 10
+/**
+ * Images de référence créées par l'IA (« Créer les références avec l’IA ») : Nano Banana 2 en 1K, une image par référence, au plus
+ * MAX_REFS par proposition. Le prix vient du catalogue (2,9 cauris aujourd'hui) : il suit celui du modèle.
+ */
+export const REF_MODEL = 'nano-banana-2'
+export const REF_RES = '1K'
+export const MAX_REFS = 6
+export const REF_COST = imageCost(findModel(IMAGE_MODELS, REF_MODEL), REF_RES, 1)
+export { REFS_CHARS, REF_IMAGE_RULES } from './text.js' // aussi dans `@studio/catalog/text` : tout le lot vient d'un seul import
 /** Essayage virtuel : une photo de personne et une photo de vêtement donnent la personne habillée (fal-ai/fashn/tryon/v1.6, 0,075 $ la génération). */
 export const TRYON_MODEL = { id: 'fashn-tryon-v1-6', endpoint: 'fal-ai/fashn/tryon/v1.6', name: 'FASHN Essayage', price: { usd: 0.075, per: 'image' }, verified: true }
 export const tryonCost = () => toJetons(TRYON_MODEL.price.usd)

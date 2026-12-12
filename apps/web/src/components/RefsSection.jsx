@@ -7,8 +7,8 @@ const FOLD = 8 // au-delà, la bande se replie : 7 vignettes et une case « + 43
 /**
  * Le contenu de la section « Références » d'un panneau vidéo à pièces jointes (« Références et montage », et « Générateur de vidéos »
  * avec un modèle à références) : les vignettes « Image 1 » (toucher en cite une, × la retire), le compteur « 3 / 50 images · 1 / 10
- * audio », la note d'alerte si le modèle en prend moins, le bouton « Ajouter des références », puis `children` (le lot B y branchera
- * « Créer les références avec l’IA »).
+ * audio », la note d'alerte si le modèle en prend moins, le bouton « Ajouter des références », puis `children` (« Créer les références
+ * avec l’IA », voir components/RefsAI.jsx).
  *
  * - `attached` : les pièces libellées (voir lib/useAttachments.js) ; `roles` : { « Image 1 »: rôle }, « unused » grise la vignette ;
  * - `caps` / `files` / `modelName` : le compteur et la note suivent les plafonds du modèle (Seedance : moins les cases remplies) ;

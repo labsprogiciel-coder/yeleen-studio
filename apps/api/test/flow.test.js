@@ -109,6 +109,29 @@ test('annulation en file : remboursement complet', async () => {
   } finally { t.restore() }
 })
 
+test('annulation « en file seulement » (?queued=1) : déjà en cours chez fal, elle continue, sans annulation ni débit perdu', async () => {
+  let phase = 'IN_PROGRESS'
+  const cancels = []
+  const t = setup((url) => {
+    if (url.endsWith('/nano-banana-pro')) return { body: queued }
+    if (url.endsWith('/cancel')) { cancels.push(url); return { body: {} } }
+    return url.includes('/status') ? { body: { status: phase, queue_position: 1 } } : { body: {} }
+  })
+  try {
+    const { jobId, balance } = await (await t.req('/jobs', post(image))).json()
+    const out = await (await t.req(`/jobs/${jobId}/cancel?queued=1`, { method: 'POST' })).json()
+    assert.deepEqual([out.status, out.refund, out.balance], ['IN_PROGRESS', 0, balance])
+    assert.equal(cancels.length, 0)
+    // Encore en file : annulée et remboursée, comme sans le paramètre.
+    phase = 'IN_QUEUE'
+    const b = await (await t.req('/jobs', post({ ...image, prompt: 'un chien' }))).json()
+    const back = await (await t.req(`/jobs/${b.jobId}/cancel?queued=1`, { method: 'POST' })).json()
+    assert.equal(back.status, 'CANCELED')
+    assert.equal(back.balance, balance)
+    assert.equal(cancels.length, 1)
+  } finally { t.restore() }
+})
+
 test('origine non autorisée : pas d’en-tête CORS', async () => {
   const t = setup(() => ({ body: {} }))
   try {
@@ -551,5 +574,29 @@ test('Happy Wan : la limite de 25 000 caractères compte le texte envoyé à fal
     assert.equal((await no.json()).error, 'prompt_too_long')
     assert.equal((await (await t.req('/wallet')).json()).balance, start)
     assert.equal(sent.length, 1)
+  } finally { t.restore() }
+})
+
+test('référence créée par l’IA : une image Nano Banana 2 en 9:16 et 1K est débitée de 2,9 cauris, puis remboursée si fal échoue', async () => {
+  const sent = []
+  const t = setup((url, init) => {
+    if (url.endsWith('/fal-ai/nano-banana-2')) { sent.push(JSON.parse(init.body)); return { body: queued } }
+    if (url.includes('/status')) return { body: { status: 'COMPLETED' } }
+    return { status: 422, body: { detail: 'requête refusée' } } // refus définitif du résultat
+  })
+  try {
+    const start = (await (await t.req('/wallet')).json()).balance
+    const prompt = 'Femme de 50 ans, en pied, de face, pagne bleu, fond gris neutre uni. Personnes fictives. Aucun texte, lettre, logo, drapeau ni insigne dans l’image.'
+    const res = await t.req('/jobs', post({ kind: 'image', modelId: 'nano-banana-2', prompt, resolution: '1K', ratio: '9:16', count: 1 }))
+    const { jobId, balance } = await res.json()
+    assert.equal(res.status, 202)
+    assert.equal(Math.round((start - balance) * 10) / 10, 2.9)
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].aspect_ratio, '9:16')
+    assert.equal(sent[0].resolution, '1K')
+    assert.equal(sent[0].num_images, 1)
+    const done = await (await t.req(`/jobs/${jobId}`)).json()
+    assert.equal(done.status, 'FAILED')
+    assert.equal(done.balance, start)
   } finally { t.restore() }
 })
