@@ -97,12 +97,11 @@ export default function RefsAI({ ai }) {
   return (
     <div className="rai" onFocus={(e) => { focused.current = e.target }}>
       <button ref={go} type="button" className="rai-go" disabled={!ai.check.ok && !ai.proposing} {...busyProps(ai.proposing)}
-        aria-describedby={why ? `${id}-why` : `${id}-help`} onClick={ai.propose}>
+        aria-describedby={why ? `${id}-why` : undefined} onClick={ai.propose}>
         {ai.proposing ? <BusySpin /> : <Icon name="sparkle" size={16} />}
         {ai.proposing ? 'Lecture du scénario… (jusqu’à une minute)' : 'Créer les références avec l’IA'}
       </button>
       {why && <p className="rai-why" id={`${id}-why`}>{why}</p>}
-      <p className="rai-help" id={`${id}-help`}>L’IA repère les personnages, lieux et objets du plan et prépare leurs images.</p>
       {ai.error && <p className="rai-err" role="alert">{ai.error}</p>}
       {/* Zone unique des synthèses (proposition, image prête, fin du lot) : chaque envoi n'y est pas répété. */}
       <p className="sr-only" role="status" aria-live="polite">{ai.status}</p>
