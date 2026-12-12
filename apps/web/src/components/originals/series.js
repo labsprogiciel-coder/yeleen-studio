@@ -2,7 +2,6 @@
  * Séries Qreativ Originals montrées sur l'accueil (section et menu de l'en-tête). Médias servis depuis public/originals.
  * Un épisode avec `src` se regarde ; `soon: true` l'annonce seulement (pas de `src`). Sans React ni navigateur (testé par node --test).
  */
-// « La Vague » et « Le Port » sont des titres provisoires.
 export const SERIES = [
   {
     id: 'la-guerriere', title: 'La Guerrière', status: 'live', tag: 'Nouveau',
