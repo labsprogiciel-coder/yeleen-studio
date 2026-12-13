@@ -100,6 +100,8 @@ button.os-ep{cursor:pointer}
 .landing .ov-pl video{display:block;width:100%;height:100%;object-fit:contain;background:#0f0717}
 /* Vidéo atteinte au clavier : son contour serait coupé par le cadre arrondi (overflow), on le dessine dedans. */
 .landing .ov-pl:has(video:focus-visible)::after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 4px #0f0717;pointer-events:none}
+/* Couleurs forcées (contraste élevé) : les ombres sont retirées, on garde un contour en couleur système. */
+@media (forced-colors:active){.landing .ov-pl:has(video:focus-visible)::after{outline:2px solid Highlight;outline-offset:-4px}}
 .landing .ov-side{display:flex;flex-direction:column;gap:20px;min-width:0;padding-top:28px}
 .landing .ov-head{display:flex;flex-direction:column;gap:8px}
 .landing .ov-head h2{margin:0;font-size:34px;color:#fff}
