@@ -21,6 +21,15 @@ export const SERIES = [
       { n: 1, title: 'Le Port', src: '/originals/vague-ep1.mp4', thumb: '/originals/vague-thumb.webp', duration: 49 },
     ],
   },
+  {
+    id: 'reporter-bagni', title: 'Reporter Bagni', status: 'live', tag: 'Comédie',
+    pitch: "Un reporter malchanceux, un micro, et des directs où tout ce qui peut mal tourner tourne mal.",
+    poster: '/originals/bagni-poster.webp', thumb: '/originals/bagni-thumb.webp', trailer: '/originals/bagni-trailer.mp4',
+    episodes: [
+      { n: 1, title: 'Le Direct', src: '/originals/bagni-ep1.mp4', thumb: '/originals/bagni-thumb.webp', duration: 15 },
+      { n: 2, title: 'Le Raz-de-marée', src: '/originals/bagni-ep2.mp4', thumb: '/originals/bagni-ep2-thumb.webp', duration: 15 },
+    ],
+  },
 ]
 
 /** Épisodes que l'on peut regarder (avec une vidéo). */
