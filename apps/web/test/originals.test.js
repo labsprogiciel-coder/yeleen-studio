@@ -44,14 +44,21 @@ test('libellés : nombre d’épisodes regardables, pastille, recherche par iden
   const g = serieById('la-guerriere')
   assert.equal(episodesLabel(g), '3 épisodes')
   assert.equal(tagLabel(g), 'Nouveau · 3 épisodes')
-  assert.equal(episodesLabel(serieById('la-vague')), '1 épisode')
+  assert.equal(episodesLabel(serieById('la-vague')), '2 épisodes')
+  assert.equal(episodesLabel({ episodes: [{ src: 'a' }] }), '1 épisode')
   assert.equal(episodesLabel({ episodes: [{ src: 'a' }, { src: 'b' }] }), '2 épisodes')
   assert.equal(tagLabel({ status: 'soon', tag: 'x', episodes: [{ n: 1, soon: true }] }), 'Bientôt')
   assert.equal(shortLabel(g), '3 épisodes')
-  assert.equal(shortLabel(serieById('la-vague')), '1 épisode')
+  assert.equal(shortLabel(serieById('la-vague')), '2 épisodes')
   assert.equal(shortLabel({ status: 'soon', episodes: [{ n: 1, soon: true }] }), 'Bientôt')
   assert.equal(shortLabel({ status: 'live', episodes: [{ n: 1, soon: true }] }), 'Bientôt')
   assert.equal(serieById('inconnue'), null)
+})
+
+test('La Vague : deux épisodes à regarder, dans l’ordre', () => {
+  const v = serieById('la-vague')
+  assert.equal(tagLabel(v), 'Animation · 2 épisodes')
+  assert.deepEqual(playable(v).map((e) => e.title), ['Le Port', 'La Deuxième Vague'])
 })
 
 test('vitrine : série précédente et suivante en boucle', () => {

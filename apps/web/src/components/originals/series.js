@@ -19,6 +19,7 @@ export const SERIES = [
     poster: '/originals/vague-poster.webp', thumb: '/originals/vague-thumb.webp', trailer: '/originals/vague-trailer.mp4',
     episodes: [
       { n: 1, title: 'Le Port', src: '/originals/vague-ep1.mp4', thumb: '/originals/vague-thumb.webp', duration: 49 },
+      { n: 2, title: 'La Deuxième Vague', src: '/originals/vague-ep2.mp4', thumb: '/originals/vague-ep2-thumb.webp', duration: 49 },
     ],
   },
 ]
