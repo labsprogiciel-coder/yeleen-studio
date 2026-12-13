@@ -1,0 +1,9 @@
+/*
+ * Envoyer vers (SendToMenu), sur un asset généré : un bouton sombre, sans chevron. Chargé par le composant lui-même, il a le même
+ * rendu sur toutes les pages (avant, il vivait dans library.css, que les pages du studio ne chargent pas). `:where(.icon)` garde la
+ * spécificité basse : la rangée de réactions (.ib-react) et la capsule d'actions (.ax) le redessinent sans dépendre de l'ordre.
+ */
+.mn-btn.send{gap:8px;min-height:36px;padding:0 12px;border:1px solid rgba(255,255,255,.2);border-radius:999px;background:rgba(13,14,16,.74);color:#fff;font-size:12px;font-weight:700}
+.mn-btn.send:hover{background:#000;border-color:rgba(255,255,255,.4)}
+.mn-btn.send:where(.icon){width:36px;padding:0;justify-content:center}
+.mn-btn.send>svg:last-child{display:none}
