@@ -25,6 +25,7 @@ import { newReference, recheckTopup, topupView } from './topups.js'
 import { avatarUrl, ensureUser, getUser, markWelcomed } from './users.js'
 import { hasPaid, recordSource, referralCode, sourceOf } from './share.js'
 import { adminApp, admins, isAdmin } from './admin.js'
+import { emitMeta, markRegistration, metaConfig, metaConsent, metaContext, registrationEvent, topupEvent } from './meta.js'
 import { templateUploadApp } from './adminTemplates.js'
 
 export { Account } from './account-do.js'
@@ -162,6 +163,44 @@ app.post('/me/source', async (c) => {
   if (!src) return c.json({ ok: true, recorded: false, reason: 'empty' })
   const out = await recordSource(c.env.DB, accountId(c), src)
   return c.json(out, out.ok ? 200 : 404)
+})
+
+// Mesure publicitaire (Meta, voir meta.js) : seulement avec l'accord donné dans le navigateur (`meta` dans le corps) et si l'API
+// Conversions est configurée. Le contexte (adresse IP, navigateur, cookies du pixel, e-mail haché) est pris pendant la demande de
+// l'utilisateur ; l'envoi se fait après la réponse et ne la retarde ni ne la fait échouer.
+const metaFrom = (c, input, email = c.get('claims')?.email) => metaContext(c.env, { input, ip: c.req.header('cf-connecting-ip'), ua: c.req.header('user-agent'), email })
+/** Tâche de fond qui ne rejette jamais : confiée au runtime ; sans contexte d'exécution (tests), attendue sur place. */
+async function background(c, p) {
+  if (!p) return
+  try { c.executionCtx.waitUntil(p) } catch { await p }
+}
+
+// Inscription à signaler à Meta : le site la demande après la connexion, avec l'accord seulement. Une fois par compte, dans les 24 h
+// qui suivent sa création (table `meta_events`) ; la réponse donne au pixel du site le même identifiant d'événement que l'API.
+// Sans API Conversions configurée, rien n'est écrit : l'inscription reste à signaler si elle l'est plus tard, dans les 24 h.
+app.post('/me/registration', async (c) => {
+  if (!metaConfig(c.env)) return c.json({ ok: true, registered: false, reason: 'not_configured' })
+  if (!c.env.DB) return c.json({ error: 'db_unavailable' }, 503)
+  const body = await c.req.json().catch(() => ({}))
+  if (!metaConsent(body?.meta)) return c.json({ ok: true, registered: false, reason: 'no_consent' })
+  const id = accountId(c)
+  const out = await markRegistration(c.env.DB, id)
+  if (!out.ok) return c.json(out, 404)
+  const { email, ...view } = out
+  if (out.registered) {
+    const ctx = await metaFrom(c, body.meta, c.get('claims')?.email ?? email) // e-mail du jeton, sinon celui du profil
+    if (ctx) await background(c, emitMeta(c.env, async () => [await registrationEvent({ uid: id, eventId: out.eventId, ctx })]))
+  }
+  return c.json(view)
+})
+
+// Accord retiré dans le site (« Refuser ») : le contexte gardé avec les recharges du compte (adresse IP, navigateur, cookies du pixel)
+// est effacé tout de suite ; une recharge lancée avant ne sera pas signalée à Meta quand elle sera payée. Sans effet s'il n'y en a pas.
+app.post('/me/ads-consent', async (c) => {
+  const body = await c.req.json().catch(() => ({}))
+  if (body?.consent !== false) return c.json({ error: 'invalid_consent' }, 400) // seul le retrait passe par ici ; l'accord suit chaque demande
+  await call(c, '/topup/forget-meta', {})
+  return c.json({ ok: true })
 })
 
 // Ma bibliothèque (D1) : fichiers générés gardés dans R2, du plus récent au plus ancien ; `kind`, `before` et `limit` en option.
@@ -766,6 +805,7 @@ app.post('/topups', notBlocked, async (c) => {
   if (code && !PRE_AUTH_CODE.test(code)) return c.json({ error: 'invalid_pre_auth_code' }, 400)
 
   let topup
+  let ctx = null // mesure publicitaire (Meta) : une nouvelle recharge, avec l'accord seulement
   if (req.reference) {
     // Nouvel essai (code reçu, ou coupure réseau) : mêmes détails, sinon paygate refuserait ; une recharge déjà lancée ne se relance pas.
     topup = typeof req.reference === 'string' ? await getTopup(c, req.reference) : null
@@ -774,9 +814,12 @@ app.post('/topups', notBlocked, async (c) => {
     if (!same || (topup.status !== 'pending' && topup.status !== 'awaiting_code')) return c.json({ error: 'cannot_retry', topup: topupView(topup) }, 409)
   } else {
     const now = Date.now()
-    topup = { reference: newReference(now), pack: pack.id, amountFcfa: pack.fcfa, jetons: pack.jetons, operator: who.operator, phone: who.phone, country: who.country, status: 'pending', createdAt: now, updatedAt: now }
+    ctx = await metaFrom(c, req.meta)
+    topup = { reference: newReference(now), pack: pack.id, amountFcfa: pack.fcfa, jetons: pack.jetons, operator: who.operator, phone: who.phone, country: who.country, status: 'pending', createdAt: now, updatedAt: now, ...(ctx ? { meta: ctx } : {}) }
     const opened = await call(c, '/topup/open', { topup, max: Number(c.env.MAX_OPEN_TOPUPS ?? 3) })
     if (!opened.ok) return c.json(opened, opened.error === 'account_blocked' ? 403 : 429) // { error: 'too_many_open', max }
+    // Gardé avec la recharge pour l'achat (`Purchase`, envoyé par le Durable Object au crédit), effacé dès qu'elle se termine.
+    if (ctx) await background(c, emitMeta(c.env, async () => [await topupEvent('InitiateCheckout', { uid: accountId(c), topup, ctx })]))
   }
 
   const patch = (fields) => call(c, '/topup/patch', { reference: topup.reference, from: ['pending', 'awaiting_code'], ...fields })

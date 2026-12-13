@@ -25,3 +25,8 @@ PAYGATE_WEBHOOK_SECRET=
 # Pays ouverts à la recharge (BF, CI, SN), et adresse https de retour pour Wave (sinon la première origine https + /recharge/retour).
 TOPUP_COUNTRIES=BF
 TOPUP_RETURN_URL=
+# Mesure publicitaire (API Conversions de Meta). Laissez vide en local : rien n'est envoyé. Pour essayer, utilisez un code de test
+# (Gestionnaire d'événements de Meta → Tester les événements) : les événements y arrivent sans compter dans les publicités.
+META_PIXEL_ID=
+META_CAPI_TOKEN=
+META_TEST_EVENT_CODE=

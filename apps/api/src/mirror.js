@@ -10,7 +10,8 @@ const SIGN = { debit: -1, refund: 1, credit: 1 }
 
 /** Ligne du grand livre pour une opération du portefeuille (voir wallet.js). */
 export const ledgerItem = (kind, ref, amount, balance, at = Date.now()) => ({ t: 'ledger', kind, ref, delta: SIGN[kind] * amount, balance, at })
-export const topupItem = (topup) => ({ t: 'topup', topup })
+// Sans `meta` (mesure publicitaire : adresse IP, navigateur…, voir meta.js) : la file vers D1 n'en a pas besoin et ne doit pas la garder.
+export const topupItem = ({ meta, ...topup }) => ({ t: 'topup', topup })
 export const jobItem = (job) => ({ t: 'job', job })
 
 const MEDIA = /^(image|video|audio)\//

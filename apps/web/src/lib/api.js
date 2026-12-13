@@ -67,6 +67,13 @@ export const api = {
   /** Partage : mon code (liens `?ref=`) et le filigrane de mes exports ; première source du compte (une fois). */
   share: () => request('/share'),
   recordSource: (t) => request('/me/source', { method: 'POST', body: JSON.stringify(t) }),
+  /**
+   * Mesure publicitaire (Meta), envoyée seulement avec l'accord du navigateur : `meta` = { consent, fbp?, fbc?, url } (lib/metaPixel.js).
+   * Rend { registered, eventId } : `registered` vrai une seule fois par compte, dans les 24 h qui suivent sa création.
+   */
+  metaRegistration: (meta) => post('/me/registration', { meta }),
+  /** Accord retiré (« Refuser ») : l'API efface le contexte publicitaire gardé avec les recharges du compte. */
+  withdrawAdsConsent: () => post('/me/ads-consent', { consent: false }),
   /** « Améliorer » : réécrit l'instruction pour le modèle choisi ({ text, kind: 'video' | 'image', modelId }) ; gratuit, quota par jour. */
   enhance: (spec) => request('/enhance', { method: 'POST', body: JSON.stringify(spec) }),
   /** Dépose un fichier d'entrée (image, audio) chez le fournisseur ; renvoie son adresse. */
