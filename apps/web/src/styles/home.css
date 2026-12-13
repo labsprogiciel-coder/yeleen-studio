@@ -49,14 +49,19 @@
 .landing .ld-login:hover{border-color:#fff;background:rgba(255,255,255,.06)}
 .landing .ld-cta{box-sizing:border-box;display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-bottom:3px solid #c9420f;border-radius:14px;background:#ff5a1f;color:#3a1456;font-weight:700;font-size:15px;white-space:nowrap}
 .landing .ld-cta:hover{background:#ff6c35}
-/* Entre tablette et grand écran : liens resserrés pour que pastille et boutons tiennent sur la ligne. */
+/* Entre tablette et grand écran : liens resserrés, puis symbole seul jusqu'à 1040 px et liens encore resserrés jusqu'à 940 px,
+   pour que pastille et boutons tiennent sur la ligne (ld-acct a min-width:0 : sans place, « Se connecter » passerait sous la pastille).
+   Marges calculées sur la police de secours (Helvetica), plus large que Hanken Grotesk : au moins 12 px entre pastille et boutons. */
 @media (max-width:1180px) and (min-width:901px){
   .landing .ld-nl{padding:0 11px}
   .landing .ld-bar{gap:16px}
 }
-@media (max-width:1000px) and (min-width:901px){
+@media (max-width:1040px) and (min-width:901px){
   .landing .ld-logo .ld-lock{display:none}
   .landing .ld-logo .ld-mark{display:block}
+}
+@media (max-width:940px) and (min-width:901px){
+  .landing .ld-nl{padding:0 8px}
 }
 
 /* Première image : fond Plum profond, trame de points, halo Tangerine derrière le carrousel */
