@@ -1,0 +1,143 @@
+/**
+ * Données d'une production podcast (`kind: 'podcast'`, voir lib/productions.js) : forme, défauts, normalisation et petits calculs
+ * d'affichage. Pur (ni React ni DOM) : testé sous Node (test/podcastData.test.js).
+ *
+ * `normalizePodcast` est une copie de celle de l'API (apps/api/src/productions.js), voulue : pas de paquet partagé entre le site et
+ * le Worker. Les deux doivent rester d'accord, à l'octet près : le test les compare quand l'API est dans le même dépôt.
+ * Le site s'en sert pour l'état initial d'un podcast neuf, pour relire ce qui vient du serveur ou du stockage local, et dans le
+ * repli simulé (sans API). Elle ne rogne ni ne met en forme le texte : l'enregistrement suit la frappe sans déplacer le curseur.
+ *
+ * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
+ *   hosts: [{ id, name ≤ 40, voice ≤ 40 }] (exactement 2), studio (plateau d'examples.js), options: { id: booléen } (20 au plus),
+ *   exports: { id: booléen } (10 au plus) } ; le nom de l'émission est le `title` de la production (80 au plus).
+ */
+import { PODCAST } from '../components/project/examples.js'
+import { initials } from './projectKit.js'
+
+/** Longueurs maximales (attribut maxLength des champs, mêmes bornes que l'API). */
+export const PODCAST_LIMITS = { title: 80, concept: 600, outline: 8, segmentId: 24, segmentTitle: 60, segmentDuration: 12, hostName: 40, hostVoice: 40, options: 20, exports: 10 }
+/** Choix du format : nombre d'épisodes, durée d'un épisode (minutes), cadre. Défauts : 12, 5, 16:9. */
+export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], minutes: [3, 5, 10, 15, 20], ratio: ['16:9', '9:16'] }
+export const PODCAST_FORMAT_DEFAULT = { episodes: 12, minutes: 5, ratio: '16:9' }
+/** Plateaux : ceux du podcast d'exemple, le premier par défaut (l'API garde la même liste). */
+export const PODCAST_STUDIOS = PODCAST.studios.map((s) => s.id)
+// Déroulé par défaut : les libellés du podcast d'exemple, sous des identifiants fixes (les mêmes que l'API).
+const OUTLINE_IDS = ['the', 'sujet', 'question', 'fin']
+export const PODCAST_OUTLINE = PODCAST.concept.outline.map((o, i) => ({ id: OUTLINE_IDS[i] ?? `o${i + 1}`, title: o.title, duration: o.meta ?? '' }))
+export const PODCAST_HOSTS = [{ id: 'host-1', name: '', voice: '' }, { id: 'host-2', name: '', voice: '' }]
+/** Taille maximale du JSON de `data` (octets) : au-delà, l'API répond 413 `too_large`. */
+export const MAX_DATA_BYTES = 16 * 1024
+
+// Texte : chaîne gardée telle quelle, nombre fini converti, le reste vide. Caractères de contrôle retirés (sauf tabulation et retour
+// à la ligne si `lines`), coupé en points de code (jamais une moitié d'emoji).
+const CONTROL = /[\u0000-\u001f\u007f]/g
+const CONTROL_INLINE = /[\u0000-\u0008\u000b-\u001f\u007f]/g
+export function text(v, max, { lines = false } = {}) {
+  const s = typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : ''
+  return [...s.replace(lines ? CONTROL_INLINE : CONTROL, '').slice(0, max * 2)].slice(0, max).join('')
+}
+const isObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v)
+const oneOf = (v, list, fallback) => { const n = typeof list[0] === 'number' ? Number(v) : v; return list.includes(n) ? n : fallback }
+// Identifiant d'élément (ligne du déroulé, animateur) : lettres, chiffres, « _ » et « - » ; vide ou déjà pris : `fallback`, rendu unique.
+function ids(items, max, fallback) {
+  const seen = new Set()
+  return items.map((it, i) => {
+    let id = typeof it.id === 'string' ? it.id.replace(/[^\w-]/g, '').slice(0, max) : ''
+    if (!id || seen.has(id)) { id = fallback(i); for (let n = 2; seen.has(id); n++) id = `${fallback(i)}-${n}`.slice(0, max) }
+    seen.add(id)
+    return { ...it, id }
+  })
+}
+// Cases à cocher { id: booléen } : clés valides seulement (une clé trop longue est ignorée, pas coupée), `true` strict, `max` entrées.
+const KEY = /^[\w-]{1,40}$/
+const flags = (v, max) => Object.fromEntries((isObject(v) ? Object.entries(v) : []).filter(([k]) => KEY.test(k)).slice(0, max).map(([k, b]) => [k, b === true]))
+
+/**
+ * Données d'un podcast, normalisées comme par l'API : types forcés, longueurs bornées, champs inconnus retirés, défauts remplis.
+ * Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide. Animateurs manquants complétés, en trop retirés.
+ * normalizePodcast() → le podcast vide (état initial d'une production pas encore enregistrée).
+ */
+export function normalizePodcast(v) {
+  const d = isObject(v) ? v : {}
+  const f = isObject(d.format) ? d.format : {}
+  const outline = Array.isArray(d.outline)
+    ? ids(d.outline.filter(isObject).slice(0, 8).map((o) => ({ id: o.id, title: text(o.title, 60), duration: text(o.duration, 12) })), 24, (i) => `o${i + 1}`)
+    : PODCAST_OUTLINE.map((o) => ({ ...o }))
+  const given = Array.isArray(d.hosts) ? d.hosts.filter(isObject).slice(0, 2) : []
+  const hosts = ids(PODCAST_HOSTS.map((def, i) => (given[i] ? { id: given[i].id, name: text(given[i].name, 40), voice: text(given[i].voice, 40) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
+  return {
+    concept: text(d.concept, 600, { lines: true }),
+    format: { episodes: oneOf(f.episodes, PODCAST_FORMAT.episodes, 12), minutes: oneOf(f.minutes, PODCAST_FORMAT.minutes, 5), ratio: oneOf(f.ratio, PODCAST_FORMAT.ratio, '16:9') },
+    outline,
+    hosts,
+    studio: oneOf(d.studio, PODCAST_STUDIOS, PODCAST_STUDIOS[0]),
+    options: flags(d.options, 20),
+    exports: flags(d.exports, 10),
+  }
+}
+
+/** Nom d'une production (nom de l'émission), comme l'API : 80 caractères au plus, sur une ligne. */
+export const normalizeTitle = (v) => text(v, PODCAST_LIMITS.title)
+
+/** Taille en octets du JSON de `data`, telle que l'API la mesure. */
+export const dataBytes = (data) => new TextEncoder().encode(JSON.stringify(data)).length
+
+/* Affichage --------------------------------------------------------------------------------------------------------------- */
+
+/** Libellés des choix de format : « 12 épisodes », « ≈ 5 min », « 16:9 · YouTube ». */
+export const episodesLabel = (n) => `${n} épisodes`
+export const minutesLabel = (m) => `≈ ${m} min`
+export const RATIO_LABELS = { '16:9': '16:9 · YouTube', '9:16': '9:16 · Shorts' }
+
+/**
+ * Durée écrite à la main (déroulé) en secondes, ou null si elle ne se lit pas : « 0:40 », « 1:02:05 », « ≈ 3 min », « 1 min 30 »,
+ * « 30 s », « 1 h », « 1,5 min ». Un nombre seul compte en minutes (« 3 » : trois minutes).
+ */
+export function durationSeconds(value) {
+  const s = String(value ?? '').toLowerCase().replace(/[≈~]/g, '').replace(/,/g, '.').trim()
+  if (!s) return null
+  if (/^\d+(:\d{1,2}){1,2}$/.test(s)) return s.split(':').reduce((n, p) => n * 60 + Number(p), 0)
+  if (/^\d+(\.\d+)?$/.test(s)) return Math.round(Number(s) * 60)
+  const re = /(\d+(?:\.\d+)?)\s*(min|mn|sec|h|m|s)?\s*/gy
+  let total = 0
+  let unit = null
+  let m
+  let at = 0
+  while (at < s.length && (m = re.exec(s))) {
+    at = re.lastIndex
+    // Sans unité, un nombre qui suit une unité en prend la suivante : « 1 min 30 » → 30 s, « 1 h 20 » → 20 min.
+    const u = m[2] ?? (unit === 'h' ? 'min' : unit === 'min' ? 's' : null)
+    if (!u) return null
+    const k = u === 'h' ? 3600 : u === 's' || u === 'sec' ? 1 : 60
+    total += Number(m[1]) * k
+    unit = k === 3600 ? 'h' : k === 60 ? 'min' : 's'
+  }
+  return at === s.length && total > 0 ? Math.round(total) : null
+}
+
+/**
+ * Chapitres d'un épisode déduits du déroulé : { t, label } dans l'ordre, `t` en secondes cumulées ; dès qu'une durée précédente ne
+ * se lit pas, `t` vaut « – » (temps inconnu). Libellé vide : « Partie n ».
+ */
+export function podcastChapters(outline = []) {
+  let t = 0
+  return outline.map((o, i) => {
+    const c = { t: t == null ? '–' : t, label: o.title.trim() || `Partie ${i + 1}` }
+    const d = durationSeconds(o.duration)
+    t = t == null || d == null ? null : t + d
+    return c
+  })
+}
+
+/**
+ * Épisodes de la saison tant qu'elle n'est pas écrite : `shown` premiers à « À écrire », plus le nombre restant (`rest`), pour
+ * une grille qui n'en montre pas plus.
+ */
+export function podcastEpisodes(format, shown = 12) {
+  const n = oneOf(format?.episodes, PODCAST_FORMAT.episodes, PODCAST_FORMAT_DEFAULT.episodes)
+  const items = Array.from({ length: Math.min(n, shown) }, (_, i) => ({ id: `ep${i + 1}`, title: 'Sujet à venir', status: 'todo' }))
+  return { items, total: n, rest: n - items.length }
+}
+
+/** Animateurs nommés (nom non vide), avec leurs initiales, dans l'ordre. */
+export const namedHosts = (hosts = []) => hosts.filter((h) => h.name.trim()).map((h) => ({ ...h, name: h.name.trim(), initials: initials(h.name) }))

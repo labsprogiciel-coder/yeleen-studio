@@ -5,7 +5,8 @@ const norm = (it) => (typeof it === 'string' ? { id: it, label: it } : it)
 /**
  * Rangée de puces de même largeur. Sans `onChange` : puces d'information (« 12 épisodes · ≈ 5 min · 16:9 », « 720p »).
  * Avec `onChange` : choix unique (radiogroup ; ← → ↑ ↓ changent le choix), par ex. les sous-titres incrustés.
- * `items` : chaînes ou `{ id, label }` ; `columns` : nombre de colonnes (par défaut, autant que de puces).
+ * `items` : chaînes ou `{ id, label, title?, aria? }` (`label` peut être un élément : `title`, l'infobulle, et `aria`, le nom lu, le
+ * complètent, par ex. « 3 » visible sur un petit écran, « 3 minutes » lu) ; `columns` : nombre de colonnes (par défaut, autant que de puces).
  *
  * <ChipRow items={['720p', '≈ 5 min', '16:9']} />
  * <ChipRow label="Sous-titres incrustés" items={subs} value={sub} onChange={setSub} />
@@ -16,7 +17,7 @@ export default function ChipRow({ items = [], columns, value, onChange, label })
   if (!onChange) {
     return (
       <div className="pk-chips" style={style} aria-label={label} role={label ? 'group' : undefined}>
-        {list.map((it) => <span key={it.id} className="pk-chip" title={it.label}><span>{it.label}</span></span>)}
+        {list.map((it) => <span key={it.id} className="pk-chip" title={it.title ?? it.label} aria-label={it.aria}><span>{it.label}</span></span>)}
       </div>
     )
   }
@@ -33,7 +34,7 @@ export default function ChipRow({ items = [], columns, value, onChange, label })
   return (
     <div className="pk-chips" style={style} role="radiogroup" aria-label={label} onKeyDown={onKeyDown}>
       {list.map((it) => (
-        <button key={it.id} data-id={it.id} type="button" role="radio" className="pk-chip" aria-checked={it.id === value} tabIndex={it.id === current ? 0 : -1} title={it.label} onClick={() => onChange(it.id)}>
+        <button key={it.id} data-id={it.id} type="button" role="radio" className="pk-chip" aria-checked={it.id === value} tabIndex={it.id === current ? 0 : -1} title={it.title ?? it.label} aria-label={it.aria} onClick={() => onChange(it.id)}>
           <span>{it.label}</span>
         </button>
       ))}

@@ -20,6 +20,18 @@
 .pk-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:18px;margin:0 -6px;padding:2px 6px 12px}
 .pk-body:focus-visible{outline-offset:-2px}
 .pk-foot{flex:none;padding:12px 0;border-top:1px solid var(--line-soft)}
+/* État de l'enregistrement (`aside`) : en haut à droite de l'en-tête, sur la ligne du retour ; point vert une fois enregistré. */
+.pk-head{position:relative}
+.pk-aside{position:absolute;top:12px;right:14px;max-width:calc(100% - 120px);display:flex;justify-content:flex-end}
+.pk-save{display:inline-flex;min-width:0;font-size:12.5px;color:var(--ink-3)}
+.pk-save>span[aria-hidden]{display:inline-flex;align-items:center;gap:6px;min-height:28px;min-width:0}
+/* Le texte passe sur deux lignes plutôt que d'être coupé au milieu d'un mot (« sur cet app ») dans un panneau étroit. */
+.pk-save .pk-save-t{min-width:0;line-height:1.2;text-align:right;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.pk-save i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--ink-4)}
+.pk-save[data-state="saved"] i{background:var(--ok-ink)}
+.pk-save[data-state="error"]{color:var(--danger-ink)}
+.pk-save[data-state="error"] i{background:var(--danger-ink)}
+.pk-save[data-state="saving"] i,.pk-save[data-state="pending"] i{background:var(--focus)}
 /* Message au-dessus de l'action (role="status", toujours présent) : vide, il ne prend aucune place. */
 .pk-status{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--lime-tint);color:var(--ink);font-size:13.5px;font-weight:600;line-height:1.4}
 .pk-status:empty{margin:0;padding:0}
@@ -56,6 +68,26 @@
 .pk-box.muted{color:var(--ink-3)}
 .pk-box mark{background:none;color:var(--lime-ink);font-weight:700}
 
+/* Champ de texte (Field) : libellé en petites capitales comme un titre de section, champ sur fond creux. (0,2,0) au moins. */
+.pk-field{display:flex;flex-direction:column;gap:8px;min-width:0}
+.pk-field-head{display:flex;align-items:baseline;gap:8px;min-height:20px}
+.pk-field .pk-field-head label{flex:1;min-width:0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.pk-field .pk-input{box-sizing:border-box;width:100%;min-height:44px;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink);font:inherit;font-size:15px;line-height:1.45}
+.pk-field textarea.pk-input{min-height:104px;resize:vertical}
+.pk-field .pk-input:hover{border-color:var(--line-strong)}
+.pk-field .pk-input:focus{border-color:var(--focus);outline:2px solid var(--focus);outline-offset:-1px}
+:is(.pk-field,.pk-outline) .pk-input::placeholder{color:var(--ink-4);opacity:1}
+.pk-field .pk-hint{font-size:12.5px;color:var(--ink-3)}
+/* Téléphone : 16 px au moins, sinon le navigateur agrandit la page à la saisie. */
+@media (max-width:900px){.pk-field .pk-input,.pk-outline .pk-input{font-size:16px}}
+/* Sous-titre d'un groupe de choix (« Épisodes par saison ») */
+.pk-sec .pk-sublabel{margin:4px 0 -2px;font-size:12.5px;font-weight:600;color:var(--ink-3)}
+/* Animateurs : pastille aux initiales, puis le champ du nom */
+.pk-hosts{display:flex;flex-direction:column;gap:12px;margin:0;padding:0;list-style:none}
+.pk-hosts li{display:flex;align-items:flex-end;gap:10px}
+.pk-hosts .pk-field{flex:1}
+.pk-hosts .pk-avatar{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;font-size:16px;font-style:normal;font-weight:700}
+
 /* Petits boutons : Copier, lien d'action */
 .pk-copy.pk-copy{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .pk-copy:hover{border-color:var(--line-strong)}
@@ -77,6 +109,11 @@
 .pk-chips{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:8px}
 .pk-chips .pk-chip{box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-width:0;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .pk-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Puces de durée : « 3 min » ; dans un panneau étroit (téléphone, colonne de 1024 px), le nombre seul : l'unité passe dans
+   l'intitulé, le nom lu reste « 3 minutes ». Mesuré sur la section (conteneur), pas sur la fenêtre. */
+.pk-sec.pk-format{container-type:inline-size}
+.pk-unit-alt{display:none}
+@container (max-width:324px){.pk-format .pk-chip .pk-unit{display:none}.pk-format .pk-sublabel .pk-unit-alt{display:inline}}
 button.pk-chip{cursor:pointer;transition:border-color .15s,background-color .15s}
 button.pk-chip:hover{border-color:var(--line-strong)}
 button.pk-chip[aria-checked="true"]{border-color:var(--focus);background:var(--wash);box-shadow:inset 0 0 0 1px var(--focus)}
@@ -161,6 +198,13 @@ button.pk-tile{cursor:pointer}
 .pk-outline b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk-outline.dense li{min-height:36px}
 .pk-outline.dense .pk-num{width:26px;height:26px}
+
+/* Déroulé modifiable (OutlineEditor) : titre et durée dans des champs posés sur la ligne, bordés au survol et au focus. */
+.pk-outline-edit li{gap:6px;padding:4px 6px}
+.pk-outline .pk-input{box-sizing:border-box;flex:1;min-width:0;min-height:36px;padding:0 8px;border:1px solid transparent;border-radius:8px;background:none;color:var(--ink);font:inherit;font-size:14px;font-weight:600}
+.pk-outline .pk-input.pk-dur{flex:none;width:84px;font-weight:500;color:var(--ink-3);text-align:right;font-variant-numeric:tabular-nums}
+.pk-outline .pk-input:hover{border-color:var(--line)}
+.pk-outline .pk-input:focus{border-color:var(--focus);background:var(--field);color:var(--ink)}
 
 /* Cases à cocher (habillage) et exports */
 .pk-checks{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
@@ -250,6 +294,19 @@ button.pk-tile{cursor:pointer}
 .pk-scene[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
 .pk-scene:hover{border-color:var(--line-strong)}
 .pk-tl-gap{flex:1 1 0;min-width:0;height:64px;border:1.5px dashed var(--line);border-radius:10px;box-sizing:border-box}
+
+/* Lecteur en attente (podcast d'une production) : animateurs nommés au-dessus du message */
+.pk-pl-wait{display:flex;flex-direction:column;align-items:center;gap:14px}
+.pk-pl-hosts{display:flex;justify-content:center;gap:18px;flex-wrap:wrap}
+.pk-pl-hosts>span{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:140px}
+.pk-pl-hosts i{display:grid;place-items:center;width:clamp(40px,12cqi,72px);aspect-ratio:1;border-radius:50%;font-family:var(--font-display);font-size:clamp(16px,4.5cqi,28px);font-style:normal;font-weight:700}
+.pk-pl-hosts b{max-width:100%;padding:2px 10px;border-radius:999px;background:rgba(18,10,26,.55);font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-player.tall .pk-pl-hosts i{width:56px;font-size:22px}
+/* Petit lecteur 16:9 (téléphone) : les noms (déjà dans la légende) et la seconde ligne s'effacent, sinon ils chevauchent la légende. */
+@container (max-width:480px){.pk-pl-hosts b,.pk-pl-more{display:none}.pk-pl-wait{gap:8px}.pk-pl-hosts{gap:10px}.pk-player .pk-pl-wait{font-size:14px}}
+/* Très petit lecteur (téléphone de 320 à 360 px, lecteur de 310 px au plus) : les pastilles s'effacent aussi (les noms restent dans la légende), seule la ligne
+   « Épisode n pas encore écrit. » tient au-dessus de la légende. */
+@container (max-width:310px){.pk-pl-hosts{display:none}}
 
 /* Chapitres */
 .pk-chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;margin:0;padding:0;list-style:none;font-size:13.5px}

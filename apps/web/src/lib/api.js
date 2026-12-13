@@ -67,6 +67,16 @@ export const api = {
   /** Partage : mon code (liens `?ref=`) et le filigrane de mes exports ; première source du compte (une fois). */
   share: () => request('/share'),
   recordSource: (t) => request('/me/source', { method: 'POST', body: JSON.stringify(t) }),
+  /**
+   * Productions (podcast, plus tard série, pub, clip…) : l'état d'un panneau à étapes, gardé par l'API (voir lib/productions.js).
+   * Écriture conditionnelle : `rev` est la version modifiée ; une autre version stockée répond 409 { error: 'conflict', production }.
+   * `keepalive` : l'envoi survit à la fermeture de la page (dernier enregistrement à `pagehide`).
+   */
+  productions: (kind) => request(`/productions${kind ? `?${new URLSearchParams({ kind })}` : ''}`),
+  createProduction: (spec) => post('/productions', spec),
+  production: (id) => request(`/productions/${enc(id)}`),
+  saveProduction: (id, patch, { keepalive = false } = {}) => request(`/productions/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(patch), ...(keepalive ? { keepalive: true } : {}) }),
+  deleteProduction: (id) => request(`/productions/${enc(id)}`, { method: 'DELETE' }),
   /** « Améliorer » : réécrit l'instruction pour le modèle choisi ({ text, kind: 'video' | 'image', modelId }) ; gratuit, quota par jour. */
   enhance: (spec) => request('/enhance', { method: 'POST', body: JSON.stringify(spec) }),
   /** Dépose un fichier d'entrée (image, audio) chez le fournisseur ; renvoie son adresse. */

@@ -1,0 +1,161 @@
+/**
+ * Productions (D1) : les créations en plusieurs étapes d'un compte — un podcast pour commencer, plus tard une série, une pub, un clip —
+ * gardées ici pour suivre l'utilisateur d'un appareil à l'autre. Sans rapport avec les « projets » du site (dossiers locaux de Créations).
+ * - Chaque `kind` a sa forme (`SHAPES`) : une fonction pure qui force les types, borne les longueurs, retire les champs inconnus et
+ *   remplit les défauts. Le site exporte la même normalisation pour son état initial (apps/web/src/lib/podcastData.js) : les deux doivent rester d'accord.
+ * - `data` est remplacé en entier à chaque écriture (jamais fusionné) et relu à travers la même normalisation (une forme qui évolue
+ *   s'applique aussi aux lignes anciennes).
+ * - `rev` : +1 à chaque écriture. Une écriture cite la version qu'elle modifie ; si une autre l'a devancée, rien n'est écrasé (`conflict`,
+ *   avec la version courante, au client de fusionner ou de recharger). La condition est dans l'UPDATE lui-même : atomique.
+ * - Au plus MAX_PRODUCTIONS par compte (tous `kind` confondus) : le compte et l'insertion forment une seule requête (INSERT … SELECT …
+ *   WHERE (SELECT COUNT(*) …) < max), et D1 exécute les écritures d'une base l'une après l'autre : deux créations simultanées ne passent
+ *   pas la limite.
+ * Toutes les lectures et écritures sont bornées au compte : la production d'un autre compte est « introuvable », jamais « interdite ».
+ */
+export const MAX_PRODUCTIONS = 50
+export const MAX_DATA_BYTES = 16 * 1024 // JSON de `data` après normalisation, en octets
+export const PRODUCTION_ID = /^[\w-]{1,80}$/
+const TITLE_MAX = 80
+
+// Texte : chaîne gardée telle quelle (ni rognée ni mise en forme : l'écriture suit la frappe), nombre fini converti, le reste vide.
+// Caractères de contrôle retirés (sauf tabulation et retour à la ligne si `lines`), coupé en points de code (jamais une moitié d'emoji).
+const CONTROL = /[\u0000-\u001f\u007f]/g
+const CONTROL_INLINE = /[\u0000-\u0008\u000b-\u001f\u007f]/g
+export function text(v, max, { lines = false } = {}) {
+  const s = typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : ''
+  // Pré-découpe à 2×max unités UTF-16 (évite d'éclater tout le texte) : max points de code y tiennent toujours, et une moitié
+  // d'emoji laissée au bout tombe au-delà des max premiers. Même code que le site (apps/web/src/lib/podcastData.js).
+  return [...s.replace(lines ? CONTROL_INLINE : CONTROL, '').slice(0, max * 2)].slice(0, max).join('')
+}
+const isObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v)
+const oneOf = (v, list, fallback) => { const n = typeof list[0] === 'number' ? Number(v) : v; return list.includes(n) ? n : fallback }
+// Identifiant d'élément (ligne du déroulé, animateur) : lettres, chiffres, « _ » et « - » ; vide ou déjà pris : `fallback`, rendu unique.
+function ids(items, max, fallback) {
+  const seen = new Set()
+  return items.map((it, i) => {
+    let id = typeof it.id === 'string' ? it.id.replace(/[^\w-]/g, '').slice(0, max) : ''
+    if (!id || seen.has(id)) { id = fallback(i); for (let n = 2; seen.has(id); n++) id = `${fallback(i)}-${n}`.slice(0, max) }
+    seen.add(id)
+    return { ...it, id }
+  })
+}
+// Cases à cocher { id: booléen } : clés valides seulement (une clé trop longue est ignorée, pas coupée), `true` strict, `max` entrées.
+const KEY = /^[\w-]{1,40}$/
+const flags = (v, max) => Object.fromEntries((isObject(v) ? Object.entries(v) : []).filter(([k]) => KEY.test(k)).slice(0, max).map(([k, b]) => [k, b === true]))
+
+/* Podcast ------------------------------------------------------------------------------------------------------------------- */
+
+// Plateaux : les identifiants de PODCAST.studios (apps/web/src/components/project/examples.js), le premier par défaut.
+export const PODCAST_STUDIOS = ['salon', 'radio', 'maquis', 'bureau', 'tv']
+export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], minutes: [3, 5, 10, 15, 20], ratio: ['16:9', '9:16'] }
+// Déroulé par défaut : celui de PODCAST.concept.outline (examples.js).
+export const PODCAST_OUTLINE = [
+  { id: 'the', title: 'Le thé', duration: '0:40' },
+  { id: 'sujet', title: 'Le sujet', duration: '≈ 3 min' },
+  { id: 'question', title: 'La question des auditeurs', duration: '1 min' },
+  { id: 'fin', title: 'Le mot de la fin', duration: '30 s' },
+]
+export const PODCAST_HOSTS = [{ id: 'host-1', name: '', voice: '' }, { id: 'host-2', name: '', voice: '' }]
+
+/**
+ * { concept, format: { episodes, minutes, ratio }, outline: [{ id, title, duration }] (8 au plus), hosts: [{ id, name, voice }] (exactement 2),
+ * studio, options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus) }. Un déroulé absent (pas une liste) prend celui par
+ * défaut ; une liste vide reste vide (l'utilisateur a tout retiré). Les animateurs manquants sont complétés, ceux en trop retirés.
+ */
+export function normalizePodcast(v) {
+  const d = isObject(v) ? v : {}
+  const f = isObject(d.format) ? d.format : {}
+  const outline = Array.isArray(d.outline)
+    ? ids(d.outline.filter(isObject).slice(0, 8).map((o) => ({ id: o.id, title: text(o.title, 60), duration: text(o.duration, 12) })), 24, (i) => `o${i + 1}`)
+    : PODCAST_OUTLINE.map((o) => ({ ...o }))
+  const given = Array.isArray(d.hosts) ? d.hosts.filter(isObject).slice(0, 2) : []
+  const hosts = ids(PODCAST_HOSTS.map((def, i) => (given[i] ? { id: given[i].id, name: text(given[i].name, 40), voice: text(given[i].voice, 40) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
+  return {
+    concept: text(d.concept, 600, { lines: true }),
+    format: { episodes: oneOf(f.episodes, PODCAST_FORMAT.episodes, 12), minutes: oneOf(f.minutes, PODCAST_FORMAT.minutes, 5), ratio: oneOf(f.ratio, PODCAST_FORMAT.ratio, '16:9') },
+    outline,
+    hosts,
+    studio: oneOf(d.studio, PODCAST_STUDIOS, PODCAST_STUDIOS[0]),
+    options: flags(d.options, 20),
+    exports: flags(d.exports, 10),
+  }
+}
+
+/* Toutes les productions ---------------------------------------------------------------------------------------------------- */
+
+const SHAPES = { podcast: normalizePodcast }
+export const KINDS = Object.keys(SHAPES)
+
+/** { title, data } normalisés pour ce `kind` ; null si le `kind` est inconnu. Pure. */
+export function normalizeProduction(kind, title, data) {
+  if (!Object.hasOwn(SHAPES, kind)) return null
+  return { title: text(title, TITLE_MAX), data: SHAPES[kind](data) }
+}
+
+/** Taille en octets du JSON de `data`, tel qu'il est écrit dans D1. */
+export const dataBytes = (data) => new TextEncoder().encode(JSON.stringify(data)).length
+
+const newId = () => `prod-${crypto.randomUUID()}`
+const COLUMNS = 'id, kind, title, data, rev, created_at, updated_at'
+
+/** Une ligne telle que l'application la reçoit : `data` relu et renormalisé (JSON illisible : la forme par défaut). */
+function view(row) {
+  let data = {}
+  try { data = JSON.parse(row.data) } catch { /* ligne abîmée : défauts */ }
+  return { id: row.id, kind: row.kind, title: row.title, data: SHAPES[row.kind] ? SHAPES[row.kind](data) : data, rev: row.rev, created_at: row.created_at, updated_at: row.updated_at }
+}
+
+/** Mes productions (d'un `kind`, ou toutes), les plus récentes d'abord, MAX_PRODUCTIONS au plus, sans `data`. */
+export async function listProductions(db, account, kind) {
+  const filter = kind ? ' AND kind = ?2' : ''
+  const { results } = await db.prepare(`SELECT id, kind, title, rev, created_at, updated_at FROM productions WHERE user_id = ?1${filter} ORDER BY updated_at DESC LIMIT ${MAX_PRODUCTIONS}`)
+    .bind(...(kind ? [account, kind] : [account])).all()
+  return results
+}
+
+/** Une production du compte, ou null (absente ou à un autre compte). */
+export async function getProduction(db, account, id) {
+  const row = await db.prepare(`SELECT ${COLUMNS} FROM productions WHERE id = ?1 AND user_id = ?2`).bind(id, account).first()
+  return row ? view(row) : null
+}
+
+/**
+ * Crée une production : { production } ou { error: 'bad_kind' | 'too_large' | 'too_many' }. `title` et `data` facultatifs (défauts
+ * du `kind`). Le compte des productions existantes et l'insertion sont une seule requête (voir l'en-tête).
+ */
+export async function createProduction(db, account, { kind, title, data } = {}, { now = Date.now(), id = newId(), max = MAX_PRODUCTIONS, maxBytes = MAX_DATA_BYTES } = {}) {
+  const norm = normalizeProduction(kind, title, data)
+  if (!norm) return { error: 'bad_kind' }
+  if (dataBytes(norm.data) > maxBytes) return { error: 'too_large' }
+  const r = await db.prepare(`INSERT INTO productions (id, user_id, kind, title, data, rev, created_at, updated_at)
+    SELECT ?1, ?2, ?3, ?4, ?5, 1, ?6, ?6 WHERE (SELECT COUNT(*) FROM productions WHERE user_id = ?2) < ?7`)
+    .bind(id, account, kind, norm.title, JSON.stringify(norm.data), now, max).run()
+  if ((r.meta?.changes ?? 0) === 0) return { error: 'too_many' }
+  return { production: { id, kind, title: norm.title, data: norm.data, rev: 1, created_at: now, updated_at: now } }
+}
+
+/**
+ * Écrit `title` et/ou `data` (absent ou null : inchangé ; `data` remplace l'ancien en entier) si `rev` est la version stockée.
+ * Rend { production } (rev + 1), { error: 'conflict', production } (version courante), { error: 'not_found' } ou { error: 'too_large' }.
+ * La ligne est lue d'abord (son `kind` dit comment normaliser) ; l'UPDATE garde la condition sur `rev` : une écriture arrivée entre
+ * la lecture et l'UPDATE le fait échouer, relu ensuite en conflit (ou en « introuvable » si elle a été supprimée entre-temps).
+ */
+export async function updateProduction(db, account, id, { rev, title, data } = {}, { now = Date.now(), maxBytes = MAX_DATA_BYTES } = {}) {
+  const current = await getProduction(db, account, id)
+  if (!current) return { error: 'not_found' }
+  if (current.rev !== rev) return { error: 'conflict', production: current }
+  const norm = normalizeProduction(current.kind, title, data)
+  if (data != null && dataBytes(norm.data) > maxBytes) return { error: 'too_large' }
+  const row = await db.prepare(`UPDATE productions SET title = COALESCE(?4, title), data = COALESCE(?5, data), rev = rev + 1, updated_at = MAX(?6, updated_at)
+    WHERE id = ?1 AND user_id = ?2 AND rev = ?3 RETURNING ${COLUMNS}`)
+    .bind(id, account, rev, title == null ? null : norm.title, data == null ? null : JSON.stringify(norm.data), now).first()
+  if (row) return { production: view(row) }
+  const latest = await getProduction(db, account, id)
+  return latest ? { error: 'conflict', production: latest } : { error: 'not_found' }
+}
+
+/** Supprime une production du compte ; faux si elle n'existe pas (ou est à un autre compte). */
+export async function deleteProduction(db, account, id) {
+  const r = await db.prepare('DELETE FROM productions WHERE id = ?1 AND user_id = ?2').bind(id, account).run()
+  return (r.meta?.changes ?? 0) > 0
+}

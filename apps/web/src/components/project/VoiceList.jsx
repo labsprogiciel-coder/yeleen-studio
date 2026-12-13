@@ -13,6 +13,9 @@ import '../../styles/project-kit.css'
  *
  * <VoiceList title="Rôles et voix" logo={logoFor('eleven')} items={[{ id, name: 'Awa', role: 'animatrice', voice: 'chaleureuse, rieuse' }]} onPlay={play} />
  */
+// « de » élidé devant une voyelle : « Écouter la voix d’Aminata », « de Koffi ».
+const of = (name) => (/^[aeiouyàâäéèêëîïôöûüÿæœ]/i.test(name) ? `d’${name}` : `de ${name}`)
+
 export default function VoiceList({ title, meta, logo, items = [], onPlay, playing = null, onChange, solo = false }) {
   return (
     <Section title={title} meta={meta} logo={solo ? null : logo} tight>
@@ -27,12 +30,12 @@ export default function VoiceList({ title, meta, logo, items = [], onPlay, playi
                 {v.voice && <small title={`Voix ${v.voice}`}>Voix {v.voice}</small>}
               </span>
               {onPlay && (
-                <button type="button" className="pk-round" aria-pressed={on} aria-label={`Écouter la voix de ${v.name}`} onClick={() => onPlay(on ? null : v.id)}>
+                <button type="button" className="pk-round" aria-pressed={on} aria-label={`Écouter la voix ${of(v.name)}`} onClick={() => onPlay(on ? null : v.id)}>
                   <Icon name={on ? 'pause' : 'play'} size={14} fill={on ? 'none' : 'currentColor'} />
                 </button>
               )}
               {onChange && (
-                <button type="button" className="pk-round bare" aria-label={`Changer la voix de ${v.name}`} onClick={() => onChange(v.id)}>
+                <button type="button" className="pk-round bare" aria-label={`Changer la voix ${of(v.name)}`} onClick={() => onChange(v.id)}>
                   <Icon name="chevD" size={16} />
                 </button>
               )}

@@ -18,9 +18,11 @@ import ExportList from './ExportList.jsx'
 import PlayerFrame from './PlayerFrame.jsx'
 import EpisodeGrid from './EpisodeGrid.jsx'
 import ChapterList from './ChapterList.jsx'
+import { PodcastEditorPanel, PodcastEditorStage } from './PodcastEditor.jsx'
+import useProduction, { CONFLICT_TEXT } from '../../lib/useProduction.js'
 import '../../styles/project-kit.css'
 
-/** Message des actions qui coûteraient des cauris (écrire, générer, monter) tant qu'aucune API de projet n'existe. */
+/** Podcast d'exemple « Le Grin » : message des actions qui coûteraient des cauris (écrire, générer, monter). */
 export const PODCAST_SOON = 'La génération des podcasts arrive bientôt. Ici, c’est un exemple : rien n’est lancé ni facturé.'
 /** Message de l'écoute des voix, qui n'a pas encore d'extrait audio. */
 export const PODCAST_VOICE_SOON = 'L’écoute des voix arrive bientôt. Ici, c’est un exemple : aucun son n’est joué.'
@@ -154,22 +156,31 @@ export function PodcastStage({ project: p, as: Tag = 'div', className = '', onDo
 }
 
 /**
- * Projet podcast complet, en deux éléments frères : le panneau à étapes puis la scène, à poser dans une mise en page à deux colonnes
- * (Cinéma : `.cx-body`). `panel` et `stage` : props passées à PodcastPanel et PodcastStage (id, classe, élément racine…).
- * À l'ouverture, si le focus s'est perdu (le bouton cliqué a disparu avec la liste), il va au panneau (`panel.id`, `tabIndex` -1).
+ * Podcast de Cinéma, en deux éléments frères : le panneau à étapes puis la scène, à poser dans une mise en page à deux colonnes
+ * (Cinéma : `.cx-body`). Ce sont les données du compte, pas l'exemple « Le Grin » : la production podcast la plus récente
+ * (lib/useProduction.js), ou un podcast vide créé côté serveur à la première modification, enregistré tout seul (PodcastEditor.jsx).
+ * `panel` et `stage` : props passées au panneau et à la scène (id, classe, élément racine…).
+ * « Retour » enregistre d'abord ce qui attend (le démontage le ferait aussi). À l'ouverture, si le focus s'est perdu (le bouton
+ * cliqué a disparu avec la liste), il va au panneau (`panel.id`, `tabIndex` -1).
  *
  * <PodcastProject onBack={() => openTool(null)} panel={{ id: 'cx-outils' }} stage={{ as: 'main', id: 'main' }} />
  */
-export default function PodcastProject({ data = PODCAST, soonText = PODCAST_SOON, onBack, panel = {}, stage = {} }) {
-  const project = usePodcastProject(data, soonText)
+export default function PodcastProject({ onBack, panel = {}, stage = {} }) {
+  const [step, setStepRaw] = useState('concept')
+  const [notice, setNotice] = useState('')
+  const [open, setOpen] = useState('') // liste ouverte : 'studio' | ''
+  const [ep, setEp] = useState('ep1')
+  const prod = useProduction('podcast', { onConflict: () => setNotice(CONFLICT_TEXT) })
+  const setStep = (s) => { setStepRaw(s); setNotice(''); setOpen('') }
+  const back = onBack && (() => { prod.flush(); onBack() })
   useEffect(() => {
     const at = document.activeElement
     if (panel.id && (!at || at === document.body)) document.getElementById(panel.id)?.focus({ preventScroll: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <PodcastPanel project={project} onBack={onBack} {...panel} />
-      <PodcastStage project={project} {...stage} />
+      <PodcastEditorPanel prod={prod} step={step} onStep={setStep} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} {...panel} />
+      <PodcastEditorStage prod={prod} ep={ep} onEp={setEp} {...stage} />
     </>
   )
 }
