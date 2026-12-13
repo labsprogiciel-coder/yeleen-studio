@@ -400,3 +400,22 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
 .cx-mas-c{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px;margin:0;padding:0;list-style:none}
 .cx-mas .cx-tt-v{width:100%;height:auto;max-height:520px}
 @media (max-width:640px){.cx-mas,.cx-mas-c{gap:10px}.cx-mas .cx-tt-v{height:auto}.cx-mas .cx-tt-over{padding:8px}.cx-mas .cx-tt-over>span:first-child{display:none}.cx-mas .cx-tt-cta{min-height:32px;font-size:13px}}
+
+/* Format de projet ouvert (Podcast YouTube, components/project/PodcastProject.jsx) : le panneau à étapes du kit (pk-panel, project-kit.css)
+   prend la place du panneau d'outils, sa scène (pk-stage) celle de la zone principale, qui garde son cadre (.cx-main) et défile.
+   project-kit.css arrive après cette feuille (chargé avec le projet) : chaque règle ici vaut au moins (0,2,0) pour l'emporter. */
+.cx-body>.cx-project{grid-column:1}
+/* Liste de l'onglet : un filet sépare les formats de projet (en tête) des outils. */
+.cx-list .cx-li-sep{margin-bottom:4px;padding-bottom:8px;border-bottom:1px solid var(--line-soft)}
+.cx-body>.cx-project:focus{outline:0}
+.cx-main.pk-stage{overflow-y:auto;padding:16px;scrollbar-width:thin}
+.cx-main.pk-stage>*{flex:none}
+@media (max-width:900px){
+  /* Une vue à la fois, comme le panneau d'outils : « Créer » montre le panneau du projet, « Créations » sa scène. */
+  .cx-body.is-creations>.cx-project{display:none}
+  /* La page défile, pas le panneau : il suit son contenu, et l'action tangerine reste collée en bas tant qu'il est à l'écran. */
+  .cx-body>.cx-project{height:auto;overflow:visible}
+  .cx-project .pk-body{flex:none;overflow:visible}
+  .cx-project .pk-foot{position:sticky;bottom:0;z-index:var(--z-sticky);margin:0 -12px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-radius:0 0 17px 17px;background:var(--panel-bg)}
+  .cx-main.pk-stage{overflow:visible;padding:12px}
+}

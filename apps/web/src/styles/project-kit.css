@@ -20,12 +20,19 @@
 .pk-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:18px;margin:0 -6px;padding:2px 6px 12px}
 .pk-body:focus-visible{outline-offset:-2px}
 .pk-foot{flex:none;padding:12px 0;border-top:1px solid var(--line-soft)}
+/* Message au-dessus de l'action (role="status", toujours présent) : vide, il ne prend aucune place. */
+.pk-status{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--lime-tint);color:var(--ink);font-size:13.5px;font-weight:600;line-height:1.4}
+.pk-status:empty{margin:0;padding:0}
 
 /* Onglets d'étapes : quatre libellés courts dans une pilule */
-.pk-tabs{flex:none;display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:4px;padding:3px;border:1px solid var(--line);border-radius:999px}
+/* Colonnes `auto` : chaque onglet prend au moins la largeur de son libellé (« Animateurs » entier dans un panneau de 340 px ou à 390 px),
+   la place restante est partagée ; trop étroit malgré tout, le libellé se tronque (overflow:hidden, minimum 0). */
+.pk-tabs{flex:none;display:grid;grid-auto-columns:auto;grid-auto-flow:column;gap:4px;padding:3px;border:1px solid var(--line);border-radius:999px}
 .pk-tabs .pk-tab{min-height:40px;min-width:0;padding:0 4px;border:0;border-radius:999px;background:none;color:var(--ink-3);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background-color .15s,color .15s}
 .pk-tab:hover{color:var(--ink);background:var(--wash)}
 .pk-tab[aria-selected="true"]{background:var(--ink);color:var(--surface)}
+/* Écran de 320 à 359 px (référence WCAG 1.4.10) : marges internes réduites pour que « Animateurs » tienne en entier. */
+@media (max-width:359px){.pk-tabs{gap:2px;padding:2px}.pk-tabs .pk-tab{padding:0 2px}}
 
 /* Bouton d'action tangerine avec prix en cauris */
 .pk-cta.pk-cta{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:0 16px;border:1px solid var(--lime-edge);border-radius:12px;background:var(--lime);color:var(--on-lime);font:inherit;font-size:15px;font-weight:700;cursor:pointer;box-shadow:inset 0 -3px 0 var(--lime-edge);transition:background-color .15s}
@@ -198,9 +205,18 @@ button.pk-tile{cursor:pointer}
 .pk-duo-host b{padding:3px 10px;border-radius:999px;background:rgba(18,10,26,.55);font-size:13px;font-weight:600}
 .pk-duo-wave{display:flex;align-items:center;gap:4px;height:clamp(28px,10cqi,70px)}
 .pk-duo-wave i{width:clamp(3px,.7cqi,5px);border-radius:3px;background:rgba(255,255,255,.75)}
-@container (max-width:480px){.pk-duo-host b{display:none}}
+/* Lecteur étroit (téléphone) : noms masqués, animateurs remontés pour ne pas toucher la légende du bas. */
+@container (max-width:480px){.pk-duo-host b{display:none}.pk-duo{top:9%}}
 .pk-thumb-duo{display:flex;gap:4px}
 .pk-thumb-duo i{width:18px;height:18px;border-radius:50%}
+
+/* Zone principale d'un projet (scène) : lecteur, liste des unités, chapitres, empilés. */
+.pk-stage{box-sizing:border-box;display:flex;flex-direction:column;gap:18px;min-width:0;color:var(--ink);container-type:inline-size}
+/* Scène étroite (tablette, colonne de 400 px) : trois vignettes par ligne et chapitres sur une colonne, quelle que soit la fenêtre. */
+@container (max-width:640px){
+  .pk-stage .pk-eps:not(.list){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pk-stage .pk-chapters{grid-template-columns:minmax(0,1fr)}
+}
 
 /* Liste des unités : grille de vignettes 16:9, lignes à vignette 9:16 */
 .pk-eps{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}

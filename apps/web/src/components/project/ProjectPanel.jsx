@@ -22,6 +22,11 @@ function ToolIcon({ icon }) {
  * Coque du panneau de création d'un projet : en-tête (retour « ‹ Vidéo », icône, titre), un emplacement facultatif `top`
  * (bascule de format), les onglets d'étapes, le corps défilant (contenu de l'étape, `children`) et le pied avec l'action
  * tangerine et son prix en cauris. `tone="accent"` teinte l'en-tête (Série), `neutral` sinon.
+ * `status` : message court au-dessus de l'action (« La génération arrive bientôt. »), dans une zone `role="status"` toujours présente
+ * dès que la prop est passée (chaîne vide : rien d'affiché), pour que les lecteurs d'écran l'annoncent quand il change.
+ * `id` et `tabIndex` passent à l'élément racine (cible d'un lien d'évitement, focus du panneau à l'ouverture).
+ * `backName` : nom accessible du bouton retour (par défaut « Retour aux outils Vidéo » : il contient le libellé visible et dit que
+ * l'on quitte le projet, à la différence de l'entrée « Vidéo » de la barre latérale).
  *
  * <ProjectPanel title="Podcast YouTube" icon={{ brand: 'youtube' }} onBack={back}
  *   steps={steps} step={step} onStep={setStep} stepsLabel="Étapes du podcast"
@@ -29,14 +34,14 @@ function ToolIcon({ icon }) {
  *   …sections de l'étape…
  * </ProjectPanel>
  */
-export default function ProjectPanel({ title, icon, tone = 'neutral', backLabel = 'Vidéo', onBack, steps = [], step, onStep, stepsLabel, top, cta, footer, className = '', children }) {
+export default function ProjectPanel({ title, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
   const id = useId()
   const hasTabs = steps.length > 0
   return (
-    <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={title}>
+    <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={title} id={rootId} tabIndex={tabIndex}>
       <header className={`pk-head${tone === 'accent' ? ' accent' : ''}`}>
         {onBack && (
-          <button type="button" className="pk-back" onClick={onBack}>
+          <button type="button" className="pk-back" aria-label={backName ?? `Retour aux outils ${backLabel}`} onClick={onBack}>
             <Icon name="chevL" size={14} />{backLabel}
           </button>
         )}
@@ -47,9 +52,10 @@ export default function ProjectPanel({ title, icon, tone = 'neutral', backLabel 
       <div className="pk-body" id={`${id}-panel`} role={hasTabs ? 'tabpanel' : undefined} aria-labelledby={hasTabs ? `${id}-tab-${step}` : undefined} tabIndex={hasTabs ? 0 : undefined}>
         {children}
       </div>
-      {(cta || footer) && (
+      {(cta || footer || status !== undefined) && (
         <div className="pk-foot">
-          {footer ?? <PriceButton {...cta} />}
+          {status !== undefined && <p className="pk-status" role="status">{status}</p>}
+          {footer ?? (cta && <PriceButton {...cta} />)}
         </div>
       )}
     </aside>

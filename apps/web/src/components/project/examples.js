@@ -94,7 +94,7 @@ export const PODCAST = {
   chapters: [{ t: 0, label: 'Le thé' }, { t: 40, label: 'Le sujet' }, { t: 220, label: 'La question des auditeurs' }, { t: 282, label: 'Le mot de la fin' }],
   // `wave` : hauteurs de 0 à 1 de l'onde entre les deux animateurs (composition du lecteur).
   player: { aspect: '16:9', noun: 'l’épisode', meta: '5 min 12 · prêt · 2 voix', wave: [0.26, 0.49, 0.74, 0.4, 0.91, 0.57, 0.31, 0.8, 1, 0.51, 0.69, 0.37, 0.6, 0.29] },
-  cta: { concept: 'Écrire la saison', cast: 'Créer les 2 animateurs', unitsReady: 'Regénérer l’épisode {n}', unitsTodo: 'Écrire et générer l’épisode {n}', edit: 'Monter l’épisode 1' },
+  cta: { concept: 'Écrire la saison', cast: 'Créer les 2 animateurs', unitsReady: 'Régénérer l’épisode {n}', unitsTodo: 'Écrire et générer l’épisode {n}', edit: 'Monter l’épisode 1' },
   price: null,
 }
 
@@ -160,7 +160,7 @@ export const PUB = {
     targets: ['TikTok', 'Reels Instagram', 'Statut WhatsApp'],
   },
   player: { aspect: '9:16', width: 300, noun: 'la version', toolsColumn: true },
-  cta: { concept: 'Écrire les 3 versions', cast: 'Créer le style', unitsReady: 'Regénérer la version {n}', unitsTodo: 'Écrire et générer la version {n}', edit: 'Monter la version A' },
+  cta: { concept: 'Écrire les 3 versions', cast: 'Créer le style', unitsReady: 'Régénérer la version {n}', unitsTodo: 'Écrire et générer la version {n}', edit: 'Monter la version A' },
   price: null,
 }
 
@@ -227,7 +227,7 @@ export const CLIP = {
   // Onde décorative de la frise : 60 barres, hauteurs de 0 à 1.
   waveform: Array.from({ length: 60 }, (_, k) => Number(((6 + Math.round(Math.abs(Math.sin(k * 0.7) * 16 + Math.sin(k * 0.23) * 10))) / 34).toFixed(2))),
   player: { aspect: '16:9', noun: 'le clip', badge: { icon: 'music', label: '104 BPM' } },
-  cta: { concept: 'Découper en 7 scènes', cast: 'Créer l’artiste et les lieux', unitsReady: 'Regénérer la scène {n}', unitsTodo: 'Générer la scène {n}', edit: 'Monter le clip' },
+  cta: { concept: 'Découper en 7 scènes', cast: 'Créer l’artiste et les lieux', unitsReady: 'Régénérer la scène {n}', unitsTodo: 'Générer la scène {n}', edit: 'Monter le clip' },
   price: null,
 }
 
