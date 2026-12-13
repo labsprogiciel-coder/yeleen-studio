@@ -1,0 +1,246 @@
+/* Kit du panneau « projet » (série, podcast, faceless, explicatif, contes, mockumentaire, pub, clip) : components/project/.
+   Préfixe pk-. Couleurs : jetons de tokens.css seulement (thèmes sombre et clair) ; ce qui est posé sur une image ou une
+   couleur de contenu (lecteur, tuiles de personnages, pastilles de style) garde du blanc fixe, comme ailleurs dans l'app.
+   Spécificité : la page Vidéo pose `.shell button{font:inherit;color:inherit}` (0,1,1) et `.shell h2,.shell h3{…}` ; chaque
+   règle de base d'un bouton ou d'un titre du kit vaut donc au moins (0,2,0) : préfixée par son parent du kit
+   (`.pk-tabs .pk-tab`, `.pk-player .pk-pl-play`…) ou, pour un bouton posé n'importe où, classe doublée (`.pk-cta.pk-cta`). */
+
+/* Coque du panneau : en-tête, onglets d'étapes, corps défilant, pied collé en bas */
+.pk-panel{box-sizing:border-box;display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0;height:100%;padding:12px 12px 0;border:1px solid var(--edge);border-radius:18px;background:var(--panel-bg);color:var(--ink);overflow:hidden}
+.pk-head{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 14px;border-radius:16px;background:var(--card-bg)}
+.pk-head.accent{background:var(--lime-tint)}
+.pk-head .pk-back{position:relative;display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.pk-back::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+.pk-back:hover{color:var(--ink-hi)}
+.pk-panel .pk-head h2{margin:0;display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;font-family:var(--font-body);font-size:19px;font-weight:700;font-stretch:100%;letter-spacing:0;line-height:1.2;text-transform:none}
+.pk-head h2>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-ticon{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--fill);color:var(--ink)}
+.pk-ticon.brand{width:auto;background:none;border-radius:0}
+.pk-top{flex:none}
+.pk-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:18px;margin:0 -6px;padding:2px 6px 12px}
+.pk-body:focus-visible{outline-offset:-2px}
+.pk-foot{flex:none;padding:12px 0;border-top:1px solid var(--line-soft)}
+
+/* Onglets d'étapes : quatre libellés courts dans une pilule */
+.pk-tabs{flex:none;display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:4px;padding:3px;border:1px solid var(--line);border-radius:999px}
+.pk-tabs .pk-tab{min-height:40px;min-width:0;padding:0 4px;border:0;border-radius:999px;background:none;color:var(--ink-3);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background-color .15s,color .15s}
+.pk-tab:hover{color:var(--ink);background:var(--wash)}
+.pk-tab[aria-selected="true"]{background:var(--ink);color:var(--surface)}
+
+/* Bouton d'action tangerine avec prix en cauris */
+.pk-cta.pk-cta{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:0 16px;border:1px solid var(--lime-edge);border-radius:12px;background:var(--lime);color:var(--on-lime);font:inherit;font-size:15px;font-weight:700;cursor:pointer;box-shadow:inset 0 -3px 0 var(--lime-edge);transition:background-color .15s}
+.pk-cta:hover:not(:disabled,[aria-disabled="true"]){background:var(--lime-hover)}
+.pk-cta:active:not(:disabled,[aria-disabled="true"]){box-shadow:inset 0 -1px 0 var(--lime-edge);transform:translateY(1px)}
+.pk-cta.pk-cta:is(:disabled,[aria-disabled="true"]){background:var(--fill);border-color:var(--line);color:var(--ink-3);box-shadow:none;cursor:not-allowed}
+.pk-cta.pk-cta[aria-busy="true"]{cursor:progress}
+.pk-cta>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.pk-cta .amt{flex:none}
+
+/* Section : titre en petites capitales, méta ou action à droite */
+.pk-sec{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0}
+.pk-sec.tight{gap:6px}
+.pk-sec-head{display:flex;align-items:center;gap:8px;min-height:20px}
+.pk-sec .pk-sec-head h3{flex:1;min-width:0;margin:0;font-family:var(--font-body);font-size:11px;font-weight:600;font-stretch:100%;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.pk-meta{flex:none;font-size:12.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.pk-ell{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Encadré de texte (prompt, concept, paroles) */
+.pk-box{margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--field);color:var(--ink);font-size:14px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+.pk-box.muted{color:var(--ink-3)}
+.pk-box mark{background:none;color:var(--lime-ink);font-weight:700}
+
+/* Petits boutons : Copier, lien d'action */
+.pk-copy.pk-copy{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.pk-copy:hover{border-color:var(--line-strong)}
+.pk-copy.done{color:var(--ok-ink);border-color:var(--ok-ink)}
+.pk-copy.fail{color:var(--danger-ink);border-color:var(--danger-line)}
+.pk-links{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.pk-links .pk-meta{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-links .pk-link{flex:none;min-height:40px;padding:0 4px;border:0;background:none;color:var(--lime-ink);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.pk-link:hover{text-decoration:underline}
+
+/* Bouton en pointillé : « … avec l'IA », ajout d'un personnage, pied de liste */
+.pk-dash.pk-dash{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;padding:0 12px;border:1.5px dashed var(--line-strong);border-radius:12px;background:var(--field);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:border-color .15s,background-color .15s}
+.pk-dash:hover{border-color:var(--ink-4);background:var(--surface)}
+.pk-dash.menu{min-height:40px;border-radius:10px;font-size:13px}
+.pk-dash.tile{height:88px;font-size:12.5px}
+.pk-cast.square .pk-dash.tile{height:auto;aspect-ratio:1}
+
+/* Puces (format, réglages techniques ; choix unique en radio) */
+.pk-chips{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:8px}
+.pk-chips .pk-chip{box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-width:0;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.pk-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.pk-chip{cursor:pointer;transition:border-color .15s,background-color .15s}
+button.pk-chip:hover{border-color:var(--line-strong)}
+button.pk-chip[aria-checked="true"]{border-color:var(--focus);background:var(--wash);box-shadow:inset 0 0 0 1px var(--focus)}
+
+/* Ligne de réglage : logo + nom du modèle, détail à droite */
+.pk-row.pk-row{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:600;text-align:left}
+button.pk-row{cursor:pointer}
+button.pk-row:hover{border-color:var(--line-strong)}
+/* Le nom se tronque d'abord ; le détail (« 5 min 12 ») reste lisible, poussé à droite, et ne se tronque qu'au-delà de 60 %. */
+.pk-row>b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pk-row>small{flex:0 0 auto;max-width:60%;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:12.5px;font-weight:500;color:var(--ink-3)}
+.pk-row>svg:last-child{flex:none;color:var(--ink-3)}
+.pk-settings{display:flex;flex-direction:column;gap:8px;margin-top:-8px}
+
+/* Badge PRO et pastille d'état */
+.pk-pro{flex:none;display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--pro-bg);color:var(--pro-ink);font-size:11px;font-weight:800;letter-spacing:.04em;line-height:1.4;vertical-align:1px}
+.pk-pill{flex:none;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--ink-3);font-size:11.5px;font-weight:700;white-space:nowrap}
+.pk-pill.ready{background:var(--ok-bg);color:var(--ok-ink)}
+.pk-pill.busy{background:var(--lime-tint);color:var(--lime-ink)}
+.pk-st{flex:none;font-size:12px;font-weight:600;color:var(--ink-3);white-space:nowrap}
+.pk-st.ready{color:var(--ok-ink)}
+.pk-st.busy{color:var(--lime-ink)}
+.pk-note{margin:0;font-size:13px;line-height:1.5;color:var(--ink-3)}
+.pk-note .amt{color:var(--ink);font-weight:600}
+
+/* Sélecteurs à liste (unité, style) : bouton puis liste ancrée dessous */
+.pk-pick{position:relative}
+.pk-pick .pk-trig{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 12px 0 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s}
+.pk-trig:hover,.pk-trig[aria-expanded="true"]{border-color:var(--line-strong)}
+.pk-trig>svg:last-child{flex:none;color:var(--ink-3);transition:transform .15s}
+.pk-trig[aria-expanded="true"]>svg:last-child{transform:rotate(180deg)}
+.pk-trig>b{flex:1;min-width:0;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-pop{position:absolute;z-index:var(--z-menu);left:0;right:0;top:calc(100% + 6px);display:flex;flex-direction:column;gap:2px;max-height:300px;overflow-y:auto;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--raised);color:var(--ink);box-shadow:var(--shadow-pop)}
+.pk-pop [role="listbox"]{display:flex;flex-direction:column;gap:2px}
+.pk-pop .pk-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 10px 0 6px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.pk-opt:hover{background:var(--fill)}
+.pk-opt:focus-visible{outline-offset:-2px;background:var(--fill)}
+.pk-opt[aria-selected="true"]{background:var(--fill-hover)}
+.pk-opt>span:nth-child(2){flex:1;min-width:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-pop .pk-note{padding:8px 10px 4px;font-size:12.5px}
+.pk-pop .pk-dash{margin-top:4px}
+.pk-num{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--fill);color:var(--ink-3);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.pk-num.on{background:var(--ink);color:var(--surface)}
+.pk-trig .pk-num{width:32px;height:32px;border-radius:9px;font-size:14px}
+
+/* Sélecteur à pastille : style visuel, musique, lieu, plateau */
+.pk-trig.sw{gap:12px;padding:8px 12px 8px 8px;border-radius:14px}
+.pk-sw{flex:none;width:72px;height:44px;border-radius:10px;background:var(--fill) center/cover no-repeat;box-shadow:inset 0 0 0 1px var(--line-soft)}
+.pk-opt .pk-sw{width:56px;height:34px;border-radius:8px}
+.pk-opt.sw{min-height:48px;padding:4px 10px 4px 4px}
+.pk-tx{flex:1;display:flex;flex-direction:column;min-width:0}
+.pk-tx b{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-tx small{font-size:12.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-opt .pk-tx b{font-size:14px}
+.pk-opt .pk-tx small{font-size:12px}
+
+/* Tuiles de personnages, décors, photos */
+.pk-cast{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:8px}
+.pk-cast .pk-tile{position:relative;display:block;height:88px;min-width:0;padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--fill);color:var(--ink);font:inherit;text-align:left}
+button.pk-tile{cursor:pointer}
+.pk-cast.square .pk-tile{height:auto;aspect-ratio:1}
+.pk-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pk-tile i{position:absolute;left:0;right:0;top:10px;font-style:normal;text-align:center;font-family:var(--font-display);font-size:30px;font-weight:700;line-height:1;opacity:.9}
+.pk-tile b{position:absolute;left:8px;right:8px;bottom:6px;font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-tile.pic b{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+
+/* Voix : « @nom · rôle », description sur une ligne, bouton écouter */
+.pk-voices{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.pk-voice{display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 6px 4px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.pk-voice.solo{padding:8px;border-radius:14px}
+.pk-voice .pk-tx b{font-size:14px}
+.pk-round.pk-round{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--ink);cursor:pointer}
+.pk-round:hover{border-color:var(--line-strong)}
+.pk-round[aria-pressed="true"]{border-color:var(--focus);color:var(--lime-ink)}
+.pk-round.bare{border-color:transparent;background:none;color:var(--ink-3)}
+.pk-round.bare:hover{background:var(--fill);color:var(--ink)}
+
+/* Déroulé numéroté */
+.pk-outline{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.pk-outline li{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px 0 6px;border-radius:12px;background:var(--card-bg);font-size:14px}
+.pk-outline .pk-num{background:var(--surface);color:var(--ink);font-size:12.5px}
+.pk-outline b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-outline.dense li{min-height:36px}
+.pk-outline.dense .pk-num{width:26px;height:26px}
+
+/* Cases à cocher (habillage) et exports */
+.pk-checks{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+.pk-check{display:flex;align-items:center;gap:10px;min-height:40px;font-size:14px;cursor:pointer}
+.pk-check input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--focus);cursor:inherit}
+.pk-check>span:not(.pk-pro){flex:1;min-width:0}
+.pk-check.off{color:var(--ink-4);cursor:not-allowed}
+.pk-exports{gap:6px}
+.pk-exports .pk-check{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-weight:600}
+.pk-exports .pk-check>span:not(.pk-pro){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-exports .pk-check small{flex:none;font-size:12.5px;font-weight:500;color:var(--ink-3);font-variant-numeric:tabular-nums}
+
+/* Lecteur : 16:9 ou 9:16 ; tout ce qui est posé sur l'image est en blanc fixe sur voile sombre */
+.pk-player{position:relative;box-sizing:border-box;width:100%;max-width:100%;margin:0;border-radius:16px;overflow:hidden;background:var(--plum);color:#fff;aspect-ratio:16/9;isolation:isolate}
+.pk-player.tall{aspect-ratio:9/16;border-radius:22px;margin-inline:auto}
+.pk-player.phone{box-shadow:0 0 0 6px var(--plum)}
+.pk-pl-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
+.pk-pl-layer{position:absolute;inset:0}
+.pk-pl-empty{position:absolute;inset:0 0 30% 0;display:grid;place-items:center;margin:0;padding:0 24px;text-align:center;font-size:15px;line-height:1.5;color:rgba(255,255,255,.85)}
+.pk-player.tall .pk-pl-empty{inset:0 0 25% 0}
+.pk-pl-badge{position:absolute;left:12px;top:12px;display:inline-flex;align-items:center;gap:6px;max-width:calc(100% - 130px);padding:4px 10px;border-radius:999px;background:rgba(18,10,26,.55);font-size:12.5px;font-weight:700}
+.pk-pl-badge .rec{width:8px;height:8px;border-radius:50%;background:var(--lime)}
+.pk-pl-badge>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-pl-tools{position:absolute;z-index:1;right:12px;top:12px;display:flex;gap:8px}
+.pk-pl-tools.col{flex-direction:column}
+.pk-player .pk-pl-tool{display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:rgba(18,10,26,.55);color:#fff;cursor:pointer}
+.pk-pl-tool:hover{background:rgba(18,10,26,.75)}
+.pk-player .pk-pl-play{position:absolute;z-index:1;left:50%;top:50%;display:grid;place-items:center;width:64px;height:64px;padding:0 0 0 4px;border:0;border-radius:50%;background:#fff;color:var(--plum);transform:translate(-50%,-50%);cursor:pointer}
+.pk-player :focus-visible{outline-color:#fff}
+.pk-pl-sub{position:absolute;left:16px;right:16px;bottom:130px;margin:0;text-align:center;font-size:17px;font-weight:800;line-height:1.3;text-shadow:0 0 3px #000,0 1px 4px #000}
+.pk-pl-cap{position:absolute;pointer-events:none;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:2px;padding:40px 18px 16px;background:linear-gradient(transparent,rgba(18,10,26,.82))}
+.pk-pl-cap small{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-pl-cap b{font-family:var(--font-display);font-size:24px;font-weight:700;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-player.tall .pk-pl-cap b{font-family:var(--font-body);font-size:15px}
+.pk-pl-cap span{font-size:13px;opacity:.85}
+/* Composition « deux animateurs » (podcast) posée dans le lecteur 16:9 : tailles en cqi (largeur du lecteur) pour tenir sur mobile */
+.pk-player:not(.tall){container-type:inline-size}
+.pk-duo{position:absolute;left:0;right:0;top:max(14%,56px);display:flex;justify-content:center;align-items:center;gap:4cqi}
+.pk-duo-host{display:flex;flex-direction:column;align-items:center;gap:8px}
+.pk-duo-host i{display:grid;place-items:center;width:clamp(48px,17cqi,120px);aspect-ratio:1;border-radius:50%;font-family:var(--font-display);font-size:clamp(20px,6.3cqi,44px);font-style:normal;font-weight:700}
+.pk-duo-host:first-child i{box-shadow:0 0 0 clamp(3px,.9cqi,6px) rgba(255,255,255,.22)}
+.pk-duo-host b{padding:3px 10px;border-radius:999px;background:rgba(18,10,26,.55);font-size:13px;font-weight:600}
+.pk-duo-wave{display:flex;align-items:center;gap:4px;height:clamp(28px,10cqi,70px)}
+.pk-duo-wave i{width:clamp(3px,.7cqi,5px);border-radius:3px;background:rgba(255,255,255,.75)}
+@container (max-width:480px){.pk-duo-host b{display:none}}
+.pk-thumb-duo{display:flex;gap:4px}
+.pk-thumb-duo i{width:18px;height:18px;border-radius:50%}
+
+/* Liste des unités : grille de vignettes 16:9, lignes à vignette 9:16 */
+.pk-eps{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.pk-eps .pk-ep{display:flex;flex-direction:column;gap:6px;width:100%;min-width:0;padding:4px;border:2px solid var(--line-soft);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s}
+.pk-ep:hover{border-color:var(--line-strong)}
+.pk-ep[aria-pressed="true"]{border-color:var(--focus)}
+.pk-thumb{position:relative;display:grid;place-items:center;aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:var(--fill) center/cover no-repeat;color:var(--ink-3);font-size:18px;font-weight:700}
+.pk-thumb.pic{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.pk-ep-cap{display:flex;flex-direction:column;gap:1px;min-width:0;padding:0 2px 2px}
+.pk-ep-cap b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-ep-cap .pk-st{font-size:11.5px}
+.pk-more{display:grid;place-items:center;min-height:44px;padding:0 8px;border-radius:12px;background:var(--card-bg);color:var(--ink-3);font-size:13px;font-weight:600;text-align:center}
+.pk-eps.list{grid-template-columns:minmax(0,1fr);gap:6px}
+.pk-eps.list .pk-ep{flex-direction:row;align-items:center;gap:12px;padding:6px 12px 6px 6px}
+.pk-eps.list .pk-thumb{flex:none;width:40px;aspect-ratio:9/16;border-radius:6px;font-size:15px;font-weight:800}
+.pk-eps.list .pk-ep-cap{flex:1}
+.pk-eps.list .pk-ep-cap b{font-size:14px}
+.pk-eps.list .pk-ep-cap small{font-size:12.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Frise proportionnelle (scènes d'un clip) */
+.pk-wave{display:flex;align-items:center;gap:2px;height:34px;margin-bottom:6px;color:var(--line-strong)}
+.pk-wave i{flex:1;min-width:1px;border-radius:2px;background:currentColor}
+/* Beaucoup de scènes très courtes sur un petit écran : la frise défile plutôt que d'écraser les cibles (40 px au moins) ;
+   4 px de marge intérieure pour que l'anneau de focus ne soit pas rogné par le défilement. */
+.pk-tl{display:flex;gap:4px;min-width:0;margin:-4px;padding:4px;overflow-x:auto;scrollbar-width:thin}
+.pk-tl .pk-scene{flex:1 1 0;min-width:40px;height:64px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 8px;border:2px solid transparent;border-radius:10px;background:var(--fill);color:var(--ink-3);font:inherit;text-align:left;cursor:pointer;overflow:hidden}
+.pk-scene b,.pk-scene small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-scene b{font-size:12.5px}
+.pk-scene small{font-size:11px;font-variant-numeric:tabular-nums}
+.pk-scene.ready{background:var(--tint-video-bg);color:var(--tint-video)}
+.pk-scene[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
+.pk-scene:hover{border-color:var(--line-strong)}
+.pk-tl-gap{flex:1 1 0;min-width:0;height:64px;border:1.5px dashed var(--line);border-radius:10px;box-sizing:border-box}
+
+/* Chapitres */
+.pk-chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;margin:0;padding:0;list-style:none;font-size:13.5px}
+.pk-chapters li{display:flex;gap:8px;min-width:0}
+.pk-chapters time{flex:none;min-width:36px;font-weight:700;color:var(--lime-ink);font-variant-numeric:tabular-nums}
+
+@media (max-width:560px){
+  .pk-eps:not(.list){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pk-chapters{grid-template-columns:minmax(0,1fr)}
+}

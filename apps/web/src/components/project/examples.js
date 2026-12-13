@@ -1,0 +1,240 @@
+/**
+ * Données d'exemple du kit projet (components/project/), reprises des maquettes du panneau de création : podcast « Le Grin »,
+ * pub « Bissap Mariam » en trois versions A/B/C, clip « Soleil de minuit » en sept scènes. JS pur, sans asset ni React :
+ * à réutiliser pour brancher les écrans, écrire des tests ou un aperçu. Les couleurs ici sont du contenu (pastilles de style,
+ * couleurs des personnages, décors du lecteur), pas de l'interface : elles restent fixes dans les deux thèmes.
+ * Les prix ne sont pas fixés ici (`price: null`) : ils viennent du catalogue au branchement.
+ * Les modèles sont donnés par identifiant ; le logo s'obtient avec `logoFor(id)` (lib/modelLogos.js).
+ */
+
+/** Étapes : quatre clés communes à tous les outils, libellés propres à chacun. */
+export const STEP_KEYS = ['concept', 'cast', 'units', 'edit']
+const steps = (labels) => STEP_KEYS.map((key, i) => ({ key, label: labels[i] }))
+
+/** Musiques de fond communes (podcast exclu) ; « Sans musique » sur fond neutre. */
+const MUSIC = [
+  { id: 'afrobeat', name: 'Afrobeat', desc: 'Entraînant, tendance', swatch: 'linear-gradient(135deg, #ff5a1f, #ffd84d)' },
+  { id: 'mbalax', name: 'Mbalax', desc: 'Sabar et énergie de Dakar', swatch: 'linear-gradient(135deg, #1d7a4f, #ffd84d)' },
+  { id: 'coupe-decale', name: 'Coupé-décalé', desc: 'Festif, pour les promos', swatch: 'linear-gradient(135deg, #2b3bff, #ff5a1f)' },
+  { id: 'none', name: 'Sans musique', desc: 'La voix off seule', swatch: '#e3e7ef' },
+]
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Podcast YouTube « Le Grin »                                                                                         */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+export const PODCAST = {
+  id: 'podcast',
+  title: 'Podcast YouTube',
+  icon: { brand: 'youtube' },
+  project: 'Le Grin',
+  steps: steps(['Émission', 'Animateurs', 'Épisodes', 'Montage']),
+  stepsLabel: 'Étapes du podcast',
+  unit: { noun: 'épisode', feminine: false, plural: 'Épisodes', todo: 'À écrire' },
+  concept: {
+    text: 'Deux amis, un thé, et les questions d’argent qu’on n’ose pas poser : Mobile Money, tontines, business, salaires.',
+    format: ['12 épisodes', '≈ 5 min', '16:9'],
+    outlineTitle: 'Déroulé de chaque épisode',
+    outline: [
+      { title: 'Le thé', meta: '0:40' },
+      { title: 'Le sujet', meta: '≈ 3 min' },
+      { title: 'La question des auditeurs', meta: '1 min' },
+      { title: 'Le mot de la fin', meta: '30 s' },
+    ],
+    aiLabel: 'Écrire les 12 épisodes avec l’IA',
+  },
+  cast: [
+    { id: 'aminata', name: 'Aminata', initials: 'A', role: 'Intervieweuse', voice: 'posée, rire facile', color: '#ff5a1f', ink: '#3a1456' },
+    { id: 'koffi', name: 'Koffi', initials: 'K', role: 'Co-animateur', voice: 'grave, débit rapide', color: '#2b3bff', ink: '#ffffff' },
+  ],
+  castMeta: '2 animateurs',
+  castAdd: 'Invité',
+  castAiLabel: 'Créer les animateurs avec l’IA',
+  voiceModel: 'eleven',
+  studios: [
+    { id: 'salon', name: 'Salon', desc: 'Table basse, deux micros, thé à la menthe', swatch: 'linear-gradient(135deg, #5b2a85, #ff5a1f)', stage: 'radial-gradient(circle at 50% 35%, #5b2a85 0%, #2a1240 55%, #160d20 100%)' },
+    { id: 'radio', name: 'Studio radio', desc: 'Micros sur bras, néons bleus, insonorisation', swatch: 'linear-gradient(135deg, #2b3bff, #1f0a30)', stage: 'radial-gradient(circle at 50% 35%, #2b3bff 0%, #1a1f6b 55%, #0d0f2a 100%)' },
+    { id: 'maquis', name: 'Maquis le soir', desc: 'Terrasse, guirlandes, chaises en plastique', swatch: 'linear-gradient(135deg, #ffb347, #8a2b0c)', stage: 'radial-gradient(circle at 50% 35%, #c9620f 0%, #5a1f08 55%, #1f0a04 100%)' },
+    { id: 'bureau', name: 'Bureau moderne', desc: 'Bois clair, plantes, grande fenêtre', swatch: 'linear-gradient(135deg, #e3e7ef, #6b8a6b)', stage: 'radial-gradient(circle at 50% 35%, #7f9c7f 0%, #3f5a45 55%, #1c2a20 100%)' },
+    { id: 'tv', name: 'Plateau TV', desc: 'Fond LED, bureau en arc, deux caméras', swatch: 'linear-gradient(135deg, #1f0a30, #ff5a1f 140%)', stage: 'radial-gradient(circle at 50% 35%, #3a1456 0%, #1f0a30 60%, #0b0410 100%)' },
+  ],
+  studioPrefix: '@Studio · ',
+  studioCustom: 'Décrire mon propre plateau',
+  units: [
+    { id: 'ep1', title: 'Mobile Money : qui gagne vraiment ?', idea: 'Le calcul des frais, opérateur par opérateur.', status: 'ready', duration: 312 },
+    { id: 'ep2', title: 'Lancer son business avec 50 000 FCFA', idea: 'Trois idées testées, une seule rentable.', status: 'todo' },
+    { id: 'ep3', title: 'La tontine à l’ère du téléphone', idea: 'Ce qui change quand le groupe est sur WhatsApp.', status: 'todo' },
+    { id: 'ep4', title: 'Travailler pour l’étranger depuis chez soi', idea: 'Être payé en euros, vivre en FCFA.', status: 'todo' },
+    { id: 'ep5', title: 'L’IA va-t-elle prendre nos jobs ?', idea: 'Aminata y croit, Koffi pas du tout.', status: 'todo' },
+    { id: 'ep6', title: 'Dakar, Ouaga, Abidjan : où entreprendre ?', idea: 'Le match des trois villes.', status: 'todo' },
+  ],
+  unitsTotal: 12,
+  unitsFootnote: 'Épisodes 7 à 12 : à écrire dans l’onglet Émission',
+  prompts: {
+    ep1: 'Podcast vidéo, plateau @Studio, lumière chaude. @Aminata et @Koffi, face à face autour d’un thé. Le thé : ils se chambrent sur le prix du sucre. Le sujet : qui gagne vraiment quand tu envoies 10 000 FCFA par Mobile Money ? @Koffi défend les opérateurs, @Aminata fait le calcul des frais à voix haute. La question des auditeurs : « Faut-il garder son épargne sur son téléphone ? » Le mot de la fin : un conseil chacun. Ton complice, rires, français d’Abidjan.',
+  },
+  models: [
+    { id: 'happy-wan', name: 'Happy Wan', detail: 'vidéo' },
+    { id: 'eleven', name: 'ElevenLabs', detail: '2 voix' },
+  ],
+  specs: ['720p', '≈ 5 min', '16:9'],
+  subtitles: { options: [{ id: 'outline', label: 'Blanc contour' }, { id: 'bold', label: 'Jaune gras' }, { id: 'none', label: 'Aucun' }], value: 'none' },
+  finishTitle: 'Habillage',
+  finishes: [
+    { id: 'intro', label: 'Générique « Le Grin » (5 s)', checked: true },
+    { id: 'names', label: 'Noms des animateurs à l’écran', checked: true },
+    { id: 'chapters', label: 'Chapitres YouTube dans la description', checked: true },
+    { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
+  ],
+  exports: [
+    { id: 'youtube', label: 'YouTube', meta: '1920 × 1080' },
+    { id: 'shorts', label: '3 extraits Shorts', meta: '9:16' },
+    { id: 'mp3', label: 'Audio seul', meta: 'MP3' },
+  ],
+  chapters: [{ t: 0, label: 'Le thé' }, { t: 40, label: 'Le sujet' }, { t: 220, label: 'La question des auditeurs' }, { t: 282, label: 'Le mot de la fin' }],
+  // `wave` : hauteurs de 0 à 1 de l'onde entre les deux animateurs (composition du lecteur).
+  player: { aspect: '16:9', noun: 'l’épisode', meta: '5 min 12 · prêt · 2 voix', wave: [0.26, 0.49, 0.74, 0.4, 0.91, 0.57, 0.31, 0.8, 1, 0.51, 0.69, 0.37, 0.6, 0.29] },
+  cta: { concept: 'Écrire la saison', cast: 'Créer les 2 animateurs', unitsReady: 'Regénérer l’épisode {n}', unitsTodo: 'Écrire et générer l’épisode {n}', edit: 'Monter l’épisode 1' },
+  price: null,
+}
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Pub « Bissap Mariam » : trois versions A/B/C en 9:16                                                                */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+export const PUB = {
+  id: 'pub',
+  title: 'Pub',
+  icon: { name: 'speak', bg: '#2b3bff', ink: '#ffffff' },
+  project: 'Bissap Mariam',
+  steps: steps(['Produit', 'Style', 'Versions', 'Montage']),
+  stepsLabel: 'Étapes de la pub',
+  unit: { noun: 'version', feminine: true, plural: 'Versions à tester', todo: 'À écrire' },
+  scheme: 'letter',
+  photos: [
+    { id: 'face', name: 'Bouteille de face', color: 'linear-gradient(160deg, #ffe9df, #ffb38f)' },
+    { id: 'glaciere', name: 'Bouteille dans la glacière', color: 'linear-gradient(160deg, #cfe3f5, #7aa6d3)' },
+    { id: 'trio', name: 'Trois bouteilles', color: 'linear-gradient(160deg, #fff3c4, #e0b44a)' },
+  ],
+  product: 'Bissap Mariam · jus de bissap fait maison, bouteille de 50 cl. 500 F la bouteille, livré à Dakar.',
+  offer: '3 bouteilles achetées, la 4e offerte.',
+  actions: { options: [{ id: 'whatsapp', label: 'Écrire sur WhatsApp' }, { id: 'call', label: 'Appeler' }, { id: 'visit', label: 'Venir' }], value: 'whatsapp' },
+  format: ['15 s', '9:16', '3 versions'],
+  voices: [{ id: 'voix', name: 'Voix', role: 'Khady', voice: 'joyeuse, accent de Dakar' }],
+  styles: [
+    { id: 'ugc', name: 'UGC', desc: 'Filmé au téléphone, comme un vrai client', swatch: 'linear-gradient(135deg, #ffb347, #e0602a)', stage: 'linear-gradient(170deg, #f0a050 0%, #c0502a 50%, #4a1a10 100%)' },
+    { id: 'tele', name: 'Pub télé', desc: 'Image léchée, lumière de studio', swatch: 'linear-gradient(135deg, #2b3bff, #3a1456)', stage: 'linear-gradient(170deg, #3a4ad0 0%, #3a1456 60%, #12081c 100%)' },
+    { id: 'studio', name: 'Produit en studio', desc: 'Le produit seul, fond uni, gros plans', swatch: 'linear-gradient(135deg, #ffe9df, #ff5a1f)', stage: 'linear-gradient(170deg, #ffd8c4 0%, #ff8a5a 55%, #8a2a10 100%)' },
+    { id: 'rue', name: 'Ambiance de rue', desc: 'Marché, klaxons, vie du quartier', swatch: 'linear-gradient(135deg, #c9a36a, #3a2a18)', stage: 'linear-gradient(170deg, #b08a55 0%, #5a3f22 55%, #1e140b 100%)' },
+    { id: 'anim', name: 'Animation', desc: 'Formes et textes qui bougent, très coloré', swatch: 'linear-gradient(135deg, #7ad36b, #2b3bff)', stage: 'linear-gradient(170deg, #4ac06b 0%, #2b3bff 60%, #1a1060 100%)' },
+  ],
+  music: MUSIC,
+  units: [
+    { id: 'A', title: 'La soif de midi', sub: 'Accroche : « Il fait chaud ? »', status: 'ready', duration: 15, thumb: 'linear-gradient(160deg, #e0602a, #8a1030)' },
+    { id: 'B', title: 'Le prix choc', sub: 'Accroche : « 500 F, et la 4e est offerte »', status: 'todo' },
+    { id: 'C', title: 'Le goût de chez nous', sub: 'Accroche : « Comme le bissap de grand-mère »', status: 'todo' },
+  ],
+  prompts: {
+    A: 'Pub vidéo verticale, 15 s, rythme rapide. Style @UGC, filmé au téléphone dans une rue de Dakar à midi. 0:00 Un jeune s’essuie le front sous le soleil : « Il fait chaud ? » 0:03 Gros plan sur la bouteille de @BissapMariam qui sort d’une glacière, gouttes d’eau. 0:07 Il boit, sourire. Texte : 500 F, 3 achetées = la 4e offerte. 0:11 Bouton vert « Commander sur WhatsApp ». @Voix joyeuse, accent de Dakar.',
+  },
+  models: [
+    { id: 'happy-wan', name: 'Happy Wan', detail: 'vidéo à partir des photos' },
+    { id: 'eleven', name: 'ElevenLabs', detail: 'voix off' },
+  ],
+  specs: ['1080p', '15 s', '9:16'],
+  subtitles: { options: [{ id: 'outline', label: 'Blanc contour' }, { id: 'word', label: 'Mot par mot' }, { id: 'none', label: 'Aucun' }], value: 'word' },
+  finishTitle: 'Habillage',
+  finishes: [
+    { id: 'price', label: 'Prix et offre à l’écran', checked: true },
+    { id: 'order', label: 'Bouton « Commander » animé à la fin', checked: true },
+    { id: 'number', label: 'Numéro WhatsApp à l’écran', checked: true },
+    { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
+  ],
+  exports: [
+    { id: 'tiktok', label: 'TikTok et Reels', meta: '9:16 · 1080 × 1920' },
+    { id: 'status', label: 'Statut WhatsApp', meta: '9:16' },
+    { id: 'square', label: 'Facebook carré', meta: '1:1' },
+  ],
+  post: {
+    text: 'Il fait chaud ? Le vrai bissap de Mariam, glacé et livré chez toi à Dakar. 500 F la bouteille, et la 4e est offerte pour 3 achetées. Écris-nous sur WhatsApp pour commander !',
+    targets: ['TikTok', 'Reels Instagram', 'Statut WhatsApp'],
+  },
+  player: { aspect: '9:16', width: 300, noun: 'la version', toolsColumn: true },
+  cta: { concept: 'Écrire les 3 versions', cast: 'Créer le style', unitsReady: 'Regénérer la version {n}', unitsTodo: 'Écrire et générer la version {n}', edit: 'Monter la version A' },
+  price: null,
+}
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Clip « Soleil de minuit » (Nayah) : sept scènes sur 3:20                                                            */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+export const CLIP = {
+  id: 'clip',
+  title: 'Clip',
+  icon: { name: 'music', bg: '#ff5a1f', ink: '#3a1456' },
+  project: 'Soleil de minuit',
+  steps: steps(['Chanson', 'Artiste', 'Scènes', 'Montage']),
+  stepsLabel: 'Étapes du clip',
+  unit: { noun: 'scène', feminine: true, plural: 'Scènes du clip', todo: 'À générer' },
+  song: { file: 'soleil-de-minuit.mp3', duration: 200 },
+  detected: ['Afropop', '104 BPM', '16:9'],
+  units: [
+    { id: 's1', title: 'Intro', start: 0, end: 12, status: 'ready', lyrics: ['(guitare seule, la ville s’allume)'] },
+    { id: 's2', title: 'Couplet 1', start: 12, end: 44, status: 'ready', lyrics: ['Les klaxons se taisent, la lune se lève', 'Je t’ai vu passer comme dans un rêve'] },
+    { id: 's3', title: 'Refrain', start: 44, end: 68, status: 'ready', lyrics: ['Soleil de minuit, tu brilles dans ma nuit', 'Danse avec moi jusqu’au matin', 'La ville peut dormir, nous on reste ici…'] },
+    { id: 's4', title: 'Couplet 2', start: 68, end: 100, status: 'todo', lyrics: ['On a marché jusqu’à la mer', 'Tes mots comme du sable dans mes mains'] },
+    { id: 's5', title: 'Refrain', start: 100, end: 124, status: 'todo', lyrics: ['Soleil de minuit, tu brilles dans ma nuit', 'Danse avec moi jusqu’au matin'] },
+    { id: 's6', title: 'Pont', start: 124, end: 150, status: 'todo', lyrics: ['Et si demain ne venait jamais…'] },
+    { id: 's7', title: 'Refrain final', start: 150, end: 200, status: 'todo', lyrics: ['Soleil de minuit, tu brilles dans ma nuit', 'Danse avec moi, danse avec moi'] },
+  ],
+  prompts: {
+    s3: 'Clip afropop, refrain, 24 s, coupes sur le temps (104 BPM). @Nayah chante face caméra sur un toit de Dakar, la nuit, robe orange, lumières de la ville derrière. Style @NeonsDeNuit. Sur « Soleil de minuit », elle lève les bras, flash de lumière. @Danseurs entrent sur « Danse avec moi », chorégraphie synchronisée. Plan large final : la ville illuminée, le vent dans les tissus.',
+  },
+  cast: [
+    { id: 'nayah', name: 'Nayah', initials: 'N', color: '#ff5a1f', ink: '#3a1456' },
+    { id: 'danseurs', name: 'Danseurs', initials: '×3', color: '#2b3bff', ink: '#ffffff' },
+  ],
+  castMeta: '12 photos de référence',
+  castAdd: 'Figurant',
+  styles: [
+    { id: 'neons', name: 'Néons de nuit', desc: 'Lumières de la ville, couleurs saturées', swatch: 'linear-gradient(135deg, #ff2d8a, #2b3bff)', stage: 'linear-gradient(160deg, #3a1456 0%, #1a0a3a 50%, #06041a 100%)' },
+    { id: 'afro', name: 'Afro tendance', desc: 'Couleurs chaudes, tissus wax, soleil', swatch: 'linear-gradient(135deg, #ffb347, #ff5a1f)', stage: 'linear-gradient(160deg, #e0802a 0%, #a03a1a 55%, #3a1208 100%)' },
+    { id: 'nb', name: 'Noir et blanc', desc: 'Contraste fort, élégant, intime', swatch: 'linear-gradient(135deg, #ffffff, #1a1a1a)', stage: 'linear-gradient(160deg, #6a6a6a 0%, #2a2a2a 55%, #0a0a0a 100%)' },
+    { id: 'retro', name: 'Rétro années 70', desc: 'Grain de film, couleurs passées', swatch: 'linear-gradient(135deg, #e0b44a, #8a4a2a)', stage: 'linear-gradient(160deg, #b08a45 0%, #7a4a2a 55%, #2a160a 100%)' },
+    { id: 'anim', name: 'Animation', desc: 'Clip dessiné, formes qui dansent sur le rythme', swatch: 'linear-gradient(135deg, #7ad36b, #2b3bff)', stage: 'linear-gradient(160deg, #2b3bff 0%, #5b2a85 55%, #1a0a30 100%)' },
+  ],
+  places: [
+    { id: 'toit', name: 'Toit de Dakar', desc: 'La ville illuminée derrière', swatch: 'linear-gradient(135deg, #1a0a3a, #ff5a1f)' },
+    { id: 'plage', name: 'Plage au coucher du soleil', desc: 'Sable, vagues, ciel orange', swatch: 'linear-gradient(135deg, #ffb347, #2b8ab0)' },
+    { id: 'maquis', name: 'Maquis de nuit', desc: 'Guirlandes, tables, ambiance de fête', swatch: 'linear-gradient(135deg, #ffd84d, #3a1456)' },
+    { id: 'studio', name: 'Studio coloré', desc: 'Fonds unis qui changent à chaque refrain', swatch: 'linear-gradient(135deg, #ff2d8a, #7ad36b)' },
+  ],
+  models: [{ id: 'happy-wan', name: 'Happy Wan', detail: 'vidéo · calée sur le rythme' }],
+  specs: ['1080p', '24 s', '16:9'],
+  subtitles: null, // le clip n'a pas de sous-titres incrustés
+  finishTitle: 'Habillage',
+  finishes: [
+    { id: 'title', label: 'Titre et nom de l’artiste au début', checked: true },
+    { id: 'flash', label: 'Flash de lumière sur les basses', checked: true },
+    { id: 'slow', label: 'Ralenti sur les pas de danse', checked: true },
+    { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
+  ],
+  exports: [
+    { id: 'youtube', label: 'YouTube', meta: '1920 × 1080' },
+    { id: 'chorus', label: 'Extrait du refrain', meta: '9:16 · 30 s' },
+    { id: 'status', label: 'Statut WhatsApp', meta: '9:16' },
+  ],
+  // Onde décorative de la frise : 60 barres, hauteurs de 0 à 1.
+  waveform: Array.from({ length: 60 }, (_, k) => Number(((6 + Math.round(Math.abs(Math.sin(k * 0.7) * 16 + Math.sin(k * 0.23) * 10))) / 34).toFixed(2))),
+  player: { aspect: '16:9', noun: 'le clip', badge: { icon: 'music', label: '104 BPM' } },
+  cta: { concept: 'Découper en 7 scènes', cast: 'Créer l’artiste et les lieux', unitsReady: 'Regénérer la scène {n}', unitsTodo: 'Générer la scène {n}', edit: 'Monter le clip' },
+  price: null,
+}
+
+/** Libellé du bouton d'action d'une étape (`{n}` : repère de l'unité courante). */
+export function ctaFor(tool, step, unit) {
+  const c = tool.cta
+  if (step !== 'units') return c[step] ?? ''
+  const tpl = unit?.status === 'ready' ? c.unitsReady : c.unitsTodo
+  return tpl.replace('{n}', unit?.badge ?? '')
+}

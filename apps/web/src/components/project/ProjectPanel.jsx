@@ -1,0 +1,57 @@
+import { useId } from 'react'
+import Icon from '../../lib/icons.jsx'
+import StepTabs from './StepTabs.jsx'
+import PriceButton from './PriceButton.jsx'
+import '../../styles/project-kit.css'
+
+/** Icône de l'outil à gauche du titre : `{ brand: 'youtube' }`, `{ name, bg, ink }` (carré coloré, couleurs de marque de l'outil) ou un nœud React. */
+function ToolIcon({ icon }) {
+  if (!icon) return null
+  if (icon.brand === 'youtube') {
+    return (
+      <span className="pk-ticon brand">
+        <svg width="26" height="18" viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0000" /><path d="M11 6l7 4-7 4z" fill="#fff" /></svg>
+      </span>
+    )
+  }
+  if (icon.name) return <span className="pk-ticon" style={{ background: icon.bg, color: icon.ink }} aria-hidden="true"><Icon name={icon.name} size={16} /></span>
+  return <span className="pk-ticon brand" aria-hidden="true">{icon}</span>
+}
+
+/**
+ * Coque du panneau de création d'un projet : en-tête (retour « ‹ Vidéo », icône, titre), un emplacement facultatif `top`
+ * (bascule de format), les onglets d'étapes, le corps défilant (contenu de l'étape, `children`) et le pied avec l'action
+ * tangerine et son prix en cauris. `tone="accent"` teinte l'en-tête (Série), `neutral` sinon.
+ *
+ * <ProjectPanel title="Podcast YouTube" icon={{ brand: 'youtube' }} onBack={back}
+ *   steps={steps} step={step} onStep={setStep} stepsLabel="Étapes du podcast"
+ *   cta={{ label: 'Écrire la saison', price: 12, onClick: write }}>
+ *   …sections de l'étape…
+ * </ProjectPanel>
+ */
+export default function ProjectPanel({ title, icon, tone = 'neutral', backLabel = 'Vidéo', onBack, steps = [], step, onStep, stepsLabel, top, cta, footer, className = '', children }) {
+  const id = useId()
+  const hasTabs = steps.length > 0
+  return (
+    <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={title}>
+      <header className={`pk-head${tone === 'accent' ? ' accent' : ''}`}>
+        {onBack && (
+          <button type="button" className="pk-back" onClick={onBack}>
+            <Icon name="chevL" size={14} />{backLabel}
+          </button>
+        )}
+        <h2><ToolIcon icon={icon} /><span>{title}</span></h2>
+      </header>
+      {top && <div className="pk-top">{top}</div>}
+      {hasTabs && <StepTabs steps={steps} value={step} onChange={onStep} label={stepsLabel ?? `Étapes : ${title}`} idBase={id} />}
+      <div className="pk-body" id={`${id}-panel`} role={hasTabs ? 'tabpanel' : undefined} aria-labelledby={hasTabs ? `${id}-tab-${step}` : undefined} tabIndex={hasTabs ? 0 : undefined}>
+        {children}
+      </div>
+      {(cta || footer) && (
+        <div className="pk-foot">
+          {footer ?? <PriceButton {...cta} />}
+        </div>
+      )}
+    </aside>
+  )
+}
