@@ -286,8 +286,6 @@ export default function Home() {
       <main id="main" tabIndex={-1}>
         <section className={`hx${paused ? ' paused' : ''}`} aria-labelledby="hx-title">
           <div className="wrap hx-main">
-            <p className="hx-badge">Studio IA · images, vidéos, son</p>
-
             <div className="hx-stage">
               {/* Exemples décoratifs : six vrais modèles, un cran toutes les 4 s, en CSS seul (classes k0 à k5). */}
               {/* tabIndex -1 : une fois défilable (téléphone), Chromium le rendrait focalisable alors qu'il est masqué aux lecteurs d'écran. */}

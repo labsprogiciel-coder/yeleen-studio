@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import Icon from '../lib/icons.jsx'
 import BalanceChip from './BalanceChip.jsx'
 import Cauri from './Cauri.jsx'
@@ -10,8 +10,6 @@ import { useLibrary } from '../lib/libraryDialog.jsx'
 import useIsAdmin from '../lib/useIsAdmin.jsx'
 import { RechargeButton } from '../lib/rechargeDialog.jsx'
 import useEdgeFade from '../lib/useEdgeFade.js'
-import { PROMPT_MAX } from '../lib/promptLink.js'
-import { heroMode, sendIdea } from '../lib/landingPrompt.js'
 import { SERIES, shortLabel } from './originals/series.js'
 import lockup from '../assets/brand/qreativ-lockup-horizontal-reversed.svg'
 import mark from '../assets/brand/qreativ-mark-reversed.svg'
@@ -103,15 +101,14 @@ function HomeAccount() {
 
 /**
  * Accueil : connexion et « Commencer », ou le studio et le menu du compte une fois connecté. Sans Clerk, la connexion reste un emplacement.
- * Les éléments `ld-swap` laissent la place au champ du menu flottant.
  */
 function LandingAccount() {
   const { signedIn } = useAuthState()
-  if (authEnabled && signedIn) return (<><Link to="/cinema" className="ld-cta ld-swap">Ouvrir le studio</Link><AccountMenu /></>)
+  if (authEnabled && signedIn) return (<><Link to="/cinema" className="ld-cta">Ouvrir le studio</Link><AccountMenu /></>)
   return (
     <>
-      {authEnabled ? <Link to="/sign-in" className="ld-login ld-swap">Se connecter</Link> : <a href="#" className="ld-login ld-swap">Se connecter</a>}
-      <Link to={signedIn ? '/cinema' : '/sign-up'} className="ld-cta ld-swap">Commencer</Link>
+      {authEnabled ? <Link to="/sign-in" className="ld-login">Se connecter</Link> : <a href="#" className="ld-login">Se connecter</a>}
+      <Link to={signedIn ? '/cinema' : '/sign-up'} className="ld-cta">Commencer</Link>
     </>
   )
 }
@@ -219,80 +216,36 @@ function LandingNav() {
   )
 }
 
-const Sparkle = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    <path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z" /><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z" />
-  </svg>
-)
-
-/** Champ du menu flottant : l'idée part comme depuis la barre de création (mode de la barre, sinon vidéo). Vide : le curseur revient au champ. */
-function MiniIdea({ onHold }) {
-  const navigate = useNavigate()
-  const { signedIn } = useAuthState()
-  const [idea, setIdea] = useState('')
-  const field = useRef(null)
-  const submit = (e) => {
-    e.preventDefault()
-    if (!sendIdea(navigate, idea, heroMode(), signedIn)) field.current?.focus()
-  }
-  return (
-    <form className="ld-mini" aria-label="Créer depuis le menu" onSubmit={submit}
-      onFocus={() => onHold(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) onHold(false) }}>
-      <Sparkle />
-      <input ref={field} type="text" value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={PROMPT_MAX}
-        placeholder="Décrivez votre idée…" aria-label="Décrivez votre idée" enterKeyHint="go" autoComplete="off" />
-      <button type="submit" className="ld-go">Créer</button>
-    </form>
-  )
-}
-
-/**
- * Défilement de l'accueil : `float` passé 24 px (barre flottante), `past` une fois la barre de création sortie par le haut
- * (cachée sous l'en-tête compris). IntersectionObserver, et mesure à chaque défilement (regroupée par image).
- */
-function useLandingScroll() {
+/** Défilement de l'accueil : `float` passé 24 px (barre flottante). Mesuré à chaque défilement, regroupé par image. */
+function useLandingFloat() {
   const [float, setFloat] = useState(false)
-  const [past, setPast] = useState(false)
   useEffect(() => {
-    const form = document.querySelector('form.hc-wrap')
-    const io = form && typeof IntersectionObserver !== 'undefined'
-      ? new IntersectionObserver(([e]) => setPast(!e.isIntersecting && e.boundingClientRect.top < 0), { rootMargin: '-76px 0px 0px 0px' })
-      : null
-    if (io) io.observe(form)
     let raf = 0
-    const read = () => {
-      raf = 0
-      setFloat(window.scrollY > 24)
-      // Toujours mesuré : un saut d'ancre entre deux positions hors de la barre ne réveille pas l'observateur.
-      if (form) setPast(form.getBoundingClientRect().bottom < 76)
-    }
+    const read = () => { raf = 0; setFloat(window.scrollY > 24) }
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(read) }
     read()
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); io?.disconnect() }
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf) }
   }, [])
-  return { float, past }
+  return float
 }
 
 /**
- * En-tête de l'accueil, transparent sur la première image puis barre flottante au défilement ; une fois la barre de création
- * passée, un champ compact remplace « Se connecter » et « Commencer » (le menu du compte reste). Sous 900 px, sans la navigation.
+ * En-tête de l'accueil, transparent sur la première image puis barre flottante au défilement. « Se connecter » et « Commencer »
+ * (ou le studio et le menu du compte) y restent toujours. Sous 900 px, sans la navigation.
  */
 function LandingHeader() {
-  const { float, past } = useLandingScroll()
-  const [hold, setHold] = useState(false) // le champ garde sa place tant qu'il a le focus
-  const mini = (float && past) || hold
+  const float = useLandingFloat()
   return (
-    <header className={`ld-head${float ? ' float' : ''}${mini ? ' mini' : ''}`}>
+    <header className={`ld-head${float ? ' float' : ''}`}>
       <div className="ld-bar">
         <Link to="/" className="ld-logo" aria-label="Qreativ, accueil">
-          {/* La marque seule quand la place manque (petite tablette, champ du menu sur téléphone) */}
+          {/* La marque seule quand la place manque (petite tablette) */}
           <img className="ld-lock" src={lockup} alt="" width="126" height="26" />
           <img className="ld-mark" src={mark} alt="" width="28" height="28" />
         </Link>
         <LandingNav />
         <div className="ld-acct">
-          <MiniIdea onHold={setHold} />
           <LandingAccount />
         </div>
       </div>
