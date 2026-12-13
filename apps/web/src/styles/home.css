@@ -5,6 +5,8 @@
 .landing :focus-visible{outline:2px solid #2b3bff;outline-offset:2px}
 /* Surfaces Plum (première image, pack Studio, dernier appel, pied de page) : anneau blanc, le Cobalt y tombe à 2,2:1. */
 .landing :is(.ld-head,.hx,.end-card,.price.top,.sf) :focus-visible{outline-color:#fff}
+/* Sauf dans la boîte blanche du dernier appel : anneau Plum (14,9:1), le blanc y serait invisible. */
+.landing .end-card .end-box :focus-visible{outline-color:#3a1456}
 .landing .disp{font-family:var(--font-display);font-weight:800;letter-spacing:-.02em;line-height:1.05}
 .landing .k{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#a3370a} /* 5,6:1 sur Fog */
 

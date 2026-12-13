@@ -37,8 +37,9 @@
 /* La bande-annonce reste invisible tant qu'elle ne joue pas : l'affiche dessous, sans cadre noir. */
 .landing .os-layer>video{opacity:0;transition:opacity .4s}
 .landing .os-layer>video.on{opacity:1}
-/* Voile : le texte reste lisible sur l'image, à gauche et en bas */
-.landing .os-media::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,7,23,.9),rgba(15,7,23,.55) 40%,rgba(15,7,23,0) 70%),linear-gradient(180deg,rgba(15,7,23,0) 40%,rgba(15,7,23,.7));pointer-events:none}
+/* Voile : le texte reste lisible sur l'image, à gauche et en bas. Assez dense sous le résumé pour tenir 4,5:1 sur les
+   passages clairs de la bande-annonce (6,7:1 au pire mesuré). */
+.landing .os-media::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,7,23,.92),rgba(15,7,23,.8) 55%,rgba(15,7,23,0) 90%),linear-gradient(180deg,rgba(15,7,23,0) 40%,rgba(15,7,23,.7));pointer-events:none}
 .landing .os-copy{position:absolute;z-index:1;left:0;bottom:0;display:flex;flex-direction:column;align-items:flex-start;gap:12px;max-width:min(540px,76%);padding:32px;animation:os-in .45s ease both}
 .landing .os-tag{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:rgba(15,7,23,.7);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#fff}
 .landing .os-tag.new::before{content:"";width:7px;height:7px;border-radius:50%;background:#ff5a1f}
@@ -97,6 +98,8 @@ button.os-ep{cursor:pointer}
 .landing .ov .ov-x:focus-visible{outline-offset:3px}
 .landing .ov-pl{align-self:start;position:relative;aspect-ratio:16/9;border-radius:22px;overflow:hidden;background:#0f0717;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
 .landing .ov-pl video{display:block;width:100%;height:100%;object-fit:contain;background:#0f0717}
+/* Vidéo atteinte au clavier : son contour serait coupé par le cadre arrondi (overflow), on le dessine dedans. */
+.landing .ov-pl:has(video:focus-visible)::after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 4px #0f0717;pointer-events:none}
 .landing .ov-side{display:flex;flex-direction:column;gap:20px;min-width:0;padding-top:28px}
 .landing .ov-head{display:flex;flex-direction:column;gap:8px}
 .landing .ov-head h2{margin:0;font-size:34px;color:#fff}
