@@ -57,7 +57,11 @@ export function RefundNote({ job }) {
   )
 }
 
-/** Bouton « refaire » (↺ et son coût) : il lance une génération payante, donc un seul envoi par appui (voir lib/useLaunch.js). */
+/**
+ * Bouton « refaire » (↺ et son coût) : il lance une génération payante, donc un seul envoi par appui (voir lib/useLaunch.js).
+ * Dans la capsule, le coût s'écrit en petit sous l'icône (la case garde la largeur des autres) et, pendant l'envoi, seule la roue
+ * se voit (le nom du bouton reste son `aria-label`) ; dans une rangée en ligne (`.ax.inline`), icône et texte restent côte à côte.
+ */
 function RedoButton({ job, label, onRun, main }) {
   const [busy, run] = useLaunch(onRun)
   const el = useRef(null)
@@ -71,8 +75,8 @@ function RedoButton({ job, label, onRun, main }) {
     }
   }, [])
   return (
-    <button type="button" ref={el} className={main ? 'main' : undefined} {...busyProps(busy)} onClick={() => run()} title={`${label} · ${jetonLabel(job.cost)}`} aria-label={`${label} : ${job.title} (${jetonLabel(job.cost)})`}>
-      {busy ? <><BusySpin /><span>Envoi…</span></> : <><Icon name="revert" size={17} /><span>{jetons(job.cost)}</span></>}
+    <button type="button" ref={el} className={`ax-redo${main ? ' main' : ''}`} {...busyProps(busy)} onClick={() => run()} title={`${label} · ${jetonLabel(job.cost)}`} aria-label={`${label} : ${job.title} (${jetonLabel(job.cost)})`}>
+      {busy ? <><BusySpin /><span className="ax-busy">Envoi…</span></> : <><Icon name="revert" size={17} /><span className="ax-cost">{jetons(job.cost)}</span></>}
     </button>
   )
 }
@@ -161,9 +165,12 @@ const ROOM = [280, 210]
 const FRESH_MS = 700
 
 /**
- * Actions de l'asset, en icônes empilées sur l'asset lui-même (à une position fixe) :
- * stop (en file / en cours), refaire (↺ avec son coût), modifier la description (✎) et retirer (corbeille).
- * `dir="row"` les aligne horizontalement (bandes audio). Stop n'arrête pas tout de suite : il pose d'abord la question (StopConfirm).
+ * Actions de l'asset, réunies dans une capsule de verre sombre posée sur l'asset lui-même (styles/generation.css) : envoyer vers
+ * (`children`), stop (en file / en cours), refaire (↺ avec son coût), modifier la description (✎), puis, après un trait, retirer
+ * (corbeille). `dir="row"` couche la capsule (bandes audio ; classe `ax-row`, car les pages stylent déjà `.row`) ;
+ * `className="inline"` en fait une simple rangée sous un échec. Génération finie : à la souris, la capsule n'apparaît qu'au
+ * survol ou au focus de l'asset (`ax-idle`).
+ * Stop n'arrête pas tout de suite : il pose d'abord la question (StopConfirm).
  */
 export function AssetActions({ job, dir = 'col', className = '', children }) {
   const { cancel, retry, rerun, dismiss } = useJobs()
@@ -192,7 +199,7 @@ export function AssetActions({ job, dir = 'col', className = '', children }) {
   }, [asking, open])
   return (
     <>
-    <div ref={ax} tabIndex={-1} className={`ax ${dir === 'row' ? 'row' : ''} ${className}${open && !asking.modal ? ' ax-hold' : ''}`}>
+    <div ref={ax} tabIndex={-1} className={`ax ${dir === 'row' ? 'ax-row' : ''} ${className}${isActive(job) ? '' : ' ax-idle'}${open && !asking.modal ? ' ax-hold' : ''}`}>
       {children}
       {isActive(job) && (
         <button type="button" ref={stop} onClick={ask} aria-haspopup="dialog" aria-expanded={open} title={status === 'IN_QUEUE' ? 'Annuler · remboursé en entier' : job.live ? 'Annuler · déjà en cours chez le fournisseur : non remboursé' : 'Annuler · part non consommée remboursée'} aria-label={`Annuler : ${job.title}`}>
@@ -208,7 +215,7 @@ export function AssetActions({ job, dir = 'col', className = '', children }) {
       )}
       {status === 'CANCELED' && redo('Relancer', () => retry(job))}
       {!isActive(job) && (
-        <button type="button" onClick={() => dismiss(job.id)} title="Retirer" aria-label={`Retirer : ${job.title}`}>
+        <button type="button" className="ax-del" onClick={() => dismiss(job.id)} title="Retirer" aria-label={`Retirer : ${job.title}`}>
           <Icon name="trash" size={17} />
         </button>
       )}

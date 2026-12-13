@@ -35,16 +35,6 @@
 
 /* Sélecteur d'asset (feuille latérale) */
 
-/* Envoyer vers (sur un asset généré) */
-.mn-btn.send{gap:8px;min-height:36px;padding:0 12px;border:1px solid rgba(255,255,255,.2);border-radius:999px;background:rgba(13,14,16,.74);color:#fff;font-size:12px;font-weight:700}
-.mn-btn.send:hover{background:#000;border-color:rgba(255,255,255,.4)}
-.mn-btn.send.icon{width:36px;padding:0;justify-content:center}
-.mn-btn.send>svg:last-child{display:none}
-.ax .mn-btn.send{background:rgba(13,14,16,.74)}
-.ib-tile .send-slot{position:absolute;top:8px;left:8px;z-index:var(--z-raised);opacity:0;transition:opacity .15s}
-.ib-tile:hover .send-slot,.ib-tile:focus-within .send-slot{opacity:1}
-@media (hover:none){.ib-tile .send-slot{opacity:1}}
-
 /* Chaînes */
 .ch{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;min-height:0}
 

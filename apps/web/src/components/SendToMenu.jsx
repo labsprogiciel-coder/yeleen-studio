@@ -9,6 +9,7 @@ import { features } from '../lib/features.js'
 import { useNavigate } from 'react-router-dom'
 import { markable, shareInfo } from '../lib/share.js'
 import { useShare } from '../lib/shareDialog.jsx'
+import '../styles/sendto.css'
 
 /**
  * Le fichier d'un asset tel qu'il sort du studio : une image générée porte le filigrane « Fait avec Qreativ » tant que le compte n'a
