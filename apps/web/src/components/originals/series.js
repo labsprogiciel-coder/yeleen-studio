@@ -28,6 +28,7 @@ export const SERIES = [
     episodes: [
       { n: 1, title: 'Le Direct', src: '/originals/bagni-ep1.mp4', thumb: '/originals/bagni-thumb.webp', duration: 15 },
       { n: 2, title: 'Le Raz-de-marée', src: '/originals/bagni-ep2.mp4', thumb: '/originals/bagni-ep2-thumb.webp', duration: 15 },
+      { n: 3, title: 'Le Portail', src: '/originals/bagni-ep3.mp4', thumb: '/originals/bagni-ep3-thumb.webp', duration: 15 },
     ],
   },
 ]
