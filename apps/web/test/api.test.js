@@ -250,3 +250,29 @@ test('dépôt annulé pendant la lecture de la réponse : ApiError aborted, pas 
     assert.ok(isAborted(err))
   } finally { x.restore(); f.restore() }
 })
+
+test('épisodes d’une production : lecture, script (enregistrement, écriture par l’IA) et lancement, identifiants encodés', async () => {
+  const f = fakeFetch(() => ({ body: { ok: true } }))
+  try {
+    await api.episodes('p/1')
+    await api.saveEpisodeScript('p/1', 'ep 1', 'Karim : Non.')
+    await api.writeEpisodeScript('p/1', 'ep1')
+    await api.writeEpisodeScript('p/1', 'ep1', { model: 'happy-wan' })
+    const spec = { requestId: 'ep-12345678', model: 'happy-wan', resolution: '720p', expectedCost: 216.2 }
+    await api.generateEpisode('p/1', 'ep1', spec)
+    assert.deepEqual(f.calls.map((c) => [c.method, c.url.pathname, c.body]), [
+      ['GET', '/productions/p%2F1/episodes', undefined],
+      ['PUT', '/productions/p%2F1/episodes/ep%201/script', { script: 'Karim : Non.' }],
+      ['POST', '/productions/p%2F1/episodes/ep1/script', {}],
+      ['POST', '/productions/p%2F1/episodes/ep1/script', { model: 'happy-wan' }],
+      ['POST', '/productions/p%2F1/episodes/ep1', spec],
+    ])
+  } finally { f.restore() }
+})
+
+test('lancement d’un épisode refusé : l’erreur garde le corps (code, bornes, épisode) pour le message', async () => {
+  const f = fakeFetch(() => ({ status: 402, body: { error: 'insufficient', missing: 12, balance: 3 } }))
+  try {
+    await assert.rejects(api.generateEpisode('p1', 'ep1', { requestId: 'ep-12345678' }), (e) => e.status === 402 && e.body.error === 'insufficient' && e.body.missing === 12)
+  } finally { f.restore() }
+})

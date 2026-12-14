@@ -102,13 +102,14 @@
 
 /* Bouton en pointillé : « … avec l'IA », ajout d'un personnage, pied de liste */
 .pk-dash.pk-dash{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;padding:0 12px;border:1.5px dashed var(--line-strong);border-radius:12px;background:var(--field);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:border-color .15s,background-color .15s}
-.pk-dash:hover{border-color:var(--ink-4);background:var(--surface)}
+.pk-dash:hover:not(:disabled,[aria-disabled="true"]){border-color:var(--ink-4);background:var(--surface)}
 /* Le « + » garde sa taille : c'est le libellé (« Personnage ») qui cède la place, pas l'icône. */
 .pk-dash>svg{flex:none}
 .pk-dash.menu{min-height:40px;border-radius:10px;font-size:13px}
 .pk-dash.tile{height:88px;font-size:12.5px}
-/* Action en cours (écriture de la saison) : désactivé sans perdre le focus (aria-disabled), le survol ne change rien. */
-.pk-dash.pk-dash[aria-disabled="true"]{border-color:var(--line);background:var(--fill);color:var(--ink-3);cursor:not-allowed}
+/* Action en cours (écriture de la saison) : désactivé sans perdre le focus (aria-disabled), le survol ne change rien ; même aspect
+   pour un bouton éteint (disabled : « Écrire le script avec l'IA » sans API). */
+.pk-dash.pk-dash:is(:disabled,[aria-disabled="true"]){border-color:var(--line);background:var(--fill);color:var(--ink-3);cursor:not-allowed}
 .pk-dash.pk-dash[aria-busy="true"]{cursor:progress}
 .pk-cast.square .pk-dash.tile{height:auto;aspect-ratio:1}
 
@@ -390,3 +391,49 @@ button.pk-tile{cursor:pointer}
 .pk-split.tall>.pk-sec{flex:1 1 300px}
 .pk-split .pk-player.phone .pk-pl-cap b{font-family:var(--font-display);font-size:24px}
 .pk-drama-stage .pk-pl-wait .pk-pl-sum{font-size:14px;line-height:1.45}
+/* « Générer l'épisode N » : état « Échec », pourquoi l'action est éteinte (et « Recharger »), liste des modèles, script, avancement,
+   vidéo prête dans le lecteur (légende en haut pour laisser les commandes du navigateur en bas). */
+.pk-pill.failed{background:var(--danger-bg);color:var(--danger-ink)}
+.pk-st.failed{color:var(--danger-ink)}
+.pk-why{margin:0 0 10px;font-size:13px;line-height:1.45;color:var(--ink-3)}
+.pk-why .pk-link{padding:0;border:0;background:none;color:var(--lime-ink);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.pk-models{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.pk-models .pk-row[aria-pressed="true"]{border-color:var(--focus);box-shadow:inset 0 0 0 1px var(--focus)}
+.pk-models .pk-row:disabled{color:var(--ink-4);cursor:not-allowed}
+/* Un modèle de la liste : nom, puis son détail en dessous (il passe à la ligne s'il le faut) ; le prix à droite, jamais coupé. */
+.pk-models .pk-row.pk-model{min-height:52px;padding:8px 12px}
+.pk-model-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pk-model-txt>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pk-model-txt>small{font-size:12.5px;font-weight:500;line-height:1.35;color:var(--ink-3)}
+.pk-model-price{flex:none;margin-left:auto;font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Durée qui ne se génère pas encore (podcast de 10 min et plus) : « bientôt » écrit sous la durée, pas seulement lu. */
+.pk-chip-soon{display:block;margin-top:1px;font-size:10.5px;font-weight:600;color:var(--ink-3)}
+.pk-script{gap:8px}
+.pk-script .pk-input:disabled{opacity:.6;cursor:not-allowed}
+.pk-script-state{margin:-2px 0 0;font-size:12.5px;font-weight:600;color:var(--ink-3)}
+.pk-script-state[data-state="saved"]{color:var(--ok-ink)}
+.pk-script-state.err{color:var(--danger-ink)}
+.pk-box.pk-run{display:flex;flex-direction:column;gap:8px;white-space:normal}
+.pk-box.pk-run p{margin:0}
+.pk-run-bar{display:flex;gap:3px}
+.pk-run-bar i{flex:1;height:6px;border-radius:3px;background:var(--fill)}
+.pk-run-bar i.done{background:var(--ok-ink)}
+.pk-run-bar i:is(.running,.queued,.pending){background:var(--lime)}
+.pk-run-bar i:is(.failed,.lost,.missing){background:var(--danger-ink)}
+.pk-box.pk-fail{border-color:var(--danger-line);background:var(--danger-bg);white-space:normal}
+.pk-box.pk-done{border-color:var(--ok-ink);white-space:normal}
+/* Vidéo d'une version précédente (titre ou résumé changé) : mise en garde neutre, pas le vert de « prête ». */
+.pk-box.pk-stale{border-color:var(--line-strong);background:var(--fill);white-space:normal}
+.pk-pill.stale{background:var(--fill);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.pk-st.stale{color:var(--ink-3)}
+.pk-acts{display:flex;flex-wrap:wrap;gap:8px}
+.pk-pl-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.pk-player.has-video .pk-pl-cap{top:0;bottom:auto;padding:14px 120px 36px 18px;background:linear-gradient(rgba(18,10,26,.82),transparent)}
+.pk-player.tall.has-video .pk-pl-cap{padding-right:110px}
+/* Pendant la lecture, la légende et les outils s'effacent pour ne pas couvrir le haut de l'image (visages) ; ils reviennent en
+   pause, au survol (souris) et quand un outil a le focus clavier. */
+.pk-player.has-video :is(.pk-pl-cap,.pk-pl-tools){transition:opacity .2s}
+.pk-player.has-video.is-playing .pk-pl-cap,.pk-player.has-video.is-playing .pk-pl-tools:not(:focus-within){opacity:0}
+.pk-player.has-video.is-playing .pk-pl-tools:not(:focus-within){pointer-events:none}
+@media (hover:hover){.pk-player.has-video.is-playing:hover :is(.pk-pl-cap,.pk-pl-tools){opacity:1;pointer-events:auto}}
+@media (prefers-reduced-motion:reduce){.pk-player.has-video :is(.pk-pl-cap,.pk-pl-tools){transition:none}}

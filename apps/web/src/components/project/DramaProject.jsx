@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DramaEditorPanel, DramaEditorStage } from './DramaEditor.jsx'
 import useProduction, { CONFLICT_TEXT } from '../../lib/useProduction.js'
+import useEpisodes from '../../lib/useEpisodes.js'
 import '../../styles/project-kit.css'
 
 /**
@@ -17,9 +18,11 @@ import '../../styles/project-kit.css'
 export default function DramaProject({ onBack, panel = {}, stage = {} }) {
   const [step, setStepRaw] = useState('concept')
   const [notice, setNotice] = useState('')
-  const [open, setOpen] = useState('') // liste ouverte : 'unit' | ''
+  const [open, setOpen] = useState('') // liste ouverte : 'unit' | 'model' (modèles vidéo de l'épisode) | ''
   const [ep, setEp] = useState('ep1') // épisode choisi, le même dans le panneau (sélecteur) et la scène (liste, lecteur)
   const prod = useProduction('drama', { onConflict: () => setNotice(CONFLICT_TEXT) })
+  // Épisodes générés (script, génération, vidéo), partagés par le panneau et la scène.
+  const episodes = useEpisodes(prod, 'drama', { say: setNotice })
   const setStep = (s) => { setStepRaw(s); setNotice(''); setOpen('') }
   // Un épisode choisi dans la liste de la scène ferme aussi le sélecteur du panneau.
   const pick = (id) => { setEp(id); setOpen('') }
@@ -30,8 +33,8 @@ export default function DramaProject({ onBack, panel = {}, stage = {} }) {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <DramaEditorPanel prod={prod} step={step} onStep={setStep} ep={ep} onEp={setEp} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} {...panel} />
-      <DramaEditorStage prod={prod} ep={ep} onEp={pick} {...stage} />
+      <DramaEditorPanel prod={prod} episodes={episodes} step={step} onStep={setStep} ep={ep} onEp={setEp} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} {...panel} />
+      <DramaEditorStage prod={prod} episodes={episodes} ep={ep} onEp={pick} {...stage} />
     </>
   )
 }

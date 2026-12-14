@@ -27,7 +27,7 @@ export default function ItemPicker({ title, items = [], value, onChange, scheme 
         <button ref={lb.btn} type="button" className="pk-trig" aria-haspopup="listbox" aria-expanded={lb.open} aria-label={`${title ? `${title} ` : ''}${cur.badge} · ${cur.title}, ${cur.label}. ${name}`} onClick={lb.toggle} onKeyDown={lb.onButtonKey}>
           <span className={`pk-num${cur.status === 'ready' ? ' on' : ''}`}>{cur.badge}</span>
           <b>{cur.title}</b>
-          <StatusPill status={cur.status} label={cur.label} />
+          <StatusPill status={cur.status} tone={cur.tone} label={cur.label} />
           <Icon name="chevD" size={14} />
         </button>
         {lb.open && (
@@ -37,7 +37,7 @@ export default function ItemPicker({ title, items = [], value, onChange, scheme 
                 <button key={r.id} type="button" role="option" aria-selected={r.id === cur.id} className="pk-opt" onClick={() => pick(r.id)}>
                   <span className={`pk-num${r.status === 'ready' ? ' on' : ''}`}>{r.badge}</span>
                   <span>{r.title}</span>
-                  <StatusPill status={r.status} label={r.label} plain />
+                  <StatusPill status={r.status} tone={r.tone} label={r.label} plain />
                 </button>
               ))}
             </div>

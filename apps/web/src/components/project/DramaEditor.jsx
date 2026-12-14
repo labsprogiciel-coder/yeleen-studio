@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
-  DRAMA_FORMAT, DRAMA_LIMITS as L, PROMPT_FROM_BIBLE, castTiles, citedText, dramaEpisodePrompt, dramaEpisodes, dramaExports, dramaFinishes, dramaFormat,
-  dramaMentions, dramaPromptEmpty, dramaSubtitles, dramaTodoText, fichesLabel, insecables, secondsLabel, setTiles,
+  DRAMA_FORMAT, DRAMA_LIMITS as L, castTiles, dramaEpisodes, dramaExports, dramaFinishes, dramaFormat, dramaSubtitles, dramaTodoText,
+  fichesLabel, insecables, secondsLabel, setTiles,
 } from '../../lib/dramaData.js'
-import { logoFor } from '../../lib/modelLogos.js'
 import Icon from '../../lib/icons.jsx'
+import { NOT_WRITTEN_TEXT, SOON, episodeTodoText, isReady, progressText, realExports, soonItems, stageMeta, withRuns } from '../../lib/episodeRun.js'
+import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import { mismatchText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
 import useSeasonWriter from './useSeasonWriter.js'
 import SaveState from './SaveState.jsx'
@@ -17,13 +18,12 @@ import Section from './Section.jsx'
 import ChipRow from './ChipRow.jsx'
 import Field from './Field.jsx'
 import ItemPicker from './ItemPicker.jsx'
-import ModelSetting from './ModelSetting.jsx'
-import PromptBox from './PromptBox.jsx'
 import DashedButton from './DashedButton.jsx'
 import OptionList from './OptionList.jsx'
 import ExportList from './ExportList.jsx'
 import PlayerFrame from './PlayerFrame.jsx'
 import EpisodeGrid from './EpisodeGrid.jsx'
+import { EpisodeMontage, EpisodeRun, EpisodeScript, EpisodeSettings, montageAction, useEpisodeStep, useEpisodeVideo } from './EpisodeStep.jsx'
 import '../../styles/chrome.css' // .sr-only
 import '../../styles/project-kit.css'
 
@@ -36,12 +36,10 @@ import '../../styles/project-kit.css'
  */
 
 /**
- * Actions qui coûteront des cauris (fiches des personnages, épisodes, montage) : rien derrière pour l'instant. L'écriture de la
- * saison, elle, existe (gratuite, lib/seasonWriter.js).
+ * Ce qui n'existe pas encore : la génération des fiches (personnages, décors). L'écriture de la saison (gratuite, lib/seasonWriter.js)
+ * et la génération des épisodes (EpisodeStep.jsx, lib/useEpisodes.js) existent.
  */
-export const DRAMA_SOON = 'La génération des fiches et des épisodes et le montage arrivent bientôt : rien n’est lancé ni facturé. Ta série et tes réglages, eux, sont gardés.'
-/** Choix du modèle vidéo : un seul pour l'instant. */
-export const DRAMA_MODEL_SOON = 'Le choix du modèle arrive bientôt : les épisodes seront générés avec Happy Wan, avec les fiches en références et le son natif.'
+export const DRAMA_SOON = 'La génération des fiches des personnages et des décors arrive bientôt : rien n’est lancé ni facturé. Ta série et tes réglages, eux, sont gardés.'
 
 const EPISODES_SHOWN = 6 // la liste de la scène : six épisodes, le reste en « + 24 épisodes à écrire »
 
@@ -80,12 +78,15 @@ function Sheet({ list, item, onChange, onRemove, onClose }) {
 /**
  * Panneau à quatre étapes (Bible, Casting, Épisodes, Montage) d'une série courte. Mêmes props que PodcastEditorPanel : `prod` (objet
  * de useProduction), `step`/`onStep`, `ep`/`onEp` (épisode choisi, partagé avec la scène), `notice`/`say` (message au-dessus de
- * l'action), `open`/`onOpen` (liste déroulante ouverte), `id`, `tabIndex`, `className` (au panneau).
+ * l'action), `open`/`onOpen` (liste déroulante ouverte : 'unit' ou 'model'), `episodes` (lib/useEpisodes.js, partagé avec la scène),
+ * `id`, `tabIndex`, `className` (au panneau).
  * En haut, la bascule de format (9:16 ou 16:9). L'écriture de la saison part du bouton en pointillé de la Bible et de l'action
- * tangerine (Bible, et Épisodes tant que la saison n'est pas écrite) ; les fiches, les épisodes et le montage arrivent bientôt.
+ * tangerine (Bible, et Épisodes tant que la saison n'est pas écrite). Épisodes : réglages (modèle, résolution, durée), script de
+ * l'épisode, puis « Générer l'épisode N » à son prix réel (EpisodeStep.jsx). Montage : la vidéo assemblée se télécharge et se
+ * partage ; sous-titres, habillage et exports en haute définition arrivent bientôt. Les fiches aussi.
  * Casting : une tuile ouvre la fiche du personnage ou du décor (nom et rôle), « + Personnage » et « + Décor » en ajoutent.
  */
-export function DramaEditorPanel({ prod, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', id, tabIndex, className }) {
+export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', id, tabIndex, className }) {
   const { doc, update, load } = prod
   const d = doc.data
   const soon = () => say(DRAMA_SOON)
@@ -177,19 +178,26 @@ export function DramaEditorPanel({ prod, step, onStep, ep, onEp, notice, say, op
   const cur = eps.items[index]
   const n = index + 1
   const written = cur?.status === 'written'
-  const known = dramaMentions(d)
-  const prompt = written ? dramaEpisodePrompt(d, index) : ''
   const editId = useId()
+  // Génération de l'épisode choisi (réglages, devis, script, action) et sa vidéo prête.
+  const gen = useEpisodeStep({ eps: episodes, kind: 'drama', data: d, ep: cur?.id, n, say, step })
+  const video = useEpisodeVideo(gen.e, `${seriesName(doc.title)} · Épisode ${n}.mp4`)
   // « Modifier dans la Bible » disparaît avec l'étape : le focus va au corps du panneau, qui reste (voir l'effet sur `step`).
   const toConcept = () => {
     refocus.current = document.activeElement?.closest?.('.pk-body') ?? null
     onStep('concept')
   }
-  // Écrire la saison : gratuit (pas de prix, « Gratuit ») ; les autres actions coûteront des cauris.
+  // Écrire la saison : gratuit (pas de prix, « Gratuit »). Épisodes : « Générer l'épisode N » au prix du serveur ; Montage :
+  // télécharger la vidéo assemblée ; fiches : bientôt.
   const writes = step === 'concept' || (step === 'units' && !season.length)
   const cta = writes
     ? { label: writing ? 'Écriture de la saison…' : labels.cta, note: 'Gratuit', onClick: write, busy: writing, disabled: !ready }
-    : { label: step === 'cast' ? fichesLabel(d.cast.length) : step === 'units' ? `Générer l’épisode ${n}` : `Monter l’épisode ${n}`, price: DRAMA.price, onClick: soon, disabled: !ready }
+    : step === 'cast' ? { label: fichesLabel(d.cast.length), price: DRAMA.price, note: SOON, onClick: soon, disabled: !ready }
+      : !ready ? { label: step === 'units' ? `Générer l’épisode ${n}` : `Monter l’épisode ${n}`, disabled: true }
+        : step === 'units' ? (written ? gen.cta : { label: `Générer l’épisode ${n}`, disabled: true, title: NOT_WRITTEN_TEXT }) // le corps dit déjà où l'écrire
+          : montageAction({ eps: episodes, e: gen.e, n, video, onStep })
+  // Résolution des exports : celle de la vidéo prête, sinon celle choisie pour la prochaine génération.
+  const resolution = isReady(gen.e) ? gen.e.run?.resolution : gen.choice.resolution
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={['pk-drama', className].filter(Boolean).join(' ')} title={DRAMA.title} icon={DRAMA.icon} tone={DRAMA.tone}
       subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel}
@@ -236,15 +244,20 @@ export function DramaEditorPanel({ prod, step, onStep, ep, onEp, notice, say, op
       )}
       {ready && step === 'units' && cur && (
         <>
-          <ItemPicker title="Épisode" unit={DRAMA.unit} items={eps.items} value={cur.id} onChange={onEp} meta={eps.meta}
+          <ItemPicker title="Épisode" unit={DRAMA.unit} items={withRuns(eps.items, episodes.byId)} value={cur.id} onChange={onEp} meta={eps.meta}
             footnote={mismatchText(season.length, d.format.episodes) ?? dramaTodoText(season.length, eps.total)} listLabel="Choisir un épisode"
             open={open === 'unit'} onOpenChange={(v) => onOpen?.(v ? 'unit' : '')} />
-          <Section label="Réglages" className="pk-settings">
-            {DRAMA.models.map((m) => <ModelSetting key={m.id} logo={logoFor(m.id)} name={m.name} detail={m.detail} onClick={() => say(DRAMA_MODEL_SOON)} />)}
-            <ChipRow items={['720p', secondsLabel(d.format.seconds), fmt.id, 'Son ON']} />
-          </Section>
-          <PromptBox title={`Prompt de l’épisode ${n}`} text={prompt} ready={written} known={known} emptyText={dramaPromptEmpty(cur.summary)}
-            meta={written ? citedText(prompt, known) : PROMPT_FROM_BIBLE} edit={{ label: 'Modifier dans la Bible', onClick: toConcept }}>
+          {written ? (
+            <>
+              <EpisodeSettings eps={episodes} kind="drama" data={d} models={gen.models} choice={gen.choice} quote={gen.quote}
+                onDuration={(v) => setFormat('seconds', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} />
+              <EpisodeRun e={gen.e} />
+              <EpisodeScript eps={episodes} kind="drama" ep={cur.id} n={n} model={gen.choice.model?.id} script={gen.script} say={say} step={step} />
+            </>
+          ) : <p className="pk-box muted">{episodeTodoText('drama', cur.summary)}</p>}
+          {/* Titre et résumé de l'épisode (l'IA en part pour écrire le script) ; « Modifier dans la Bible » pour la saison entière. */}
+          <Section title={`Épisode ${n}`} className="pk-ep-sum" action={<button type="button" className="pk-mini" onClick={toConcept}>Modifier dans la Bible</button>}>
+            {written && cur.summary && <p className="pk-note">{insecables(cur.summary)}</p>}
             {written && (
               <div className="pk-ep-edit" ref={editRef}>
                 <button type="button" className="pk-ep-toggle" aria-expanded={editing} aria-controls={editId} onClick={toggleEdit}>
@@ -263,17 +276,18 @@ export function DramaEditorPanel({ prod, step, onStep, ep, onEp, notice, say, op
                 </div>
               </div>
             )}
-          </PromptBox>
+          </Section>
         </>
       )}
       {ready && step === 'edit' && cur && (
         <>
-          <Section title="Épisode à monter"><ModelSetting name={`Épisode ${n} · ${cur.title}`} detail={secondsLabel(d.format.seconds)} /></Section>
-          <Section title="Sous-titres incrustés">
-            <ChipRow label="Sous-titres incrustés" items={DRAMA.subtitles.options} value={dramaSubtitles(d)} onChange={(v) => setData((x) => ({ ...x, subtitles: v }))} />
+          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={fmt.id} video={video} />
+          {/* Pas encore fait (pas de ffmpeg) : visible, marqué « bientôt » ; les choix sont gardés pour plus tard. */}
+          <Section title="Sous-titres incrustés" meta={SOON}>
+            <ChipRow label="Sous-titres incrustés (bientôt)" items={DRAMA.subtitles.options} value={dramaSubtitles(d)} onChange={(v) => setData((x) => ({ ...x, subtitles: v }))} />
           </Section>
-          <OptionList title={DRAMA.finishTitle} items={dramaFinishes(d, { index, name: doc.title })} onToggle={(fid, on) => setFlag('options', fid, on)} proPrice={DRAMA.price} />
-          <ExportList title={DRAMA.exportsTitle} items={dramaExports(d)} onToggle={(fid, on) => setFlag('exports', fid, on)} proPrice={DRAMA.price} />
+          <OptionList title={DRAMA.finishTitle} items={soonItems(dramaFinishes(d, { index, name: doc.title }))} onToggle={(fid, on) => setFlag('options', fid, on)} proPrice={DRAMA.price} />
+          <ExportList title={DRAMA.exportsTitle} items={realExports(dramaExports(d), { resolution, ratio: fmt.id })} onToggle={(fid, on) => setFlag('exports', fid, on)} proPrice={DRAMA.price} />
         </>
       )}
     </ProjectPanel>
@@ -292,8 +306,10 @@ function EmptyEpisode({ n, summary }) {
  * pleine largeur et grille de vignettes dessous), sur le décor de la série, avec son nom et le titre de l'épisode choisi (résumé au
  * centre s'il est écrit). Liste : six épisodes, « Écrit » ou « À écrire », le reste résumé (« + 24 épisodes à écrire »). Pas de
  * chapitres. `ep`, `onEp` : épisode choisi (synchronisé avec le sélecteur du panneau). `as` : élément racine.
+ * `episodes` (lib/useEpisodes.js) : un épisode généré se lit dans le lecteur (Télécharger, Partager) ; la liste montre l'état des
+ * générations (« En cours », « Prêt », « Échec »).
  */
-export function DramaEditorStage({ prod, ep, onEp, as: Tag = 'div', className = '', ...rest }) {
+export function DramaEditorStage({ prod, episodes = NO_EPISODES, ep, onEp, as: Tag = 'div', className = '', ...rest }) {
   const { doc } = prod
   const d = doc.data
   const name = seriesName(doc.title)
@@ -304,14 +320,18 @@ export function DramaEditorStage({ prod, ep, onEp, as: Tag = 'div', className = 
   const { items, total } = dramaEpisodes(d.format, L.season, d.season)
   const index = Math.max(0, items.findIndex((it) => it.id === ep))
   const cur = items[index]
+  const e = cur ? episodes.byId[cur.id] ?? null : null
+  const video = useEpisodeVideo(e, `${name} · Épisode ${index + 1}.mp4`)
+  const running = progressText(e)
   return (
     <Tag className={`pk-stage pk-drama-stage${className ? ` ${className}` : ''}`} {...rest}>
       <div className={`pk-split${tall ? ' tall' : ''}`}>
-        <PlayerFrame aspect={fmt.id} frame={tall ? DRAMA.player.frame : undefined} width={tall ? DRAMA.player.width : undefined} background={DRAMA.stage} ready={false}
+        <PlayerFrame aspect={fmt.id} frame={tall ? DRAMA.player.frame : undefined} width={tall ? DRAMA.player.width : undefined} background={DRAMA.stage} ready={isReady(e)}
+          video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
           noun={DRAMA.player.noun} label={`${name}, épisode ${index + 1} sur ${total}`} eyebrow={`${name} · Épisode ${index + 1} sur ${total}`} title={cur?.title}
-          meta={cur?.status === 'written' ? `${secondsLabel(d.format.seconds)} · écrit, pas encore généré` : 'Pas encore écrit'}
-          emptyText={<EmptyEpisode n={index + 1} summary={cur?.summary} />} />
-        <EpisodeGrid title="Épisodes" unit={DRAMA.unit} items={shown.items} value={cur?.id} onChange={onEp} meta={shown.meta}
+          meta={stageMeta(e, cur?.status === 'written' ? `${secondsLabel(d.format.seconds)} · écrit, pas encore généré` : 'Pas encore écrit')}
+          emptyText={running || <EmptyEpisode n={index + 1} summary={cur?.summary} />} />
+        <EpisodeGrid title="Épisodes" unit={DRAMA.unit} items={withRuns(shown.items, episodes.byId)} value={cur?.id} onChange={onEp} meta={shown.meta}
           layout={tall ? 'rows' : 'grid'} columns={6} more={shown.more ?? undefined} />
       </div>
     </Tag>

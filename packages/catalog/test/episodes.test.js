@@ -1,0 +1,132 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { VIDEO_MODELS, findModel, toJetons, videoCost } from '../src/models.js'
+import { findTool, toolCost } from '../src/tools.js'
+import {
+  EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_PROMPT_MAX, EPISODE_SECONDS, MERGE_MAX, MERGE_TOOL, allowedSeconds, clipCost,
+  defaultResolution, episodeModelView, episodePlan, episodeQuotes, episodeSeconds, findEpisodeModel, isEpisodeModel, mergeCost, mergeStages,
+  promptLimit, splitSecs,
+} from '../src/episodes.js'
+
+const m = (id) => findModel(VIDEO_MODELS, id)
+
+test('modèles d’épisode : texte → vidéo, son natif, durée en plage, 9:16 et 16:9, vérifiés ; Happy Wan d’abord', () => {
+  assert.equal(EPISODE_MODELS[0].id, EPISODE_DEFAULT_MODEL)
+  assert.deepEqual(EPISODE_MODELS.map((x) => x.id).sort(), ['flux-3-max', 'happy-wan', 'kling-4', 'seedance-2-5', 'wan-3'])
+  for (const x of EPISODE_MODELS) {
+    assert.ok(['toggle', 'always'].includes(x.caps.audio), x.id)
+    assert.ok(x.caps.startFrame !== 'required' && ['text', 'both'].includes(x.input), x.id)
+    assert.ok(Number.isFinite(x.caps.duration.min) && Number.isFinite(x.caps.duration.max) && !x.caps.duration.values, x.id)
+    assert.ok(x.caps.ratios.includes('9:16') && x.caps.ratios.includes('16:9'), x.id)
+  }
+  // Exclus : image de départ obligatoire (Kling 3.0), durée en liste (Veo, LTX), son venu d'un audio, capacités non vérifiées, sans format.
+  for (const id of ['kling-3-pro', 'kling-3-std', 'veo-3-1-lite', 'ltx-2-5-fast-t2v', 'ltx-2-3-a2v', 'cinema-studio-4', 'h3-max', 'h3-max-turbo']) {
+    assert.equal(isEpisodeModel(m(id)), false, id)
+    assert.equal(findEpisodeModel(id), null, id)
+  }
+  assert.equal(isEpisodeModel(null), false)
+  assert.equal(isEpisodeModel({ ...m('happy-wan'), verified: false }), false)
+  assert.equal(isEpisodeModel({ ...m('happy-wan'), caps: { ...m('happy-wan').caps, audio: false } }), false) // muet
+})
+
+test('vue d’un modèle, limite de texte, résolution par défaut', () => {
+  assert.deepEqual(episodeModelView(m('happy-wan')), { id: 'happy-wan', name: 'Happy Wan', provider: 'fal', resolutions: ['480p', '720p'], clip: { min: 2, max: 45 }, promptMax: 25000 })
+  assert.equal(episodeModelView(m('seedance-2-5')).provider, 'runware')
+  assert.equal(promptLimit(m('wan-3')), EPISODE_PROMPT_MAX)
+  assert.equal(defaultResolution('drama', m('happy-wan')), '720p')
+  assert.equal(defaultResolution('podcast', m('happy-wan')), '480p')
+  assert.equal(defaultResolution('podcast', m('kling-4')), '720p') // pas de 480p : la plus basse
+})
+
+test('durée d’un épisode et durées autorisées par le serveur', () => {
+  assert.equal(episodeSeconds('drama', { format: { seconds: 60 } }), 60)
+  assert.equal(episodeSeconds('podcast', { format: { minutes: 5 } }), 300)
+  assert.equal(episodeSeconds('pub', { format: { seconds: 60 } }), null)
+  assert.equal(episodeSeconds('podcast', {}), null)
+  assert.deepEqual(EPISODE_SECONDS, { drama: [30, 45, 60, 90], podcast: [180, 300] })
+  assert.ok(allowedSeconds('podcast', 300))
+  for (const s of [600, 900, 1200]) assert.equal(allowedSeconds('podcast', s), false, s) // 10 à 20 min : refusées
+  assert.equal(allowedSeconds('drama', 75), false)
+  assert.equal(allowedSeconds('constructor', 60), false)
+  assert.deepEqual(EPISODE_LIMITS, { cost: 1100, parts: 30, script: 6000 })
+})
+
+test('splitSecs : parts entières, égales à une seconde près, dans les bornes, somme exacte', () => {
+  const hw = { min: 2, max: 45 }
+  assert.deepEqual(splitSecs(30, hw), [30])
+  assert.deepEqual(splitSecs(45, hw), [45])
+  assert.deepEqual(splitSecs(60, hw), [30, 30])
+  assert.deepEqual(splitSecs(90, hw), [45, 45])
+  assert.deepEqual(splitSecs(180, hw), [45, 45, 45, 45])
+  assert.deepEqual(splitSecs(300, hw), [43, 43, 43, 43, 43, 43, 42])
+  for (const total of [30, 45, 60, 90, 180, 300, 600, 1200]) {
+    for (const x of EPISODE_MODELS) {
+      const parts = splitSecs(total, x.caps.duration)
+      assert.equal(parts.reduce((a, b) => a + b, 0), total, `${x.id} ${total}`)
+      assert.ok(parts.every((s) => Number.isInteger(s) && s >= x.caps.duration.min && s <= x.caps.duration.max), `${x.id} ${total}`)
+      assert.ok(Math.max(...parts) - Math.min(...parts) <= 1)
+    }
+  }
+  assert.equal(splitSecs(3, { min: 5, max: 20 }), null) // trop court pour le modèle
+  assert.equal(splitSecs(60.5, hw), null)
+  assert.equal(splitSecs(0, hw), null)
+  assert.equal(splitSecs(-30, hw), null)
+})
+
+test('mergeStages : 6 vidéos par fusion, chaque fusion reprend la précédente', () => {
+  assert.equal(MERGE_TOOL, 'video-project-editor')
+  assert.equal(MERGE_MAX, 6)
+  assert.deepEqual(mergeStages(0), [])
+  assert.deepEqual(mergeStages(1), [])
+  assert.deepEqual(mergeStages(2), [{ clips: [0, 1], previous: false }])
+  assert.deepEqual(mergeStages(6), [{ clips: [0, 1, 2, 3, 4, 5], previous: false }])
+  assert.deepEqual(mergeStages(7), [{ clips: [0, 1, 2, 3, 4, 5], previous: false }, { clips: [6], previous: true }])
+  assert.equal(mergeStages(14).length, 3)
+  for (let n = 2; n <= 30; n++) {
+    const st = mergeStages(n)
+    assert.equal(st.length, Math.ceil((n - 1) / 5), n)
+    assert.deepEqual(st.flatMap((s) => s.clips), Array.from({ length: n }, (_, i) => i)) // chaque clip une fois, dans l'ordre
+    for (const s of st) {
+      const inputs = s.clips.length + (s.previous ? 1 : 0)
+      assert.ok(inputs >= 2 && inputs <= MERGE_MAX, `${n}`)
+    }
+  }
+})
+
+test('devis : somme des clips arrondis un à un et des fusions, comme la facturation', () => {
+  const hw = m('happy-wan')
+  assert.equal(mergeCost(), toolCost(findTool(MERGE_TOOL), {}))
+  assert.equal(mergeCost(), 0.4)
+  assert.equal(clipCost(hw, 30, '720p'), videoCost(hw, 30, '720p', { sound: true }))
+  // Tableau du plan (Happy Wan).
+  const cost = (seconds, resolution) => episodePlan({ modelId: 'happy-wan', resolution, seconds }).cost
+  assert.deepEqual([cost(30, '480p'), cost(30, '720p')], [54, 107.9])
+  assert.deepEqual([cost(45, '480p'), cost(45, '720p')], [80.9, 161.9])
+  assert.deepEqual([cost(60, '480p'), cost(60, '720p')], [108.4, 216.2])
+  assert.deepEqual([cost(90, '480p'), cost(90, '720p')], [162.2, 324.2])
+  assert.deepEqual([cost(180, '480p'), cost(180, '720p')], [324, 648])
+  assert.deepEqual([cost(300, '480p'), cost(300, '720p')], [540.1, 1080.1])
+  const p = episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds: 300 })
+  assert.deepEqual(p.parts.map((x) => x.secs), [43, 43, 43, 43, 43, 43, 42])
+  assert.deepEqual(p.parts.map((x) => x.cost), [...Array(6).fill(toJetons(0.05 * 43)), toJetons(0.05 * 42)])
+  assert.equal(p.merges.length, 2)
+  assert.equal(p.cost, Math.round((6 * toJetons(0.05 * 43) + toJetons(0.05 * 42) + 0.8) * 10) / 10)
+  // Le modèle change le prix : Kling 4.0 (son toujours), Seedance (Runware).
+  const k = episodePlan({ modelId: 'kling-4', resolution: '720p', seconds: 60 })
+  assert.deepEqual(k.parts.map((x) => x.secs), [30, 30])
+  assert.equal(k.cost, Math.round((2 * videoCost(m('kling-4'), 30, '720p') + 0.4) * 10) / 10)
+})
+
+test('episodePlan : modèle, résolution et durée refusés', () => {
+  assert.deepEqual(episodePlan({ modelId: 'kling-3-pro', resolution: '720p', seconds: 60 }), { ok: false, error: 'unknown_model' })
+  assert.deepEqual(episodePlan({ modelId: 'happy-wan', resolution: '1080p', seconds: 60 }), { ok: false, error: 'unsupported_resolution' })
+  assert.deepEqual(episodePlan({ modelId: 'happy-wan', resolution: '720p', seconds: 1 }), { ok: false, error: 'invalid_duration' })
+  assert.deepEqual(episodePlan({ modelId: 'happy-wan', resolution: '720p', seconds: '60' }), { ok: false, error: 'invalid_duration' })
+})
+
+test('episodeQuotes : chaque modèle et chaque résolution, même prix que episodePlan', () => {
+  const q = episodeQuotes(60)
+  assert.deepEqual(Object.keys(q), EPISODE_MODELS.map((x) => x.id))
+  assert.deepEqual(q['happy-wan'], { '480p': 108.4, '720p': 216.2 })
+  for (const x of EPISODE_MODELS) for (const r of x.caps.resolutions) assert.equal(q[x.id][r], episodePlan({ modelId: x.id, resolution: r, seconds: 60 }).cost)
+})

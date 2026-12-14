@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { api } from '../src/lib/api.js'
-import { PRODUCTIONS_KEY, localProductions, normalizeProductionData } from '../src/lib/productions.js'
+import { ApiError, api } from '../src/lib/api.js'
+import {
+  PRODUCTIONS_KEY, episodesAvailable, generateEpisode, listEpisodes, localProductions, normalizeProductionData, saveEpisodeScript, writeEpisodeScript,
+} from '../src/lib/productions.js'
 import { normalizeDrama } from '../src/lib/dramaData.js'
 import { normalizePodcast } from '../src/lib/podcastData.js'
 
@@ -176,4 +178,17 @@ test('api : routes, méthodes et corps des productions ; conflit rendu avec la v
     assert.deepEqual([f.calls[4].body, f.calls[4].keepalive], [{ rev: 3, title: 'T', data: {} }, true])
     await assert.rejects(api.saveProduction('p/1', { rev: 1 }), (e) => e.status === 409 && e.body.production.rev === 2)
   } finally { f.restore() }
+})
+
+test('épisodes sans API (moteur simulé) : rien n’est envoyé, chaque appel refuse avec « unavailable »', async () => {
+  const real = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => { calls++; return new Response('{}') }
+  try {
+    assert.equal(episodesAvailable(), false)
+    for (const p of [listEpisodes('p1'), saveEpisodeScript('p1', 'ep1', 'x'), writeEpisodeScript('p1', 'ep1'), generateEpisode('p1', 'ep1', { requestId: 'ep-12345678' })]) {
+      await assert.rejects(p, (e) => e instanceof ApiError && e.status === 0 && e.body.error === 'unavailable')
+    }
+    assert.equal(calls, 0)
+  } finally { globalThis.fetch = real }
 })
