@@ -1,5 +1,5 @@
 /**
- * « Générer l'épisode N » (podcast et série courte). Un épisode a un script (D1, table `episodes`, migration 0016), écrit par
+ * « Générer l'épisode N » (podcast, série courte et vidéo faceless). Un épisode a un script (D1, table `episodes`, migration 0016), écrit par
  * l'utilisateur ou par l'IA (gratuit, sous quota), puis une génération payante qui le découpe en clips (modèle vidéo à son natif choisi
  * par l'utilisateur, voir @studio/catalog/episodes) assemblés automatiquement par des fusions `video-project-editor`.
  *
@@ -114,20 +114,50 @@ const STUDIOS = {
 const one = (v) => (typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').replace(/@/g, ' ').replace(/\s+/g, ' ').trim() : '')
 /** Un texte sur plusieurs lignes : mêmes règles, retours à la ligne gardés. */
 const body = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/[^\P{C}\n]/gu, ' ').replace(/@/g, ' ').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+// Série faceless (identifiants de FACELESS_STYLES et FACELESS_MUSIC, libellés de FACELESS.styles et FACELESS.music dans examples.js).
+const FACELESS_STYLE_TEXT = {
+  peinture: 'peinture historique animée : tableaux qui prennent vie, lumière dorée, grain de toile',
+  gravure: 'gravure ancienne animée : encre et papier jauni, traits fins',
+  cinema: 'images de cinéma réalistes : paysages, désert, foules vues de loin, objets en gros plan',
+  anim2d: 'animation 2D : aplats de couleurs, personnages vus de dos ou en silhouette',
+  papier: 'papier découpé : collages en couches, motifs bogolan',
+}
+const FACELESS_MUSIC_TEXT = {
+  kora: 'kora et percussions, calme, plus épique sur les moments forts',
+  orchestre: 'orchestre épique, cordes et tambours, comme au cinéma',
+  balafon: 'balafon doux et léger',
+  none: null, // pas de musique : la voix off seule
+}
+/** Le narrateur d'une série faceless en une ligne : « Ibrahim, voix grave de conteur », « une voix grave… », null sans rien. */
+function narrator(n = {}) {
+  const name = one(n.name)
+  const voice = one(n.voice)
+  if (name) return voice ? `${name}, voix ${voice}` : name
+  return voice ? `une voix ${voice}` : null
+}
 const listed = (items, detail) => items.map((it) => ({ name: one(it.name), more: one(detail(it)) })).filter((it) => it.name).map((it) => (it.more ? `${it.name} (${it.more})` : it.name))
 const frame = (ratio) => (ratio === '9:16' ? 'au format vertical (9:16), pour le téléphone' : 'au format horizontal (16:9)')
 
 /**
- * Texte envoyé au modèle vidéo pour le clip `index` sur `count` : le contexte commun (titre, format, plateau et animateurs, ou
- * personnages et décors), redit à chaque clip pour que les visages et les lieux restent les mêmes, puis la partie du script.
+ * Texte envoyé au modèle vidéo pour le clip `index` sur `count` : le contexte commun (titre, format, plateau et animateurs,
+ * personnages et décors, ou style, voix off et musique d'une vidéo faceless), redit à chaque clip pour que les visages, les lieux et
+ * la voix restent les mêmes, puis la partie du script.
  */
 export function clipPrompt({ production, ep, epNumber, index, count, secs, text }) {
   const d = production.data
   const name = one(production.title) || 'Sans titre'
   const title = one(ep.title)
-  const head = `« ${name} », épisode ${epNumber}${title ? ` « ${title} »` : ''}${count > 1 ? ` — partie ${index + 1} sur ${count}` : ''}.`
+  const unit = production.kind === 'faceless' ? 'vidéo' : 'épisode'
+  const head = `« ${name} », ${unit} ${epNumber}${title ? ` « ${title} »` : ''}${count > 1 ? ` — partie ${index + 1} sur ${count}` : ''}.`
   const lines = [head]
-  if (production.kind === 'podcast') {
+  if (production.kind === 'faceless') {
+    const music = FACELESS_MUSIC_TEXT[d.music] === undefined ? FACELESS_MUSIC_TEXT.kora : FACELESS_MUSIC_TEXT[d.music]
+    lines.push(`Vidéo documentaire faceless ${frame(d.format.ratio)}, une séquence de ${secs} secondes : une voix off raconte, aucun visage à l'écran (personnages de dos, en silhouette, de loin ou hors champ).`)
+    lines.push(`Style visuel : ${FACELESS_STYLE_TEXT[d.style] ?? FACELESS_STYLE_TEXT.peinture}.`)
+    lines.push(`Voix off en français : ${narrator(d.narrator) ?? 'une voix posée de conteur'}, la même dans toutes les parties.`)
+    lines.push(music ? `Musique de fond discrète sous la voix : ${music}.` : 'Pas de musique : la voix off seule.')
+    lines.push('Même style, même lumière et même voix dans toutes les parties. Aucun texte ni sous-titre à l\'écran.')
+  } else if (production.kind === 'podcast') {
     const hosts = listed(d.hosts, (h) => (h.voice ? `voix ${h.voice}` : ''))
     lines.push(`Podcast vidéo ${frame(d.format.ratio)}, filmé sur ${STUDIOS[d.studio] ?? STUDIOS.salon}, en une seule prise continue de ${secs} secondes.`)
     lines.push(hosts.length ? `Deux animateurs face à la caméra : ${hosts.join(' et ')}.` : 'Deux animateurs face à la caméra.')
@@ -169,12 +199,35 @@ Règles :
 - Une accroche dès les premières secondes, un rebondissement, une fin en suspens. Seulement les personnages et les décors donnés.
 ${SCRIPT_RULES}`
 
-const CHARS_PER_SEC = { podcast: 13, drama: 11 }
+// Une vidéo faceless n'est pas jouée par des personnages : ses règles autorisent les personnages historiques (Mansa Musa), pas les
+// personnes vivantes (SCRIPT_RULES interdit toute personne réelle nommée).
+export const SYSTEM_FACELESS_SCRIPT = `Tu écris le script d'une vidéo YouTube « faceless » : un documentaire raconté par une voix off, sans aucun visage à l'écran, pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Burkina Faso). Un modèle vidéo le jouera tel quel : il génère les images et la voix.
+Règles :
+- Français clair et vivant, ton de conteur : des phrases courtes, faciles à dire à voix haute.
+- Pour chaque partie : une courte ligne d'images entre parenthèses, une quinzaine de mots au plus (ce qu'on voit : lieux, objets, cartes, foules de loin, personnages de dos ou en silhouette, jamais un visage), puis le texte de la voix off, une phrase par ligne, au format « Narrateur : texte ».
+- Exactement le nombre de parties demandé, chacune de la longueur indiquée, tout compris : ligne d'images et « Narrateur : » de chaque phrase inclus (peu de mots : laisse respirer les images). Ne dépasse pas cette longueur. Chaque partie est filmée à part : elle reprend là où la précédente s'arrête.
+- Suis le sujet de la vidéo et le déroulé de la série : une accroche forte dès la première phrase ; la fin annonce la vidéo suivante.
+- Personnages historiques et faits établis : oui, racontés avec prudence ; pas de chiffre ni de date dont tu n'es pas sûr (« on raconte que » pour la légende). Pas de personne vivante nommée ; rien de diffamatoire, rien de sexuel, pas de violence détaillée ou gratuite.
+- Pas d'emoji, pas de hashtag, pas de mot commençant par @.
+- Si la demande vise une personne vivante, est sexuelle, haineuse ou violente, n'écris rien et donne la raison en une phrase dans "refus".
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"refus": "", "parties": ["…", "…"]}`
+
+// Caractères demandés par seconde de vidéo : parlés pour le podcast et la série ; pour la vidéo faceless, tout compris (ligne d'images
+// et « Narrateur : » de chaque phrase), car c'est là que le script déborde : 8 min (480 s) → 4 800 caractères, plus les marqueurs
+// « [Partie k] » (11 à 16 parties), sous SCRIPT_MAX avec une marge pour le dépassement du modèle de texte (voir aussi fitParts).
+const CHARS_PER_SEC = { podcast: 13, drama: 11, faceless: 10 }
+/** Longueur demandée pour une partie de `secs` secondes (« environ N caractères »). */
+export const scriptChars = (kind, secs) => secs * (CHARS_PER_SEC[kind] ?? CHARS_PER_SEC.drama)
+const SCRIPT_SYSTEMS = { podcast: SYSTEM_PODCAST_SCRIPT, drama: SYSTEM_DRAMA_SCRIPT, faceless: SYSTEM_FACELESS_SCRIPT }
+// Déroulé « titre (durée) » joint par « ; » (lignes sans titre omises).
+const outlineOf = (outline) => outline.map((o) => ({ t: one(o.title), du: one(o.duration) })).filter((o) => o.t).map((o) => (o.du ? `${o.t} (${o.du})` : o.t))
 
 /** Textes relus par la modération avant d'écrire le script : tout ce que l'utilisateur a écrit et qui part dans le prompt. */
 export function scriptScreened({ kind, title, data: d }, ep) {
   const common = [title, d.concept, ep.title, ep.summary]
   if (kind === 'podcast') return [...common, ...d.outline.flatMap((o) => [o.title, o.duration]), ...d.hosts.flatMap((h) => [h.name, h.voice])]
+  if (kind === 'faceless') return [...common, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.name, d.narrator.voice]
   return [...common, ...d.cast.flatMap((c) => [c.name, c.role]), ...d.sets.flatMap((s) => [s.name, s.desc])]
 }
 
@@ -184,15 +237,22 @@ export function scriptInput(production, ep, epNumber, parts, model) {
   const kind = production.kind
   const name = one(production.title) || 'sans nom pour l’instant'
   const total = parts.reduce((a, b) => a + b, 0)
-  const lengths = parts.map((s, i) => `partie ${i + 1} : ${s} s, environ ${s * CHARS_PER_SEC[kind]} caractères`)
+  const all = kind === 'faceless' ? ' en tout' : ''
+  const lengths = parts.map((s, i) => `partie ${i + 1} : ${s} s, environ ${scriptChars(kind, s)} caractères${all}`)
   const lines = [
     `${kind === 'podcast' ? 'Émission' : 'Série'} : ${name}.`,
-    `Épisode ${epNumber} : « ${one(ep.title)} ». ${one(ep.summary)}`,
+    `${kind === 'faceless' ? 'Vidéo' : 'Épisode'} ${epNumber} : « ${one(ep.title)} ». ${one(ep.summary)}`,
     `Durée : ${total} secondes, ${frame(d.format.ratio)}, en ${parts.length} partie${parts.length > 1 ? 's' : ''} (${lengths.join(' ; ')}).`,
   ]
-  if (kind === 'podcast') {
+  if (kind === 'faceless') {
+    const outline = outlineOf(d.outline)
+    lines.push(`Voix off : ${narrator(d.narrator) ?? 'une voix de conteur'}.`)
+    lines.push(`Style visuel : ${FACELESS_STYLE_TEXT[d.style] ?? FACELESS_STYLE_TEXT.peinture}.`)
+    lines.push(`Déroulé de la série : ${outline.length ? outline.join(' ; ') : 'libre'}.`)
+    lines.push(`Concept :\n${body(d.concept)}`)
+  } else if (kind === 'podcast') {
     const hosts = listed(d.hosts, (h) => h.voice)
-    const outline = d.outline.map((o) => ({ t: one(o.title), du: one(o.duration) })).filter((o) => o.t).map((o) => (o.du ? `${o.t} (${o.du})` : o.t))
+    const outline = outlineOf(d.outline)
     lines.push(hosts.length ? `Animateurs : ${hosts.join(' et ')}.` : 'Deux animateurs (donne-leur des prénoms).')
     lines.push(`Plateau : ${STUDIOS[d.studio] ?? STUDIOS.salon}.`)
     lines.push(`Déroulé de l'émission : ${outline.length ? outline.join(' ; ') : 'libre'}.`)
@@ -204,8 +264,8 @@ export function scriptInput(production, ep, epNumber, parts, model) {
     lines.push(`Décors : ${sets.length ? sets.join(' ; ') : 'libres'}.`)
     lines.push(`Pitch :\n${body(d.concept)}`)
   }
-  lines.push(`Écris les ${parts.length} partie${parts.length > 1 ? 's' : ''} de l'épisode.`)
-  return { model, system_prompt: kind === 'podcast' ? SYSTEM_PODCAST_SCRIPT : SYSTEM_DRAMA_SCRIPT, prompt: lines.join('\n'), temperature: 0.8, max_tokens: 4000 }
+  lines.push(`Écris les ${parts.length} partie${parts.length > 1 ? 's' : ''} de ${kind === 'faceless' ? 'la vidéo' : 'l\'épisode'}.`)
+  return { model, system_prompt: SCRIPT_SYSTEMS[kind] ?? SYSTEM_DRAMA_SCRIPT, prompt: lines.join('\n'), temperature: 0.8, max_tokens: 4000 }
 }
 
 /** Coupé à `max` points de code, à une fin de ligne si possible. */
@@ -218,9 +278,24 @@ function cutLines(s, max) {
 }
 
 /**
+ * Parties marquées trop longues pour `max` (marqueurs et séparateurs compris) : chacune est raccourcie au prorata de sa longueur, à
+ * une fin de ligne si possible. Couper la fin du script ferait disparaître les dernières parties et leurs marqueurs : le découpage
+ * par clip (splitScript) retomberait sur le prorata, et la fin de la narration serait perdue.
+ */
+function fitParts(parts, max) {
+  const fixed = parts.reduce((a, _, i) => a + `[Partie ${i + 1}]\n`.length, 0) + 2 * (parts.length - 1)
+  const lens = parts.map((p) => [...p].length)
+  const total = lens.reduce((a, b) => a + b, 0)
+  if (fixed + total <= max) return parts
+  const room = Math.max(0, max - fixed)
+  return parts.map((p, i) => cutLines(p, Math.floor((lens[i] * room) / total)))
+}
+
+/**
  * Script tiré de la réponse : l'objet JSON (même entouré de texte), {"refus", "parties"}. Rend { refused: raison } si le modèle
- * refuse ; { script } sinon, avec un marqueur « [Partie k] » devant chaque partie quand il y en a exactement `n` (sans « @ » ni
- * caractère de contrôle, SCRIPT_MAX caractères au plus) ; null si la réponse est coupée, illisible ou vide.
+ * refuse ; { script } sinon, avec un marqueur « [Partie k] » devant chaque partie quand il y en a exactement `n` (chaque partie
+ * raccourcie au besoin pour que tous les marqueurs tiennent), sans « @ » ni caractère de contrôle, SCRIPT_MAX caractères au plus ;
+ * null si la réponse est coupée, illisible ou vide.
  */
 export function parseScript(output, { n, partial = false } = {}) {
   if (partial) return null
@@ -235,7 +310,7 @@ export function parseScript(output, { n, partial = false } = {}) {
   if (refus) return { refused: [...refus].slice(0, 200).join('') }
   const parts = (Array.isArray(data.parties) ? data.parties : []).filter((p) => typeof p === 'string').map(body).filter(Boolean)
   if (!parts.length) return null
-  const script = parts.length === n ? parts.map((p, i) => `[Partie ${i + 1}]\n${p}`).join('\n\n') : parts.join('\n\n')
+  const script = parts.length === n ? fitParts(parts, SCRIPT_MAX).map((p, i) => `[Partie ${i + 1}]\n${p}`).join('\n\n') : parts.join('\n\n')
   return { script: cutLines(script, SCRIPT_MAX) }
 }
 

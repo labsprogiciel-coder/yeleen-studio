@@ -10,7 +10,7 @@ import { scriptSaver } from './episodeScripts.js'
  * génération, vidéo) lu sur l'API, devis des modèles, scripts en cours d'écriture, lancement. Les règles et les textes sont dans
  * lib/episodeRun.js (pur) et l'envoi différé des scripts dans lib/episodeScripts.js.
  *
- * `prod` : l'objet de useProduction ; `kind` : 'podcast' | 'drama' ; `say(texte)` : annonces (vidéo prête, échec d'une génération suivie).
+ * `prod` : l'objet de useProduction ; `kind` : 'podcast' | 'drama' | 'faceless' ; `say(texte)` : annonces (vidéo prête, échec d'une génération suivie).
  * Rend { available, load, view, byId, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh }.
  * - Lecture : à l'ouverture, puis quand la durée, le cadre ou la saison enregistrés changent (le devis du serveur suit la production
  *   enregistrée), et toutes les 15 s (60 s onglet masqué) tant qu'un épisode est en cours ; plus rien quand rien ne tourne.
@@ -80,7 +80,7 @@ export default function useEpisodes(prod, kind, { say } = {}) {
           settled = true
           const season = prodRef.current.doc?.data?.season ?? []
           const n = season.findIndex((x) => x.id === e.id) + 1
-          const text = n > 0 ? settledText(e, n) : ''
+          const text = n > 0 ? settledText(e, n, kind) : ''
           if (text) announce.current?.(text)
         }
       }
@@ -89,7 +89,7 @@ export default function useEpisodes(prod, kind, { say } = {}) {
     } catch {
       if (alive.current && my === seq.current) setLoad((l) => (l === 'ready' ? l : 'failed'))
     }
-  }, [available, saver])
+  }, [available, saver, kind])
   refreshRef.current = refresh
   useEffect(() => { known.current = episodes }, [episodes])
 

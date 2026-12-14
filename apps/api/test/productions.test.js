@@ -4,7 +4,11 @@ import { readFileSync } from 'node:fs'
 import { Account } from '../src/account-do.js'
 import { resetAuthCache } from '../src/auth.js'
 import app from '../src/index.js'
-import { DRAMA_CAST, DRAMA_FORMAT, DRAMA_SEASON_LIMITS, DRAMA_SUBTITLES, KINDS, MAX_DATA_BYTES, PODCAST_HOSTS, PODCAST_OUTLINE, SEASON_LIMITS, createProduction, dataBytes, deleteProduction, getProduction, listProductions, normalizeDrama, normalizePodcast, normalizeProduction, updateProduction } from '../src/productions.js'
+import {
+  DRAMA_CAST, DRAMA_FORMAT, DRAMA_SEASON_LIMITS, DRAMA_SUBTITLES, FACELESS_FORMAT, FACELESS_MUSIC, FACELESS_NARRATOR, FACELESS_OUTLINE, FACELESS_SEASON_LIMITS,
+  FACELESS_STYLES, FACELESS_SUBTITLES, KINDS, MAX_DATA_BYTES, PODCAST_HOSTS, PODCAST_OUTLINE, SEASON_LIMITS, createProduction, dataBytes, deleteProduction,
+  getProduction, listProductions, normalizeDrama, normalizeFaceless, normalizePodcast, normalizeProduction, updateProduction,
+} from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
 
@@ -19,7 +23,7 @@ const sqlOf = (f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url)
 /* Normalisation ------------------------------------------------------------------------------------------------------------- */
 
 test('normalisation : défauts du podcast, et `kind` inconnu refusé', () => {
-  assert.deepEqual(KINDS, ['podcast', 'drama'])
+  assert.deepEqual(KINDS, ['podcast', 'drama', 'faceless'])
   assert.deepEqual(normalizePodcast(undefined), DEFAULTS)
   assert.deepEqual(normalizePodcast('n’importe quoi'), DEFAULTS)
   assert.deepEqual(normalizePodcast([1, 2]), DEFAULTS)
@@ -191,6 +195,96 @@ test('série courte : saison de 30 épisodes au plus (titre 60, résumé 200 sur
   assert.ok(dataBytes(full) > 16 * 1024 && dataBytes(full) < MAX_DATA_BYTES, String(dataBytes(full)))
 })
 
+const FACELESS_DEFAULTS = {
+  concept: '', format: { episodes: 20, minutes: 8, ratio: '16:9' }, outline: FACELESS_OUTLINE, narrator: { name: '', voice: '' }, style: 'peinture', music: 'kora',
+  subtitles: 'outline', options: {}, exports: {}, season: [],
+}
+
+test('faceless : défauts, choix du format, constantes', () => {
+  for (const v of [undefined, null, 'x', [1], 42]) assert.deepEqual(normalizeFaceless(v), FACELESS_DEFAULTS, String(v))
+  assert.deepEqual(normalizeProduction('faceless'), { title: '', data: FACELESS_DEFAULTS })
+  assert.deepEqual(normalizeProduction('faceless', 'Empires d’Afrique', { concept: 'Mansa Musa' }), { title: 'Empires d’Afrique', data: { ...FACELESS_DEFAULTS, concept: 'Mansa Musa' } })
+  assert.deepEqual(FACELESS_FORMAT, { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], ratio: ['16:9', '9:16'] })
+  assert.deepEqual(FACELESS_STYLES, ['peinture', 'gravure', 'cinema', 'anim2d', 'papier'])
+  assert.deepEqual(FACELESS_MUSIC, ['kora', 'orchestre', 'balafon', 'none'])
+  assert.deepEqual(FACELESS_SUBTITLES, ['outline', 'bold', 'none'])
+  assert.deepEqual(FACELESS_NARRATOR, { name: 40, voice: 60 })
+  assert.deepEqual(FACELESS_SEASON_LIMITS, { episodes: 20, title: 70, summary: 220 })
+  assert.deepEqual(FACELESS_OUTLINE.map((o) => [o.id, o.title, o.duration]), [['accroche', 'L’accroche', '30 s'], ['contexte', 'Le contexte', '1 min 30'], ['recit', 'Le récit', '≈ 5 min'], ['lecon', 'La leçon et la suite', '1 min']])
+  // Choix connus seulement ; nombres envoyés en texte acceptés.
+  assert.deepEqual(normalizeFaceless({ format: { episodes: '6', minutes: '3', ratio: '9:16' } }).format, { episodes: 6, minutes: 3, ratio: '9:16' })
+  assert.deepEqual(normalizeFaceless({ format: { episodes: 24, minutes: 15, ratio: '4:3', fps: 24 } }).format, FACELESS_DEFAULTS.format)
+  assert.deepEqual(normalizeFaceless({ format: 'long' }).format, FACELESS_DEFAULTS.format)
+  for (const v of FACELESS_STYLES) assert.equal(normalizeFaceless({ style: v }).style, v)
+  for (const v of FACELESS_MUSIC) assert.equal(normalizeFaceless({ music: v }).music, v)
+  for (const v of FACELESS_SUBTITLES) assert.equal(normalizeFaceless({ subtitles: v }).subtitles, v)
+  for (const v of ['aquarelle', 1, null, 'constructor', '']) {
+    assert.equal(normalizeFaceless({ style: v }).style, 'peinture', String(v))
+    assert.equal(normalizeFaceless({ music: v }).music, 'kora', String(v))
+    assert.equal(normalizeFaceless({ subtitles: v }).subtitles, 'outline', String(v))
+  }
+  // Les défauts rendus sont des copies.
+  const a = normalizeFaceless({}); a.outline[0].title = 'changé'
+  assert.equal(FACELESS_OUTLINE[0].title, 'L’accroche')
+})
+
+test('faceless : bornes, déroulé, narrateur, cases, identifiants uniques, champs inconnus retirés', () => {
+  const d = normalizeFaceless({
+    concept: `Les empires,\nracontés\u0007${'é'.repeat(700)}`,
+    outline: [{ id: 'accroche', title: 'T'.repeat(80), duration: 'D'.repeat(20), x: 1 }, 'x', { id: 'accroche' }, ...Array.from({ length: 10 }, (_, i) => ({ title: `S${i}` }))],
+    narrator: { name: 'Ibra\nhim'.padEnd(60, 'm'), voice: 'V'.repeat(80), photo: 'x' },
+    options: { title: true, maps: 'oui', 'clé invalide': true, ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`o${i}`, true])) },
+    exports: { youtube: true, ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`e${i}`, true])) },
+    hosts: [], cast: [], studio: 'tv', secret: 1,
+  })
+  assert.deepEqual(Object.keys(d), ['concept', 'format', 'outline', 'narrator', 'style', 'music', 'subtitles', 'options', 'exports', 'season'])
+  assert.ok(d.concept.startsWith('Les empires,\nracontésé'))
+  assert.equal([...d.concept].length, 600)
+  assert.equal(d.outline.length, 8)
+  assert.deepEqual(d.outline[0], { id: 'accroche', title: 'T'.repeat(60), duration: 'D'.repeat(12) })
+  assert.deepEqual(d.outline[1], { id: 'o2', title: '', duration: '' })
+  assert.equal(new Set(d.outline.map((o) => o.id)).size, 8)
+  assert.equal(d.narrator.name, 'Ibrahim'.padEnd(40, 'm'))
+  assert.equal(d.narrator.voice, 'V'.repeat(60))
+  assert.deepEqual(Object.keys(d.narrator), ['name', 'voice'])
+  assert.equal(Object.keys(d.options).length, 20)
+  assert.deepEqual([d.options.title, d.options.maps, 'clé invalide' in d.options], [true, false, false])
+  assert.equal(Object.keys(d.exports).length, 10)
+  assert.deepEqual(normalizeFaceless(d), d) // idempotente
+  assert.deepEqual(normalizeFaceless({ outline: [] }).outline, []) // déroulé vidé : gardé vide
+  for (const v of [null, 'Ibrahim', [1], 3]) assert.deepEqual(normalizeFaceless({ narrator: v }).narrator, { name: '', voice: '' }, String(v))
+  assert.deepEqual(normalizeFaceless({ narrator: { name: 12, voice: true } }).narrator, { name: '12', voice: '' })
+})
+
+test('faceless : saison de 20 vidéos au plus (titre 70, résumé 220 sur une ligne), sous MAX_DATA_BYTES pleine (accents et emoji)', () => {
+  const d = normalizeFaceless({ season: [
+    { id: 'ep1', title: 'Mansa\n Musa', summary: 'Ligne 1\nligne 2', extra: 1 },
+    'x', { id: 'ep1', title: 7 }, { title: 'T'.repeat(80), summary: 'é'.repeat(300) },
+    ...Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, title: `T${i}`, summary: `S${i}` })),
+  ] })
+  assert.equal(d.season.length, 20)
+  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Mansa Musa', summary: 'Ligne 1ligne 2' })
+  assert.deepEqual(d.season[1], { id: 'ep2', title: '7', summary: '' })
+  assert.deepEqual(d.season[2], { id: 'ep3', title: 'T'.repeat(70), summary: 'é'.repeat(220) })
+  assert.equal(new Set(d.season.map((e) => e.id)).size, 20)
+  assert.deepEqual(normalizeFaceless({ season: 'non' }).season, [])
+  // Série pleine aux bornes : accents (2 octets) puis emoji (4 octets) partout ; elle tient dans les 32 Ko d'une production.
+  const full = (c) => normalizeFaceless({
+    concept: c.repeat(600),
+    outline: Array.from({ length: 8 }, (_, i) => ({ id: `${i}`.padEnd(24, 'o'), title: c.repeat(60), duration: c.repeat(12) })),
+    narrator: { name: c.repeat(40), voice: c.repeat(60) },
+    options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
+    exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'e'.repeat(38)}${i}`.slice(-40), true])),
+    season: Array.from({ length: 20 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: c.repeat(70), summary: c.repeat(220) })),
+  })
+  for (const c of ['é', '😀']) {
+    const f = full(c)
+    assert.equal(f.season.length, 20)
+    assert.ok(dataBytes(f) < MAX_DATA_BYTES, `${c} ${dataBytes(f)}`)
+  }
+  assert.ok(dataBytes(full('😀')) > 30 * 1024) // au plus près de la borne : 31,6 Ko
+})
+
 /* D1 ------------------------------------------------------------------------------------------------------------------------ */
 
 test('D1 : créer, lire, lister (les plus récentes d’abord, sans data), modifier, supprimer', async () => {
@@ -232,6 +326,17 @@ test('D1 : séries courtes et podcasts rangés à part (liste par kind), data de
   // Modifier une série garde sa forme : les champs du podcast n'y entrent pas.
   const up = await updateProduction(db, 'user_a', dr.production.id, { rev: 1, data: { ...dr.production.data, studio: 'tv', season: [{ title: 'Le verre' }] } }, { now: 3000 })
   assert.deepEqual([up.production.kind, up.production.data.studio, up.production.data.season], ['drama', undefined, [{ id: 'ep1', title: 'Le verre', summary: '' }]])
+})
+
+test('D1 : série faceless rangée à part (liste par kind), data normalisée et gardée à la modification', async () => {
+  const db = testD1()
+  await createProduction(db, 'user_a', { kind: 'drama', title: 'Feu Ami' }, { now: 1000 })
+  const fl = await createProduction(db, 'user_a', { kind: 'faceless', title: 'Empires d’Afrique', data: { concept: 'Les empires', narrator: { name: 'Ibrahim' }, cast: [1] } }, { now: 2000 })
+  assert.deepEqual(fl.production.data, { ...FACELESS_DEFAULTS, concept: 'Les empires', narrator: { name: 'Ibrahim', voice: '' } })
+  assert.deepEqual((await listProductions(db, 'user_a', 'faceless')).map((p) => [p.id, p.kind]), [[fl.production.id, 'faceless']])
+  assert.equal((await listProductions(db, 'user_a')).length, 2)
+  const up = await updateProduction(db, 'user_a', fl.production.id, { rev: 1, data: { ...fl.production.data, style: 'gravure', studio: 'tv', season: [{ title: 'Mansa Musa' }] } }, { now: 3000 })
+  assert.deepEqual([up.production.kind, up.production.data.style, up.production.data.studio, up.production.data.season], ['faceless', 'gravure', undefined, [{ id: 'ep1', title: 'Mansa Musa', summary: '' }]])
 })
 
 test('D1 : isolation entre comptes (introuvable, jamais interdit)', async () => {
@@ -387,6 +492,24 @@ test('HTTP : série courte (kind drama) créée, listée à part, relue et modif
     const patched = await t.as('user_a', `/productions/${p.id}`, { method: 'PATCH', body: { rev: 1, data: { ...p.data, format: { ratio: '16:9', episodes: 10, seconds: 90 }, subtitles: 'bold' } } })
     assert.equal(patched.status, 200)
     assert.deepEqual([patched.body.production.rev, patched.body.production.data.format, patched.body.production.data.subtitles], [2, { ratio: '16:9', episodes: 10, seconds: 90 }, 'bold'])
+  } finally { t.restore() }
+})
+
+test('HTTP : série faceless créée, listée à part, relue et modifiée', async () => {
+  const t = setup()
+  try {
+    await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'drama', title: 'Feu Ami' } })
+    const created = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'faceless', title: 'Empires d’Afrique', data: { concept: 'Les empires', narrator: { name: 'Ibrahim', voice: 'grave' }, studio: 'radio' } } })
+    assert.equal(created.status, 201)
+    const p = created.body.production
+    assert.deepEqual([p.kind, p.title, p.rev, p.data.format, p.data.narrator, p.data.studio], ['faceless', 'Empires d’Afrique', 1, FACELESS_DEFAULTS.format, { name: 'Ibrahim', voice: 'grave' }, undefined])
+    const list = await t.as('user_a', '/productions?kind=faceless')
+    assert.equal(list.status, 200)
+    assert.deepEqual(list.body.productions.map((x) => [x.id, x.kind]), [[p.id, 'faceless']])
+    assert.deepEqual((await t.as('user_a', `/productions/${p.id}`)).body.production, p)
+    const patched = await t.as('user_a', `/productions/${p.id}`, { method: 'PATCH', body: { rev: 1, data: { ...p.data, format: { episodes: 6, minutes: 5, ratio: '9:16' }, music: 'none' } } })
+    assert.equal(patched.status, 200)
+    assert.deepEqual([patched.body.production.rev, patched.body.production.data.format, patched.body.production.data.music], [2, { episodes: 6, minutes: 5, ratio: '9:16' }, 'none'])
   } finally { t.restore() }
 })
 

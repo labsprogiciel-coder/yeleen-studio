@@ -26,7 +26,7 @@
   // MAX_SEASON_PER_DAY (5 écritures par jour et par compte par défaut, distinct des autres quotas) et MAX_SEASON_FAILURES_PER_DAY
   // (5 échecs par jour par défaut : fal facture l'appel même quand la réponse est inutilisable ; au-delà, 429 daily_failures sans appel).
   // « Générer l'épisode » (POST /productions/:id/episodes/:ep, voir src/episodes.js ; migration 0016 appliquée avant le code) :
-  // MAX_EPISODE_COST (devis maximal d'un épisode, 1100 cauris par défaut), MAX_EPISODE_PARTS (clips d'épisode actifs par compte, 30 ;
+  // MAX_EPISODE_COST (devis maximal d'un épisode, 2000 cauris par défaut), MAX_EPISODE_PARTS (clips d'épisode actifs par compte, 30 ;
   // distinct de MAX_ACTIVE_JOBS). « Écrire le script avec l'IA » (gratuit) : MAX_SCRIPT_PER_DAY (30 par jour et par compte) et
   // MAX_SCRIPT_FAILURES_PER_DAY (5).
   // Sentry : secret SENTRY_DSN (sans lui, rien n'est envoyé), variable SENTRY_RELEASE facultative (version affichée dans Sentry).

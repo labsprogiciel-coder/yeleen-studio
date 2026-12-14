@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../lib/api.js'
 import { writeSeason } from '../../lib/productions.js'
-import { REWRITE_CONFIRM_TEXT, WRITING_TEXT, applySeason, confirmable, lateSeasons, seasonBlocker, seasonErrorText } from '../../lib/seasonWriter.js'
+import { REWRITE_CONFIRM_TEXT, applySeason, confirmable, lateSeasons, seasonBlocker, seasonErrorText, writingText } from '../../lib/seasonWriter.js'
 
 /**
  * « Écrire la saison avec l’IA » (gratuit, voir lib/seasonWriter.js) : enregistre d'abord ce qui attend (l'API lit la production
@@ -10,7 +10,8 @@ import { REWRITE_CONFIRM_TEXT, WRITING_TEXT, applySeason, confirmable, lateSeaso
  * Rend { write, writing, confirming }.
  * `onDone(n, remaining, from)` : saison reçue, `from` étant l'étape d'où l'écriture est partie (null : saison arrivée après le départ
  * d'un panneau précédent) ; `say(texte)` : messages (attente, confirmation, échec).
- * `kind` : celui de la production ('podcast' par défaut, ou 'drama') : normalisation de la saison reçue et textes des échecs.
+ * `kind` : celui de la production ('podcast' par défaut, 'drama' ou 'faceless') : normalisation de la saison reçue, textes de
+ * l'attente et des échecs.
  * Panneau démonté pendant l'écriture : sa sauvegarde est arrêtée et une autre a pu enregistrer depuis ; la saison n'y est donc pas
  * appliquée mais confiée à `lateSeasons`, que le prochain panneau ouvert sur la même production intègre à son propre document.
  *
@@ -52,7 +53,7 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
     busy.current = true
     setConfirming(false)
     setWriting(true)
-    say(WRITING_TEXT)
+    say(writingText(kind))
     try {
       const pid = await prod.sync()
       if (!pid) throw new ApiError(0, { error: 'not_saved' })

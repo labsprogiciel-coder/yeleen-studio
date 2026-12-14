@@ -6,8 +6,12 @@ import app from '../src/index.js'
 import { createJob } from '../src/createJob.js'
 import { sealWebhook } from '../src/jobs.js'
 import { createProduction } from '../src/productions.js'
-import { SCRIPT_MAX, SYSTEM_DRAMA_SCRIPT, SYSTEM_PODCAST_SCRIPT, cleanScript, clipPrompt, parseScript, scriptInput, splitScript } from '../src/episodes.js'
-import { normalizeDrama, normalizePodcast } from '../src/productions.js'
+import {
+  SCRIPT_MAX, SYSTEM_DRAMA_SCRIPT, SYSTEM_FACELESS_SCRIPT, SYSTEM_PODCAST_SCRIPT, cleanScript, clipPrompt, parseScript, scriptChars, scriptInput, scriptScreened,
+  splitScript,
+} from '../src/episodes.js'
+import { EPISODE_SECONDS, episodePlan } from '@studio/catalog/episodes'
+import { normalizeDrama, normalizeFaceless, normalizePodcast } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
 
@@ -72,6 +76,7 @@ test('scriptInput et parseScript : parties et longueurs demandées, refus, JSON 
   assert.equal(pi.system_prompt, SYSTEM_PODCAST_SCRIPT)
   assert.match(pi.prompt, /environ 585 caractères/)
   assert.match(pi.prompt, /Animateurs : Awa et Koffi\./)
+  assert.doesNotMatch(SYSTEM_FACELESS_SCRIPT, /personnes réelles/) // faceless : personnages historiques permis, voir plus bas
   for (const sys of [SYSTEM_DRAMA_SCRIPT, SYSTEM_PODCAST_SCRIPT]) {
     assert.match(sys, /"refus"/)
     assert.match(sys, /"parties"/)
@@ -237,6 +242,7 @@ function setup(vars = {}, { files = true, alarm = false } = {}) {
   const acct = async (path, body) => (await acc.fetch(new Request(`https://account${path}`, { method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'x-account': 'demo' } }))).json()
   const getJob = (id) => acc.fetch(new Request(`https://account/job/get?id=${id}`, { headers: { 'x-account': 'demo' } })).then((r) => r.json())
   const drama = async (data = {}, owner = 'demo') => (await createProduction(db, owner, { kind: 'drama', title: 'Feu Ami', data: { concept: 'Un mariage qui tourne mal à Abidjan, entre secrets et trahisons.', format: { episodes: 6, seconds: 60 }, cast: [{ name: 'Awa', role: 'la mariée' }], sets: [{ name: 'Mairie', desc: 'salle des mariages' }], season: SEASON, ...data } })).production.id
+  const faceless = async (data = {}) => (await createProduction(db, 'demo', { kind: 'faceless', title: 'Empires d’Afrique', data: { concept: 'L’histoire des grands empires d’Afrique racontée comme un film.', narrator: { name: 'Ibrahim', voice: 'grave de conteur' }, format: { episodes: 6, minutes: 8 }, season: SEASON, ...data } })).production.id
   const podcast = async (data = {}) => (await createProduction(db, 'demo', { kind: 'podcast', title: 'Le Grin', data: { concept: 'Deux amis commentent la vie à Abidjan.', format: { episodes: 6, minutes: 3 }, season: SEASON, ...data } })).production.id
   const hook = async (jobId) => {
     const k = await sealWebhook('whsec', 'demo', jobId)
@@ -259,7 +265,7 @@ function setup(vars = {}, { files = true, alarm = false } = {}) {
   const stalePoll = () => db.raw.prepare('UPDATE episodes SET polled_at = 0').run()
   const merges = () => [...fal.reqs.values()].filter((r) => r.endpoint === 'fal-ai/ffmpeg-api/merge-videos')
   const clips = () => [...fal.reqs.values()].filter((r) => r.endpoint.startsWith('alibaba/happy-wan'))
-  return { db, env, account, fal, objects, bucket, store, req, json, acct, getJob, drama, podcast, hook, finish, episodes, episode, generate, setScript, balance, stalePoll, merges, clips, restore: () => { globalThis.fetch = real } }
+  return { db, env, account, fal, objects, bucket, store, req, json, acct, getJob, drama, podcast, faceless, hook, finish, episodes, episode, generate, setScript, balance, stalePoll, merges, clips, restore: () => { globalThis.fetch = real } }
 }
 const GO = { requestId: 'go-000001', model: 'happy-wan', resolution: '480p', expectedCost: 108.4 }
 
@@ -284,7 +290,7 @@ test('GET épisodes : modèles (Happy Wan d’abord), devis par résolution, pla
     // Seedance passe par Runware : sans clé, indisponible (devis donné, mais refusé).
     assert.equal(b.models.find((m) => m.id === 'seedance-2-5').available, false)
     assert.equal(b.quotes['seedance-2-5']['720p'].error, 'provider_unavailable')
-    assert.deepEqual(b.limits, { cost: 1100, parts: 30, clip: 600, script: 6000 })
+    assert.deepEqual(b.limits, { cost: 2000, parts: 30, clip: 600, script: 6000 })
     assert.equal(b.storage, true)
     const other = await t.drama({}, 'quelquun')
     assert.equal((await t.episodes(other)).status, 404)
@@ -1561,5 +1567,172 @@ test('relance fresh : relance complète (fresh) d’une exécution en échec don
     const real = round1(540.1 - clip6 - 0.4 + 540.1)
     assert.equal(round1(start - await t.balance()), real)
     assert.deepEqual(heldOf(t), [])
+  } finally { t.restore() }
+})
+
+/* Vidéo faceless (kind 'faceless') ------------------------------------------------------------------------------------------ */
+
+const FACELESS = {
+  kind: 'faceless', title: 'Empires d’Afrique',
+  data: normalizeFaceless({ concept: 'Les grands empires d’Afrique.', narrator: { name: 'Ibrahim', voice: 'grave de conteur' }, style: 'gravure', music: 'balafon', season: [{ title: 'Mansa Musa', summary: 'Le pèlerinage de 1324.' }] }),
+}
+
+test('clipPrompt faceless : aucun visage, style, voix du narrateur, musique, « vidéo N », jamais de lèvres ; podcast et série inchangés', () => {
+  const p = clipPrompt({ production: FACELESS, ep: FACELESS.data.season[0], epNumber: 1, index: 1, count: 11, secs: 44, text: '(Une caravane dans le désert.)\nNarrateur : En 1324, un roi traverse le Sahara.' })
+  assert.match(p, /^« Empires d’Afrique », vidéo 1 « Mansa Musa » — partie 2 sur 11\.\n/)
+  assert.match(p, /Vidéo documentaire faceless au format horizontal \(16:9\), une séquence de 44 secondes/)
+  assert.match(p, /aucun visage à l'écran/)
+  assert.match(p, /Style visuel : gravure ancienne animée : encre et papier jauni, traits fins\./)
+  assert.match(p, /Voix off en français : Ibrahim, voix grave de conteur, la même dans toutes les parties\./)
+  assert.match(p, /Musique de fond discrète sous la voix : balafon doux et léger\./)
+  assert.match(p, /Suite directe de la partie précédente/)
+  assert.match(p, /Script :\n\(Une caravane dans le désert\.\)\nNarrateur : En 1324/)
+  assert.doesNotMatch(p, /lèvres|épisode/)
+  const quiet = { ...FACELESS, data: normalizeFaceless({ ...FACELESS.data, music: 'none', narrator: {}, format: { ratio: '9:16' } }) }
+  const q = clipPrompt({ production: quiet, ep: { title: '' }, epNumber: 3, index: 0, count: 1, secs: 30, text: 'Narrateur : Bonjour.' })
+  assert.match(q, /^« Empires d’Afrique », vidéo 3\.\n/)
+  assert.match(q, /vertical \(9:16\)/)
+  assert.match(q, /Pas de musique : la voix off seule\./)
+  assert.match(q, /Voix off en français : une voix posée de conteur/)
+  assert.ok(!q.includes('Suite directe'))
+  // Podcast et série gardent « épisode » et les lèvres.
+  const drama = { kind: 'drama', title: 'Feu Ami', data: normalizeDrama({}) }
+  assert.match(clipPrompt({ production: drama, ep: { title: '' }, epNumber: 1, index: 0, count: 1, secs: 30, text: 'Awa : Non !' }), /^« Feu Ami », épisode 1\.\n[\s\S]*synchronisés aux lèvres/)
+})
+
+test('scriptInput faceless : son propre prompt, « Vidéo N », narrateur, style, déroulé ; longueur demandée tout compris', () => {
+  const parts = [44, 44, 44, 44, 44, 44, 44, 43, 43, 43, 43]
+  const i = scriptInput(FACELESS, FACELESS.data.season[0], 1, parts, 'modele/test')
+  assert.equal(i.system_prompt, SYSTEM_FACELESS_SCRIPT)
+  assert.equal(i.max_tokens, 4000)
+  assert.match(i.prompt, /^Série : Empires d’Afrique\.\nVidéo 1 : « Mansa Musa »\. Le pèlerinage de 1324\.\n/)
+  assert.match(i.prompt, /Durée : 480 secondes, au format horizontal \(16:9\), en 11 parties \(partie 1 : 44 s, environ 440 caractères en tout ;/)
+  assert.match(i.prompt, /\nVoix off : Ibrahim, voix grave de conteur\.\n/)
+  assert.match(i.prompt, /\nStyle visuel : gravure ancienne animée/)
+  assert.match(i.prompt, /\nDéroulé de la série : L’accroche \(30 s\) ; Le contexte \(1 min 30\) ; Le récit \(≈ 5 min\) ; La leçon et la suite \(1 min\)\.\n/)
+  assert.match(i.prompt, /\nConcept :\nLes grands empires d’Afrique\.\nÉcris les 11 parties de la vidéo\.$/)
+  for (const re of [/aucun visage/, /Narrateur : texte/, /tout compris : ligne d'images et « Narrateur : »/, /Personnages historiques/, /personne vivante/, /"refus"/, /"parties"/]) assert.match(SYSTEM_FACELESS_SCRIPT, re)
+  const screened = scriptScreened(FACELESS, FACELESS.data.season[0]).join('\n')
+  for (const w of ['Empires d’Afrique', 'Mansa Musa', 'Le pèlerinage de 1324.', 'Ibrahim', 'grave de conteur', 'L’accroche', '1 min 30']) assert.ok(screened.includes(w), w)
+  // Podcast et série gardent « Épisode ».
+  const drama = { kind: 'drama', title: 'Feu Ami', data: normalizeDrama({}) }
+  assert.match(scriptInput(drama, { title: 'T', summary: '' }, 2, [30], 'm').prompt, /\nÉpisode 2 : « T »\.[\s\S]*de l'épisode\.$/)
+})
+
+// Une partie au format exigé par SYSTEM_FACELESS_SCRIPT : ligne d'images entre parenthèses (90 caractères), puis des phrases
+// « Narrateur : … » jusqu'à `chars` caractères en tout ; la dernière phrase est reconnaissable (« Fin de la partie k. »).
+function facelessPart(k, chars) {
+  const lines = [`(${'Images'.padEnd(88, ' x')})`]
+  const last = `Narrateur : Fin de la partie ${k}.`
+  const len = () => lines.join('\n').length + 1 + last.length
+  while (len() + 1 + 12 + 70 <= chars) lines.push(`Narrateur : ${'Une phrase de conteur, courte et facile à dire à voix haute'.padEnd(69, '.')}.`)
+  lines.push(last)
+  return lines.join('\n')
+}
+
+test('Script faceless au format réel : à chaque durée permise et pour Happy Wan comme Wan 3.0, tous les marqueurs tiennent sous SCRIPT_MAX', () => {
+  for (const seconds of EPISODE_SECONDS.faceless) {
+    for (const modelId of ['happy-wan', 'wan-3']) {
+      const plan = episodePlan({ modelId, resolution: '480p', seconds })
+      assert.ok(plan.ok, `${modelId} ${seconds}`)
+      const secs = plan.parts.map((p) => p.secs)
+      const n = secs.length
+      const at = `${modelId} ${seconds} s (${n} parties)`
+      // Longueur demandée (scriptInput) respectée : rien n'est coupé, chaque clip reçoit sa partie entière.
+      const asked = secs.map((s, k) => facelessPart(k + 1, scriptChars('faceless', s)))
+      const full = parseScript(JSON.stringify({ parties: asked }), { n }).script
+      assert.ok([...full].length <= SCRIPT_MAX, `${at} : ${[...full].length}`)
+      assert.deepEqual(splitScript(full, secs), asked, at)
+      // Dépassée de moitié par le modèle de texte : chaque partie est raccourcie, aucune ne disparaît, les n marqueurs restent.
+      const over = secs.map((s, k) => facelessPart(k + 1, Math.round(scriptChars('faceless', s) * 1.5)))
+      const cut = parseScript(JSON.stringify({ parties: over }), { n }).script
+      assert.ok([...cut].length <= SCRIPT_MAX, `${at} trop long : ${[...cut].length}`)
+      assert.equal((cut.match(/^\[Partie \d+\]$/gm) ?? []).length, n, at)
+      const sections = splitScript(cut, secs)
+      assert.equal(sections.length, n, at)
+      sections.forEach((t, k) => assert.ok(t.startsWith('(Images') && over[k].startsWith(t), `${at} partie ${k + 1}`))
+    }
+  }
+})
+
+test('GET épisodes faceless : 3, 5 et 8 min ; à 8 min, Happy Wan passe en 480p (863,7) et 720p (1 727,7), Kling 720p trop cher, Seedance 1080p refusé ; 480p par défaut', async () => {
+  const t = setup({ RUNWARE_KEY: 'test' })
+  try {
+    const id = await t.faceless()
+    const r = await t.episodes(id)
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    const b = r.body
+    assert.equal(b.seconds, 480)
+    assert.deepEqual(b.allowed, [180, 300, 480])
+    assert.equal(b.durationAllowed, true)
+    assert.equal(b.models.find((m) => m.id === 'happy-wan').defaultResolution, '480p')
+    assert.deepEqual(b.quotes['happy-wan']['480p'], { cost: 863.7, parts: 11, merges: 2, ok: true })
+    assert.deepEqual(b.quotes['happy-wan']['720p'], { cost: 1727.7, parts: 11, merges: 2, ok: true })
+    assert.equal(b.quotes['wan-3']['480p'].cost, 865.2)
+    assert.equal(b.quotes['wan-3']['480p'].ok, true)
+    assert.equal(b.quotes['seedance-2-5']['720p'].error, 'too_expensive')
+    assert.deepEqual(b.quotes['kling-4']['720p'], { cost: 2711.6, parts: 16, merges: 3, ok: false, error: 'too_expensive' })
+    assert.equal(b.quotes['seedance-2-5']['1080p'].error, 'clip_too_expensive') // un clip coûte plus que MAX_JOB_COST
+    // 10 minutes : durée pas encore générée.
+    const long = await t.faceless({ format: { episodes: 6, minutes: 10 } })
+    const lb = (await t.episodes(long)).body
+    assert.equal(lb.durationAllowed, false)
+    assert.equal(lb.quotes['happy-wan']['480p'].error, 'duration_not_allowed')
+  } finally { t.restore() }
+})
+
+test('POST épisode faceless : 8 min en 480p → 11 clips réservés, 863,7 débités ; Kling 720p (2 711,6) et 10 min refusés avant tout débit', async () => {
+  const t = setup()
+  try {
+    await t.acct('/credit', { paymentId: 'pay-faceless', amount: 700 })
+    const id = await t.faceless()
+    const text = Array.from({ length: 22 }, (_, i) => `(Image ${i + 1}.)\nNarrateur : phrase ${i + 1}.`).join('\n\n')
+    await t.setScript(id, text)
+    const start = await t.balance()
+    const no = await t.generate(id, { ...GO, requestId: 'fl-kling-01', model: 'kling-4', resolution: '720p', expectedCost: 2711.6 })
+    assert.equal(no.status, 400)
+    assert.deepEqual(no.body, { error: 'too_expensive', max: 2000, cost: 2711.6 })
+    assert.equal(await t.balance(), start)
+    assert.equal(t.fal.reqs.size, 0)
+    const r = await t.generate(id, { ...GO, requestId: 'fl-480p-01', expectedCost: 863.7 })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(r.body.episode.parts.length, 11)
+    assert.equal(r.body.episode.merges.length, 2)
+    assert.equal(r.body.cost, 863.7)
+    assert.equal(await t.balance(), Math.round((start - 863.7) * 10) / 10)
+    assert.equal(t.clips().length, 11)
+    const prompt = t.clips().map((c) => c.input.prompt).find((p) => p.includes('— partie 1 sur 11.'))
+    assert.match(prompt, /^« Empires d’Afrique », vidéo 1 « Le secret » — partie 1 sur 11\./)
+    assert.match(prompt, /aucun visage à l'écran/)
+    assert.match(prompt, /Voix off en français : Ibrahim, voix grave de conteur/)
+    assert.doesNotMatch(prompt, /lèvres/)
+    // 10 minutes : refusée (le script dépasserait la borne), rien de débité.
+    const long = await t.faceless({ format: { episodes: 6, minutes: 10 } })
+    await t.setScript(long, text)
+    const before = await t.balance()
+    const ten = await t.generate(long, { ...GO, requestId: 'fl-10min-01', expectedCost: 1079.8 })
+    assert.equal(ten.status, 400)
+    assert.deepEqual(ten.body, { error: 'duration_not_allowed', allowed: [180, 300, 480] })
+    assert.equal(await t.balance(), before)
+  } finally { t.restore() }
+})
+
+test('POST script (IA) faceless : prompt faceless, 11 parties pour 8 min, enregistré', async () => {
+  const t = setup()
+  try {
+    const id = await t.faceless()
+    t.fal.script = () => ({ output: JSON.stringify({ refus: '', parties: Array.from({ length: 11 }, (_, i) => `(Image.)\nNarrateur : partie ${i + 1}.`) }) })
+    const r = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', {}))
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    assert.match(r.body.script, /^\[Partie 1\]\n\(Image\.\)\nNarrateur : partie 1\./)
+    assert.match(r.body.script, /\[Partie 11\]/)
+    assert.equal(t.fal.runs[0].system_prompt, SYSTEM_FACELESS_SCRIPT)
+    assert.match(t.fal.runs[0].prompt, /Vidéo 1 : « Le secret »/)
+    assert.match(t.fal.runs[0].prompt, /en 11 parties/)
+    // Narrateur bloqué par la modération : refusé avant fal.
+    const runs = t.fal.runs.length
+    const bad = await t.faceless({ narrator: { name: 'nsfw', voice: '' } })
+    assert.deepEqual((await t.req(`/productions/${bad}/episodes/ep1/script`, t.json('POST', {}))).body, { error: 'moderation' })
+    assert.equal(t.fal.runs.length, runs)
   } finally { t.restore() }
 })

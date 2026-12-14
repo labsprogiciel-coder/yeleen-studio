@@ -198,4 +198,22 @@ test('seasonEpisodes : épisodes écrits puis à venir, total, méta et case fin
   assert.deepEqual([seasonEpisodes(6, 6, long).total, seasonEpisodes(6, 6, long).more], [8, '+ 2 épisodes écrits'])
   assert.equal(seasonEpisodes(10, 6, long).more, '+ 4 épisodes')
   assert.equal(seasonEpisodes(0, 6, 'x').total, 0)
+  // Sans `unit` ou avec l'unité épisode : sorties identiques.
+  const ep = { noun: 'épisode', feminine: false }
+  assert.deepEqual(seasonEpisodes(10, 4, season, { todoTitle: 'Suite à venir', unit: ep }), r)
+  assert.deepEqual(seasonEpisodes(10, 6, long, { unit: ep }), seasonEpisodes(10, 6, long))
+})
+
+test('seasonEpisodes avec une unité au féminin (vidéo faceless) : « Vidéo 2 », « 2 écrites », « + 6 vidéos à écrire »', () => {
+  const unit = { noun: 'vidéo', feminine: true }
+  const season = [{ title: 'Mansa Musa', summary: '' }, { title: ' ', summary: '' }]
+  const r = seasonEpisodes(10, 4, season, { todoTitle: 'Sujet à venir', unit })
+  assert.deepEqual(r.items.map((it) => it.title), ['Mansa Musa', 'Vidéo 2', 'Sujet à venir', 'Sujet à venir'])
+  assert.deepEqual([r.meta, r.more], ['2 écrites · 8 à écrire', '+ 6 vidéos à écrire'])
+  assert.equal(seasonEpisodes(3, 6, season.slice(0, 1), { unit }).meta, '1 écrite · 2 à écrire')
+  const long = Array.from({ length: 8 }, (_, i) => ({ title: `T${i}`, summary: '' }))
+  assert.equal(seasonEpisodes(6, 6, long, { unit }).more, '+ 2 vidéos écrites')
+  assert.equal(seasonEpisodes(7, 6, long, { unit }).more, '+ 2 vidéos écrites')
+  assert.equal(seasonEpisodes(10, 6, long, { unit }).more, '+ 4 vidéos')
+  assert.equal(seasonEpisodes(10, 9, long, { unit }).more, '+ 1 vidéo à écrire')
 })

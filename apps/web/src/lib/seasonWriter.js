@@ -1,16 +1,18 @@
 /**
- * « Écrire la saison avec l’IA » (podcast ou série courte d'une production) : règles et textes du parcours, sans React ni DOM (testés
+ * « Écrire la saison avec l’IA » (podcast, série courte ou série faceless d'une production) : règles et textes du parcours, sans React ni DOM (testés
  * sous Node, test/seasonWriter.test.js). L'API (POST /productions/:id/season, apps/api/src/season.js) lit la production enregistrée et
- * propose un titre et un résumé par épisode ; gratuit, avec des quotas par jour communs aux deux (comme « Améliorer »), aucun cauri
+ * propose un titre et un résumé par épisode ; gratuit, avec des quotas par jour communs à tous (comme « Améliorer »), aucun cauri
  * débité. Rien n'est enregistré par la route : le site intègre la saison à son document (`applySeason`) et la sauvegarde automatique
- * l'écrit. Les textes qui nomment ce qu'on écrit (émission, série) dépendent du `kind` (podcast par défaut).
+ * l'écrit. Les textes qui nomment ce qu'on écrit (émission, série, vidéos) dépendent du `kind` (podcast par défaut).
  * Textes : espace insécable (\u00a0) avant « : » et « ; ».
  */
 import { normalizePodcast } from './podcastData.js'
 import { normalizeDrama } from './dramaData.js'
+import { normalizeFaceless } from './facelessData.js'
 
-// Normalisation de la saison de chaque `kind` qui s'écrit (mêmes bornes que l'API : 24 épisodes pour un podcast, 30 pour une série).
-const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama }
+// Normalisation de la saison de chaque `kind` qui s'écrit (mêmes bornes que l'API : 24 épisodes pour un podcast, 30 pour une série,
+// 20 vidéos pour une série faceless).
+const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama, faceless: normalizeFaceless }
 // Ce qui nomme la production dans les messages : refus avant l'envoi, modération, production pas encore enregistrée.
 const WORDS = {
   podcast: {
@@ -23,6 +25,11 @@ const WORDS = {
     moderation: 'L’IA ne peut pas écrire cette saison. Reformule le nom, le pitch, les personnages ou les décors, puis réessaie.',
     not_saved: 'Ta série n’est pas encore enregistrée. Vérifie ta connexion, puis réessaie.',
   },
+  faceless: {
+    short: (min) => `Décris ta série en quelques phrases dans le concept (${min} caractères au moins) avant d’écrire les vidéos.`,
+    moderation: 'L’IA ne peut pas écrire ces vidéos. Reformule le nom, le concept, le déroulé ou la voix off, puis réessaie.',
+    not_saved: 'Ta série n’est pas encore enregistrée. Vérifie ta connexion, puis réessaie.',
+  },
 }
 const wordsOf = (kind) => (Object.hasOwn(WORDS, kind) ? WORDS[kind] : WORDS.podcast)
 
@@ -30,6 +37,8 @@ const wordsOf = (kind) => (Object.hasOwn(WORDS, kind) ? WORDS[kind] : WORDS.podc
 export const SEASON_MIN_CONCEPT = 20
 
 export const WRITING_TEXT = 'Écriture de la saison… une trentaine de secondes.'
+/** Annonce pendant l'écriture : celle de la saison, ou des vidéos d'une série faceless. */
+export const writingText = (kind) => (kind === 'faceless' ? 'Écriture des vidéos… une trentaine de secondes.' : WRITING_TEXT)
 export const REWRITE_CONFIRM_TEXT = 'Les titres et résumés actuels seront remplacés. Clique encore pour confirmer.'
 
 const ERRORS = {
@@ -50,8 +59,8 @@ const codeOf = (err) => {
 
 /**
  * Message d'un échec de l'écriture. `err` : le code, ou l'`ApiError` (son corps donne `min` pour concept_too_short, `max` pour
- * daily_limit). Code inconnu : le message de la panne du fournisseur. `kind` : 'podcast' (par défaut) ou 'drama', pour nommer
- * l'émission ou la série.
+ * daily_limit). Code inconnu : le message de la panne du fournisseur. `kind` : 'podcast' (par défaut), 'drama' ou 'faceless', pour
+ * nommer l'émission, la série ou les vidéos.
  */
 export function seasonErrorText(err, kind = 'podcast') {
   const code = codeOf(err)
@@ -72,29 +81,42 @@ export function seasonErrorText(err, kind = 'podcast') {
 export const seasonBlocker = (data) => (String(data?.concept ?? '').trim().length < SEASON_MIN_CONCEPT ? 'concept_too_short' : null)
 
 /**
- * Données avec la saison reçue, normalisée comme par l'API (podcast : 24 épisodes au plus, titres 70, résumés 220 ; série : 30, 60, 200) ;
- * le reste tel quel. `kind` : 'podcast' (par défaut) ou 'drama'.
+ * Données avec la saison reçue, normalisée comme par l'API (podcast : 24 épisodes au plus, titres 70, résumés 220 ; série : 30, 60, 200 ;
+ * faceless : 20 vidéos, 70, 220) ; le reste tel quel. `kind` : 'podcast' (par défaut), 'drama' ou 'faceless'.
  */
 export const applySeason = (data, season, kind = 'podcast') => ({ ...data, season: (Object.hasOwn(SHAPES, kind) ? SHAPES[kind] : SHAPES.podcast)({ season }).season })
 
-/** Annonce du succès : « Saison écrite : 12 épisodes. Encore 4 écritures aujourd’hui. » (`remaining` : écritures restantes du jour). */
-export function writtenText(n, remaining) {
-  const done = `Saison écrite\u00a0: ${n} épisode${n > 1 ? 's' : ''}.`
+/**
+ * Annonce du succès : « Saison écrite : 12 épisodes. Encore 4 écritures aujourd’hui. » (`remaining` : écritures restantes du jour) ;
+ * faceless : « 20 vidéos écrites. … ».
+ */
+export function writtenText(n, remaining, kind = 'podcast') {
+  const done = kind === 'faceless' ? `${n} vidéo${n > 1 ? 's' : ''} écrite${n > 1 ? 's' : ''}.` : `Saison écrite\u00a0: ${n} épisode${n > 1 ? 's' : ''}.`
   if (!Number.isFinite(remaining)) return done
   if (remaining <= 0) return `${done} Plus d’écriture possible aujourd’hui.`
   return `${done} Encore ${remaining} écriture${remaining > 1 ? 's' : ''} aujourd’hui.`
 }
 
-/** Saison écrite pour un autre nombre d'épisodes que le format choisi : la note de l'étape Épisodes, sinon null. */
-export const mismatchText = (written, wanted) => (written > 0 && written !== wanted
-  ? `La saison écrite compte ${written} épisode${written > 1 ? 's' : ''}\u00a0; réécris-la pour passer à ${wanted}.`
-  : null)
+/**
+ * Saison écrite pour un autre nombre d'épisodes que le format choisi : la note de l'étape Épisodes (Vidéos), sinon null. Faceless :
+ * « La série écrite compte 12 vidéos ; réécris-la pour passer à 20. »
+ */
+export function mismatchText(written, wanted, kind = 'podcast') {
+  if (!(written > 0 && written !== wanted)) return null
+  const [what, noun] = kind === 'faceless' ? ['La série écrite', 'vidéo'] : ['La saison écrite', 'épisode']
+  return `${what} compte ${written} ${noun}${written > 1 ? 's' : ''}\u00a0; réécris-la pour passer à ${wanted}.`
+}
 
 /**
  * Libellés des deux déclencheurs de l'étape Émission (bouton en pointillé, action tangerine) : écrire, réécrire (une saison existe
- * déjà) ou confirmer la réécriture (premier clic fait).
+ * déjà) ou confirmer la réécriture (premier clic fait). Faceless (`kind`) : « Écrire les 20 vidéos avec l’IA », « Réécrire les vidéos »…
  */
-export function seasonLabels({ episodes, written = 0, confirming = false }) {
+export function seasonLabels({ episodes, written = 0, confirming = false, kind = 'podcast' }) {
+  if (kind === 'faceless') {
+    if (written > 0 && confirming) return { button: 'Confirmer\u00a0: réécrire les vidéos', cta: 'Confirmer\u00a0: réécrire les vidéos' }
+    if (written > 0) return { button: 'Réécrire les vidéos avec l’IA', cta: 'Réécrire les vidéos' }
+    return { button: `Écrire les ${episodes} vidéos avec l’IA`, cta: `Écrire les ${episodes} vidéos` }
+  }
   if (written > 0 && confirming) return { button: 'Confirmer\u00a0: réécrire la saison', cta: 'Confirmer\u00a0: réécrire la saison' }
   if (written > 0) return { button: 'Réécrire la saison avec l’IA', cta: 'Réécrire la saison' }
   return { button: `Écrire les ${episodes} épisodes avec l’IA`, cta: 'Écrire la saison' }
@@ -111,7 +133,7 @@ export const confirmable = (armedAt, now) => now - armedAt >= CONFIRM_DELAY
 /**
  * Saisons reçues après le départ du panneau (retour aux outils pendant l'écriture) : la sauvegarde de ce panneau est arrêtée et une
  * autre a pu enregistrer depuis, la saison n'y est donc pas appliquée. Elle attend ici, par id de production, que le panneau du
- * projet (podcast ou série) soit de nouveau ouvert sur cette production, qui l'intègre alors à son propre document. En mémoire seulement (la page).
+ * projet (podcast, série ou faceless) soit de nouveau ouvert sur cette production, qui l'intègre alors à son propre document. En mémoire seulement (la page).
  * `put(id, late)` garde la dernière reçue ({ season, remaining }) et prévient ; `take(id)` la rend une fois (null sinon) ;
  * `listen(fn)` rend de quoi se désabonner.
  */
@@ -136,5 +158,5 @@ export function seasonInbox() {
     },
   }
 }
-/** Celle de la page (une seule pour tous les panneaux, podcast et série : les identifiants de production sont uniques). */
+/** Celle de la page (une seule pour tous les panneaux, podcast, série et faceless : les identifiants de production sont uniques). */
 export const lateSeasons = seasonInbox()

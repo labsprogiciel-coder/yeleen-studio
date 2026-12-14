@@ -24,8 +24,8 @@ import { emitMeta, markRegistration, metaConfig, metaConsent, metaContext, regis
 import { templateUploadApp } from './adminTemplates.js'
 import { createJob, jobView, refreshJob } from './createJob.js'
 import {
-  SCRIPT_TIMEOUT, episodeHook, episodeOf, generateEpisode, listEpisodesView, parseScript, putScript, removeProduction, runningIn, savedScript, scriptInput, scriptParts,
-  scriptScreened,
+  SCRIPT_TIMEOUT, episodeHook, episodeOf, generable, generateEpisode, listEpisodesView, parseScript, putScript, removeProduction, runningIn, savedScript, scriptInput,
+  scriptParts, scriptScreened,
 } from './episodes.js'
 
 export { Account } from './account-do.js'
@@ -315,7 +315,7 @@ const favorite = (add) => withDb(async (c, db) => {
 app.put('/favorites/:scope/:id', favorite(true))
 app.delete('/favorites/:scope/:id', favorite(false))
 
-// Productions (D1, voir productions.js) : podcast, série courte et, plus tard, pub, clip… L'état du panneau, gardé d'un appareil à l'autre.
+// Productions (D1, voir productions.js) : podcast, série courte, série faceless et, plus tard, pub, clip… L'état du panneau, gardé d'un appareil à l'autre.
 // Une production d'un autre compte est introuvable (404), jamais interdite : son existence n'est pas révélée. Écritures derrière notBlocked.
 // Corps JSON de 64 Ko au plus (413 too_large), illisible ou autre chose qu'un objet : 400 bad_request (jamais un 500 ni un 503).
 // La borne compte des octets et tient avant toute lecture complète : content-length annoncé trop grand → refus sans lire ; sans
@@ -392,7 +392,7 @@ app.delete('/productions/:id', notBlocked, withDb(async (c, db) => {
   return c.json({ ok: true })
 }))
 /**
- * « Écrire la saison avec l’IA » (podcast ou série courte, voir SEASON_WRITERS dans season.js) : lit la production enregistrée (le site
+ * « Écrire la saison avec l’IA » (podcast, série courte ou série faceless, voir SEASON_WRITERS dans season.js) : lit la production enregistrée (le site
  * sauvegarde d'abord) et propose un titre et un résumé pour chacun de ses `format.episodes` épisodes. Réponse { season: [{ id, title,
  * summary }], remaining } ; la saison n'est pas enregistrée ici : le site l'intègre à son document, que la sauvegarde automatique écrit
  * (PATCH), sans conflit de version.
@@ -425,7 +425,7 @@ app.post('/productions/:id/season', notBlocked, withDb(async (c, db) => {
   })
 }))
 
-// ── Épisodes (« Générer l'épisode N », podcast et série courte) : voir episodes.js et le README (contrat complet) ──
+// ── Épisodes (« Générer l'épisode N », podcast, série courte et vidéo faceless) : voir episodes.js et le README (contrat complet) ──
 const ownProduction = async (c, db) => {
   const id = c.req.param('id')
   return PRODUCTION_ID.test(id) ? getProduction(db, accountId(c), id) : null
@@ -435,7 +435,7 @@ const EP_ID = /^[\w-]{1,40}$/
 app.get('/productions/:id/episodes', withDb(async (c, db) => {
   const production = await ownProduction(c, db)
   if (!production) return c.json({ error: 'not_found' }, 404)
-  if (!Object.hasOwn({ podcast: 1, drama: 1 }, production.kind)) return c.json({ error: 'not_generable' }, 400)
+  if (!generable(production.kind)) return c.json({ error: 'not_generable' }, 400)
   return reply(c, await listEpisodesView(jobCtx(c), db, production))
 }))
 // Le script d'un épisode, écrit ou modifié par l'utilisateur (vide : effacé) : gratuit, SCRIPT_MAX caractères au plus.
