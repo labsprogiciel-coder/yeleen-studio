@@ -1,0 +1,348 @@
+import { test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { Account } from '../src/account-do.js'
+import { resetAuthCache } from '../src/auth.js'
+import app from '../src/index.js'
+import { KINDS, MAX_DATA_BYTES, PODCAST_HOSTS, PODCAST_OUTLINE, createProduction, dataBytes, deleteProduction, getProduction, listProductions, normalizePodcast, normalizeProduction, updateProduction } from '../src/productions.js'
+import { resetUserCache } from '../src/users.js'
+import { testD1 } from './d1.js'
+
+beforeEach(() => resetUserCache())
+
+const DEFAULTS = {
+  concept: '', format: { episodes: 12, minutes: 5, ratio: '16:9' }, outline: PODCAST_OUTLINE, hosts: PODCAST_HOSTS, studio: 'salon', options: {}, exports: {},
+}
+
+const sqlOf = (f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8')
+
+/* Normalisation ------------------------------------------------------------------------------------------------------------- */
+
+test('normalisation : défauts du podcast, et `kind` inconnu refusé', () => {
+  assert.deepEqual(KINDS, ['podcast'])
+  assert.deepEqual(normalizePodcast(undefined), DEFAULTS)
+  assert.deepEqual(normalizePodcast('n’importe quoi'), DEFAULTS)
+  assert.deepEqual(normalizePodcast([1, 2]), DEFAULTS)
+  assert.deepEqual(normalizeProduction('podcast'), { title: '', data: DEFAULTS })
+  assert.deepEqual(PODCAST_OUTLINE.map((o) => [o.title, o.duration]), [['Le thé', '0:40'], ['Le sujet', '≈ 3 min'], ['La question des auditeurs', '1 min'], ['Le mot de la fin', '30 s']])
+  for (const k of ['pub', '', null, undefined, 'constructor', '__proto__', 'toString']) assert.equal(normalizeProduction(k, 't', {}), null, String(k))
+  // Les défauts rendus sont des copies : les modifier ne touche pas les constantes.
+  const a = normalizePodcast({}); a.outline[0].title = 'changé'; a.hosts[0].name = 'changé'
+  assert.equal(PODCAST_OUTLINE[0].title, 'Le thé'); assert.equal(PODCAST_HOSTS[0].name, '')
+})
+
+test('normalisation : bornes, types forcés, champs inconnus retirés', () => {
+  const emoji = '😀'.repeat(700)
+  const out = normalizeProduction('podcast', `Le Grin\n\u0000${'x'.repeat(100)}`, {
+    concept: `Deux amis,\nun thé\t\u0007${emoji}`,
+    format: { episodes: '20', minutes: 7, ratio: '4:3', fps: 60 },
+    outline: [
+      { id: 'a b!', title: 'T'.repeat(80), duration: 'd'.repeat(20), extra: 1 },
+      'pas un objet', null,
+      { id: 'a', title: 42, duration: { x: 1 } },
+      { title: 'sans id' },
+      ...Array.from({ length: 10 }, (_, i) => ({ id: `n${i}`, title: `N${i}` })),
+    ],
+    hosts: [{ id: 'aminata', name: 'Aminata', voice: 'posée, rire facile', color: '#ff5a1f' }, { id: 'aminata', name: ['K'], voice: 3 }, { id: 'trop', name: 'Trois' }],
+    studio: 'lune',
+    options: { intro: true, names: 'oui', 'clé invalide': true, ['k'.repeat(41)]: true, ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`o${i}`, true])) },
+    exports: { youtube: true, mp3: false, ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`e${i}`, 1])) },
+    secret: 'retiré',
+    __proto__: { pollue: true },
+  })
+  assert.equal(out.title, `Le Grin${'x'.repeat(73)}`) // contrôles retirés (retour à la ligne compris), 80 caractères
+  const d = out.data
+  assert.deepEqual(Object.keys(d), ['concept', 'format', 'outline', 'hosts', 'studio', 'options', 'exports'])
+  assert.ok(d.concept.startsWith('Deux amis,\nun thé\t😀')) // retour à la ligne et tabulation gardés dans le concept, \u0007 retiré
+  assert.equal([...d.concept].length, 600)
+  assert.ok(!/[\ud800-\udbff]$/.test(d.concept)) // jamais une moitié d'emoji
+  assert.deepEqual(d.format, { episodes: 20, minutes: 5, ratio: '16:9' })
+  assert.equal(d.outline.length, 8)
+  assert.deepEqual(d.outline[0], { id: 'ab', title: 'T'.repeat(60), duration: 'd'.repeat(12) })
+  assert.deepEqual(d.outline[1], { id: 'a', title: '42', duration: '' })
+  assert.deepEqual(d.outline[2], { id: 'o3', title: 'sans id', duration: '' })
+  assert.equal(new Set(d.outline.map((o) => o.id)).size, 8)
+  assert.deepEqual(d.hosts, [{ id: 'aminata', name: 'Aminata', voice: 'posée, rire facile' }, { id: 'host-2', name: '', voice: '3' }])
+  assert.equal(d.studio, 'salon')
+  assert.equal(Object.keys(d.options).length, 20)
+  assert.equal(d.options.intro, true)
+  assert.equal(d.options.names, false) // `true` strict
+  assert.ok(!('clé invalide' in d.options) && !('k'.repeat(41) in d.options))
+  assert.equal(Object.keys(d.exports).length, 10)
+  assert.deepEqual([d.exports.youtube, d.exports.mp3, d.exports.e0], [true, false, false])
+  assert.equal(d.pollue, undefined)
+  assert.ok(dataBytes(d) <= MAX_DATA_BYTES)
+})
+
+test('normalisation : liste vide gardée, animateurs complétés, valeurs valides intactes', () => {
+  const good = { concept: 'x', format: { episodes: 24, minutes: 20, ratio: '9:16' }, outline: [], hosts: [{ id: 'k', name: 'Koffi', voice: 'grave' }], studio: 'maquis', options: { a: true }, exports: { b: false } }
+  const d = normalizePodcast(good)
+  assert.deepEqual(d.outline, [])
+  assert.deepEqual(d.hosts, [{ id: 'k', name: 'Koffi', voice: 'grave' }, PODCAST_HOSTS[1]])
+  assert.deepEqual({ ...d, hosts: undefined }, { ...good, hosts: undefined })
+  assert.deepEqual(normalizePodcast(d), d) // idempotente
+})
+
+/* D1 ------------------------------------------------------------------------------------------------------------------------ */
+
+test('D1 : créer, lire, lister (les plus récentes d’abord, sans data), modifier, supprimer', async () => {
+  const db = testD1()
+  const a = await createProduction(db, 'user_a', { kind: 'podcast', title: 'Le Grin', data: { concept: 'Deux amis' } }, { now: 1000 })
+  assert.equal(a.production.rev, 1)
+  assert.match(a.production.id, /^prod-[0-9a-f-]{36}$/)
+  assert.deepEqual(a.production, { id: a.production.id, kind: 'podcast', title: 'Le Grin', data: { ...DEFAULTS, concept: 'Deux amis' }, rev: 1, created_at: 1000, updated_at: 1000 })
+  assert.deepEqual(await getProduction(db, 'user_a', a.production.id), a.production)
+  const b = await createProduction(db, 'user_a', { kind: 'podcast' }, { now: 2000 })
+  assert.deepEqual(b.production.data, DEFAULTS)
+  const list = await listProductions(db, 'user_a', 'podcast')
+  assert.deepEqual(list.map((p) => p.id), [b.production.id, a.production.id])
+  assert.deepEqual(Object.keys(list[0]).sort(), ['created_at', 'id', 'kind', 'rev', 'title', 'updated_at'])
+  assert.equal((await listProductions(db, 'user_a')).length, 2)
+
+  // Titre seul : data inchangé ; data seul : titre inchangé, data remplacé en entier (pas fusionné).
+  const t1 = await updateProduction(db, 'user_a', a.production.id, { rev: 1, title: 'Le Grin, saison 2' }, { now: 3000 })
+  assert.deepEqual([t1.production.rev, t1.production.title, t1.production.data.concept, t1.production.updated_at], [2, 'Le Grin, saison 2', 'Deux amis', 3000])
+  const t2 = await updateProduction(db, 'user_a', a.production.id, { rev: 2, data: { studio: 'tv', inconnu: 1 } }, { now: 4000 })
+  assert.deepEqual([t2.production.rev, t2.production.title, t2.production.data], [3, 'Le Grin, saison 2', { ...DEFAULTS, studio: 'tv' }])
+  assert.equal(JSON.parse(db.raw.prepare('SELECT data FROM productions WHERE id = ?').get(a.production.id).data).inconnu, undefined)
+  assert.deepEqual((await listProductions(db, 'user_a', 'podcast')).map((p) => p.id), [a.production.id, b.production.id]) // modifiée : remonte
+
+  assert.equal(await deleteProduction(db, 'user_a', a.production.id), true)
+  assert.equal(await deleteProduction(db, 'user_a', a.production.id), false)
+  assert.equal(await getProduction(db, 'user_a', a.production.id), null)
+  assert.deepEqual(await updateProduction(db, 'user_a', a.production.id, { rev: 3, title: 'x' }), { error: 'not_found' })
+})
+
+test('D1 : isolation entre comptes (introuvable, jamais interdit)', async () => {
+  const db = testD1()
+  const { production } = await createProduction(db, 'user_a', { kind: 'podcast', title: 'À moi' })
+  assert.equal(await getProduction(db, 'user_b', production.id), null)
+  assert.deepEqual(await listProductions(db, 'user_b', 'podcast'), [])
+  assert.deepEqual(await updateProduction(db, 'user_b', production.id, { rev: 1, title: 'volé' }), { error: 'not_found' })
+  assert.equal(await deleteProduction(db, 'user_b', production.id), false)
+  assert.equal((await getProduction(db, 'user_a', production.id)).title, 'À moi')
+})
+
+test('D1 : conflit de version, rien n’est écrasé, la version courante est rendue', async () => {
+  const db = testD1()
+  const { production } = await createProduction(db, 'user_a', { kind: 'podcast', title: 'v1' })
+  const first = await updateProduction(db, 'user_a', production.id, { rev: 1, title: 'appareil A' })
+  assert.equal(first.production.rev, 2)
+  const late = await updateProduction(db, 'user_a', production.id, { rev: 1, title: 'appareil B' })
+  assert.equal(late.error, 'conflict')
+  assert.deepEqual([late.production.rev, late.production.title], [2, 'appareil A'])
+  // Écriture glissée entre la lecture et l'UPDATE : la condition sur `rev` de l'UPDATE la voit, relue en conflit.
+  const racing = {
+    raw: db.raw,
+    prepare(sql) {
+      if (/^UPDATE productions/.test(sql)) db.raw.prepare("UPDATE productions SET rev = rev + 1, title = 'devancé' WHERE id = ?").run(production.id)
+      return db.prepare(sql)
+    },
+  }
+  const raced = await updateProduction(racing, 'user_a', production.id, { rev: 2, title: 'trop tard' })
+  assert.equal(raced.error, 'conflict')
+  assert.deepEqual([raced.production.rev, raced.production.title], [3, 'devancé'])
+})
+
+test('D1 : 50 productions par compte au plus, `kind` inconnu, data trop grand', async () => {
+  const db = testD1()
+  for (let i = 0; i < 50; i++) assert.ok((await createProduction(db, 'user_a', { kind: 'podcast', title: `n${i}` }, { now: i })).production)
+  assert.deepEqual(await createProduction(db, 'user_a', { kind: 'podcast' }), { error: 'too_many' })
+  assert.ok((await createProduction(db, 'user_b', { kind: 'podcast' })).production) // la limite est par compte
+  assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM productions WHERE user_id = 'user_a'").get().n, 50)
+  assert.equal((await listProductions(db, 'user_a', 'podcast')).length, 50)
+  assert.deepEqual(await createProduction(db, 'user_c', { kind: 'pub' }), { error: 'bad_kind' })
+  // La forme du podcast tient toujours sous 16 Ko : la limite est essayée ici avec un plafond abaissé.
+  assert.deepEqual(await createProduction(db, 'user_c', { kind: 'podcast', data: { concept: 'x'.repeat(600) } }, { maxBytes: 500 }), { error: 'too_large' })
+  const { production } = await createProduction(db, 'user_c', { kind: 'podcast' })
+  assert.deepEqual(await updateProduction(db, 'user_c', production.id, { rev: 1, data: { concept: 'x'.repeat(600) } }, { maxBytes: 500 }), { error: 'too_large' })
+  assert.equal((await updateProduction(db, 'user_c', production.id, { rev: 1, title: 'titre seul' }, { maxBytes: 500 })).production.rev, 2)
+  assert.equal(dataBytes(normalizePodcast({ concept: '😀'.repeat(5000), outline: Array.from({ length: 20 }, () => ({ id: 'é'.repeat(50), title: '"'.repeat(100), duration: '\\'.repeat(50) })) })) < MAX_DATA_BYTES, true)
+})
+
+test('migration 0015 : se rejoue sans erreur', () => {
+  const db = testD1() // déjà appliquée une fois par testD1
+  db.exec(sqlOf('0015_productions.sql'))
+  db.exec(sqlOf('0015_productions.sql'))
+  assert.ok(db.raw.prepare("SELECT name FROM sqlite_master WHERE name = 'productions_user'").get())
+})
+
+/* HTTP ---------------------------------------------------------------------------------------------------------------------- */
+
+const ISSUER = 'https://clerk.example.test'
+const ORIGIN = 'https://qreativ.example.test'
+const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])
+const JWKS = { keys: [{ ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' }] }
+async function sign(sub) {
+  const now = Math.floor(Date.now() / 1000)
+  const head = enc({ alg: 'RS256', typ: 'JWT', kid: 'k1' })
+  const body = enc({ iss: ISSUER, azp: ORIGIN, iat: now, nbf: now - 1, exp: now + 600, sub })
+  const sig = Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(`${head}.${body}`))).toString('base64url')
+  return `${head}.${body}.${sig}`
+}
+
+/** L'API entière, plusieurs comptes authentifiés (un vrai Account chacun), une vraie base D1 (SQLite). */
+function setup() {
+  const db = testD1()
+  const stores = new Map()
+  const accounts = new Map()
+  const account = (name) => {
+    if (!accounts.has(name)) {
+      const m = new Map(); stores.set(name, m)
+      accounts.set(name, new Account({ storage: { get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { m.set(k, structuredClone(v)) } } }, { ENV: 'dev', DB: db }))
+    }
+    return accounts.get(name)
+  }
+  const env = {
+    ENV: 'production', CLERK_ISSUER: ISSUER, ALLOWED_ORIGINS: ORIGIN, DB: db, FAL_KEY: 'test',
+    ACCOUNT: { idFromName: (n) => n, get: (name) => ({ fetch: (url, init) => account(name).fetch(new Request(url, init)) }) },
+  }
+  const real = globalThis.fetch
+  globalThis.fetch = async (url) => (String(url).endsWith('/.well-known/jwks.json') ? Response.json(JWKS) : Response.json({}, { status: 500 }))
+  resetAuthCache()
+  const tokens = {}
+  const as = async (sub, path, { method = 'GET', body, raw, headers = {} } = {}) => {
+    tokens[sub] ??= await sign(sub)
+    const init = { method, headers: { authorization: `Bearer ${tokens[sub]}`, ...(body !== undefined || raw !== undefined ? { 'content-type': 'application/json' } : {}), ...headers } }
+    if (body !== undefined) init.body = JSON.stringify(body)
+    if (raw !== undefined) init.body = raw
+    if (raw instanceof ReadableStream) init.duplex = 'half' // corps envoyé par morceaux, sans content-length
+    const res = await app.fetch(new Request(`http://api${path}`, init), env)
+    const text = await res.text()
+    let json = null
+    try { json = JSON.parse(text) } catch { /* texte */ }
+    return { status: res.status, body: json, headers: res.headers }
+  }
+  const block = (name) => { account(name); stores.get(name).set('blocked', { at: 1, actor: 'user_admin', reason: 'test' }) }
+  return { db, env, as, block, restore: () => { globalThis.fetch = real } }
+}
+
+test('HTTP : les cinq routes, de la création à la suppression', async () => {
+  const t = setup()
+  try {
+    const created = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', title: 'Le Grin', data: { concept: 'Deux amis', studio: 'radio', bidule: 1 } } })
+    assert.equal(created.status, 201)
+    const p = created.body.production
+    assert.deepEqual(Object.keys(p).sort(), ['created_at', 'data', 'id', 'kind', 'rev', 'title', 'updated_at'])
+    assert.deepEqual([p.kind, p.title, p.rev, p.data.concept, p.data.studio, p.data.bidule], ['podcast', 'Le Grin', 1, 'Deux amis', 'radio', undefined])
+
+    const list = await t.as('user_a', '/productions?kind=podcast')
+    assert.equal(list.status, 200)
+    assert.deepEqual(list.body.productions, [{ id: p.id, kind: 'podcast', title: 'Le Grin', rev: 1, created_at: p.created_at, updated_at: p.updated_at }])
+    assert.equal((await t.as('user_a', '/productions')).body.productions.length, 1)
+
+    const got = await t.as('user_a', `/productions/${p.id}`)
+    assert.deepEqual([got.status, got.body.production], [200, p])
+
+    const patched = await t.as('user_a', `/productions/${p.id}`, { method: 'PATCH', body: { rev: 1, title: 'Le Grin 2', data: { ...p.data, concept: 'Trois amis' } } })
+    assert.equal(patched.status, 200)
+    assert.deepEqual([patched.body.production.rev, patched.body.production.title, patched.body.production.data.concept, patched.body.production.data.studio], [2, 'Le Grin 2', 'Trois amis', 'radio'])
+
+    const conflict = await t.as('user_a', `/productions/${p.id}`, { method: 'PATCH', body: { rev: 1, title: 'ancien onglet' } })
+    assert.equal(conflict.status, 409)
+    assert.equal(conflict.body.error, 'conflict')
+    assert.deepEqual(conflict.body.production, patched.body.production)
+
+    const del = await t.as('user_a', `/productions/${p.id}`, { method: 'DELETE' })
+    assert.deepEqual([del.status, del.body], [200, { ok: true }])
+    assert.deepEqual([(await t.as('user_a', `/productions/${p.id}`)).status, (await t.as('user_a', `/productions/${p.id}`, { method: 'DELETE' })).status], [404, 404])
+  } finally { t.restore() }
+})
+
+test('HTTP : la production d’un autre compte est introuvable (404 partout, jamais 403)', async () => {
+  const t = setup()
+  try {
+    const { body } = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', title: 'Secret' } })
+    const id = body.production.id
+    assert.deepEqual((await t.as('user_b', '/productions?kind=podcast')).body.productions, [])
+    for (const [method, payload] of [['GET'], ['PATCH', { rev: 1, title: 'volé' }], ['DELETE']]) {
+      const r = await t.as('user_b', `/productions/${id}`, { method, body: payload })
+      assert.deepEqual([r.status, r.body], [404, { error: 'not_found' }], method)
+    }
+    const unknown = await t.as('user_a', '/productions/prod-inexistante')
+    assert.deepEqual([unknown.status, unknown.body], [404, { error: 'not_found' }])
+    assert.equal((await t.as('user_a', '/productions/a%20b%3B')).status, 404) // identifiant invalide : 404 sans interroger D1
+    assert.equal((await t.as('user_a', `/productions/${id}`)).body.production.title, 'Secret')
+    assert.equal((await t.as('user_a', '/productions')).status, 200)
+    const anon = await app.fetch(new Request('http://api/productions'), t.env)
+    assert.equal(anon.status, 401)
+  } finally { t.restore() }
+})
+
+test('HTTP : corps invalide (400, jamais 500), bad_kind, rev manquant, too_large, too_many', async () => {
+  const t = setup()
+  try {
+    for (const raw of ['{pas du json', '[1,2]', '"texte"', 'null', '']) {
+      const r = await t.as('user_a', '/productions', { method: 'POST', raw })
+      assert.deepEqual([r.status, r.body], [400, { error: 'bad_request' }], raw)
+    }
+    assert.deepEqual((await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'pub' } })).body, { error: 'bad_kind' })
+    assert.equal((await t.as('user_a', '/productions', { method: 'POST', body: { title: 'sans kind' } })).status, 400)
+    assert.deepEqual([(await t.as('user_a', '/productions?kind=pub')).status, (await t.as('user_a', '/productions?kind=pub')).body], [400, { error: 'bad_kind' }])
+
+    const { body } = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast' } })
+    const id = body.production.id
+    for (const payload of [{ title: 'sans rev' }, { rev: '1', title: 'x' }, { rev: 1.5 }, { rev: null }]) {
+      const r = await t.as('user_a', `/productions/${id}`, { method: 'PATCH', body: payload })
+      assert.deepEqual([r.status, r.body], [400, { error: 'bad_request' }], JSON.stringify(payload))
+    }
+    assert.equal((await t.as('user_a', `/productions/${id}`, { method: 'PATCH', raw: '{"rev":' })).status, 400)
+    assert.equal((await t.as('user_a', `/productions/${id}`)).body.production.rev, 1) // rien n'a été écrit
+
+    const huge = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', data: { concept: 'x'.repeat(70 * 1024) } } })
+    assert.deepEqual([huge.status, huge.body], [413, { error: 'too_large' }])
+    const hugePatch = await t.as('user_a', `/productions/${id}`, { method: 'PATCH', body: { rev: 1, data: { concept: 'x'.repeat(70 * 1024) } } })
+    assert.deepEqual([hugePatch.status, hugePatch.body], [413, { error: 'too_large' }])
+    // La borne compte des octets : 40 000 « é » font 40 000 caractères mais 80 000 octets.
+    const accents = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', data: { concept: 'é'.repeat(40_000) } } })
+    assert.deepEqual([accents.status, accents.body], [413, { error: 'too_large' }])
+    // Sans content-length (envoi par morceaux) : lecture coupée dès que 64 Ko sont dépassés, le reste du flux n'est jamais lu.
+    let pulled = 0
+    const chunk = new TextEncoder().encode('x'.repeat(16 * 1024))
+    const endless = new ReadableStream({ pull(ctl) { pulled++; ctl.enqueue(pulled === 1 ? new TextEncoder().encode('{"kind":"podcast","title":"') : chunk) } })
+    const streamed = await t.as('user_a', '/productions', { method: 'POST', raw: endless })
+    assert.deepEqual([streamed.status, streamed.body], [413, { error: 'too_large' }])
+    assert.ok(pulled <= 8, `morceaux lus : ${pulled}`)
+    const small = new ReadableStream({ start(ctl) { ctl.enqueue(new TextEncoder().encode('{"kind":"podcast",')); ctl.enqueue(new TextEncoder().encode('"title":"Par morceaux · é"}')); ctl.close() } })
+    const ok = await t.as('user_a', '/productions', { method: 'POST', raw: small })
+    assert.deepEqual([ok.status, ok.body.production.title], [201, 'Par morceaux · é'])
+    assert.equal((await t.as('user_a', `/productions/${ok.body.production.id}`, { method: 'DELETE' })).status, 200)
+    // Sous la limite du corps, un concept trop long est simplement coupé à 600 caractères.
+    const cut = await t.as('user_a', `/productions/${id}`, { method: 'PATCH', body: { rev: 1, data: { concept: 'x'.repeat(10_000) } } })
+    assert.deepEqual([cut.status, cut.body.production.data.concept.length], [200, 600])
+
+    for (let i = 1; i < 50; i++) assert.equal((await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', title: `n${i}` } })).status, 201)
+    const tooMany = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast' } })
+    assert.deepEqual([tooMany.status, tooMany.body], [409, { error: 'too_many' }])
+    assert.equal((await t.as('user_a', '/productions?kind=podcast')).body.productions.length, 50)
+  } finally { t.restore() }
+})
+
+test('HTTP : compte bloqué, lecture permise, écritures refusées ; D1 absente ou en panne : 503', async () => {
+  const t = setup()
+  try {
+    const { body } = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', title: 'Avant' } })
+    const id = body.production.id
+    t.block('user_a')
+    for (const [method, path, payload] of [['POST', '/productions', { kind: 'podcast' }], ['PATCH', `/productions/${id}`, { rev: 1, title: 'x' }], ['DELETE', `/productions/${id}`]]) {
+      const r = await t.as('user_a', path, { method, body: payload })
+      assert.deepEqual([r.status, r.body.error], [403, 'account_blocked'], method)
+    }
+    assert.equal((await t.as('user_a', `/productions/${id}`)).body.production.title, 'Avant')
+    assert.equal((await t.as('user_a', '/productions')).status, 200)
+    t.db.failing = true
+    assert.deepEqual([(await t.as('user_b', `/productions/${id}`)).status, (await t.as('user_b', `/productions/${id}`)).body], [503, { error: 'db_unavailable' }])
+    t.db.failing = false
+    const noDb = await app.fetch(new Request('http://api/productions', { headers: { authorization: `Bearer ${await sign('user_c')}` } }), { ...t.env, DB: undefined })
+    assert.equal(noDb.status, 503)
+  } finally { t.restore() }
+})
+
+test('HTTP : PATCH autorisé par CORS', async () => {
+  const t = setup()
+  try {
+    const res = await app.fetch(new Request('http://api/productions/x', { method: 'OPTIONS', headers: { origin: ORIGIN, 'access-control-request-method': 'PATCH' } }), t.env)
+    assert.match(res.headers.get('access-control-allow-methods') ?? '', /PATCH/)
+  } finally { t.restore() }
+})

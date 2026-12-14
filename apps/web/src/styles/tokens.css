@@ -63,6 +63,11 @@
   --danger-ink: #ffb4a8;  /* texte d'erreur */
   --danger-bg: #2a1816;   /* fond d'un message d'erreur (texte --danger-ink) */
   --danger-line: #4a2420; /* bordure ou pastille d'une étape en échec */
+  /* État « prêt » (vert) et badge PRO (option payante) : panneaux de projet (components/project/) */
+  --ok-bg: #133524;       /* fond d'une pastille « Prêt » */
+  --ok-ink: #7fd6a4;      /* texte « Prêt » (7,7:1 sur --ok-bg) */
+  --pro-bg: #ffd84d;      /* badge PRO : jaune sur le fond sombre */
+  --pro-ink: var(--plum); /* texte du badge PRO (10,7:1 sur --pro-bg) */
 
   /* Échelle de superposition (du plus bas au plus haut) */
   --z-raised: 1;
@@ -117,6 +122,11 @@
   --danger-ink: #a11d14;
   --danger-bg: #fdecea;
   --danger-line: #f3c4bd;
+
+  --ok-bg: #e3f3ea;
+  --ok-ink: #1d7a4f;      /* 4,6:1 sur --ok-bg */
+  --pro-bg: var(--plum);
+  --pro-ink: #ffd84d;     /* 10,7:1 sur Plum */
 
   --page: #e4e8f0;
   --shell: var(--fog);
