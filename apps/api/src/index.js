@@ -25,7 +25,7 @@ import { newReference, recheckTopup, topupView } from './topups.js'
 import { avatarUrl, ensureUser, getUser, markWelcomed } from './users.js'
 import { hasPaid, recordSource, referralCode, sourceOf } from './share.js'
 import { KINDS as PRODUCTION_KINDS, PRODUCTION_ID, createProduction, deleteProduction, getProduction, listProductions, updateProduction } from './productions.js'
-import { SEASON_MIN_CONCEPT, SEASON_TIMEOUT, parseSeason, seasonInput } from './season.js'
+import { SEASON_MIN_CONCEPT, SEASON_TIMEOUT, SEASON_WRITERS, parseSeason } from './season.js'
 import { adminApp, admins, isAdmin } from './admin.js'
 import { emitMeta, markRegistration, metaConfig, metaConsent, metaContext, registrationEvent, topupEvent } from './meta.js'
 import { templateUploadApp } from './adminTemplates.js'
@@ -310,7 +310,7 @@ const favorite = (add) => withDb(async (c, db) => {
 app.put('/favorites/:scope/:id', favorite(true))
 app.delete('/favorites/:scope/:id', favorite(false))
 
-// Productions (D1, voir productions.js) : podcast et, plus tard, série, pub, clip… L'état du panneau, gardé d'un appareil à l'autre.
+// Productions (D1, voir productions.js) : podcast, série courte et, plus tard, pub, clip… L'état du panneau, gardé d'un appareil à l'autre.
 // Une production d'un autre compte est introuvable (404), jamais interdite : son existence n'est pas révélée. Écritures derrière notBlocked.
 // Corps JSON de 64 Ko au plus (413 too_large), illisible ou autre chose qu'un objet : 400 bad_request (jamais un 500 ni un 503).
 // La borne compte des octets et tient avant toute lecture complète : content-length annoncé trop grand → refus sans lire ; sans
@@ -377,11 +377,13 @@ app.delete('/productions/:id', notBlocked, withDb(async (c, db) => {
   return PRODUCTION_ID.test(id) && await deleteProduction(db, accountId(c), id) ? c.json({ ok: true }) : c.json({ error: 'not_found' }, 404)
 }))
 /**
- * « Écrire la saison avec l’IA » (podcast, voir season.js) : lit la production enregistrée (le site sauvegarde d'abord) et propose un
- * titre et un résumé pour chacun de ses `format.episodes` épisodes. Réponse { season: [{ id, title, summary }], remaining } ; la saison
- * n'est pas enregistrée ici : le site l'intègre à son document, que la sauvegarde automatique écrit (PATCH), sans conflit de version.
- * 404 not_found (absente ou d'un autre compte), 400 not_writable (pas un podcast), 400 concept_too_short { min } (concept de moins de
- * SEASON_MIN_CONCEPT caractères), 422 moderation (entrée, avant tout quota ; ou sortie, l'échec reste compté).
+ * « Écrire la saison avec l’IA » (podcast ou série courte, voir SEASON_WRITERS dans season.js) : lit la production enregistrée (le site
+ * sauvegarde d'abord) et propose un titre et un résumé pour chacun de ses `format.episodes` épisodes. Réponse { season: [{ id, title,
+ * summary }], remaining } ; la saison n'est pas enregistrée ici : le site l'intègre à son document, que la sauvegarde automatique écrit
+ * (PATCH), sans conflit de version.
+ * 404 not_found (absente ou d'un autre compte), 400 not_writable (`kind` sans écriture), 400 concept_too_short { min } (concept ou pitch
+ * de moins de SEASON_MIN_CONCEPT caractères), 422 moderation (entrée, avant tout quota ; ou sortie, l'échec reste compté).
+ * Quotas communs à tous les `kind` (un seul budget d'écritures de saison par compte et par jour).
  * Gratuit, aucun débit : MAX_SEASON_PER_DAY écritures par jour et par compte (5 par défaut, 429 daily_limit), MAX_SEASON_FAILURES_PER_DAY
  * échecs (5 par défaut, 429 daily_failures, ou 429 busy si d'autres écritures du compte sont en cours) ; panne ou réponse illisible : 502 provider.
  */
@@ -389,18 +391,19 @@ app.post('/productions/:id/season', notBlocked, withDb(async (c, db) => {
   const id = c.req.param('id')
   const production = PRODUCTION_ID.test(id) ? await getProduction(db, accountId(c), id) : null
   if (!production) return c.json({ error: 'not_found' }, 404)
-  if (production.kind !== 'podcast') return c.json({ error: 'not_writable' }, 400)
+  const writer = Object.hasOwn(SEASON_WRITERS, production.kind) ? SEASON_WRITERS[production.kind] : null
+  if (!writer) return c.json({ error: 'not_writable' }, 400)
   const d = production.data
   if (d.concept.trim().length < SEASON_MIN_CONCEPT) return c.json({ error: 'concept_too_short', min: SEASON_MIN_CONCEPT }, 400)
-  if (isBlocked([production.title, d.concept, ...d.outline.flatMap((o) => [o.title, o.duration]), ...d.hosts.map((h) => h.name)].join('\n'))) return c.json({ error: 'moderation' }, 422)
-  const input = seasonInput(production, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
+  if (isBlocked(writer.screened(production).join('\n'))) return c.json({ error: 'moderation' }, 422)
+  const input = writer.input(production, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
   const n = d.format.episodes
   return limitedText(c, {
     name: 'season', label: 'saison', max: Number(c.env.MAX_SEASON_PER_DAY ?? 5), failures: Number(c.env.MAX_SEASON_FAILURES_PER_DAY ?? 5),
     async ask() {
       const r = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: SEASON_TIMEOUT })
       if (r.error) throw new Error(String(r.error))
-      return parseSeason(r.output, { n, partial: r.partial === true })
+      return parseSeason(r.output, { n, partial: r.partial === true, limits: writer.limits })
     },
     said: (season) => season.flatMap((e) => [e.title, e.summary]).join('\n'),
     reply: (season) => ({ season }),

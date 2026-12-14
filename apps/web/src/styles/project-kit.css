@@ -1,4 +1,4 @@
-/* Kit du panneau « projet » (série, podcast, faceless, explicatif, contes, mockumentaire, pub, clip) : components/project/.
+/* Kit du panneau « projet » (série courte, podcast, faceless, explicatif, contes, mockumentaire, pub, clip) : components/project/.
    Préfixe pk-. Couleurs : jetons de tokens.css seulement (thèmes sombre et clair) ; ce qui est posé sur une image ou une
    couleur de contenu (lecteur, tuiles de personnages, pastilles de style) garde du blanc fixe, comme ailleurs dans l'app.
    Spécificité : la page Vidéo pose `.shell button{font:inherit;color:inherit}` (0,1,1) et `.shell h2,.shell h3{…}` ; chaque
@@ -14,6 +14,9 @@
 .pk-back:hover{color:var(--ink-hi)}
 .pk-panel .pk-head h2{margin:0;display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;font-family:var(--font-body);font-size:19px;font-weight:700;font-stretch:100%;letter-spacing:0;line-height:1.2;text-transform:none}
 .pk-head h2>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-head .pk-head-sub{display:none;margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600;color:var(--ink-3)}
+/* Téléphone : la scène (où le nom du projet figure) n'est pas à l'écran, l'en-tête le rappelle sous le titre de l'outil. */
+@media (max-width:900px){.pk-head .pk-head-sub{display:block}}
 .pk-ticon{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--fill);color:var(--ink)}
 .pk-ticon.brand{width:auto;background:none;border-radius:0}
 .pk-top{flex:none}
@@ -91,14 +94,17 @@
 .pk-copy:hover{border-color:var(--line-strong)}
 .pk-copy.done{color:var(--ok-ink);border-color:var(--ok-ink)}
 .pk-copy.fail{color:var(--danger-ink);border-color:var(--danger-line)}
-.pk-links{display:flex;align-items:center;justify-content:flex-end;gap:8px}
-.pk-links .pk-meta{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Méta à gauche, lien à droite ; quand la place manque, le lien passe à la ligne plutôt que de couper la méta en pleine phrase. */
+.pk-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0 8px}
+.pk-links .pk-meta{flex:1 1 auto;min-width:0}
 .pk-links .pk-link{flex:none;min-height:40px;padding:0 4px;border:0;background:none;color:var(--lime-ink);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
 .pk-link:hover{text-decoration:underline}
 
 /* Bouton en pointillé : « … avec l'IA », ajout d'un personnage, pied de liste */
 .pk-dash.pk-dash{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;padding:0 12px;border:1.5px dashed var(--line-strong);border-radius:12px;background:var(--field);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:border-color .15s,background-color .15s}
 .pk-dash:hover{border-color:var(--ink-4);background:var(--surface)}
+/* Le « + » garde sa taille : c'est le libellé (« Personnage ») qui cède la place, pas l'icône. */
+.pk-dash>svg{flex:none}
 .pk-dash.menu{min-height:40px;border-radius:10px;font-size:13px}
 .pk-dash.tile{height:88px;font-size:12.5px}
 /* Action en cours (écriture de la saison) : désactivé sans perdre le focus (aria-disabled), le survol ne change rien. */
@@ -115,7 +121,10 @@
 .pk-sec.pk-format{container-type:inline-size}
 .pk-unit-alt{display:none}
 @container (max-width:324px){.pk-format .pk-chip .pk-unit{display:none}.pk-format .pk-sublabel .pk-unit-alt{display:inline}}
+.pk-chips button.pk-chip{padding:0 6px}
 button.pk-chip{cursor:pointer;transition:border-color .15s,background-color .15s}
+/* Choix (« Blanc contour ») : le libellé passe à la ligne plutôt que d'être coupé dans une colonne étroite (téléphone). */
+button.pk-chip>span{white-space:normal;text-align:center;line-height:1.2}
 button.pk-chip:hover{border-color:var(--line-strong)}
 button.pk-chip[aria-checked="true"]{border-color:var(--focus);background:var(--wash);box-shadow:inset 0 0 0 1px var(--focus)}
 
@@ -275,7 +284,7 @@ button.pk-tile{cursor:pointer}
 .pk-stage{box-sizing:border-box;display:flex;flex-direction:column;gap:18px;min-width:0;color:var(--ink);container-type:inline-size}
 /* Scène étroite (tablette, colonne de 400 px) : trois vignettes par ligne et chapitres sur une colonne, quelle que soit la fenêtre. */
 @container (max-width:640px){
-  .pk-stage .pk-eps:not(.list){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pk-stage .pk-eps:not(.list):not(.rows){grid-template-columns:repeat(3,minmax(0,1fr))}
   .pk-stage .pk-chapters{grid-template-columns:minmax(0,1fr)}
 }
 
@@ -283,19 +292,29 @@ button.pk-tile{cursor:pointer}
 .pk-eps{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
 .pk-eps .pk-ep{display:flex;flex-direction:column;gap:6px;width:100%;min-width:0;padding:4px;border:2px solid var(--line-soft);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s}
 .pk-ep:hover{border-color:var(--line-strong)}
-.pk-ep[aria-pressed="true"]{border-color:var(--focus)}
+.pk-ep[aria-pressed="true"]{border-color:var(--focus);background:var(--wash)}
+/* Focus clavier : anneau détaché du cadre (la sélection, elle, colore le cadre et le fond) ; les deux se distinguent. */
+.pk-eps .pk-ep:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 .pk-thumb{position:relative;display:grid;place-items:center;aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:var(--fill) center/cover no-repeat;color:var(--ink-3);font-size:18px;font-weight:700}
 .pk-thumb.pic{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.5)}
 .pk-ep-cap{display:flex;flex-direction:column;gap:1px;min-width:0;padding:0 2px 2px}
 .pk-ep-cap b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk-ep-cap .pk-st{font-size:11.5px}
-.pk-more{display:grid;place-items:center;min-height:44px;padding:0 8px;border-radius:12px;background:var(--card-bg);color:var(--ink-3);font-size:13px;font-weight:600;text-align:center}
+/* « + 24 épisodes à écrire » : note sous la liste, sur toute la largeur (pas une case de la grille, qu'on prendrait pour une vignette). */
+.pk-eps .pk-more{grid-column:1/-1;margin-top:-2px;font-size:12.5px;font-weight:400;color:var(--ink-3)}
 .pk-eps.list{grid-template-columns:minmax(0,1fr);gap:6px}
 .pk-eps.list .pk-ep{flex-direction:row;align-items:center;gap:12px;padding:6px 12px 6px 6px}
 .pk-eps.list .pk-thumb{flex:none;width:40px;aspect-ratio:9/16;border-radius:6px;font-size:15px;font-weight:800}
 .pk-eps.list .pk-ep-cap{flex:1}
 .pk-eps.list .pk-ep-cap b{font-size:14px}
 .pk-eps.list .pk-ep-cap small{font-size:12.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Lignes compactes de la série verticale : étroite vignette 9:16 à gauche, légende « n · titre » et état dessous. */
+.pk-eps.rows{grid-template-columns:minmax(0,1fr);gap:6px}
+.pk-eps.rows .pk-ep{flex-direction:row;align-items:center;gap:12px;min-height:56px;padding:4px 12px 4px 4px}
+.pk-eps.rows .pk-thumb{flex:none;width:27px;aspect-ratio:9/16;border-radius:5px;background-color:var(--plum);color:#fff;font-size:12px;font-weight:800}
+.pk-eps.rows .pk-ep-cap{flex:1}
+.pk-eps.rows .pk-ep-cap b{font-size:14px}
 
 /* Frise proportionnelle (scènes d'un clip) */
 .pk-wave{display:flex;align-items:center;gap:2px;height:34px;margin-bottom:6px;color:var(--line-strong)}
@@ -335,6 +354,39 @@ button.pk-tile{cursor:pointer}
 .pk-chapters time{flex:none;min-width:36px;font-weight:700;color:var(--lime-ink);font-variant-numeric:tabular-nums}
 
 @media (max-width:560px){
-  .pk-eps:not(.list){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pk-eps:not(.list):not(.rows){grid-template-columns:repeat(3,minmax(0,1fr))}
   .pk-chapters{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Série courte (DramaEditor) : bascule de format, règles cochées, fiches, lecteur vertical à côté de la liste */
+/* Bascule de format (FormatSwitch) : piste en pilule, l'option choisie se détache sur la surface. */
+.pk-seg{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:2px;padding:3px;border-radius:999px;background:var(--fill)}
+.pk-seg .pk-seg-opt{min-width:0;min-height:36px;padding:0 10px;border:0;border-radius:999px;background:none;color:var(--ink-3);font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background-color .15s,color .15s}
+.pk-seg-opt>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-seg .pk-seg-opt:hover{color:var(--ink)}
+.pk-seg .pk-seg-opt[aria-checked="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.pk-seg .pk-seg-opt:disabled{cursor:not-allowed;opacity:.6}
+@media (prefers-reduced-motion:reduce){.pk-seg .pk-seg-opt{transition:none}}
+/* Règles suivies (CheckList) : pastille verte cochée, rien à cliquer. */
+.pk-ticks{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+.pk-ticks li{display:flex;align-items:center;gap:10px;min-height:36px;font-size:14px;line-height:1.35}
+.pk-tick{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ok-bg);color:var(--ok-ink)}
+/* Indice d'une option indisponible (« Dès l'épisode 2 ») */
+.pk-check .pk-check-hint{flex:none;font-size:12.5px;font-weight:500;color:var(--ink-4)}
+/* Onglets à quatre étapes (Bible, Casting, Épisodes, Montage) : un rien plus petits pour tenir dans le panneau étroit. */
+.pk-drama .pk-tabs .pk-tab{font-size:13px}
+@media (max-width:359px){.pk-drama .pk-tabs .pk-tab{font-size:12px}}
+/* Fiche d'un personnage ou d'un décor, sous la grille */
+.pk-sec.pk-sheet{gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card-bg)}
+.pk-mini.pk-mini{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;position:relative}
+.pk-mini.pk-mini::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+.pk-mini.pk-mini:hover{border-color:var(--line-strong)}
+.pk-mini.pk-remove{align-self:flex-start;border-color:var(--danger-line);background:none;color:var(--danger-ink)}
+.pk-mini.pk-remove:hover{background:var(--danger-bg);border-color:var(--danger-ink)}
+/* Scène : lecteur et liste côte à côte quand la place le permet, empilés sinon (le lecteur vertical garde sa largeur). */
+.pk-split{display:flex;flex-wrap:wrap;align-items:flex-start;gap:20px 28px;min-width:0}
+.pk-split>*{flex:1 1 100%;min-width:0}
+.pk-split.tall>.pk-player{flex:none;max-width:100%}
+.pk-split.tall>.pk-sec{flex:1 1 300px}
+.pk-split .pk-player.phone .pk-pl-cap b{font-family:var(--font-display);font-size:24px}
+.pk-drama-stage .pk-pl-wait .pk-pl-sum{font-size:14px;line-height:1.45}

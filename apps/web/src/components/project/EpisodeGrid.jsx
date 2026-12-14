@@ -8,7 +8,8 @@ import '../../styles/project-kit.css'
  * Liste des unités dans la zone principale, synchronisée avec ItemPicker et le lecteur : boutons `aria-pressed`.
  * `layout="grid"` : vignettes 16:9 sur `columns` colonnes (6 par défaut), légende « n · titre » et état coloré ;
  * `layout="list"` : lignes à vignette 9:16 (repère sur la vignette, répété pour les lecteurs d'écran : « A · titre » ;
- * sous-ligne `sub`, pastille d'état).
+ * sous-ligne `sub`, pastille d'état) ; `layout="rows"` : lignes compactes de la série verticale, étroite vignette 9:16 à gauche,
+ * légende « n · titre » et état coloré dessous (comme la grille).
  * Vignette : `thumb` (valeur CSS `background`) quand l'unité est prête, ou `renderThumb(item)` ; sinon le repère en gris.
  * `more` : case finale « + 24 épisodes à écrire ». `meta` remplace le résumé « 1 prêt sur 12 ».
  *
@@ -16,9 +17,10 @@ import '../../styles/project-kit.css'
  */
 export default function EpisodeGrid({ title, meta, items = [], value, onChange, scheme = 'number', unit = {}, layout = 'grid', columns = 6, more, renderThumb }) {
   const list = layout === 'list'
+  const rows = layout === 'rows'
   return (
     <Section title={title} meta={meta === undefined ? readySummary(items, unit) : meta}>
-      <ul className={`pk-eps${list ? ' list' : ''}`} style={list ? undefined : { '--n': columns }}>
+      <ul className={`pk-eps${list ? ' list' : rows ? ' rows' : ''}`} style={list || rows ? undefined : { '--n': columns }}>
         {items.map((it, i) => {
           const badge = it.badge ?? itemLabel(i, scheme)
           const ready = it.status === 'ready'

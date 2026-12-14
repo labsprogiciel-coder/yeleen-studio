@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { Account } from '../src/account-do.js'
 import { resetAuthCache } from '../src/auth.js'
 import app from '../src/index.js'
-import { KINDS, MAX_DATA_BYTES, PODCAST_HOSTS, PODCAST_OUTLINE, SEASON_LIMITS, createProduction, dataBytes, deleteProduction, getProduction, listProductions, normalizePodcast, normalizeProduction, updateProduction } from '../src/productions.js'
+import { DRAMA_CAST, DRAMA_FORMAT, DRAMA_SEASON_LIMITS, DRAMA_SUBTITLES, KINDS, MAX_DATA_BYTES, PODCAST_HOSTS, PODCAST_OUTLINE, SEASON_LIMITS, createProduction, dataBytes, deleteProduction, getProduction, listProductions, normalizeDrama, normalizePodcast, normalizeProduction, updateProduction } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
 
@@ -19,7 +19,7 @@ const sqlOf = (f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url)
 /* Normalisation ------------------------------------------------------------------------------------------------------------- */
 
 test('normalisation : défauts du podcast, et `kind` inconnu refusé', () => {
-  assert.deepEqual(KINDS, ['podcast'])
+  assert.deepEqual(KINDS, ['podcast', 'drama'])
   assert.deepEqual(normalizePodcast(undefined), DEFAULTS)
   assert.deepEqual(normalizePodcast('n’importe quoi'), DEFAULTS)
   assert.deepEqual(normalizePodcast([1, 2]), DEFAULTS)
@@ -112,6 +112,85 @@ test('normalisation : saison écrite (24 épisodes au plus, titre 70 et résumé
   assert.equal(MAX_DATA_BYTES, 32 * 1024)
 })
 
+/* Série courte (kind 'drama') ---------------------------------------------------------------------------------------------- */
+
+const DRAMA_DEFAULTS = { concept: '', format: { ratio: '9:16', episodes: 30, seconds: 60 }, cast: [], sets: [], subtitles: '', options: {}, exports: {}, season: [] }
+
+test('série courte : défauts, choix du format, constantes', () => {
+  for (const v of [undefined, null, 'x', [1], 42]) assert.deepEqual(normalizeDrama(v), DRAMA_DEFAULTS, String(v))
+  assert.deepEqual(normalizeProduction('drama'), { title: '', data: DRAMA_DEFAULTS })
+  assert.deepEqual(normalizeProduction('drama', 'Feu Ami', { concept: 'Awa' }), { title: 'Feu Ami', data: { ...DRAMA_DEFAULTS, concept: 'Awa' } })
+  assert.deepEqual(DRAMA_FORMAT, { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: [30, 45, 60, 90] })
+  assert.deepEqual(DRAMA_SUBTITLES, ['outline', 'bold', 'none'])
+  assert.deepEqual(DRAMA_CAST, { cast: 12, sets: 6, name: 40, role: 50, setDesc: 60 })
+  assert.deepEqual(DRAMA_SEASON_LIMITS, { episodes: 30, title: 60, summary: 200 })
+  // Choix connus seulement ; nombres envoyés en texte acceptés, comme pour le podcast.
+  assert.deepEqual(normalizeDrama({ format: { ratio: '16:9', episodes: '10', seconds: 45 } }).format, { ratio: '16:9', episodes: 10, seconds: 45 })
+  assert.deepEqual(normalizeDrama({ format: { ratio: '4:3', episodes: 12, seconds: '61', fps: 24 } }).format, DRAMA_DEFAULTS.format)
+  assert.deepEqual(normalizeDrama({ format: 'vertical' }).format, DRAMA_DEFAULTS.format)
+  for (const v of DRAMA_SUBTITLES) assert.equal(normalizeDrama({ subtitles: v }).subtitles, v)
+  for (const v of ['jaune', 1, null, 'constructor']) assert.equal(normalizeDrama({ subtitles: v }).subtitles, '', String(v))
+})
+
+test('série courte : casting, décors et cases bornés, identifiants uniques, champs inconnus retirés', () => {
+  const d = normalizeDrama({
+    concept: `Une mariée,\nun secret\u0007${'é'.repeat(700)}`,
+    cast: [
+      { id: 'awa', name: 'Awa\nDiallo', role: 'la mariée', color: '#f00', photo: 'x' },
+      'pas un objet', null, [1],
+      { id: 'awa', name: 'N'.repeat(50), role: 'R'.repeat(60) },
+      { name: 42, role: { x: 1 } },
+      ...Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, name: `P${i}` })),
+    ],
+    sets: [{ id: 'tente', name: 'La tente', desc: 'D'.repeat(80), image: 'x' }, { id: 'tente' }, ...Array.from({ length: 10 }, (_, i) => ({ name: `S${i}` }))],
+    options: { title: true, recap: 'oui', 'clé invalide': true, ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`o${i}`, true])) },
+    exports: { tiktok: true, ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`e${i}`, true])) },
+    outline: [{ id: 'x' }], hosts: [], secret: 1,
+  })
+  assert.deepEqual(Object.keys(d), ['concept', 'format', 'cast', 'sets', 'subtitles', 'options', 'exports', 'season'])
+  assert.ok(d.concept.startsWith('Une mariée,\nun secretéé'))
+  assert.equal([...d.concept].length, 600)
+  assert.equal(d.cast.length, 12)
+  assert.deepEqual(d.cast[0], { id: 'awa', name: 'AwaDiallo', role: 'la mariée' })
+  assert.deepEqual(d.cast[1], { id: 'perso-2', name: 'N'.repeat(40), role: 'R'.repeat(50) })
+  assert.deepEqual(d.cast[2], { id: 'perso-3', name: '42', role: '' })
+  assert.equal(new Set(d.cast.map((c) => c.id)).size, 12)
+  assert.equal(d.sets.length, 6)
+  assert.deepEqual(d.sets[0], { id: 'tente', name: 'La tente', desc: 'D'.repeat(60) })
+  assert.deepEqual(d.sets[1], { id: 'decor-2', name: '', desc: '' })
+  assert.equal(new Set(d.sets.map((x) => x.id)).size, 6)
+  assert.equal(Object.keys(d.options).length, 20)
+  assert.deepEqual([d.options.title, d.options.recap, 'clé invalide' in d.options], [true, false, false])
+  assert.equal(Object.keys(d.exports).length, 10)
+  assert.equal(d.exports.tiktok, true)
+  assert.equal(normalizeDrama({ cast: [] }).cast.length, 0) // casting vide gardé (pas de personnages imposés)
+  assert.deepEqual(normalizeDrama(d), d) // idempotente
+})
+
+test('série courte : saison de 30 épisodes au plus (titre 60, résumé 200 sur une ligne), sous MAX_DATA_BYTES pleine', () => {
+  const d = normalizeDrama({ season: [
+    { id: 'ep1', title: 'Le dernier\n verre', summary: 'Ligne 1\nligne 2', extra: 1 },
+    'x', { id: 'ep1', title: 7 }, { title: 'T'.repeat(80), summary: 'é'.repeat(300) },
+    ...Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, title: `T${i}`, summary: `S${i}` })),
+  ] })
+  assert.equal(d.season.length, 30)
+  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Le dernier verre', summary: 'Ligne 1ligne 2' })
+  assert.deepEqual(d.season[1], { id: 'ep2', title: '7', summary: '' })
+  assert.deepEqual(d.season[2], { id: 'ep3', title: 'T'.repeat(60), summary: 'é'.repeat(200) })
+  assert.equal(new Set(d.season.map((e) => e.id)).size, 30)
+  // Série pleine aux bornes, accents partout : elle tient dans les 32 Ko d'une production.
+  const full = normalizeDrama({
+    concept: 'é'.repeat(600),
+    cast: Array.from({ length: 12 }, (_, i) => ({ id: `${i}`.padEnd(24, 'c'), name: 'é'.repeat(40), role: 'é'.repeat(50) })),
+    sets: Array.from({ length: 6 }, (_, i) => ({ id: `${i}`.padEnd(24, 's'), name: 'é'.repeat(40), desc: 'é'.repeat(60) })),
+    options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
+    exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'e'.repeat(38)}${i}`.slice(-40), true])),
+    season: Array.from({ length: 30 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: 'é'.repeat(60), summary: 'é'.repeat(200) })),
+  })
+  assert.equal(full.season.length, 30)
+  assert.ok(dataBytes(full) > 16 * 1024 && dataBytes(full) < MAX_DATA_BYTES, String(dataBytes(full)))
+})
+
 /* D1 ------------------------------------------------------------------------------------------------------------------------ */
 
 test('D1 : créer, lire, lister (les plus récentes d’abord, sans data), modifier, supprimer', async () => {
@@ -140,6 +219,19 @@ test('D1 : créer, lire, lister (les plus récentes d’abord, sans data), modif
   assert.equal(await deleteProduction(db, 'user_a', a.production.id), false)
   assert.equal(await getProduction(db, 'user_a', a.production.id), null)
   assert.deepEqual(await updateProduction(db, 'user_a', a.production.id, { rev: 3, title: 'x' }), { error: 'not_found' })
+})
+
+test('D1 : séries courtes et podcasts rangés à part (liste par kind), data de la série normalisée', async () => {
+  const db = testD1()
+  const pod = await createProduction(db, 'user_a', { kind: 'podcast', title: 'Le Grin' }, { now: 1000 })
+  const dr = await createProduction(db, 'user_a', { kind: 'drama', title: 'Feu Ami', data: { concept: 'Un mariage', format: { ratio: '16:9' }, hosts: [1] } }, { now: 2000 })
+  assert.deepEqual(dr.production.data, { ...DRAMA_DEFAULTS, concept: 'Un mariage', format: { ...DRAMA_DEFAULTS.format, ratio: '16:9' } })
+  assert.deepEqual((await listProductions(db, 'user_a', 'drama')).map((p) => [p.id, p.kind]), [[dr.production.id, 'drama']])
+  assert.deepEqual((await listProductions(db, 'user_a', 'podcast')).map((p) => p.id), [pod.production.id])
+  assert.equal((await listProductions(db, 'user_a')).length, 2)
+  // Modifier une série garde sa forme : les champs du podcast n'y entrent pas.
+  const up = await updateProduction(db, 'user_a', dr.production.id, { rev: 1, data: { ...dr.production.data, studio: 'tv', season: [{ title: 'Le verre' }] } }, { now: 3000 })
+  assert.deepEqual([up.production.kind, up.production.data.studio, up.production.data.season], ['drama', undefined, [{ id: 'ep1', title: 'Le verre', summary: '' }]])
 })
 
 test('D1 : isolation entre comptes (introuvable, jamais interdit)', async () => {
@@ -276,6 +368,25 @@ test('HTTP : les cinq routes, de la création à la suppression', async () => {
     const del = await t.as('user_a', `/productions/${p.id}`, { method: 'DELETE' })
     assert.deepEqual([del.status, del.body], [200, { ok: true }])
     assert.deepEqual([(await t.as('user_a', `/productions/${p.id}`)).status, (await t.as('user_a', `/productions/${p.id}`, { method: 'DELETE' })).status], [404, 404])
+  } finally { t.restore() }
+})
+
+test('HTTP : série courte (kind drama) créée, listée à part, relue et modifiée', async () => {
+  const t = setup()
+  try {
+    await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', title: 'Le Grin' } })
+    const created = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'drama', title: 'Feu Ami', data: { concept: 'Un mariage', cast: [{ id: 'awa', name: 'Awa', role: 'la mariée' }], studio: 'radio' } } })
+    assert.equal(created.status, 201)
+    const p = created.body.production
+    assert.deepEqual([p.kind, p.title, p.rev, p.data.format, p.data.cast, p.data.studio], ['drama', 'Feu Ami', 1, DRAMA_DEFAULTS.format, [{ id: 'awa', name: 'Awa', role: 'la mariée' }], undefined])
+    const list = await t.as('user_a', '/productions?kind=drama')
+    assert.equal(list.status, 200)
+    assert.deepEqual(list.body.productions.map((x) => [x.id, x.kind, x.title]), [[p.id, 'drama', 'Feu Ami']])
+    assert.equal((await t.as('user_a', '/productions?kind=podcast')).body.productions.length, 1)
+    assert.deepEqual((await t.as('user_a', `/productions/${p.id}`)).body.production, p)
+    const patched = await t.as('user_a', `/productions/${p.id}`, { method: 'PATCH', body: { rev: 1, data: { ...p.data, format: { ratio: '16:9', episodes: 10, seconds: 90 }, subtitles: 'bold' } } })
+    assert.equal(patched.status, 200)
+    assert.deepEqual([patched.body.production.rev, patched.body.production.data.format, patched.body.production.data.subtitles], [2, { ratio: '16:9', episodes: 10, seconds: 90 }, 'bold'])
   } finally { t.restore() }
 })
 

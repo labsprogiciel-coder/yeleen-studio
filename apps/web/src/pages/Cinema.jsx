@@ -77,8 +77,12 @@ const MODES = [
 ]
 // Téléphone et tablette : les deux vues de l'écran (une seule à la fois), choisies sous la barre du projet.
 const PHONE = `(max-width:${PHONE_MAX}px)`
-// Formats de projet (drapeau `projects`) : chargés à l'ouverture seulement, le kit ne pèse rien tant que le drapeau est éteint.
-const PodcastProject = lazy(() => import('../components/project/PodcastProject.jsx'))
+// Formats de projet (drapeau `projects`), par identifiant d'entrée (PROJECTS de lib/cinemaTools.js) : chargés à l'ouverture seulement,
+// le kit ne pèse rien tant que le drapeau est éteint.
+const PROJECT_VIEWS = {
+  podcast: lazy(() => import('../components/project/PodcastProject.jsx')),
+  drama: lazy(() => import('../components/project/DramaProject.jsx')),
+}
 const PVIEWS = [{ id: 'creer', label: 'Créer', pane: 'cx-outils' }, { id: 'creations', label: 'Créations', pane: 'main' }] // `pane` : le panneau montré
 const nextOf = (list, v) => list[(list.indexOf(v) + 1) % list.length]
 
@@ -132,9 +136,9 @@ export default function Cinema() {
     shieldT.current = setTimeout(() => setShield(false), 500)
   }
   // Format de projet ouvert (drapeau `projects`) : il remplace le panneau d'outils et la zone principale (voir cx-body plus bas).
-  const podcastOpen = tool === 'podcast' && features.projects
+  const ProjectView = features.projects && tool && Object.hasOwn(PROJECT_VIEWS, tool) ? PROJECT_VIEWS[tool] : null
   // Les modèles se montrent dans la zone principale : un projet ouvert la cache, il se ferme d'abord (volet « Modèles » sur téléphone).
-  const showTemplates = () => { if (podcastOpen) setTool(null); setView('templates'); setPview('creations') }
+  const showTemplates = () => { if (ProjectView) setTool(null); setView('templates'); setPview('creations') }
   // La barre latérale : « Modèles » ouvre l'onglet Modèles de la zone principale (on y choisit) ; les autres, leur onglet d'outils.
   const railTab = (t) => { if (t === 'recipe') return showTemplates(); openTab(t); setView('creations') }
   const railOn = view === 'templates' || tab === 'recipe' ? 'recipe' : tab
@@ -673,9 +677,9 @@ export default function Cinema() {
       {/* Un format de projet (drapeau `projects`) remplace le panneau d'outils et la zone principale : panneau à étapes à gauche, scène
           à droite (sur téléphone, « Créer » et « Créations »), mêmes identifiants pour le lien d'évitement et le focus des vues.
           Son état (étape, épisode…) vit tant qu'il est ouvert ; « Vidéo » ramène à la liste. */}
-      {podcastOpen ? (
+      {ProjectView ? (
         <Suspense fallback={null}>
-          <PodcastProject key={tool} onBack={backFromProject}
+          <ProjectView key={tool} onBack={backFromProject}
             panel={{ id: 'cx-outils', tabIndex: -1, className: 'cx-project' }}
             stage={{ as: 'main', id: 'main', tabIndex: -1, className: 'cx-main' }} />
         </Suspense>

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { api } from '../src/lib/api.js'
 import { PRODUCTIONS_KEY, localProductions, normalizeProductionData } from '../src/lib/productions.js'
+import { normalizeDrama } from '../src/lib/dramaData.js'
 import { normalizePodcast } from '../src/lib/podcastData.js'
 
 /** Faux stockage (localStorage) : un objet { getItem, setItem }, `fail` pour simuler un stockage refusé. */
@@ -43,6 +44,19 @@ test('kind inconnu, introuvable, trop de productions', async () => {
   await store.create('podcast')
   await store.create('podcast')
   await rejects(store.create('podcast'), 409, 'too_many')
+})
+
+test('série courte (kind drama) : sa propre forme, listée à part du podcast, enregistrée normalisée', async () => {
+  const { store } = setup()
+  const pod = await store.create('podcast', { title: 'Le Grin' })
+  const dr = await store.create('drama', { title: 'Feu Ami', data: { concept: 'Un mariage', hosts: [{ name: 'x' }], format: { ratio: '16:9' } } })
+  assert.equal(dr.kind, 'drama')
+  assert.deepEqual(dr.data, normalizeDrama({ concept: 'Un mariage', format: { ratio: '16:9' } }))
+  assert.deepEqual((await store.create('drama')).data, normalizeProductionData('drama'))
+  assert.deepEqual((await store.list('drama')).map((p) => p.kind), ['drama', 'drama'])
+  assert.deepEqual((await store.list('podcast')).map((p) => p.id), [pod.id])
+  const saved = await store.save(dr.id, { rev: 1, data: { ...dr.data, studio: 'tv', season: [{ title: 'Le verre' }] } })
+  assert.deepEqual([saved.rev, saved.data.studio, saved.data.season], [2, undefined, [{ id: 'ep1', title: 'Le verre', summary: '' }]])
 })
 
 test('liste : les plus récentes d’abord, sans données', async () => {

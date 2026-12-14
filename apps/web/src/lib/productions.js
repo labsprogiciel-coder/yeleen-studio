@@ -1,5 +1,5 @@
 /**
- * Productions : les créations en plusieurs étapes d'un compte (un podcast pour commencer ; plus tard une série, une pub, un clip…),
+ * Productions : les créations en plusieurs étapes d'un compte (un podcast, une série courte ; plus tard une pub, un clip…),
  * gardées par l'API (routes /productions, apps/api/src/productions.js) pour suivre l'utilisateur d'un appareil à l'autre.
  * Sans rapport avec les « projets » de lib/projects.js (dossiers locaux de Créations).
  *
@@ -9,7 +9,7 @@
  *   getProduction(id)                      → production
  *   saveProduction(id, { rev, title, data }) → production (rev + 1)
  *   deleteProduction(id)                   → true
- *   writeSeason(id)                        → { season: [{ id, title, summary }], remaining } (podcast, avec l'API seulement)
+ *   writeSeason(id)                        → { season: [{ id, title, summary }], remaining } (podcast, série ; avec l'API seulement)
  * Les refus sont des ApiError, comme ceux de l'API : 400 bad_kind | bad_request, 404 not_found, 409 too_many,
  * 409 conflict (avec `body.production`, la version courante : `rev` n'est plus celui stocké), 413 too_large.
  *
@@ -19,12 +19,14 @@
  * Les opérations locales écrivent avant de rendre la main (aucune attente) : un enregistrement lancé à la fermeture de la page aboutit.
  */
 import { ApiError, api, apiEnabled } from './api.js'
-import { MAX_DATA_BYTES, dataBytes, normalizePodcast, normalizeTitle } from './podcastData.js'
+import { MAX_DATA_BYTES, dataBytes, normalizeTitle } from './productionShape.js'
+import { normalizePodcast } from './podcastData.js'
+import { normalizeDrama } from './dramaData.js'
 
 export const PRODUCTIONS_KEY = 'studio.productions.v1'
 export const MAX_PRODUCTIONS = 50
 // Forme des données de chaque `kind` (la même liste que l'API) : une fonction pure qui normalise.
-const SHAPES = { podcast: normalizePodcast }
+const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama }
 export const PRODUCTION_KINDS = Object.keys(SHAPES)
 export const isProductionKind = (kind) => typeof kind === 'string' && Object.hasOwn(SHAPES, kind)
 /** Données normalisées d'un `kind` (état initial : `normalizeProductionData(kind)`) ; null si le `kind` est inconnu. */

@@ -1,8 +1,9 @@
 /**
- * Productions (D1) : les créations en plusieurs étapes d'un compte — un podcast pour commencer, plus tard une série, une pub, un clip —
- * gardées ici pour suivre l'utilisateur d'un appareil à l'autre. Sans rapport avec les « projets » du site (dossiers locaux de Créations).
+ * Productions (D1) : les créations en plusieurs étapes d'un compte — un podcast (`podcast`), une série courte (`drama`), plus tard une
+ * pub, un clip — gardées ici pour suivre l'utilisateur d'un appareil à l'autre. Sans rapport avec les « projets » du site (dossiers locaux de Créations).
  * - Chaque `kind` a sa forme (`SHAPES`) : une fonction pure qui force les types, borne les longueurs, retire les champs inconnus et
- *   remplit les défauts. Le site exporte la même normalisation pour son état initial (apps/web/src/lib/podcastData.js) : les deux doivent rester d'accord.
+ *   remplit les défauts. Le site exporte la même normalisation pour son état initial (apps/web/src/lib/podcastData.js et dramaData.js) :
+ *   les deux doivent rester d'accord.
  * - `data` est remplacé en entier à chaque écriture (jamais fusionné) et relu à travers la même normalisation (une forme qui évolue
  *   s'applique aussi aux lignes anciennes).
  * - `rev` : +1 à chaque écriture. Une écriture cite la version qu'elle modifie ; si une autre l'a devancée, rien n'est écrasé (`conflict`,
@@ -13,7 +14,7 @@
  * Toutes les lectures et écritures sont bornées au compte : la production d'un autre compte est « introuvable », jamais « interdite ».
  */
 export const MAX_PRODUCTIONS = 50
-export const MAX_DATA_BYTES = 32 * 1024 // JSON de `data` après normalisation, en octets (24 épisodes écrits, accents compris)
+export const MAX_DATA_BYTES = 32 * 1024 // JSON de `data` après normalisation, en octets (saison pleine écrite, accents compris : 24 épisodes du podcast, 30 de la série courte)
 export const PRODUCTION_ID = /^[\w-]{1,80}$/
 const TITLE_MAX = 80
 
@@ -24,7 +25,7 @@ const CONTROL_INLINE = /[\u0000-\u0008\u000b-\u001f\u007f]/g
 export function text(v, max, { lines = false } = {}) {
   const s = typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : ''
   // Pré-découpe à 2×max unités UTF-16 (évite d'éclater tout le texte) : max points de code y tiennent toujours, et une moitié
-  // d'emoji laissée au bout tombe au-delà des max premiers. Même code que le site (apps/web/src/lib/podcastData.js).
+  // d'emoji laissée au bout tombe au-delà des max premiers. Même code que le site (apps/web/src/lib/productionShape.js).
   return [...s.replace(lines ? CONTROL_INLINE : CONTROL, '').slice(0, max * 2)].slice(0, max).join('')
 }
 const isObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v)
@@ -88,9 +89,45 @@ export function normalizePodcast(v) {
   }
 }
 
+/* Série courte (drama) ------------------------------------------------------------------------------------------------------ */
+
+// Format : cadre (9:16, le short drama, par défaut ; 16:9, la série en épisodes), nombre d'épisodes, durée d'un épisode (secondes).
+export const DRAMA_FORMAT = { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: [30, 45, 60, 90] }
+// Sous-titres incrustés (identifiants de DRAMA.subtitles, examples.js) ; '' : le défaut du cadre (« Blanc contour » en 9:16, « Aucun » en 16:9).
+export const DRAMA_SUBTITLES = ['outline', 'bold', 'none']
+// Personnages (12 au plus : nom 40, rôle 50) et décors (6 au plus : nom 40, description 60).
+export const DRAMA_CAST = { cast: 12, sets: 6, name: 40, role: 50, setDesc: 60 }
+// Saison écrite : 30 épisodes au plus (une saison de short drama), titre de 60 caractères et résumé de 200 au plus, sur une ligne.
+// Plus courts que ceux du podcast : 30 épisodes accentués tiennent dans MAX_DATA_BYTES avec le casting.
+export const DRAMA_SEASON_LIMITS = { episodes: 30, title: 60, summary: 200 }
+
+/**
+ * { concept (le pitch), format: { ratio, episodes, seconds }, cast: [{ id, name, role }] (12 au plus), sets: [{ id, name, desc }] (6 au plus),
+ * subtitles ('' : défaut du cadre), options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus),
+ * season: [{ id, title ≤ 60, summary ≤ 200 }] (30 au plus) }. Personnages et décors absents (pas une liste) : aucun ; saison absente :
+ * pas encore écrite. Mêmes noms de champs que le podcast pour ce qui est commun (`concept`, `format.episodes`, `season`, `options`, `exports`).
+ */
+export function normalizeDrama(v) {
+  const d = isObject(v) ? v : {}
+  const f = isObject(d.format) ? d.format : {}
+  const L = DRAMA_CAST
+  const S = DRAMA_SEASON_LIMITS
+  const list = (x, max) => (Array.isArray(x) ? x.filter(isObject).slice(0, max) : [])
+  return {
+    concept: text(d.concept, 600, { lines: true }),
+    format: { ratio: oneOf(f.ratio, DRAMA_FORMAT.ratio, '9:16'), episodes: oneOf(f.episodes, DRAMA_FORMAT.episodes, 30), seconds: oneOf(f.seconds, DRAMA_FORMAT.seconds, 60) },
+    cast: ids(list(d.cast, L.cast).map((c) => ({ id: c.id, name: text(c.name, L.name), role: text(c.role, L.role) })), 24, (i) => `perso-${i + 1}`),
+    sets: ids(list(d.sets, L.sets).map((s) => ({ id: s.id, name: text(s.name, L.name), desc: text(s.desc, L.setDesc) })), 24, (i) => `decor-${i + 1}`),
+    subtitles: oneOf(d.subtitles, DRAMA_SUBTITLES, ''),
+    options: flags(d.options, 20),
+    exports: flags(d.exports, 10),
+    season: ids(list(d.season, S.episodes).map((e) => ({ id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary) })), 24, (i) => `ep${i + 1}`),
+  }
+}
+
 /* Toutes les productions ---------------------------------------------------------------------------------------------------- */
 
-const SHAPES = { podcast: normalizePodcast }
+const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama }
 export const KINDS = Object.keys(SHAPES)
 
 /** { title, data } normalisés pour ce `kind` ; null si le `kind` est inconnu. Pure. */

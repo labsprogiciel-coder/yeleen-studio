@@ -5,7 +5,8 @@ import '../../styles/project-kit.css'
 
 /**
  * Cases à cocher (« Habillage », « Ouverture et fin ») : une option peut être désactivée et grisée, ou PRO (payante :
- * badge, décochée par défaut tant que `checked` n'est pas donné). Composant contrôlé : `onToggle(id, coché)`.
+ * badge, décochée par défaut tant que `checked` n'est pas donné). `hint` : précision courte à droite, dans le libellé (pourquoi
+ * l'option est désactivée : « Dès l’épisode 2 »). Composant contrôlé : `onToggle(id, coché)`.
  * `proPrice` : affiche la note de prix des options PRO sous la liste.
  *
  * <OptionList title="Habillage" items={[{ id: 'gen', label: 'Générique (5 s)', checked: true }, { id: 'logo', label: 'Mon logo…', pro: true }]} onToggle={toggle} />
@@ -21,6 +22,7 @@ export default function OptionList({ title, items = [], onToggle, proPrice }) {
               <label className={`pk-check${it.disabled ? ' off' : ''}`}>
                 <input type="checkbox" checked={checked} disabled={it.disabled} onChange={(e) => onToggle?.(it.id, e.target.checked)} />
                 <span>{it.label}</span>
+                {it.hint && <small className="pk-check-hint">{it.hint}</small>}
                 {it.pro && <ProBadge />}
               </label>
             </li>

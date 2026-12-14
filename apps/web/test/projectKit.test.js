@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { durationLabel, initials, itemLabel, mentionNames, mentionParts, mmss, proChecked, rangeLabel, readySummary, statusLabel, timelineSegments, timelineTail, unitWords, withProDefaults } from '../src/lib/projectKit.js'
+import { durationLabel, initials, itemLabel, mentionNames, mentionOf, mentionParts, mmss, seasonEpisodes, proChecked, rangeLabel, readySummary, statusLabel, timelineSegments, timelineTail, unitWords, withProDefaults } from '../src/lib/projectKit.js'
 
 test('les mentions @ sont isolées, lettres accentuées comprises', () => {
   assert.deepEqual(mentionParts('@Inès parle à @Gaïndé.'), [
@@ -172,4 +172,30 @@ test('frise : trous du découpage et fin non découpée représentés en vide', 
   assert.equal(timelineTail(segs), 0)
   assert.deepEqual(timelineSegments([{ start: 0, end: 20 }, { start: 10, end: 30 }]).map((s) => s.gap), [0, 0])
   assert.equal(timelineTail([], 200), 0)
+})
+
+test('mentionOf : un nom devient une mention (espaces et apostrophes en traits d’union), sinon null', () => {
+  assert.equal(mentionOf('Karim'), '@Karim')
+  assert.equal(mentionOf(' Mama Aïcha '), '@Mama-Aïcha')
+  assert.equal(mentionOf('N’Golo Kanté'), '@N-Golo-Kanté')
+  for (const v of ['2Pac', '  ', '', null, undefined, '@@']) assert.equal(mentionOf(v), null, String(v))
+})
+
+test('seasonEpisodes : épisodes écrits puis à venir, total, méta et case finale (partagé par le podcast et la série courte)', () => {
+  const season = [{ id: 'a', title: ' Le verre ', summary: ' Karim boit. ' }, { id: 'b', title: '', summary: '' }]
+  const r = seasonEpisodes(10, 4, season, { todoTitle: 'Suite à venir' })
+  assert.deepEqual(r.items, [
+    { id: 'ep1', title: 'Le verre', summary: 'Karim boit.', status: 'written' },
+    { id: 'ep2', title: 'Épisode 2', summary: '', status: 'written' },
+    { id: 'ep3', title: 'Suite à venir', status: 'todo' },
+    { id: 'ep4', title: 'Suite à venir', status: 'todo' },
+  ])
+  assert.deepEqual([r.total, r.rest, r.written, r.meta, r.more], [10, 6, 2, '2 écrits · 8 à écrire', '+ 6 épisodes à écrire'])
+  assert.equal(seasonEpisodes(3, 6).items[0].title, 'À venir')
+  assert.deepEqual([seasonEpisodes(3, 6).more, seasonEpisodes(3, 6).meta], [null, '3 à écrire'])
+  // Saison plus longue que le nombre choisi : tout est montré ; épisodes cachés tous écrits, ou mêlés.
+  const long = Array.from({ length: 8 }, (_, i) => ({ title: `T${i}`, summary: '' }))
+  assert.deepEqual([seasonEpisodes(6, 6, long).total, seasonEpisodes(6, 6, long).more], [8, '+ 2 épisodes écrits'])
+  assert.equal(seasonEpisodes(10, 6, long).more, '+ 4 épisodes')
+  assert.equal(seasonEpisodes(0, 6, 'x').total, 0)
 })

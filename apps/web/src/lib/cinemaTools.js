@@ -1,16 +1,18 @@
 /**
  * Logique pure de la liste des outils de Cinéma (components/cinema/tools.js) : quels outils chaque onglet montre selon les
- * drapeaux, et les formats de projet (Podcast YouTube…) placés en tête de leur onglet. Sans React ni import d'asset :
+ * drapeaux, et les formats de projet (Podcast YouTube, Série courte…) placés en tête de leur onglet. Sans React ni import d'asset :
  * testé par `node --test` (test/cinemaTools.test.js).
  */
 
 /**
  * Formats de projet, par onglet : un projet n'ouvre pas un formulaire dans le panneau d'outils, il remplace le panneau et la zone
- * principale par le panneau à étapes du kit (components/project/). Montrés seulement avec le drapeau `projects`.
+ * principale par le panneau à étapes du kit (components/project/ ; chaque `id` a sa vue dans PROJECT_VIEWS de pages/Cinema.jsx).
+ * Montrés seulement avec le drapeau `projects`.
  */
 export const PROJECTS = {
   video: [
     { id: 'podcast', kind: 'project', icon: 'mic', title: 'Podcast YouTube', desc: 'Une émission à deux voix' },
+    { id: 'drama', kind: 'project', icon: 'film', title: 'Série courte', desc: 'Un feuilleton en épisodes d’une minute' },
   ],
 }
 

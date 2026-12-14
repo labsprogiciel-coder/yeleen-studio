@@ -8,6 +8,7 @@ import '../../styles/project-kit.css'
  * Grille de tuiles : personnages, décors, photos d'un produit. Chaque tuile montre une image (couverture) ou des initiales
  * sur la couleur du personnage (`color`, `ink` : couleurs du contenu), et « @nom » en bas à gauche (`mention`).
  * Une dernière case en pointillé ajoute un élément (`addLabel` : « Personnage », « Invité », « Photo »… ; nommée « Ajouter : Invité »).
+ * `label` sur un élément remplace « @nom » (élément sans nom : « Personnage 3 ») ; chaque tuile porte `data-id` (rendre le focus à la tuile).
  * `shape="square"` : carrés sans libellé @ ni initiales calculées (photos du produit, 4 colonnes par défaut). Avec `onOpen`, les tuiles sont des boutons.
  *
  * <CastGrid title="Personnages" meta="2 animateurs" items={[{ id, name: 'Awa', initials: 'A', color, ink }]} addLabel="Invité" onAdd={add} />
@@ -25,15 +26,15 @@ export default function CastGrid({ title, meta, items = [], columns, shape = 'ti
           const body = (
             <>
               {pic ? <img src={it.image} alt={onOpen || mention ? '' : it.alt ?? name} loading="lazy" /> : ini && <i aria-hidden="true">{ini}</i>}
-              {mention && name && <b>@{name}</b>}
+              {mention && (it.label ?? (name && `@${name}`)) && <b>{it.label ?? `@${name}`}</b>}
               {!mention && !pic && name && <span className="sr-only">{name}</span>}
             </>
           )
           const style = pic ? undefined : { background: it.color, color: it.ink }
           const cls = `pk-tile${pic ? ' pic' : ''}`
           return onOpen
-            ? <button key={it.id} type="button" className={cls} style={style} aria-label={`Ouvrir la fiche de ${name}`} onClick={() => onOpen(it.id)}>{body}</button>
-            : <div key={it.id} className={cls} style={style}>{body}</div>
+            ? <button key={it.id} data-id={it.id} type="button" className={cls} style={style} aria-label={`Ouvrir la fiche de ${name}`} onClick={() => onOpen(it.id)}>{body}</button>
+            : <div key={it.id} data-id={it.id} className={cls} style={style}>{body}</div>
         })}
         {addLabel && <DashedButton size="tile" onClick={onAdd}><span className="sr-only">Ajouter : </span>{addLabel}</DashedButton>}
       </div>

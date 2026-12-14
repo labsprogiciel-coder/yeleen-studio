@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError } from '../src/lib/api.js'
+import { normalizeDrama } from '../src/lib/dramaData.js'
 import { normalizePodcast } from '../src/lib/podcastData.js'
 import { writeSeason } from '../src/lib/productions.js'
 import {
@@ -107,4 +108,26 @@ test('saison arrivée après le départ du panneau : gardée par production, ren
   inbox.put('p1', { season, remaining: 0 })
   assert.equal(heard.length, 3) // désabonné
   assert.equal(typeof lateSeasons.take, 'function') // celle de la page
+})
+
+test('série courte : messages qui nomment la série, le reste commun au podcast ; typographie', () => {
+  assert.equal(seasonErrorText(new ApiError(400, { error: 'concept_too_short', min: 20 }), 'drama'),
+    'Raconte ta série en quelques phrases dans le pitch (20 caractères au moins) avant de l’écrire.')
+  assert.match(seasonErrorText(new ApiError(422, { error: 'moderation' }), 'drama'), /le nom, le pitch, les personnages ou les décors/)
+  assert.match(seasonErrorText(new ApiError(404, { error: 'not_found' }), 'drama'), /^Ta série n’est pas encore enregistrée\./)
+  for (const code of ['daily_limit', 'daily_failures', 'busy', 'provider', 'unreachable', 'unavailable', 'account_blocked']) {
+    assert.equal(seasonErrorText(code, 'drama'), seasonErrorText(code), code)
+  }
+  assert.equal(seasonErrorText('moderation', 'inconnu'), seasonErrorText('moderation')) // kind inconnu : les mots du podcast
+  assert.notEqual(seasonErrorText('moderation', 'drama'), seasonErrorText('moderation'))
+  for (const t of ['concept_too_short', 'moderation', 'not_saved'].map((c) => seasonErrorText(c, 'drama'))) { assert.doesNotMatch(t, /'/, t); assert.doesNotMatch(t, / [:;?!]/, t) }
+})
+
+test('série courte : applySeason garde 30 épisodes (titre 60, résumé 200), le reste de la série ne bouge pas', () => {
+  const data = normalizeDrama({ concept: 'Le jour de son mariage, Awa découvre un secret.', cast: [{ name: 'Awa', role: 'la mariée' }], format: { episodes: 30 } })
+  const out = applySeason(data, Array.from({ length: 40 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })), 'drama')
+  assert.equal(out.season.length, 30)
+  assert.deepEqual([out.season[29].id, [...out.season[0].title].length, [...out.season[0].summary].length], ['ep30', 60, 200])
+  assert.deepEqual({ ...out, season: [] }, data)
+  assert.equal(applySeason(data, Array.from({ length: 40 }, () => ({ title: 'T' }))).season.length, 24) // sans kind : bornes du podcast
 })
