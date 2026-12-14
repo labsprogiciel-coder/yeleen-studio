@@ -10,10 +10,16 @@
 
 /* Vitrine : une série à la fois. Onglets et flèches au-dessus ; la scène (16:9, deux tiers) et ses épisodes en colonne à droite */
 .landing .os{display:flex;flex-direction:column;gap:20px;min-width:0}
-.landing .os-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0}
-/* Les onglets défilent si la place manque ; la marge laisse voir l'anneau de focus */
-.landing .os-tabs{display:flex;gap:10px;min-width:0;margin:-4px;padding:4px;overflow-x:auto;scrollbar-width:none}
+/* Si les onglets et les flèches ne tiennent pas sur une ligne (trois séries entre 600 et ~820 px, ou plus étroit), les flèches
+   et le compteur passent dessous, à droite, et les onglets prennent toute la largeur */
+.landing .os-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;min-width:0}
+/* Les onglets défilent si la place manque ; la marge laisse voir l'anneau de focus. Sans barre de défilement, le bord derrière
+   lequel il reste des séries s'estompe (data-fade, posé par lib/useEdgeFade.js) : un onglet coupé net ne se lit pas comme une suite */
+.landing .os-tabs{display:flex;flex:1 1 auto;gap:10px;min-width:0;margin:-4px;padding:4px;overflow-x:auto;scrollbar-width:none}
 .landing .os-tabs::-webkit-scrollbar{display:none}
+.landing .os-tabs[data-fade="r"]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.landing .os-tabs[data-fade="l"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
+.landing .os-tabs[data-fade="lr"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent)}
 .landing .os-tab{flex:none;display:flex;align-items:center;gap:12px;min-height:56px;margin:0;padding:6px 18px 6px 6px;border:1px solid rgba(255,255,255,.12);border-radius:16px;background:rgba(255,255,255,.04);color:#eef1f6;font:inherit;text-align:left;cursor:pointer;transition:background-color .2s,border-color .2s,box-shadow .2s}
 .landing .os-tab:hover{background:rgba(255,255,255,.09)}
 .landing .os-tab[aria-selected="true"]{border-color:#ff5a1f;box-shadow:0 0 0 1px #ff5a1f;background:rgba(255,90,31,.1)}
@@ -22,7 +28,7 @@
 .landing .os-tab b{font-size:15px;color:#fff}
 .landing .os-tab small{font-size:12.5px;font-weight:600;color:#b9b1cc}
 .landing .os-tab[aria-selected="true"] small{color:#ff8a5c}
-.landing .os-nav{flex:none;display:flex;align-items:center;gap:6px}
+.landing .os-nav{flex:none;margin-left:auto;display:flex;align-items:center;gap:6px}
 .landing .os-arr{display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:1px solid rgba(255,255,255,.16);border-radius:50%;background:rgba(255,255,255,.04);color:#fff;cursor:pointer;transition:background-color .2s,border-color .2s,color .2s}
 .landing .os-arr:hover{background:#ff5a1f;border-color:#ff5a1f;color:#3a1456}
 .landing .os-count{min-width:40px;font-size:14px;font-weight:600;text-align:center;color:#b9b1cc;font-variant-numeric:tabular-nums}
@@ -186,25 +192,28 @@ button.ov-nx-i{cursor:pointer}
   .landing .ov-head h2{font-size:30px}
   .landing .ov-nx{padding-top:16px;margin:0 16px;padding-left:0;padding-right:0}
 }
-/* Téléphone : onglets sans vignette, pour tenir avec les flèches sur une ligne */
+/* Téléphone : onglets sans vignette ; flèches et compteur sous les onglets (voir .os-bar). Les trois onglets tiennent dès
+   360 px ; plus étroit, ils défilent, bord estompé */
 @media (max-width:600px){
   .landing .os-bar{gap:8px}
   .landing .os-tab{min-height:48px;padding:5px 12px}
   .landing .os-nav{gap:2px}
   .landing .os-count{min-width:36px}
-  .landing .os-tab img{display:none}
   .landing .os-tab b{font-size:14px}
   .landing .os-tab small{font-size:12px}
+}
+/* Jusqu'à 640 px, onglets sans vignette : avec, les trois ne tiennent pas sur la ligne juste au-dessus de 600 px */
+@media (max-width:640px){
+  .landing .os-tab img{display:none}
 }
 @media (max-width:420px){
   .landing .og-h{font-size:30px}
 }
-/* Petits téléphones (360 px et moins) : sans le compteur (l'onglet choisi le montre), les deux onglets tiennent avec les flèches ;
-   cartes d'épisode plus larges et vignette plus petite, pour garder titre et durée sur une ligne */
+/* Petits téléphones (360 px et moins) : onglets resserrés pour tenir à trois sur la ligne ; cartes d'épisode plus larges et
+   vignette plus petite, pour garder titre et durée sur une ligne */
 @media (max-width:380px){
   .landing .os-bar,.landing .os-tabs{gap:6px}
   .landing .os-tab{padding:5px 8px}
-  .landing .os-count{display:none}
   .landing .os-list>li{flex-basis:88%}
   .landing .os-ep{gap:10px;padding-right:12px}
   .landing .os-th{width:80px}

@@ -67,3 +67,9 @@ test('vitrine : série précédente et suivante en boucle', () => {
 test('La Guerrière : trois épisodes à regarder, dans l’ordre', () => {
   assert.deepEqual(playable(serieById('la-guerriere')).map((e) => e.title), ['La Tempête', 'La Fuite', 'La Colonne'])
 })
+
+test('Reporter Bagni : trois épisodes à regarder, dans l’ordre', () => {
+  const b = serieById('reporter-bagni')
+  assert.equal(tagLabel(b), 'Comédie · 3 épisodes')
+  assert.deepEqual(playable(b).map((e) => e.title), ['Le Direct', 'Le Raz-de-marée', 'Le Portail'])
+})
