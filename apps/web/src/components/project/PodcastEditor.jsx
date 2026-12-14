@@ -1,6 +1,7 @@
 import { PODCAST_FORMAT, PODCAST_LIMITS as L, RATIO_LABELS, episodesLabel, minutesLabel, namedHosts, podcastChapters, podcastEpisodes } from '../../lib/podcastData.js'
 import { PODCAST } from './examples.js'
 import ProjectPanel from './ProjectPanel.jsx'
+import CastGrid from './CastGrid.jsx'
 import Section from './Section.jsx'
 import ChipRow from './ChipRow.jsx'
 import Field from './Field.jsx'
@@ -108,7 +109,9 @@ export function PodcastEditorPanel({ prod, step, onStep, notice, say, open = '',
       )}
       {ready && step === 'cast' && (
         <>
-          <VoiceList title="Voix" items={d.hosts.map((h, i) => ({ id: h.id, name: hostLabel(h, i), voice: h.voice || 'à choisir' }))} onPlay={() => say(PRODUCTION_VOICE_SOON)} />
+          <CastGrid title="Personnages" meta={PODCAST.castMeta} addLabel={PODCAST.castAdd} onAdd={soon}
+            items={d.hosts.map((h, i) => ({ id: h.id, name: hostLabel(h, i), initials: namedHosts([h])[0]?.initials || `A${i + 1}`, ...HOST_COLORS[i] }))} />
+          <VoiceList title="Rôles et voix" items={d.hosts.map((h, i) => ({ id: h.id, name: hostLabel(h, i), voice: h.voice || 'à choisir' }))} onPlay={() => say(PRODUCTION_VOICE_SOON)} />
           <SwatchPicker title="Plateau" options={PODCAST.studios} value={d.studio} onChange={(v) => setData((x) => ({ ...x, studio: v }))} prefix={PODCAST.studioPrefix}
             custom={{ label: PODCAST.studioCustom, onClick: soon }} listLabel="Choisir un style de plateau" open={open === 'studio'} onOpenChange={(v) => onOpen?.(v ? 'studio' : '')} />
           <DashedButton onClick={soon}>{PODCAST.castAiLabel}</DashedButton>
