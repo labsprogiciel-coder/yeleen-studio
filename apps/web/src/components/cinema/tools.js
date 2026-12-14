@@ -1,5 +1,6 @@
 import { RECIPES } from '@studio/catalog/recipes'
 import { features } from '../../lib/features.js'
+import { tabIn, toolIn, visibleTools } from '../../lib/cinemaTools.js'
 import { PREVIEW } from '../../lib/templatePreviews.js'
 import montage from '../../assets/hero/montage.jpg'
 import portrait from '../../assets/hero/influenceur.jpg'
@@ -68,11 +69,14 @@ export const ALL_TOOLS = {
   ],
   recipe: RECIPES.map((r) => ({ id: r.id, thumb: THUMBS[r.id], title: r.name, desc: r.blurb })),
 }
-/** Les outils de chaque onglet affichés (filtrés par SHOWN sans le drapeau `tools` ; les modèles restent tous). */
-export const TOOLS = Object.fromEntries(Object.entries(ALL_TOOLS).map(([tab, list]) => [tab, tab === 'recipe' || features.tools ? list : list.filter((t) => SHOWN.has(t.id))]))
+/**
+ * Les entrées affichées de chaque onglet (lib/cinemaTools.js) : outils filtrés par SHOWN sans le drapeau `tools` (les modèles restent
+ * tous) ; avec le drapeau `projects`, les formats de projet (Podcast YouTube, `kind: 'project'`) en tête de leur onglet.
+ */
+export const TOOLS = visibleTools(ALL_TOOLS, features, SHOWN)
 export const TAB_LABEL = { image: 'Image', video: 'Vidéo', recipe: 'Modèles', audio: 'Audio' }
-export const toolById = (id) => Object.values(TOOLS).flat().find((t) => t.id === id)
-export const tabOf = (id) => Object.keys(TOOLS).find((k) => TOOLS[k].some((t) => t.id === id))
+export const toolById = (id) => toolIn(TOOLS, id)
+export const tabOf = (id) => tabIn(TOOLS, id)
 
 /** Visite guidée de l'outil (zone principale, quand il n'y a encore rien à montrer). */
 export const TOURS = {

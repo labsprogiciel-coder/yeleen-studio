@@ -24,6 +24,7 @@ import { serveFile, uploadKey } from './storage.js'
 import { newReference, recheckTopup, topupView } from './topups.js'
 import { avatarUrl, ensureUser, getUser, markWelcomed } from './users.js'
 import { hasPaid, recordSource, referralCode, sourceOf } from './share.js'
+import { KINDS as PRODUCTION_KINDS, PRODUCTION_ID, createProduction, deleteProduction, getProduction, listProductions, updateProduction } from './productions.js'
 import { adminApp, admins, isAdmin } from './admin.js'
 import { emitMeta, markRegistration, metaConfig, metaConsent, metaContext, registrationEvent, topupEvent } from './meta.js'
 import { templateUploadApp } from './adminTemplates.js'
@@ -45,7 +46,7 @@ const allowedOrigins = (env) => (env.ALLOWED_ORIGINS ?? '').split(',').map((s) =
 
 app.use('*', async (c, next) => {
   const allowed = allowedOrigins(c.env)
-  return cors({ origin: (o) => (allowed.includes(o) ? o : null), allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'], allowHeaders: ['content-type', 'range', 'authorization'], exposeHeaders: ['content-range', 'accept-ranges', 'content-length'] })(c, next)
+  return cors({ origin: (o) => (allowed.includes(o) ? o : null), allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], allowHeaders: ['content-type', 'range', 'authorization'], exposeHeaders: ['content-range', 'accept-ranges', 'content-length'] })(c, next)
 })
 
 // Garde : tout passe par ici sauf la santé, la Bibliothèque Yeleen et les vidéos à refaire (publiques), les fichiers (adresses non devinables, lus par <img> et <video> sans en-tête), les webhooks
@@ -307,6 +308,73 @@ const favorite = (add) => withDb(async (c, db) => {
 })
 app.put('/favorites/:scope/:id', favorite(true))
 app.delete('/favorites/:scope/:id', favorite(false))
+
+// Productions (D1, voir productions.js) : podcast et, plus tard, série, pub, clip… L'état du panneau, gardé d'un appareil à l'autre.
+// Une production d'un autre compte est introuvable (404), jamais interdite : son existence n'est pas révélée. Écritures derrière notBlocked.
+// Corps JSON de 64 Ko au plus (413 too_large), illisible ou autre chose qu'un objet : 400 bad_request (jamais un 500 ni un 503).
+// La borne compte des octets et tient avant toute lecture complète : content-length annoncé trop grand → refus sans lire ; sans
+// content-length (envoi par morceaux) ou s'il ment, le flux est lu morceau par morceau et coupé dès que 64 Ko sont dépassés.
+const MAX_PRODUCTION_BODY = 64 * 1024
+async function boundedText(req, max) {
+  if (!req.body) return ''
+  const reader = req.body.getReader()
+  const parts = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > max) { reader.cancel().catch(() => {}); return null }
+    parts.push(value)
+  }
+  const all = new Uint8Array(size)
+  let at = 0
+  for (const p of parts) { all.set(p, at); at += p.byteLength }
+  return new TextDecoder().decode(all)
+}
+async function productionBody(c) {
+  if (Number(c.req.header('content-length') ?? 0) > MAX_PRODUCTION_BODY) return { error: 'too_large', status: 413 }
+  let raw
+  try { raw = await boundedText(c.req.raw, MAX_PRODUCTION_BODY) } catch { return { error: 'bad_request', status: 400 } } // flux interrompu
+  if (raw == null) return { error: 'too_large', status: 413 }
+  try {
+    const body = JSON.parse(raw)
+    if (body && typeof body === 'object' && !Array.isArray(body)) return { body }
+  } catch { /* JSON illisible */ }
+  return { error: 'bad_request', status: 400 }
+}
+const productionError = (c, out) => c.json(out, { bad_kind: 400, not_found: 404, too_large: 413, too_many: 409, conflict: 409 }[out.error] ?? 400)
+app.get('/productions', withDb(async (c, db) => {
+  const kind = c.req.query('kind')
+  if (kind != null && !PRODUCTION_KINDS.includes(kind)) return c.json({ error: 'bad_kind' }, 400)
+  return c.json({ productions: await listProductions(db, accountId(c), kind) })
+}))
+app.post('/productions', notBlocked, withDb(async (c, db) => {
+  const { body, error, status } = await productionBody(c)
+  if (error) return c.json({ error }, status)
+  if (!PRODUCTION_KINDS.includes(body.kind)) return c.json({ error: 'bad_kind' }, 400)
+  const out = await createProduction(db, accountId(c), { kind: body.kind, title: body.title, data: body.data })
+  return out.error ? productionError(c, out) : c.json(out, 201)
+}))
+app.get('/productions/:id', withDb(async (c, db) => {
+  const id = c.req.param('id')
+  const production = PRODUCTION_ID.test(id) ? await getProduction(db, accountId(c), id) : null
+  return production ? c.json({ production }) : c.json({ error: 'not_found' }, 404)
+}))
+// `rev` : la version modifiée (entier). Autre version stockée : 409 { error: 'conflict', production } avec la version courante.
+app.patch('/productions/:id', notBlocked, withDb(async (c, db) => {
+  const { body, error, status } = await productionBody(c)
+  if (error) return c.json({ error }, status)
+  if (!Number.isSafeInteger(body.rev)) return c.json({ error: 'bad_request' }, 400)
+  const id = c.req.param('id')
+  if (!PRODUCTION_ID.test(id)) return c.json({ error: 'not_found' }, 404)
+  const out = await updateProduction(db, accountId(c), id, { rev: body.rev, title: body.title, data: body.data })
+  return out.error ? productionError(c, out) : c.json(out)
+}))
+app.delete('/productions/:id', notBlocked, withDb(async (c, db) => {
+  const id = c.req.param('id')
+  return PRODUCTION_ID.test(id) && await deleteProduction(db, accountId(c), id) ? c.json({ ok: true }) : c.json({ error: 'not_found' }, 404)
+}))
 
 // Bibliothèque Yeleen (D1, publique), au format de `public/catalog/yeleen.json` : le site la lit en réglant VITE_CATALOG_URL sur cette adresse.
 app.get('/catalog', withDb(async (c, db) => {

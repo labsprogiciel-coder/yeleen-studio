@@ -1,0 +1,47 @@
+import Icon from '../../lib/icons.jsx'
+import '../../styles/project-kit.css'
+
+const BADGE_ICON = { wave: 'wave', music: 'music', rec: null }
+
+/**
+ * Lecteur d'une unité : cadre 16:9 (largeur pleine) ou 9:16 (`aspect="9:16"`, largeur `width`, `frame="phone"` pour le cadre
+ * de téléphone). Fond : `background` (valeur CSS, ex. le décor du style choisi) ou `image` en couverture ; `children` se pose
+ * en surimpression (composition propre à l'outil). En haut : badge facultatif (`{ icon: 'wave' | 'music' | 'rec', label }`) et
+ * outils Télécharger / Partager (`onDownload`, `onShare` ; `noun` complète leur nom : « Télécharger l'épisode »).
+ * En bas, la légende : surtitre, titre, méta. Pas prête (`ready={false}`) : `emptyText` au centre, sans outils.
+ * Tout ce qui est posé sur l'image reste blanc sur voile sombre, quel que soit le thème.
+ *
+ * <PlayerFrame background={style.stage} eyebrow="Le Grin · Épisode 1 sur 12" title="Mobile Money" meta="5 min 12 · prêt · 2 voix" noun="l’épisode" onDownload={dl} onShare={share} />
+ */
+export default function PlayerFrame({ aspect = '16:9', frame, width, background, image, imageAlt = '', ready = true, emptyText, eyebrow, title, meta, badge, noun = 'la vidéo', onDownload, onShare, onPlay, subtitle, toolsColumn = false, label, children }) {
+  const tall = aspect === '9:16'
+  const style = { background: background || undefined, width: tall ? width ?? 338 : undefined }
+  return (
+    <figure className={`pk-player${tall ? ' tall' : ''}${frame === 'phone' ? ' phone' : ''}`} style={style} aria-label={label ?? title}>
+      {image && <img className="pk-pl-img" src={image} alt={imageAlt} />}
+      {ready && children && <div className="pk-pl-layer">{children}</div>}
+      {!ready && emptyText && <p className="pk-pl-empty">{emptyText}</p>}
+      {ready && badge && (
+        <span className="pk-pl-badge">
+          {badge.icon === 'rec' ? <i className="rec" aria-hidden="true" /> : BADGE_ICON[badge.icon] && <Icon name={BADGE_ICON[badge.icon]} size={14} />}
+          <span>{badge.label}</span>
+        </span>
+      )}
+      {ready && (onDownload || onShare) && (
+        <div className={`pk-pl-tools${toolsColumn ? ' col' : ''}`}>
+          {onDownload && <button type="button" className="pk-pl-tool" aria-label={`Télécharger ${noun}`} title={`Télécharger ${noun}`} onClick={onDownload}><Icon name="download" size={18} /></button>}
+          {onShare && <button type="button" className="pk-pl-tool" aria-label={`Partager ${noun}`} title={`Partager ${noun}`} onClick={onShare}><Icon name="share" size={18} /></button>}
+        </div>
+      )}
+      {ready && onPlay && <button type="button" className="pk-pl-play" aria-label={`Lire ${noun}`} onClick={onPlay}><Icon name="play" size={26} fill="currentColor" /></button>}
+      {ready && subtitle && <p className="pk-pl-sub">{subtitle}</p>}
+      {(eyebrow || title || meta) && (
+        <figcaption className="pk-pl-cap">
+          {eyebrow && <small>{eyebrow}</small>}
+          {title && <b>{title}</b>}
+          {meta && <span>{meta}</span>}
+        </figcaption>
+      )}
+    </figure>
+  )
+}

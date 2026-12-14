@@ -1,0 +1,47 @@
+import { itemLabel, readySummary, statusLabel } from '../../lib/projectKit.js'
+import Section from './Section.jsx'
+import StatusPill from './StatusPill.jsx'
+import '../../styles/chrome.css' // .sr-only
+import '../../styles/project-kit.css'
+
+/**
+ * Liste des unités dans la zone principale, synchronisée avec ItemPicker et le lecteur : boutons `aria-pressed`.
+ * `layout="grid"` : vignettes 16:9 sur `columns` colonnes (6 par défaut), légende « n · titre » et état coloré ;
+ * `layout="list"` : lignes à vignette 9:16 (repère sur la vignette, répété pour les lecteurs d'écran : « A · titre » ;
+ * sous-ligne `sub`, pastille d'état).
+ * Vignette : `thumb` (valeur CSS `background`) quand l'unité est prête, ou `renderThumb(item)` ; sinon le repère en gris.
+ * `more` : case finale « + 24 épisodes à écrire ». `meta` remplace le résumé « 1 prêt sur 12 ».
+ *
+ * <EpisodeGrid title="Épisodes" unit={{ noun: 'épisode' }} items={eps} value={ep} onChange={setEp} />
+ */
+export default function EpisodeGrid({ title, meta, items = [], value, onChange, scheme = 'number', unit = {}, layout = 'grid', columns = 6, more, renderThumb }) {
+  const list = layout === 'list'
+  return (
+    <Section title={title} meta={meta === undefined ? readySummary(items, unit) : meta}>
+      <ul className={`pk-eps${list ? ' list' : ''}`} style={list ? undefined : { '--n': columns }}>
+        {items.map((it, i) => {
+          const badge = it.badge ?? itemLabel(i, scheme)
+          const ready = it.status === 'ready'
+          const custom = ready && renderThumb ? renderThumb(it) : null
+          const st = it.statusLabel ?? statusLabel(it.status, unit)
+          return (
+            <li key={it.id}>
+              <button type="button" className="pk-ep" aria-pressed={it.id === value} onClick={() => onChange?.(it.id)}>
+                <span className={`pk-thumb${ready && it.thumb ? ' pic' : ''}`} style={ready && it.thumb ? { background: it.thumb } : undefined} aria-hidden="true">
+                  {custom ?? ((!ready || !it.thumb || list) && badge)}
+                </span>
+                <span className="pk-ep-cap">
+                  <b title={it.title}>{list ? <><span className="sr-only">{badge} · </span>{it.title}</> : `${badge} · ${it.title}`}</b>
+                  {list && it.sub && <small>{it.sub}</small>}
+                  {!list && <StatusPill status={it.status} label={st} plain />}
+                </span>
+                {list && <StatusPill status={it.status} label={st} />}
+              </button>
+            </li>
+          )
+        })}
+        {more && <li className="pk-more">{more}</li>}
+      </ul>
+    </Section>
+  )
+}

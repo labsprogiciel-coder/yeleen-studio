@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Icon from '../lib/icons.jsx'
 import { IMAGE_MODELS, VIDEO_MODELS, findModel, imageCost, priceLabel, videoCost } from '@studio/catalog'
@@ -77,6 +77,8 @@ const MODES = [
 ]
 // Téléphone et tablette : les deux vues de l'écran (une seule à la fois), choisies sous la barre du projet.
 const PHONE = `(max-width:${PHONE_MAX}px)`
+// Formats de projet (drapeau `projects`) : chargés à l'ouverture seulement, le kit ne pèse rien tant que le drapeau est éteint.
+const PodcastProject = lazy(() => import('../components/project/PodcastProject.jsx'))
 const PVIEWS = [{ id: 'creer', label: 'Créer', pane: 'cx-outils' }, { id: 'creations', label: 'Créations', pane: 'main' }] // `pane` : le panneau montré
 const nextOf = (list, v) => list[(list.indexOf(v) + 1) % list.length]
 
@@ -129,7 +131,10 @@ export default function Cinema() {
     clearTimeout(shieldT.current)
     shieldT.current = setTimeout(() => setShield(false), 500)
   }
-  const showTemplates = () => { setView('templates'); setPview('creations') }
+  // Format de projet ouvert (drapeau `projects`) : il remplace le panneau d'outils et la zone principale (voir cx-body plus bas).
+  const podcastOpen = tool === 'podcast' && features.projects
+  // Les modèles se montrent dans la zone principale : un projet ouvert la cache, il se ferme d'abord (volet « Modèles » sur téléphone).
+  const showTemplates = () => { if (podcastOpen) setTool(null); setView('templates'); setPview('creations') }
   // La barre latérale : « Modèles » ouvre l'onglet Modèles de la zone principale (on y choisit) ; les autres, leur onglet d'outils.
   const railTab = (t) => { if (t === 'recipe') return showTemplates(); openTab(t); setView('creations') }
   const railOn = view === 'templates' || tab === 'recipe' ? 'recipe' : tab
@@ -260,6 +265,12 @@ export default function Cinema() {
   }, [landingKey]) // eslint-disable-line react-hooks/exhaustive-deps
   // Changer d'onglet montre la liste de ses outils.
   const openTab = (t) => { setError(''); setTab(t); setTool(null); setStartTpl(null); setGenTpl(null); setPview('creer') }
+  // « Vidéo » d'un projet : retour à la liste, le focus sur l'entrée du projet (le bouton cliqué a disparu avec le panneau du projet).
+  const backFromProject = () => {
+    const id = tool
+    openTool(null)
+    requestAnimationFrame(() => document.querySelector(`#cx-outils [data-tool="${id}"]`)?.focus({ preventScroll: true }))
+  }
   useEffect(() => { // « Envoyer vers » un modèle : l'image arrive comme photo de départ, même si Cinéma est déjà ouvert
     if (pending?.target !== 'cinema.recipe') return
     const h = take('cinema.recipe')
@@ -659,6 +670,16 @@ export default function Cinema() {
       )}
 
       <div className={`cx-body${phone ? ` is-${pview}` : ''}`} {...(phone ? { id: 'cx-vue', role: 'tabpanel', 'aria-labelledby': `cx-pv-${pview}` } : {})}>
+      {/* Un format de projet (drapeau `projects`) remplace le panneau d'outils et la zone principale : panneau à étapes à gauche, scène
+          à droite (sur téléphone, « Créer » et « Créations »), mêmes identifiants pour le lien d'évitement et le focus des vues.
+          Son état (étape, épisode…) vit tant qu'il est ouvert ; « Vidéo » ramène à la liste. */}
+      {podcastOpen ? (
+        <Suspense fallback={null}>
+          <PodcastProject key={tool} onBack={backFromProject}
+            panel={{ id: 'cx-outils', tabIndex: -1, className: 'cx-project' }}
+            stage={{ as: 'main', id: 'main', tabIndex: -1, className: 'cx-main' }} />
+        </Suspense>
+      ) : (<>
       <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates}>
       {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" onDone={launched} />}
       {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} onDone={launched} />}
@@ -684,6 +705,7 @@ export default function Cinema() {
         onUnpick={() => { setGenTpl(null); setStartTpl(null); setView('templates') }}
         top={runBusy ? <RunStrip jobs={runJobs} onDone={() => setRun(null)} /> : null}
       />
+      </>)}
       </div>
       </div>
     </div>

@@ -19,6 +19,17 @@ export const SERIES = [
     poster: '/originals/vague-poster.webp', thumb: '/originals/vague-thumb.webp', trailer: '/originals/vague-trailer.mp4',
     episodes: [
       { n: 1, title: 'Le Port', src: '/originals/vague-ep1.mp4', thumb: '/originals/vague-thumb.webp', duration: 49 },
+      { n: 2, title: 'La Deuxième Vague', src: '/originals/vague-ep2.mp4', thumb: '/originals/vague-ep2-thumb.webp', duration: 49 },
+    ],
+  },
+  {
+    id: 'reporter-bagni', title: 'Reporter Bagni', status: 'live', tag: 'Comédie',
+    pitch: "Un reporter malchanceux, un micro, et des directs où tout ce qui peut mal tourner tourne mal.",
+    poster: '/originals/bagni-poster.webp', thumb: '/originals/bagni-thumb.webp', trailer: '/originals/bagni-trailer.mp4',
+    episodes: [
+      { n: 1, title: 'Le Direct', src: '/originals/bagni-ep1.mp4', thumb: '/originals/bagni-thumb.webp', duration: 15 },
+      { n: 2, title: 'Le Raz-de-marée', src: '/originals/bagni-ep2.mp4', thumb: '/originals/bagni-ep2-thumb.webp', duration: 15 },
+      { n: 3, title: 'Le Portail', src: '/originals/bagni-ep3.mp4', thumb: '/originals/bagni-ep3-thumb.webp', duration: 15 },
     ],
   },
 ]

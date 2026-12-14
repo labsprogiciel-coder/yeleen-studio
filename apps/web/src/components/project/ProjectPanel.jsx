@@ -1,0 +1,65 @@
+import { useId } from 'react'
+import Icon from '../../lib/icons.jsx'
+import StepTabs from './StepTabs.jsx'
+import PriceButton from './PriceButton.jsx'
+import '../../styles/project-kit.css'
+
+/** Icône de l'outil à gauche du titre : `{ brand: 'youtube' }`, `{ name, bg, ink }` (carré coloré, couleurs de marque de l'outil) ou un nœud React. */
+function ToolIcon({ icon }) {
+  if (!icon) return null
+  if (icon.brand === 'youtube') {
+    return (
+      <span className="pk-ticon brand">
+        <svg width="26" height="18" viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0000" /><path d="M11 6l7 4-7 4z" fill="#fff" /></svg>
+      </span>
+    )
+  }
+  if (icon.name) return <span className="pk-ticon" style={{ background: icon.bg, color: icon.ink }} aria-hidden="true"><Icon name={icon.name} size={16} /></span>
+  return <span className="pk-ticon brand" aria-hidden="true">{icon}</span>
+}
+
+/**
+ * Coque du panneau de création d'un projet : en-tête (retour « ‹ Vidéo », icône, titre), un emplacement facultatif `top`
+ * (bascule de format), les onglets d'étapes, le corps défilant (contenu de l'étape, `children`) et le pied avec l'action
+ * tangerine et son prix en cauris. `tone="accent"` teinte l'en-tête (Série), `neutral` sinon.
+ * `status` : message court au-dessus de l'action (« La génération arrive bientôt. »), dans une zone `role="status"` toujours présente
+ * dès que la prop est passée (chaîne vide : rien d'affiché), pour que les lecteurs d'écran l'annoncent quand il change.
+ * `id` et `tabIndex` passent à l'élément racine (cible d'un lien d'évitement, focus du panneau à l'ouverture).
+ * `aside` : petit élément facultatif en haut à droite de l'en-tête, sur la ligne du retour (état de l'enregistrement).
+ * `backName` : nom accessible du bouton retour (par défaut « Retour aux outils Vidéo » : il contient le libellé visible et dit que
+ * l'on quitte le projet, à la différence de l'entrée « Vidéo » de la barre latérale).
+ *
+ * <ProjectPanel title="Podcast YouTube" icon={{ brand: 'youtube' }} onBack={back}
+ *   steps={steps} step={step} onStep={setStep} stepsLabel="Étapes du podcast"
+ *   cta={{ label: 'Écrire la saison', price: 12, onClick: write }}>
+ *   …sections de l'étape…
+ * </ProjectPanel>
+ */
+export default function ProjectPanel({ title, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
+  const id = useId()
+  const hasTabs = steps.length > 0
+  return (
+    <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={title} id={rootId} tabIndex={tabIndex}>
+      <header className={`pk-head${tone === 'accent' ? ' accent' : ''}`}>
+        {onBack && (
+          <button type="button" className="pk-back" aria-label={backName ?? `Retour aux outils ${backLabel}`} onClick={onBack}>
+            <Icon name="chevL" size={14} />{backLabel}
+          </button>
+        )}
+        <h2><ToolIcon icon={icon} /><span>{title}</span></h2>
+        {aside && <div className="pk-aside">{aside}</div>}
+      </header>
+      {top && <div className="pk-top">{top}</div>}
+      {hasTabs && <StepTabs steps={steps} value={step} onChange={onStep} label={stepsLabel ?? `Étapes : ${title}`} idBase={id} />}
+      <div className="pk-body" id={`${id}-panel`} role={hasTabs ? 'tabpanel' : undefined} aria-labelledby={hasTabs ? `${id}-tab-${step}` : undefined} tabIndex={hasTabs ? 0 : undefined}>
+        {children}
+      </div>
+      {(cta || footer || status !== undefined) && (
+        <div className="pk-foot">
+          {status !== undefined && <p className="pk-status" role="status">{status}</p>}
+          {footer ?? (cta && <PriceButton {...cta} />)}
+        </div>
+      )}
+    </aside>
+  )
+}
