@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import Icon from '../../lib/icons.jsx'
 import '../../styles/project-kit.css'
 
@@ -9,16 +10,26 @@ const BADGE_ICON = { wave: 'wave', music: 'music', rec: null }
  * en surimpression (composition propre à l'outil). En haut : badge facultatif (`{ icon: 'wave' | 'music' | 'rec', label }`) et
  * outils Télécharger / Partager (`onDownload`, `onShare` ; `noun` complète leur nom : « Télécharger l'épisode »).
  * En bas, la légende : surtitre, titre, méta. Pas prête (`ready={false}`) : `emptyText` au centre, sans outils.
+ * `video` : adresse d'une vidéo prête, lue dans le cadre avec les commandes du navigateur (la légende passe alors en haut, pour ne
+ * pas couvrir les commandes, et s'efface pendant la lecture : elle revient en pause et au survol).
  * Tout ce qui est posé sur l'image reste blanc sur voile sombre, quel que soit le thème.
  *
  * <PlayerFrame background={style.stage} eyebrow="Le Grin · Épisode 1 sur 12" title="Mobile Money" meta="5 min 12 · prêt · 2 voix" noun="l’épisode" onDownload={dl} onShare={share} />
  */
-export default function PlayerFrame({ aspect = '16:9', frame, width, background, image, imageAlt = '', ready = true, emptyText, eyebrow, title, meta, badge, noun = 'la vidéo', onDownload, onShare, onPlay, subtitle, toolsColumn = false, label, children }) {
+export default function PlayerFrame({ aspect = '16:9', frame, width, background, image, imageAlt = '', ready = true, emptyText, eyebrow, title, meta, badge, noun = 'la vidéo', onDownload, onShare, onPlay, subtitle, toolsColumn = false, label, video, children }) {
   const tall = aspect === '9:16'
   const style = { background: background || undefined, width: tall ? width ?? 338 : undefined }
+  const playing = ready && Boolean(video)
+  const [running, setRunning] = useState(false) // la vidéo joue : légende et outils effacés (CSS `.is-playing`)
+  useEffect(() => { setRunning(false) }, [video])
   return (
-    <figure className={`pk-player${tall ? ' tall' : ''}${frame === 'phone' ? ' phone' : ''}`} style={style} aria-label={label ?? title}>
+    <figure className={`pk-player${tall ? ' tall' : ''}${frame === 'phone' ? ' phone' : ''}${playing ? ' has-video' : ''}${playing && running ? ' is-playing' : ''}`} style={style} aria-label={label ?? title}>
       {image && <img className="pk-pl-img" src={image} alt={imageAlt} />}
+      {/* Vidéo prête (épisode assemblé) : sans piste de sous-titres pour l'instant, le son vient du modèle vidéo. */}
+      {playing && (
+        <video key={video} className="pk-pl-video" src={video} controls playsInline preload="metadata" aria-label={`Lire ${noun}`}
+          onPlay={() => setRunning(true)} onPause={() => setRunning(false)} onEnded={() => setRunning(false)} />
+      )}
       {ready && children && <div className="pk-pl-layer">{children}</div>}
       {!ready && emptyText && <p className="pk-pl-empty">{emptyText}</p>}
       {ready && badge && (

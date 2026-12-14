@@ -1,0 +1,1565 @@
+import { test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { Account } from '../src/account-do.js'
+import app from '../src/index.js'
+import { createJob } from '../src/createJob.js'
+import { sealWebhook } from '../src/jobs.js'
+import { createProduction } from '../src/productions.js'
+import { SCRIPT_MAX, SYSTEM_DRAMA_SCRIPT, SYSTEM_PODCAST_SCRIPT, cleanScript, clipPrompt, parseScript, scriptInput, splitScript } from '../src/episodes.js'
+import { normalizeDrama, normalizePodcast } from '../src/productions.js'
+import { resetUserCache } from '../src/users.js'
+import { testD1 } from './d1.js'
+
+beforeEach(() => resetUserCache())
+
+/* Fonctions pures ----------------------------------------------------------------------------------------------------------- */
+
+test('splitScript : marqueurs « Partie k » au bon nombre → leurs sections, sinon paragraphes au prorata des durées', () => {
+  const marked = '[Partie 1]\nAwa : Bonjour.\nKoffi : Salut.\n\n[Partie 2]\nAwa : On commence ?'
+  assert.deepEqual(splitScript(marked, [30, 30]), ['Awa : Bonjour.\nKoffi : Salut.', 'Awa : On commence ?'])
+  // Formes tolérées : « Partie 2 : », « ## Partie 2 », casse libre ; texte avant le premier marqueur rattaché à la première partie.
+  assert.deepEqual(splitScript('Intro\n## partie 1\nA\nPartie 2 :\nB', [10, 10]), ['Intro\nA', 'B'])
+  // Mauvais nombre de marqueurs : les marqueurs sont retirés, découpage par paragraphes.
+  const paras = 'Un.\n\nDeux.\n\nTrois.\n\nQuatre.'
+  assert.deepEqual(splitScript(`[Partie 1]\n${paras}`, [30, 30]), ['Un.\n\nDeux.', 'Trois.\n\nQuatre.'])
+  // Au prorata : 45 s puis 15 s → trois quarts du texte dans la première partie.
+  assert.deepEqual(splitScript('A a a.\n\nB b b.\n\nC c c.\n\nD d d.', [45, 15]), ['A a a.\n\nB b b.\n\nC c c.', 'D d d.'])
+  // Pas assez de paragraphes : phrases, puis mots ; jamais de partie vide.
+  assert.deepEqual(splitScript('Bonjour. Ça va ? Oui.', [10, 10, 10]), ['Bonjour.', 'Ça va ?', 'Oui.'])
+  assert.deepEqual(splitScript('un deux', [5, 5]), ['un', 'deux'])
+  assert.equal(splitScript('un', [5, 5]), null)
+  assert.equal(splitScript('   ', [5]), null)
+  for (const n of [1, 2, 4, 7]) {
+    const text = Array.from({ length: 23 }, (_, i) => `Réplique ${i + 1}.`).join('\n\n')
+    const parts = splitScript(text, Array.from({ length: n }, () => 43))
+    assert.equal(parts.length, n)
+    assert.ok(parts.every(Boolean))
+    assert.equal(parts.join('\n\n'), text) // contigus, dans l'ordre, rien de perdu
+  }
+})
+
+test('clipPrompt : contexte commun redit à chaque clip, partie i sur n, suite directe, sans « @ » ni caractère de contrôle', () => {
+  const podcast = { kind: 'podcast', title: 'Le Grin', data: normalizePodcast({ studio: 'maquis', format: { ratio: '9:16' }, hosts: [{ name: 'Awa', voice: 'chaleureuse' }, { name: 'Koffi' }] }) }
+  const p = clipPrompt({ production: podcast, ep: { title: 'Le prix @du riz' }, epNumber: 3, index: 1, count: 4, secs: 45, text: 'Awa : Bonjour\u0007 @Koffi.\n\nKoffi : Salut.' })
+  assert.match(p, /^« Le Grin », épisode 3 « Le prix du riz » — partie 2 sur 4\.\n/)
+  assert.match(p, /vertical \(9:16\)/)
+  assert.match(p, /maquis le soir/)
+  assert.match(p, /Awa \(voix chaleureuse\) et Koffi/)
+  assert.match(p, /une seule prise continue de 45 secondes/)
+  assert.match(p, /Suite directe de la partie précédente/)
+  assert.match(p, /Script :\nAwa : Bonjour Koffi\.\n\nKoffi : Salut\.$/)
+  assert.ok(!p.includes('@') && !/\u0007/.test(p))
+  const drama = { kind: 'drama', title: 'Feu Ami', data: normalizeDrama({ format: { ratio: '16:9' }, cast: [{ name: 'Awa', role: 'la mariée' }], sets: [{ name: 'Mairie', desc: 'salle des mariages' }] }) }
+  const d = clipPrompt({ production: drama, ep: { title: '' }, epNumber: 1, index: 0, count: 1, secs: 30, text: 'Awa : Non !' })
+  assert.match(d, /^« Feu Ami », épisode 1\.\n/)
+  assert.match(d, /horizontal \(16:9\)/)
+  assert.match(d, /Personnages : Awa \(la mariée\)\./)
+  assert.match(d, /Décors : Mairie \(salle des mariages\)\./)
+  assert.ok(!d.includes('Suite directe'))
+})
+
+test('scriptInput et parseScript : parties et longueurs demandées, refus, JSON entouré, réponse coupée, borne de 6 000', () => {
+  const drama = { kind: 'drama', title: 'Feu Ami', data: normalizeDrama({ concept: 'Un mariage qui tourne mal.', cast: [{ name: 'Awa', role: 'la mariée' }] }) }
+  const i = scriptInput(drama, { title: 'Le secret', summary: 'Awa découvre tout.' }, 2, [30, 30], 'modele/test')
+  assert.equal(i.model, 'modele/test')
+  assert.equal(i.system_prompt, SYSTEM_DRAMA_SCRIPT)
+  assert.match(i.prompt, /Épisode 2 : « Le secret »\. Awa découvre tout\./)
+  assert.match(i.prompt, /en 2 parties \(partie 1 : 30 s, environ 330 caractères ; partie 2 : 30 s, environ 330 caractères\)/)
+  assert.match(i.prompt, /Personnages : Awa \(la mariée\)\./)
+  const podcast = { kind: 'podcast', title: 'Le Grin', data: normalizePodcast({ concept: 'Deux amis.', hosts: [{ name: 'Awa' }, { name: 'Koffi' }] }) }
+  const pi = scriptInput(podcast, { title: 'Le riz', summary: '' }, 1, [45, 45, 45, 45], 'm')
+  assert.equal(pi.system_prompt, SYSTEM_PODCAST_SCRIPT)
+  assert.match(pi.prompt, /environ 585 caractères/)
+  assert.match(pi.prompt, /Animateurs : Awa et Koffi\./)
+  for (const sys of [SYSTEM_DRAMA_SCRIPT, SYSTEM_PODCAST_SCRIPT]) {
+    assert.match(sys, /"refus"/)
+    assert.match(sys, /"parties"/)
+    assert.match(sys, /personnes réelles/)
+  }
+
+  assert.deepEqual(parseScript('Voici : {"refus": "", "parties": ["Awa : Bonjour.", "Koffi : @Salut."]} fin', { n: 2 }), { script: '[Partie 1]\nAwa : Bonjour.\n\n[Partie 2]\nKoffi : Salut.' })
+  assert.deepEqual(parseScript(JSON.stringify({ parties: ['A', 'B', 'C'] }), { n: 2 }), { script: 'A\n\nB\n\nC' }) // pas le bon nombre : sans marqueurs
+  assert.deepEqual(parseScript(JSON.stringify({ refus: 'Personne réelle.', parties: [] }), { n: 2 }), { refused: 'Personne réelle.' })
+  assert.equal(parseScript('{"parties": ["A"', { n: 1 }), null)
+  assert.equal(parseScript(JSON.stringify({ parties: ['A'] }), { n: 1, partial: true }), null)
+  assert.equal(parseScript(JSON.stringify({ parties: [] }), { n: 1 }), null)
+  const long = parseScript(JSON.stringify({ parties: [Array.from({ length: 400 }, (_, k) => `Awa : réplique numéro ${k}.`).join('\n')] }), { n: 1 })
+  assert.ok([...long.script].length <= SCRIPT_MAX)
+  assert.match(long.script, /\.$/) // coupé à une fin de ligne
+  assert.equal(cleanScript('a\r\nb\u0000\tc'), 'a\nb\tc')
+})
+
+test('migration 0016 : se rejoue sans erreur', () => {
+  const db = testD1()
+  db.exec(readFileSync(new URL('../migrations/0016_episodes.sql', import.meta.url), 'utf8'))
+  assert.ok(db.raw.prepare("SELECT name FROM sqlite_master WHERE name = 'episode_parts'").get())
+})
+
+/* Réservation groupée (Durable Object) -------------------------------------------------------------------------------------- */
+
+/**
+ * Les requêtes au Durable Object, une à la fois : le « portail d'entrée » de Cloudflare ne livre pas d'autre requête pendant ses
+ * accès au stockage, ce que le faux stockage (promesses) ne fait pas tout seul.
+ */
+function gated(acc) {
+  let queue = Promise.resolve()
+  return (request) => {
+    const run = queue.then(() => acc.fetch(request))
+    queue = run.catch(() => {})
+    return run
+  }
+}
+
+function account() {
+  const store = new Map()
+  const storage = { get: async (k) => structuredClone(store.get(k)), put: async (k, v) => { store.set(k, structuredClone(v)) } }
+  const a = gated(new Account({ storage }, { ENV: 'dev' })) // 240 offerts
+  const call = async (path, body) => {
+    const res = await a(new Request(`https://account${path}`, { method: 'POST', body: JSON.stringify(body ?? {}) }))
+    return { status: res.status, ...(await res.json()) }
+  }
+  return { call, store }
+}
+const epJob = (id, cost) => ({ id, kind: 'video', modelId: 'happy-wan', provider: 'fal', cost, status: 'IN_QUEUE', submitting: true, createdAt: Date.now(), episode: { production: 'p', ep: 'ep1', run: 'r', slot: id } })
+
+test('/job/reserve-many : tout ou rien (solde, places), rejouée → les mêmes générations, sans second débit', async () => {
+  const t = account()
+  const items = (n, cost, tag = 'a') => Array.from({ length: n }, (_, i) => ({ key: `ep.${tag}.p${i}.a1`, job: epJob(`${tag}${i}`, cost) }))
+  // Solde trop bas pour le devis entier (`need`, fusions comprises) : rien n'est débité ni écrit.
+  let r = await t.call('/job/reserve-many', { items: items(2, 100), max: 30, need: 240.4 })
+  assert.equal(r.status, 402)
+  assert.equal(r.error, 'insufficient')
+  assert.equal(r.missing, 0.4)
+  assert.equal((await t.call('/balance')).balance, 240)
+  assert.equal(await t.store.get('job:a0'), undefined)
+  // Somme des clips au-dessus du solde : idem.
+  assert.equal((await t.call('/job/reserve-many', { items: items(3, 100), max: 30, need: 0 })).status, 402)
+  // Trop de clips d'épisode actifs : 429, rien d'écrit.
+  assert.equal((await t.call('/job/reserve-many', { items: items(3, 1), max: 2 })).status, 429)
+  // Mal formée : 400.
+  assert.equal((await t.call('/job/reserve-many', { items: [{ key: 'ep.x.p0.a1', job: { ...epJob('x', 1), episode: undefined } }], max: 30 })).error, 'invalid_items')
+  assert.equal((await t.call('/job/reserve-many', { items: [], max: 30 })).error, 'invalid_items')
+  // Accepté : un débit par clip.
+  r = await t.call('/job/reserve-many', { items: items(2, 54), max: 30, need: 108.4 })
+  assert.equal(r.ok, true)
+  assert.equal(r.balance, 132)
+  assert.equal((await t.store.get('job:a1')).cost, 54)
+  // Rejouée : les générations existantes, aucun débit.
+  r = await t.call('/job/reserve-many', { items: items(2, 54), max: 30, need: 108.4 })
+  assert.equal(r.existing, true)
+  assert.deepEqual(r.jobs.map((j) => j.id), ['a0', 'a1'])
+  assert.equal((await t.call('/balance')).balance, 132)
+  // Les clips d'épisode ne prennent pas les places des générations ordinaires (et inversement).
+  const plain = { id: 'n1', kind: 'image', cost: 1, status: 'IN_QUEUE', submitting: true, createdAt: Date.now() }
+  assert.equal((await t.call('/job/reserve', { key: null, max: 1, job: plain })).ok, true)
+  assert.equal((await t.call('/job/reserve', { key: null, max: 1, job: { ...plain, id: 'n2' } })).status, 429)
+  assert.equal((await t.call('/job/reserve-many', { items: items(1, 1, 'b'), max: 3 })).ok, true)
+  assert.equal((await t.call('/job/reserve-many', { items: items(1, 1, 'c'), max: 3 })).status, 429) // 2 + 1 + 1 > 3
+})
+
+test('/job/reserve-many : deux réservations simultanées ne débitent jamais plus que le solde', async () => {
+  const t = account()
+  const one = (tag) => ({ items: [0, 1].map((i) => ({ key: `ep.${tag}.p${i}.a1`, job: epJob(`${tag}${i}`, 60) })), max: 30, need: 120 })
+  const [a, b] = await Promise.all([t.call('/job/reserve-many', one('x')), t.call('/job/reserve-many', one('y'))])
+  assert.deepEqual([a.status, b.status].sort(), [200, 200]) // 240 = 2 × 120
+  const c = await t.call('/job/reserve-many', one('z'))
+  assert.equal(c.status, 402)
+  assert.equal((await t.call('/balance')).balance, 0)
+})
+
+test('createJob strict : une clé de demande interne non conforme est une erreur, jamais une demande sans dédoublonnage', async () => {
+  const urls = ['http://api/files/outputs/demo/a/0.mp4', 'http://api/files/outputs/demo/b/0.mp4']
+  const ctx = { env: { FAL_KEY: 'test' }, uid: 'demo', origin: 'http://api', admin: false, acct: async () => assert.fail('aucune réservation'), read: async () => null, waitUntil: () => {} }
+  await assert.rejects(createJob(ctx, { kind: 'tool', modelId: 'video-project-editor', inputs: { videos: urls }, requestId: 'clé invalide !' }, { trusted: urls, strict: true }), /non conforme/)
+  await assert.rejects(createJob(ctx, { kind: 'tool', modelId: 'video-project-editor', inputs: { videos: urls } }, { trusted: urls, strict: true }), /non conforme/)
+})
+
+/* Routes -------------------------------------------------------------------------------------------------------------------- */
+
+const SEASON = [{ id: 'ep1', title: 'Le secret', summary: 'Awa découvre le secret de son fiancé.' }, { id: 'ep2', title: 'La fuite', summary: 'Awa quitte la mairie.' }]
+const SCRIPT = '(Mairie, matin.) Awa : Je ne peux pas.\nKoffi : Pourquoi ?\n\n(Dehors.) Awa : Tu sais pourquoi.\nKoffi : Attends !'
+
+/**
+ * L'API en local (compte `demo`) : vrai Account (mémoire), vraie D1 (SQLite), faux R2 et faux fal (file : envoi, état, résultat ;
+ * appel direct pour le script). `fal.reqs` : les demandes reçues (état réglable), `fal.runs` : les appels directs.
+ */
+function setup(vars = {}, { files = true, alarm = false } = {}) {
+  const db = testD1()
+  const store = new Map()
+  const storage = { get: async (k) => structuredClone(store.get(k)), put: async (k, v) => { store.set(k, structuredClone(v)) } }
+  // `alarm` : le Durable Object a l'environnement complet (fal, R2, D1), pour que son réveil (`account.alarm()`) suive les générations.
+  const doEnv = { ENV: 'dev' }
+  const account = new Account({ storage }, doEnv)
+  const acc = { fetch: gated(account) }
+  const objects = new Map()
+  const bucket = {
+    failPut: null,
+    put: async (k, body) => { if (bucket.failPut?.(k)) throw new Error('R2 indisponible'); objects.set(k, await new Response(body).arrayBuffer()) },
+    get: async (k) => (objects.has(k) ? { body: new Response(objects.get(k)).body, httpMetadata: { contentType: 'video/mp4' } } : null),
+    head: async (k) => (objects.has(k) ? { key: k, size: objects.get(k).byteLength } : null),
+    delete: async (k) => { objects.delete(k) },
+  }
+  const env = {
+    FAL_KEY: 'test', ENV: 'dev', ALLOWED_ORIGINS: 'http://localhost:5174', DB: db, WEBHOOK_SECRET: 'whsec', ...(files ? { FILES: bucket } : {}), ...vars,
+    ACCOUNT: { idFromName: (n) => n, get: () => ({ fetch: (url, init) => acc.fetch(new Request(url, init)) }) },
+  }
+  if (alarm) Object.assign(doEnv, env)
+  const fal = { n: 0, reqs: new Map(), runs: [], script: () => ({ output: JSON.stringify({ refus: '', parties: ['Awa : Je ne peux pas.', 'Koffi : Attends !'] }) }), submitFails: () => false }
+  const real = globalThis.fetch
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url)
+    if (u.startsWith('https://fal.run/')) { fal.runs.push(JSON.parse(init.body)); return Response.json(await fal.script()) }
+    if (u.startsWith('https://fal.media/')) return new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'video/mp4', 'content-length': '3' } })
+    const m = u.match(/^https:\/\/queue\.fal\.run\/x\/requests\/(r\d+)(\/status|\/cancel)?/)
+    if (m) {
+      const r = fal.reqs.get(m[1])
+      if (m[2] === '/cancel') { r.status = 'CANCELED'; return Response.json({ status: 'CANCELLATION_REQUESTED' }) }
+      if (m[2] === '/status') return Response.json({ status: r.status === 'FAILED' ? 'COMPLETED' : r.status === 'CANCELED' ? 'IN_QUEUE' : r.status })
+      if (r.status === 'FAILED') return Response.json({ detail: r.detail ?? 'refusé' }, { status: 422 })
+      return Response.json({ video: { url: `https://fal.media/${m[1]}.mp4`, content_type: 'video/mp4' } })
+    }
+    if (u.startsWith('https://queue.fal.run/') && init.method === 'POST') {
+      const endpoint = u.slice('https://queue.fal.run/'.length).split('?')[0]
+      if (fal.submitFails(endpoint, JSON.parse(init.body))) return Response.json({ detail: 'panne' }, { status: 500 })
+      const rid = `r${++fal.n}`
+      fal.reqs.set(rid, { endpoint, input: JSON.parse(init.body), status: 'IN_QUEUE', webhook: new URL(u).searchParams.get('fal_webhook') })
+      const base = `https://queue.fal.run/x/requests/${rid}`
+      return Response.json({ request_id: rid, status_url: `${base}/status`, response_url: base, cancel_url: `${base}/cancel` })
+    }
+    throw new Error(`appel inattendu : ${u}`)
+  }
+  const req = async (path, init) => {
+    const res = await app.fetch(new Request(`http://api${path}`, init), env)
+    return { status: res.status, body: await res.json() }
+  }
+  const json = (method, body) => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const acct = async (path, body) => (await acc.fetch(new Request(`https://account${path}`, { method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'x-account': 'demo' } }))).json()
+  const getJob = (id) => acc.fetch(new Request(`https://account/job/get?id=${id}`, { headers: { 'x-account': 'demo' } })).then((r) => r.json())
+  const drama = async (data = {}, owner = 'demo') => (await createProduction(db, owner, { kind: 'drama', title: 'Feu Ami', data: { concept: 'Un mariage qui tourne mal à Abidjan, entre secrets et trahisons.', format: { episodes: 6, seconds: 60 }, cast: [{ name: 'Awa', role: 'la mariée' }], sets: [{ name: 'Mairie', desc: 'salle des mariages' }], season: SEASON, ...data } })).production.id
+  const podcast = async (data = {}) => (await createProduction(db, 'demo', { kind: 'podcast', title: 'Le Grin', data: { concept: 'Deux amis commentent la vie à Abidjan.', format: { episodes: 6, minutes: 3 }, season: SEASON, ...data } })).production.id
+  const hook = async (jobId) => {
+    const k = await sealWebhook('whsec', 'demo', jobId)
+    return (await app.fetch(new Request(`http://api/webhooks/fal?k=${encodeURIComponent(k)}`, { method: 'POST', body: '{}' }), env)).status
+  }
+  /**
+   * La génération `jobId` se termine chez fal (`COMPLETED`, ou `FAILED` : résultat refusé, avec `detail` : « content_policy_violation »
+   * pour un refus du contenu), puis fal appelle le webhook.
+   */
+  const finish = async (jobId, status = 'COMPLETED', detail) => {
+    const job = await getJob(jobId)
+    Object.assign(fal.reqs.get(job.requestId), { status, ...(detail ? { detail } : {}) })
+    return hook(jobId)
+  }
+  const episodes = (id) => req(`/productions/${id}/episodes`)
+  const episode = async (id, ep = 'ep1') => (await episodes(id)).body.episodes.find((e) => e.id === ep)
+  const generate = (id, body, ep = 'ep1') => req(`/productions/${id}/episodes/${ep}`, json('POST', body))
+  const setScript = (id, script, ep = 'ep1') => req(`/productions/${id}/episodes/${ep}/script`, json('PUT', { script }))
+  const balance = async () => (await acct('/balance')).balance
+  const stalePoll = () => db.raw.prepare('UPDATE episodes SET polled_at = 0').run()
+  const merges = () => [...fal.reqs.values()].filter((r) => r.endpoint === 'fal-ai/ffmpeg-api/merge-videos')
+  const clips = () => [...fal.reqs.values()].filter((r) => r.endpoint.startsWith('alibaba/happy-wan'))
+  return { db, env, account, fal, objects, bucket, store, req, json, acct, getJob, drama, podcast, hook, finish, episodes, episode, generate, setScript, balance, stalePoll, merges, clips, restore: () => { globalThis.fetch = real } }
+}
+const GO = { requestId: 'go-000001', model: 'happy-wan', resolution: '480p', expectedCost: 108.4 }
+
+test('GET épisodes : modèles (Happy Wan d’abord), devis par résolution, plafonds, durée autorisée ; 404 pour un autre compte', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    const r = await t.episodes(id)
+    assert.equal(r.status, 200)
+    const b = r.body
+    assert.deepEqual(b.episodes, [])
+    assert.equal(b.seconds, 60)
+    assert.deepEqual(b.allowed, [30, 45, 60, 90])
+    assert.equal(b.durationAllowed, true)
+    assert.equal(b.defaultModel, 'happy-wan')
+    assert.equal(b.models[0].id, 'happy-wan')
+    assert.deepEqual(b.models[0].clip, { min: 2, max: 45 })
+    assert.equal(b.models[0].available, true)
+    assert.equal(b.models[0].defaultResolution, '720p') // série courte : 720p
+    assert.deepEqual(b.quotes['happy-wan']['480p'], { cost: 108.4, parts: 2, merges: 1, ok: true })
+    assert.deepEqual(b.quotes['happy-wan']['720p'], { cost: 216.2, parts: 2, merges: 1, ok: true })
+    // Seedance passe par Runware : sans clé, indisponible (devis donné, mais refusé).
+    assert.equal(b.models.find((m) => m.id === 'seedance-2-5').available, false)
+    assert.equal(b.quotes['seedance-2-5']['720p'].error, 'provider_unavailable')
+    assert.deepEqual(b.limits, { cost: 1100, parts: 30, clip: 600, script: 6000 })
+    assert.equal(b.storage, true)
+    const other = await t.drama({}, 'quelquun')
+    assert.equal((await t.episodes(other)).status, 404)
+    // Plafond d'un épisode abaissé : devis refusé.
+    const low = setup({ MAX_EPISODE_COST: '100' })
+    try {
+      const pid = await low.drama()
+      assert.deepEqual((await low.episodes(pid)).body.quotes['happy-wan']['480p'], { cost: 108.4, parts: 2, merges: 1, ok: false, error: 'too_expensive' })
+    } finally { low.restore(); t.restore() }
+    // Podcast de 10 minutes : durée non proposée.
+    const p = setup()
+    try {
+      const pid = await p.podcast({ format: { episodes: 6, minutes: 10 } })
+      const pb = (await p.episodes(pid)).body
+      assert.equal(pb.durationAllowed, false)
+      assert.equal(pb.quotes['happy-wan']['480p'].error, 'duration_not_allowed')
+      assert.equal(pb.models[0].defaultResolution, '480p') // podcast : 480p
+    } finally { p.restore() }
+  } finally { t.restore() }
+})
+
+test('PUT script : enregistré, relu par GET ; trop long, épisode inconnu, corps invalide refusés', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    const r = await t.setScript(id, `${SCRIPT}\r\n`)
+    assert.equal(r.status, 200)
+    assert.equal(r.body.episode.script, `${SCRIPT}\n`)
+    assert.equal(r.body.episode.status, 'idle')
+    assert.equal((await t.episode(id)).script, `${SCRIPT}\n`)
+    assert.deepEqual((await t.setScript(id, 'x'.repeat(6001))).body, { error: 'script_too_long', max: 6000 })
+    assert.equal((await t.setScript(id, 'é'.repeat(6000))).status, 200) // compté en caractères, pas en octets
+    assert.equal((await t.setScript(id, 'a', 'ep9')).status, 404)
+    assert.equal((await t.req(`/productions/${id}/episodes/ep1/script`, t.json('PUT', { script: 3 }))).status, 400)
+    assert.equal((await t.setScript('inconnue', 'a')).status, 404)
+  } finally { t.restore() }
+})
+
+test('POST script (IA) : gratuit, parties marquées et enregistrées, refus 422, modération, quota', async () => {
+  const t = setup({ MAX_SCRIPT_PER_DAY: '2' })
+  try {
+    const id = await t.drama()
+    const start = await t.balance()
+    let r = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', {}))
+    assert.equal(r.status, 200)
+    assert.equal(r.body.script, '[Partie 1]\nAwa : Je ne peux pas.\n\n[Partie 2]\nKoffi : Attends !')
+    assert.equal(r.body.episode.script, r.body.script)
+    assert.equal(r.body.remaining, 1)
+    assert.equal(await t.balance(), start)
+    assert.equal(t.fal.runs.length, 1)
+    assert.match(t.fal.runs[0].prompt, /Épisode 1 : « Le secret »/)
+    assert.match(t.fal.runs[0].prompt, /en 2 parties/) // Happy Wan : 2 clips de 30 s
+    // Refus du modèle : 422 refused { reason }, rien d'enregistré.
+    t.fal.script = () => ({ output: JSON.stringify({ refus: 'Personne réelle.', parties: [] }) })
+    r = await t.req(`/productions/${id}/episodes/ep2/script`, t.json('POST', {}))
+    assert.deepEqual(r.body, { reason: 'Personne réelle.', error: 'refused' })
+    assert.equal(r.status, 422)
+    assert.equal(await t.episode(id, 'ep2'), undefined)
+    // Sortie bloquée : 422 moderation.
+    t.fal.script = () => ({ output: JSON.stringify({ parties: ['nsfw'] }) })
+    assert.deepEqual((await t.req(`/productions/${id}/episodes/ep2/script`, t.json('POST', {}))).body, { error: 'moderation' })
+    // Réponse illisible : 502 provider.
+    t.fal.script = () => ({ output: 'pas de JSON' })
+    assert.equal((await t.req(`/productions/${id}/episodes/ep2/script`, t.json('POST', {}))).status, 502)
+    // Entrée bloquée : refusée avant le quota et avant fal.
+    const runs = t.fal.runs.length
+    const bad = await t.drama({ season: [{ id: 'ep1', title: 'nsfw', summary: '' }] })
+    assert.equal((await t.req(`/productions/${bad}/episodes/ep1/script`, t.json('POST', {}))).status, 422)
+    assert.equal(t.fal.runs.length, runs)
+    // Quota du jour : 2 écritures réussies au plus.
+    t.fal.script = () => ({ output: JSON.stringify({ parties: ['A', 'B'] }) })
+    assert.equal((await t.req(`/productions/${id}/episodes/ep2/script`, t.json('POST', {}))).status, 200)
+    assert.equal((await t.req(`/productions/${id}/episodes/ep2/script`, t.json('POST', {}))).body.error, 'daily_limit')
+    assert.equal((await t.req(`/productions/${id}/episodes/ep9/script`, t.json('POST', {}))).status, 404)
+  } finally { t.restore() }
+})
+
+test('POST épisode : contrôles avant tout débit (clé, script vide, modèle, résolution, durée, plafonds, prix, stockage)', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    const no = async (body, status, error, extra = {}) => {
+      const r = await t.generate(id, { ...GO, ...body })
+      assert.equal(r.status, status, JSON.stringify(r.body))
+      assert.equal(r.body.error, error)
+      for (const [k, v] of Object.entries(extra)) assert.deepEqual(r.body[k], v)
+      return r
+    }
+    await no({ requestId: 'court' }, 400, 'invalid_request_id')
+    await no({}, 400, 'empty_script')
+    await t.setScript(id, '   \n ')
+    await no({}, 400, 'empty_script')
+    await t.setScript(id, 'Bonjour')
+    await no({}, 400, 'script_too_short', { parts: 2 })
+    await t.setScript(id, SCRIPT)
+    await no({ model: 'nano-banana-pro' }, 400, 'unknown_model')
+    await no({ model: 'seedance-2-5' }, 503, 'provider_unavailable')
+    await no({ resolution: '1080p' }, 400, 'unsupported_resolution', { resolutions: ['480p', '720p'] })
+    await no({ expectedCost: 100 }, 409, 'price_changed', { cost: 108.4 })
+    await no({ expectedCost: undefined }, 409, 'price_changed')
+    assert.equal(await t.balance(), 240)
+    assert.equal(t.fal.reqs.size, 0)
+    assert.equal((await t.generate('inconnue', GO)).status, 404)
+    assert.equal((await t.generate(id, GO, 'ep9')).status, 404)
+  } finally { t.restore() }
+  for (const [vars, opts, error, status] of [[{ MAX_EPISODE_COST: '100' }, {}, 'too_expensive', 400], [{ MAX_EPISODE_PARTS: '1' }, {}, 'too_many_parts', 400], [{}, { files: false }, 'storage_unavailable', 503], [{ MAX_JOB_COST: '50' }, {}, 'clip_too_expensive', 400]]) {
+    const u = setup(vars, opts)
+    try {
+      const id = await u.drama()
+      await u.setScript(id, SCRIPT)
+      const r = await u.generate(id, GO)
+      assert.equal(r.status, status, `${error} ${JSON.stringify(r.body)}`)
+      assert.equal(r.body.error, error)
+      assert.equal(await u.balance(), 240)
+      assert.equal(u.fal.reqs.size, 0)
+    } finally { u.restore() }
+  }
+  const p = setup()
+  try {
+    const id = await p.podcast({ format: { episodes: 6, minutes: 10 } })
+    await p.setScript(id, SCRIPT)
+    const r = await p.generate(id, GO)
+    assert.equal(r.status, 400)
+    assert.deepEqual(r.body, { error: 'duration_not_allowed', allowed: [180, 300] })
+    const blocked = await p.drama({ season: [{ id: 'ep1', title: 'nsfw', summary: '' }] })
+    await p.setScript(blocked, SCRIPT)
+    assert.equal((await p.generate(blocked, GO)).status, 422)
+  } finally { p.restore() }
+})
+
+test('POST épisode : solde insuffisant → 402 { missing }, rien de débité, épisode intact, même clé rejouable après recharge', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const r = await t.generate(id, { ...GO, resolution: '720p', expectedCost: 216.2, requestId: 'go-cher-01' })
+    assert.equal(r.status, 202, JSON.stringify(r.body)) // 216,2 ≤ 240
+    const id2 = await t.drama()
+    await t.setScript(id2, SCRIPT)
+    const before = await t.balance()
+    const no = await t.generate(id2, { ...GO, requestId: 'go-second-1' })
+    assert.equal(no.status, 402)
+    assert.equal(no.body.error, 'insufficient')
+    assert.equal(no.body.missing, Math.round((108.4 - before) * 10) / 10)
+    assert.equal(await t.balance(), before)
+    assert.equal(t.clips().length, 2)
+    const ep = await t.episode(id2)
+    assert.equal(ep.status, 'idle')
+    assert.equal(ep.run, null)
+    assert.equal(t.db.raw.prepare('SELECT COUNT(*) AS n FROM episode_parts WHERE production_id = ?').get(id2).n, 0)
+    await t.acct('/credit', { paymentId: 'pay-1', amount: 200 })
+    const ok = await t.generate(id2, { ...GO, requestId: 'go-second-1' })
+    assert.equal(ok.status, 202)
+    assert.equal(t.clips().length, 4)
+  } finally { t.restore() }
+})
+
+test('génération complète : clips réservés ensemble et envoyés, webhook → fusion → vidéo dans R2 ; même demande rejouée sans débit', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const r = await t.generate(id, GO)
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(r.body.cost, 108.4)
+    assert.equal(r.body.balance, 131.6) // les deux clips et la fusion (0,4), réservés ensemble ; la fusion prend sa réservation à son lancement
+    assert.equal(r.body.mode, 'fresh')
+    const ep = r.body.episode
+    assert.equal(ep.status, 'busy')
+    assert.deepEqual(ep.run, { id: ep.run.id, model: 'happy-wan', resolution: '480p', ratio: '9:16', seconds: 60 })
+    assert.deepEqual(ep.parts.map((p) => [p.index, p.status, p.secs]), [[0, 'queued', 30], [1, 'queued', 30]])
+    assert.deepEqual(ep.merges.map((m) => m.status), ['waiting'])
+    // Ce qui part chez fal : texte vers vidéo, durée, résolution, format, son ; contexte commun + partie du script.
+    // Envoyés ensemble (dans un ordre quelconque) : rangés par partie.
+    const sent = t.clips().sort((a, b) => /partie 1 sur/.test(b.input.prompt) - /partie 1 sur/.test(a.input.prompt))
+    assert.equal(sent.length, 2)
+    assert.equal(sent[0].endpoint, 'alibaba/happy-wan/text-to-video')
+    assert.ok(sent[0].webhook)
+    assert.match(sent[0].input.prompt, /« Feu Ami », épisode 1 « Le secret » — partie 1 sur 2/)
+    assert.match(sent[0].input.prompt, /Awa : Je ne peux pas\./)
+    assert.ok(!sent[0].input.prompt.includes('Tu sais pourquoi'))
+    assert.match(sent[1].input.prompt, /Suite directe/)
+    assert.match(sent[1].input.prompt, /Tu sais pourquoi/)
+    // Clés de demande : ep.<exécution>.p<i>.a1 ; générations marquées `episode`.
+    const j0 = await t.getJob(ep.parts[0].jobId)
+    assert.deepEqual(j0.episode, { production: id, ep: 'ep1', run: ep.run.id, slot: 'p0' })
+    assert.equal(j0.cost, 54)
+    // Même demande rejouée : la même exécution, rien de plus.
+    const again = await t.generate(id, GO)
+    assert.equal(again.status, 202)
+    assert.equal(again.body.replay, true)
+    assert.equal(again.body.episode.run.id, ep.run.id)
+    assert.equal(t.clips().length, 2)
+    assert.equal(await t.balance(), 131.6)
+    // Autre demande pendant l'exécution : 409 running ; suppression de la production : 409.
+    assert.equal((await t.generate(id, { ...GO, requestId: 'go-autre-01' })).body.error, 'running')
+    assert.equal((await t.req(`/productions/${id}`, { method: 'DELETE' })).status, 409)
+    // Premier clip terminé : rien à fusionner encore.
+    assert.equal(await t.finish(ep.parts[0].jobId), 200)
+    assert.equal(t.merges().length, 0)
+    // Second : la fusion part (entrées : les deux clips copiés dans R2, dans l'ordre).
+    await t.finish(ep.parts[1].jobId)
+    assert.equal(t.merges().length, 1)
+    const m = t.merges()[0]
+    assert.deepEqual(m.input.video_urls, [0, 1].map((i) => `http://api/files/outputs/demo/${ep.parts[i].jobId}/0.mp4`))
+    assert.equal(await t.balance(), 131.6) // la fusion a pris sa réservation : aucun nouveau débit
+    let now = await t.episode(id)
+    assert.equal(now.status, 'assembling')
+    assert.equal(now.merges[0].status, 'queued')
+    const mj = await t.getJob(now.merges[0].jobId)
+    assert.equal(mj.requestId.length > 0, true)
+    assert.equal(mj.prompt, 'Feu Ami · Épisode 1') // nom dans Créations
+    assert.equal(mj.episode.slot, 'm0')
+    // Fusion terminée : vidéo copiée dans R2, épisode prêt.
+    await t.finish(now.merges[0].jobId)
+    now = await t.episode(id)
+    assert.equal(now.status, 'ready')
+    assert.equal(now.video.url, `http://api/files/outputs/demo/${now.video.jobId}/0.mp4`)
+    assert.ok(t.objects.has(now.video.key))
+    assert.equal(now.cost, 108.4)
+    assert.equal(now.stale, false)
+    // Prête : relancer demande `fresh` ; la production se supprime, avec ses épisodes.
+    assert.equal((await t.generate(id, { ...GO, requestId: 'go-encore-1' })).body.error, 'already_ready')
+    assert.equal((await t.req(`/productions/${id}`, { method: 'DELETE' })).status, 200)
+    assert.equal(t.db.raw.prepare('SELECT COUNT(*) AS n FROM episodes').get().n, 0)
+    assert.equal(t.db.raw.prepare('SELECT COUNT(*) AS n FROM episode_parts').get().n, 0)
+  } finally { t.restore() }
+})
+
+test('épisode d’un seul clip (30 s) : pas de fusion, prêt dès le clip copié ; titre changé depuis → stale', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama({ format: { episodes: 6, seconds: 30 } })
+    await t.setScript(id, SCRIPT)
+    const r = await t.generate(id, { ...GO, expectedCost: 54 })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.deepEqual(r.body.episode.merges, [])
+    await t.finish(r.body.episode.parts[0].jobId)
+    const ep = await t.episode(id)
+    assert.equal(ep.status, 'ready')
+    assert.equal(ep.video.jobId, r.body.episode.parts[0].jobId)
+    assert.equal(t.merges().length, 0)
+    t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].title', 'Autre titre')").run()
+    assert.equal((await t.episode(id)).stale, true)
+  } finally { t.restore() }
+})
+
+test('échec partiel : clip échoué remboursé, l’autre reste payé ; la reprise ne paie que le clip manquant et la fusion', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId, 'FAILED')
+    let now = await t.episode(id)
+    assert.equal(now.status, 'failed')
+    assert.equal(now.failure, 'part_failed')
+    assert.equal(now.failedPart, 1)
+    assert.deepEqual(now.parts.map((p) => [p.status, p.failure]), [['done', null], ['failed', 'provider']])
+    assert.equal(now.paid, 54)
+    assert.equal(now.refunded, 54)
+    assert.deepEqual(now.resume, { cost: 54.4, parts: 1, merges: 1 })
+    assert.equal(await t.balance(), 186)
+    assert.equal(t.merges().length, 0)
+    // Le clip réussi est dans Créations (D1 : copie de la génération).
+    // Reprise avec d'autres réglages : refusée ; avec les mêmes : 54,4 attendus.
+    assert.equal((await t.generate(id, { ...GO, requestId: 'go-reprise-0', resolution: '720p', expectedCost: 216.2 })).body.error, 'run_mismatch')
+    assert.deepEqual((await t.generate(id, { ...GO, requestId: 'go-reprise-1' })).body, { error: 'price_changed', cost: 54.4, mode: 'resume' })
+    const r = await t.generate(id, { ...GO, requestId: 'go-reprise-1', expectedCost: 54.4 })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(r.body.mode, 'resume')
+    assert.equal(r.body.episode.run.id, ep.run.id)
+    assert.equal(t.clips().length, 3) // un seul nouveau clip
+    assert.equal(await t.balance(), 131.6) // le clip et la fusion, réservés ensemble
+    const p1 = r.body.episode.parts[1]
+    assert.notEqual(p1.jobId, ep.parts[1].jobId)
+    assert.equal(r.body.episode.parts[0].jobId, ep.parts[0].jobId)
+    assert.match((await t.getJob(p1.jobId)).requestId ?? '', /./)
+    await t.finish(p1.jobId)
+    assert.equal(t.merges().length, 1)
+    now = await t.episode(id)
+    await t.finish(now.merges[0].jobId)
+    now = await t.episode(id)
+    assert.equal(now.status, 'ready')
+    assert.equal(now.cost, 108.4) // 54 + 54 + 0,4 : le clip remboursé ne compte pas
+    assert.equal(await t.balance(), 131.6)
+    // Nouvelle exécution (fresh) d'un épisode prêt : tout est repayé.
+    const fresh = await t.generate(id, { ...GO, requestId: 'go-fresh-01', fresh: true })
+    assert.equal(fresh.status, 202)
+    assert.notEqual(fresh.body.episode.run.id, ep.run.id)
+    assert.equal(await t.balance(), 23.2)
+  } finally { t.restore() }
+})
+
+test('envoi refusé par fal pour un clip : remboursé tout de suite, épisode en échec dès la réponse', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    t.fal.submitFails = (endpoint, input) => /partie 2 sur 2/.test(input.prompt ?? '')
+    const r = await t.generate(id, GO)
+    assert.equal(r.status, 202)
+    assert.equal(r.body.episode.status, 'failed')
+    assert.equal(r.body.episode.failedPart, 1)
+    assert.equal(r.body.balance, 186)
+    assert.deepEqual(r.body.episode.resume, { cost: 54.4, parts: 1, merges: 1 })
+  } finally { t.restore() }
+})
+
+test('annulation d’un clip (CANCELED) : traitée comme un échec, remboursée', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    const c = await t.req(`/jobs/${ep.parts[0].jobId}/cancel`, { method: 'POST' })
+    assert.equal(c.body.status, 'CANCELED')
+    const now = await t.episode(id)
+    assert.equal(now.status, 'failed')
+    assert.equal(now.failure, 'part_failed')
+    assert.equal(now.failedPart, 0)
+    assert.equal(now.parts[0].failure, 'canceled')
+    assert.equal(await t.balance(), 186)
+  } finally { t.restore() }
+})
+
+test('clip absent de R2 avant la fusion : échec « missing », la reprise refait ce clip et la fusion', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    await t.finish(ep.parts[0].jobId)
+    t.objects.delete(`outputs/demo/${ep.parts[0].jobId}/0.mp4`)
+    await t.finish(ep.parts[1].jobId)
+    const now = await t.episode(id)
+    assert.equal(t.merges().length, 0)
+    assert.equal(now.status, 'failed')
+    assert.equal(now.failure, 'missing')
+    assert.equal(now.failedPart, 0)
+    assert.deepEqual(now.parts.map((p) => p.status), ['missing', 'done'])
+    assert.deepEqual(now.resume, { cost: 54.4, parts: 1, merges: 1 })
+    const r = await t.generate(id, { ...GO, requestId: 'go-reprise-r2', expectedCost: 54.4 })
+    assert.equal(r.status, 202)
+    assert.equal(t.clips().length, 3)
+  } finally { t.restore() }
+})
+
+test('vidéo finale non copiée dans R2 : pas « prête » ; la lecture recopie (au plus une fois par minute) puis la rend prête', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId)
+    const mergeJob = (await t.episode(id)).merges[0].jobId
+    t.bucket.failPut = (k) => k.includes(mergeJob)
+    await t.finish(mergeJob)
+    assert.equal((await t.getJob(mergeJob)).outputs[0].stored, false)
+    assert.equal((await t.episode(id)).status, 'assembling')
+    t.bucket.failPut = null
+    assert.equal((await t.episode(id)).status, 'assembling') // suivi fait il y a moins d'une minute
+    t.stalePoll()
+    const now = await t.episode(id)
+    assert.equal(now.status, 'ready')
+    assert.ok(t.objects.has(now.video.key))
+    assert.equal((await t.getJob(mergeJob)).outputs[0].stored, true)
+  } finally { t.restore() }
+})
+
+test('concurrence : deux lancements simultanés → un seul débit ; lectures simultanées → une seule fusion', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const [a, b] = await Promise.all([t.generate(id, GO), t.generate(id, { ...GO, requestId: 'go-double-2' })])
+    assert.deepEqual([a.status, b.status].sort(), [202, 409])
+    assert.equal(t.clips().length, 2)
+    assert.equal(await t.balance(), 131.6)
+    // Même clé, simultanément : une seule exécution.
+    const id2 = await t.drama()
+    await t.setScript(id2, SCRIPT)
+    const [c, d] = await Promise.all([t.generate(id2, { ...GO, requestId: 'go-meme-001' }), t.generate(id2, { ...GO, requestId: 'go-meme-001' })])
+    assert.deepEqual([c.status, d.status], [202, 202])
+    assert.equal(c.body.episode.run.id, d.body.episode.run.id)
+    assert.equal(t.clips().length, 4)
+    assert.equal(await t.balance(), 23.2)
+    // Clips terminés sans webhook (suivi de l'interface) : trois lectures simultanées ne lancent qu'une fusion.
+    const ep = (a.status === 202 ? a : b).body.episode
+    for (const p of ep.parts) {
+      t.fal.reqs.get((await t.getJob(p.jobId)).requestId).status = 'COMPLETED'
+      assert.equal((await t.req(`/jobs/${p.jobId}`)).body.status, 'COMPLETED')
+    }
+    assert.equal(t.merges().length, 0)
+    await Promise.all([t.episodes(id), t.episodes(id), t.episodes(id)])
+    assert.equal(t.merges().length, 1)
+    assert.equal(await t.balance(), 23.2) // réservée au lancement : la fusion ne débite rien de plus
+    assert.equal(t.db.raw.prepare("SELECT COUNT(*) AS n FROM episode_parts WHERE slot = 'm0'").get().n, 1)
+  } finally { t.restore() }
+})
+
+test('lecture : relit les générations chez fal au plus une fois par minute (webhook perdu)', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    for (const p of ep.parts) t.fal.reqs.get((await t.getJob(p.jobId)).requestId).status = 'COMPLETED'
+    assert.equal((await t.episode(id)).status, 'busy') // lancée il y a moins d'une minute : rien relu
+    t.stalePoll()
+    const now = await t.episode(id) // relu : clips terminés et copiés, fusion lancée
+    assert.equal(now.status, 'assembling')
+    assert.equal(t.merges().length, 1)
+  } finally { t.restore() }
+})
+
+test('épisode de 5 minutes en 480p : 7 clips, fusions enchaînées (6 puis la précédente + 1)', async () => {
+  const t = setup()
+  try {
+    await t.acct('/credit', { paymentId: 'pay-big', amount: 400 })
+    const id = await t.podcast({ format: { episodes: 6, minutes: 5 } })
+    const text = Array.from({ length: 14 }, (_, i) => `Awa : réplique ${i + 1}.`).join('\n\n')
+    await t.setScript(id, text)
+    const r = await t.generate(id, { ...GO, expectedCost: 540.1 })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    const ep = r.body.episode
+    assert.equal(ep.parts.length, 7)
+    assert.equal(ep.merges.length, 2)
+    for (const p of ep.parts) await t.finish(p.jobId)
+    assert.equal(t.merges().length, 1)
+    assert.equal(t.merges()[0].input.video_urls.length, 6)
+    let now = await t.episode(id)
+    await t.finish(now.merges[0].jobId)
+    assert.equal(t.merges().length, 2)
+    assert.deepEqual(t.merges()[1].input.video_urls, [`http://api/files/outputs/demo/${now.merges[0].jobId}/0.mp4`, `http://api/files/outputs/demo/${ep.parts[6].jobId}/0.mp4`])
+    now = await t.episode(id)
+    await t.finish(now.merges[1].jobId)
+    now = await t.episode(id)
+    assert.equal(now.status, 'ready')
+    assert.equal(now.cost, 540.1)
+  } finally { t.restore() }
+})
+
+test('fusion échouée : épisode en échec, remboursée ; la reprise ne paie que la fusion (nouvelle tentative)', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId)
+    const first = (await t.episode(id)).merges[0].jobId
+    await t.finish(first, 'FAILED')
+    let now = await t.episode(id)
+    assert.equal(now.status, 'failed')
+    assert.equal(now.failure, 'merge_failed')
+    assert.deepEqual(now.resume, { cost: 0.4, parts: 0, merges: 1 })
+    assert.equal(await t.balance(), 132) // fusion remboursée
+    // Une lecture ne relance rien : l'échec vaut pour cette demande.
+    await t.episodes(id)
+    assert.equal(t.merges().length, 1)
+    const r = await t.generate(id, { ...GO, requestId: 'go-fusion-02', expectedCost: 0.4 })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(t.clips().length, 2)
+    assert.equal(t.merges().length, 2)
+    now = r.body.episode
+    assert.notEqual(now.merges[0].jobId, first)
+    await t.finish(now.merges[0].jobId)
+    now = await t.episode(id)
+    assert.equal(now.status, 'ready')
+    assert.equal(now.cost, 108.4)
+    assert.equal(t.db.raw.prepare("SELECT MAX(attempt) AS a FROM episode_parts WHERE slot = 'm0'").get().a, 2)
+  } finally { t.restore() }
+})
+
+test('reprise : solde insuffisant pour la fusion seule → 402, l’épisode reste en échec', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, { ...GO, resolution: '720p', expectedCost: 216.2 })).body.episode
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId)
+    await t.finish((await t.episode(id)).merges[0].jobId, 'FAILED')
+    await t.acct('/debit', { jobId: 'vide-le-solde', amount: await t.balance() })
+    const r = await t.generate(id, { ...GO, requestId: 'go-fusion-03', resolution: '720p', expectedCost: 0.4 })
+    assert.equal(r.status, 402)
+    assert.equal(r.body.missing, 0.4)
+    const now = await t.episode(id)
+    assert.equal(now.status, 'failed')
+    assert.equal(now.requestId, 'go-000001')
+  } finally { t.restore() }
+})
+
+test('webhook : jeton invalide refusé ; génération ordinaire inchangée (pas d’épisode)', async () => {
+  const t = setup()
+  try {
+    assert.equal((await t.req('/webhooks/fal?k=faux', { method: 'POST', body: '{}' })).status, 401)
+  } finally { t.restore() }
+})
+
+test('tentatives écrites mais jamais réservées (Worker arrêté) : perdues sans débit après le délai, la reprise les refait', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const old = Date.now() - 10 * 60_000
+    t.db.raw.prepare(`UPDATE episodes SET run_id = 'run-perdu', request_id = 'go-perdu-01', status = 'busy', model = 'happy-wan', resolution = '480p', ratio = '9:16',
+      seconds = 60, polled_at = ?1, updated_at = ?1 WHERE production_id = ?2`).run(old, id)
+    for (const i of [0, 1]) {
+      t.db.raw.prepare(`INSERT INTO episode_parts (production_id, ep_id, run_id, slot, attempt, user_id, job_id, request_id, secs, cost, created_at)
+        VALUES (?1, 'ep1', 'run-perdu', ?2, 1, 'demo', ?3, 'go-perdu-01', 30, 54, ?4)`).run(id, `p${i}`, `job-perdu-${i}`, old)
+    }
+    const now = await t.episode(id)
+    assert.equal(now.status, 'failed')
+    assert.equal(now.failure, 'lost')
+    assert.deepEqual(now.parts.map((p) => p.status), ['lost', 'lost'])
+    assert.deepEqual(now.resume, { cost: 108.4, parts: 2, merges: 1 })
+    assert.equal(await t.balance(), 240)
+    const r = await t.generate(id, { ...GO, requestId: 'go-perdu-02' })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(r.body.mode, 'resume')
+    assert.equal(t.clips().length, 2)
+    assert.equal(await t.balance(), 131.6)
+  } finally { t.restore() }
+})
+
+test('reprise : un webhook d’un ancien clip ou une lecture entre la prise et l’écriture des tentatives ne met pas l’épisode en échec', async () => {
+  for (const between of ['lecture', 'webhook']) {
+    const t = setup()
+    try {
+      const id = await t.drama()
+      await t.setScript(id, SCRIPT)
+      const ep = (await t.generate(id, GO)).body.episode
+      await t.finish(ep.parts[0].jobId)
+      await t.finish(ep.parts[1].jobId, 'FAILED')
+      assert.equal((await t.episode(id)).status, 'failed')
+      // La reprise a pris l'épisode (busy, nouvelle demande) mais n'a pas encore écrit la tentative a2 du clip 2 : une lecture (autre
+      // onglet, suivi) ou le webhook en retard du clip échoué passe à ce moment-là.
+      const prepare = t.db.prepare.bind(t.db)
+      let armed = true
+      t.db.prepare = (sql) => {
+        const stmt = prepare(sql)
+        if (!armed || !/^INSERT OR IGNORE INTO episode_parts/.test(sql)) return stmt
+        return { bind: (...args) => {
+          const b = stmt.bind(...args)
+          return { ...b, run: async () => {
+            if (armed) {
+              armed = false
+              t.db.prepare = prepare
+              if (between === 'lecture') { t.stalePoll(); assert.equal((await t.episode(id)).status, 'busy') } else assert.equal(await t.hook(ep.parts[1].jobId), 200)
+            }
+            return b.run()
+          } }
+        } }
+      }
+      const r = await t.generate(id, { ...GO, requestId: `go-reprise-${between}`, expectedCost: 54.4 })
+      assert.equal(armed, false, 'le passage intercalé a eu lieu')
+      assert.equal(r.status, 202, JSON.stringify(r.body))
+      assert.equal(r.body.episode.status, 'busy', between)
+      assert.equal(await t.balance(), 131.6) // le clip refait et la fusion sont débités une fois
+      // Le clip refait se termine : la fusion part, puis la vidéo est prête ; rien n'est payé deux fois.
+      await t.finish(r.body.episode.parts[1].jobId)
+      assert.equal(t.merges().length, 1)
+      await t.finish((await t.episode(id)).merges[0].jobId)
+      const now = await t.episode(id)
+      assert.equal(now.status, 'ready', between)
+      assert.equal(now.cost, 108.4)
+      assert.equal(await t.balance(), 131.6)
+    } finally { t.restore() }
+  }
+})
+
+test('vidéo finale jamais copiée dans R2 : « store_failed » après le délai, supprimable ; la relance ne paie que la dernière fusion', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId)
+    const mergeJob = (await t.episode(id)).merges[0].jobId
+    t.bucket.failPut = (k) => k.includes(mergeJob)
+    await t.finish(mergeJob)
+    t.stalePoll()
+    assert.equal((await t.episode(id)).status, 'assembling') // copie retentée, encore en échec : on attend
+    // Un jour plus tard, toujours pas copiée : l'épisode échoue au lieu de rester bloqué.
+    const job = t.store.get(`job:${mergeJob}`)
+    t.store.set(`job:${mergeJob}`, { ...job, finishedAt: Date.now() - 25 * 3_600_000 })
+    t.stalePoll()
+    let now = await t.episode(id)
+    assert.equal(now.status, 'failed')
+    assert.equal(now.failure, 'store_failed')
+    assert.equal(now.failedPart, null)
+    assert.deepEqual(now.merges.map((m) => m.status), ['missing'])
+    assert.deepEqual(now.resume, { cost: 0.4, parts: 0, merges: 1 })
+    // Plus d'exécution en cours : une nouvelle demande n'est plus refusée « running » (et la production se supprimerait).
+    assert.equal((await t.generate(id, { ...GO, requestId: 'go-store-01', expectedCost: 108.4 })).body.error, 'price_changed')
+    const balance = await t.balance()
+    t.bucket.failPut = null
+    const r = await t.generate(id, { ...GO, requestId: 'go-store-02', expectedCost: 0.4 })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(r.body.mode, 'resume')
+    assert.equal(r.body.episode.status, 'assembling')
+    assert.equal(t.clips().length, 2) // aucun clip refait
+    assert.equal(t.merges().length, 2)
+    assert.equal(await t.balance(), round1(balance - 0.4))
+    await t.finish(r.body.episode.merges[0].jobId)
+    now = await t.episode(id)
+    assert.equal(now.status, 'ready')
+    assert.ok(t.objects.has(now.video.key))
+    assert.notEqual(now.video.jobId, mergeJob)
+    assert.equal((await t.req(`/productions/${id}`, { method: 'DELETE' })).status, 200)
+  } finally { t.restore() }
+})
+
+test('vidéo finale jamais copiée, puis échec : la production en échec se supprime (plus de 409)', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama({ format: { episodes: 6, seconds: 30 } })
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, { ...GO, expectedCost: 54 })).body.episode
+    const clip = ep.parts[0].jobId
+    t.bucket.failPut = () => true
+    await t.finish(clip)
+    assert.equal((await t.req(`/productions/${id}`, { method: 'DELETE' })).status, 409)
+    t.store.set(`job:${clip}`, { ...t.store.get(`job:${clip}`), finishedAt: Date.now() - 25 * 3_600_000 })
+    t.stalePoll()
+    const now = await t.episode(id)
+    assert.equal(now.failure, 'store_failed')
+    assert.equal(now.failedPart, 0)
+    assert.deepEqual(now.resume, { cost: 54, parts: 1, merges: 0 }) // un seul clip : c'est lui qu'il faut refaire
+    assert.equal((await t.req(`/productions/${id}`, { method: 'DELETE' })).status, 200)
+  } finally { t.restore() }
+})
+const round1 = (n) => Math.round(n * 10) / 10
+
+/* Corrections de la relecture ----------------------------------------------------------------------------------------------- */
+
+test('/job/reserve-many avec fusions (`holds`) : débitées avec les clips, tout ou rien ; prises par /job/reserve sans second débit ; rendues une seule fois', async () => {
+  const t = account()
+  const hold = (slot, req = 'go-000001') => ({ key: `ephold.run1.${slot}.${req}`, amount: 0.4, run: 'run1', request: req })
+  const clips = [0, 1].map((i) => ({ key: `ep.run1.p${i}.a1`, job: epJob(`c${i}`, 100) }))
+  // Les clips passent (200 ≤ 240) mais pas les clips et les fusions ensemble : rien n'est débité.
+  assert.equal((await t.call('/debit', { jobId: 'presque-tout', amount: 39.6 })).ok, true) // solde : 200,4
+  let r = await t.call('/job/reserve-many', { items: clips, holds: [hold('m0'), hold('m1')], max: 30 })
+  assert.equal(r.status, 402)
+  assert.equal(r.missing, 0.4)
+  assert.equal((await t.call('/balance')).balance, 200.4)
+  assert.equal(await t.store.get('job:c0'), undefined)
+  assert.equal(await t.store.get('epholds'), undefined)
+  // Réservation mal formée (clé sans préfixe, montant nul, clé en double) : 400.
+  for (const bad of [[{ ...hold('m0'), key: 'job-ordinaire' }], [{ ...hold('m0'), amount: 0 }], [hold('m0'), hold('m0')]]) {
+    assert.equal((await t.call('/job/reserve-many', { items: clips, holds: bad, max: 30 })).error, 'invalid_items')
+  }
+  // Une seule fusion : 200 + 0,4 débités ensemble.
+  r = await t.call('/job/reserve-many', { items: clips, holds: [hold('m0')], max: 30 })
+  assert.equal(r.ok, true)
+  assert.equal(r.balance, 0)
+  // Rejouée : rien de plus.
+  assert.equal((await t.call('/job/reserve-many', { items: clips, holds: [hold('m0')], max: 30 })).existing, true)
+  // La fusion lancée prend sa réservation : aucun débit (le solde est nul), la réservation passe à la génération.
+  const merge = { ...epJob('f0', 0.4), kind: 'tool' }
+  r = await t.call('/job/reserve', { key: 'ep.run1.m0.a1', max: 30, job: merge, hold: hold('m0').key })
+  assert.equal(r.ok, true)
+  assert.equal(r.held, true)
+  assert.equal(r.balance, 0)
+  const w = await t.store.get('wallet')
+  assert.equal(w.ops[`refund:${hold('m0').key}`].amount, 0.4)
+  assert.equal(w.ops['debit:f0'].amount, 0.4)
+  assert.deepEqual(await t.store.get('epholds'), {})
+  // Une seconde génération ne reprend pas la même réservation, et ne part jamais sur un débit ordinaire : 409, rien d'écrit.
+  r = await t.call('/job/reserve', { key: 'ep.run1.m0.a2', max: 30, job: { ...merge, id: 'f1' }, hold: hold('m0').key })
+  assert.equal(r.status, 409)
+  assert.equal(r.error, 'hold_unusable')
+  assert.equal(await t.store.get('job:f1'), undefined)
+  assert.equal(await t.store.get('idem:ep.run1.m0.a2'), undefined)
+  // Rendre les réservations d'une demande : celles jamais prises seulement, une seule fois.
+  await t.call('/credit', { paymentId: 'pay-x', amount: 1 })
+  assert.equal((await t.call('/job/reserve-many', { items: [], holds: [hold('m1', 'go-000002'), hold('m2', 'go-000002')], max: 30 })).balance, 0.2)
+  r = await t.call('/job/hold-release', { run: 'run1', request: 'go-000002' })
+  assert.equal(r.released, 0.8)
+  assert.equal(r.balance, 1)
+  assert.equal((await t.call('/job/hold-release', { run: 'run1', request: 'go-000002' })).released, 0)
+  assert.equal((await t.call('/job/hold-release', { run: 'run1', request: 'go-000001' })).released, 0) // déjà prise par f0
+  assert.equal((await t.call('/balance')).balance, 1)
+})
+
+test('réveil du compte (modèle sans webhook, ou webhook perdu) : l’épisode avance seul, fusion puis vidéo prête, sans lecture du site', async () => {
+  const t = setup({ WEBHOOK_SECRET: undefined }, { alarm: true })
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    assert.ok(t.clips().every((c) => !c.webhook)) // aucun webhook : seuls le réveil du compte et la lecture suivent les clips
+    for (const p of ep.parts) t.fal.reqs.get((await t.getJob(p.jobId)).requestId).status = 'COMPLETED'
+    const row = () => ({ ...t.db.raw.prepare('SELECT status, video_job_id FROM episodes WHERE production_id = ?').get(id) })
+    await t.account.alarm()
+    assert.equal(t.merges().length, 1) // les deux clips terminés au même réveil : une seule fusion
+    assert.equal(row().status, 'assembling')
+    const mergeJob = t.db.raw.prepare("SELECT job_id FROM episode_parts WHERE slot = 'm0'").get().job_id
+    t.fal.reqs.get((await t.getJob(mergeJob)).requestId).status = 'COMPLETED'
+    await t.account.alarm()
+    assert.deepEqual(row(), { status: 'ready', video_job_id: mergeJob })
+    assert.equal(await t.balance(), 131.6) // la fusion a pris sa réservation
+    await t.account.alarm() // rejoué : rien de plus
+    assert.equal(t.merges().length, 1)
+    assert.equal((await t.episode(id)).status, 'ready')
+  } finally { t.restore() }
+})
+
+test('réveil du compte : un clip qui dépasse son délai met l’épisode en échec et rend la fusion réservée', async () => {
+  const t = setup({ WEBHOOK_SECRET: undefined }, { alarm: true })
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    await t.finish(ep.parts[0].jobId) // terminé et suivi (lecture ou webhook)
+    const j = t.store.get(`job:${ep.parts[1].jobId}`)
+    t.store.set(`job:${j.id}`, { ...j, createdAt: Date.now() - 48 * 3_600_000 }) // jamais terminé chez fal
+    await t.account.alarm()
+    const row = { ...t.db.raw.prepare('SELECT status, failure, failed_part FROM episodes WHERE production_id = ?').get(id) }
+    assert.deepEqual(row, { status: 'failed', failure: 'part_failed', failed_part: 1 })
+    assert.equal(await t.balance(), 186) // clip remboursé, fusion rendue ; le clip réussi reste payé
+  } finally { t.restore() }
+})
+
+test('fusions réservées au lancement, tout ou rien avec les clips ; prises sans second débit ; rendues quand l’épisode échoue avant', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    // De quoi payer les clips (108) mais pas la fusion (0,4) : rien n'est débité ni envoyé.
+    await t.acct('/debit', { jobId: 'presque-tout', amount: 131.8 })
+    let r = await t.generate(id, GO)
+    assert.equal(r.status, 402, JSON.stringify(r.body))
+    assert.equal(r.body.missing, 0.2)
+    assert.equal(await t.balance(), 108.2)
+    assert.equal(t.clips().length, 0)
+    assert.equal((await t.episode(id)).status, 'idle')
+    await t.acct('/credit', { paymentId: 'pay-02', amount: 0.2 })
+    r = await t.generate(id, GO)
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(r.body.balance, 0) // clips et fusion débités ensemble
+    await t.finish(r.body.episode.parts[0].jobId)
+    await t.finish(r.body.episode.parts[1].jobId)
+    assert.equal(t.merges().length, 1) // partie avec un solde nul : la réservation est prise
+    assert.equal((await t.episode(id)).status, 'assembling')
+    assert.equal(await t.balance(), 0)
+    // Épisode en échec avant la fusion : le clip échoué et la fusion jamais lancée sont rendus.
+    await t.acct('/credit', { paymentId: 'pay-03', amount: 108.4 })
+    const id2 = await t.drama()
+    await t.setScript(id2, SCRIPT)
+    const ep = (await t.generate(id2, { ...GO, requestId: 'go-autre-02' })).body.episode
+    assert.equal(await t.balance(), 0)
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId, 'FAILED')
+    assert.equal(await t.balance(), 54.4)
+    const w = t.store.get('wallet')
+    assert.equal(w.ops[`refund:ephold.${ep.run.id}.m0.go-autre-02`].amount, 0.4)
+    // Une lecture ou une relance ne rend rien deux fois.
+    await t.episodes(id2)
+    assert.equal(await t.balance(), 54.4)
+  } finally { t.restore() }
+})
+
+test('reprise : une fusion encore en cours n’est pas comptée (ni payée) une seconde fois', async () => {
+  const t = setup()
+  try {
+    await t.acct('/credit', { paymentId: 'pay-big', amount: 400 })
+    const id = await t.podcast({ format: { episodes: 6, minutes: 5 } })
+    await t.setScript(id, Array.from({ length: 14 }, (_, i) => `Awa : réplique ${i + 1}.`).join('\n\n'))
+    const ep = (await t.generate(id, { ...GO, expectedCost: 540.1 })).body.episode
+    for (const p of ep.parts.slice(0, 6)) await t.finish(p.jobId)
+    assert.equal(t.merges().length, 1) // m0 (6 clips) lancée, en file
+    await t.finish(ep.parts[6].jobId, 'FAILED')
+    let now = await t.episode(id)
+    assert.equal(now.status, 'failed')
+    assert.deepEqual(now.merges.map((m) => m.status), ['queued', 'waiting'])
+    const clip6 = (await t.getJob(ep.parts[6].jobId)).cost
+    // m1 à refaire ; m0, encore en file, se terminera sans doute telle quelle : réservée aussi (plafond), rendue si elle n'est pas relancée.
+    assert.deepEqual(now.resume, { cost: round1(clip6 + 0.8), parts: 1, merges: 1, inflight: 1 })
+    const before = await t.balance()
+    const r = await t.generate(id, { ...GO, requestId: 'go-reprise-m0', expectedCost: now.resume.cost })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(await t.balance(), round1(before - clip6 - 0.8))
+    // m0 (ancienne demande) se termine, puis le clip refait : m1 part avec sa réservation, l'épisode est prêt.
+    await t.finish(now.merges[0].jobId)
+    await t.finish(r.body.episode.parts[6].jobId)
+    assert.equal(t.merges().length, 2)
+    now = await t.episode(id)
+    await t.finish(now.merges[1].jobId)
+    now = await t.episode(id)
+    assert.equal(now.status, 'ready')
+    assert.equal(now.cost, 540.1)
+    assert.equal(await t.balance(), round1(before - clip6 - 0.4))
+  } finally { t.restore() }
+})
+
+test('clip refusé pour son contenu : reprise refusée sans débit tant que sa partie du script n’a pas changé', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId, 'FAILED', 'content_policy_violation')
+    let now = await t.episode(id)
+    assert.equal(now.failure, 'part_failed')
+    assert.equal(now.parts[1].failure, 'moderation')
+    assert.deepEqual(now.resume, { cost: 54.4, parts: 1, merges: 1, refused: [1] })
+    const before = await t.balance()
+    const no = await t.generate(id, { ...GO, requestId: 'go-refus-001', expectedCost: 54.4 })
+    assert.equal(no.status, 422)
+    assert.deepEqual(no.body, { error: 'part_refused', part: 1, parts: [1] })
+    // Seule la partie 1 modifiée : la partie 2 est toujours celle qui a été refusée.
+    const [one, two] = SCRIPT.split('\n\n')
+    await t.setScript(id, `${one} Vraiment.\n\n${two}`)
+    assert.equal((await t.generate(id, { ...GO, requestId: 'go-refus-002', expectedCost: 54.4 })).body.error, 'part_refused')
+    assert.equal(await t.balance(), before)
+    assert.equal(t.clips().length, 2)
+    // Partie 2 modifiée : la reprise part (seul ce clip et la fusion).
+    await t.setScript(id, `${one}\n\n(Dehors.) Awa : Je pars.\nKoffi : Attends !`)
+    now = await t.episode(id)
+    assert.equal(now.resume.refused, undefined)
+    const r = await t.generate(id, { ...GO, requestId: 'go-refus-003', expectedCost: 54.4 })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(t.clips().length, 3)
+    assert.match(t.clips()[2].input.prompt, /Je pars\./)
+  } finally { t.restore() }
+})
+
+test('suppression de la production pendant un lancement : jamais une exécution payée sans production', async () => {
+  const t = setup()
+  try {
+    // La suppression a lu « rien en cours », puis un lancement prend l'épisode et réserve ses clips : la suppression échoue (409).
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const prepare = t.db.prepare.bind(t.db)
+    let launched = null
+    t.db.prepare = (sql) => {
+      const stmt = prepare(sql)
+      if (!/^SELECT 1 AS x FROM episodes/.test(sql)) return stmt
+      return { bind: (...args) => {
+        const b = stmt.bind(...args)
+        return { ...b, first: async () => { const seen = await b.first(); t.db.prepare = prepare; launched = await t.generate(id, GO); return seen } }
+      } }
+    }
+    const del = await t.req(`/productions/${id}`, { method: 'DELETE' })
+    assert.equal(launched?.status, 202, 'le lancement s’est intercalé')
+    assert.equal(del.status, 409)
+    assert.equal(del.body.error, 'running')
+    assert.equal((await t.req(`/productions/${id}`)).status, 200)
+    assert.equal((await t.episode(id)).status, 'busy')
+    assert.equal(t.db.raw.prepare('SELECT COUNT(*) AS n FROM episode_parts WHERE production_id = ?').get(id).n, 2)
+    // La suppression passe avant la prise de l'épisode : le lancement ne trouve plus la production, rien n'est débité ni envoyé.
+    const id2 = await t.drama()
+    await t.setScript(id2, SCRIPT)
+    const before = await t.balance()
+    let deleted = null
+    t.db.prepare = (sql) => {
+      const stmt = prepare(sql)
+      if (!/^UPDATE episodes SET run_id/.test(sql)) return stmt
+      return { bind: (...args) => {
+        const b = stmt.bind(...args)
+        return { ...b, first: async () => { t.db.prepare = prepare; deleted = await t.req(`/productions/${id2}`, { method: 'DELETE' }); return b.first() } }
+      } }
+    }
+    const r = await t.generate(id2, { ...GO, requestId: 'go-supprime-1' })
+    assert.equal(deleted?.status, 200)
+    assert.equal(r.status, 404)
+    assert.equal(await t.balance(), before)
+    assert.equal(t.clips().length, 2)
+    assert.equal(t.db.raw.prepare('SELECT COUNT(*) AS n FROM episodes WHERE production_id = ?').get(id2).n, 0)
+  } finally { t.restore() }
+})
+
+test('suppression d’une production en échec : les fusions encore réservées sont rendues', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId, 'FAILED')
+    // Réservation restée (rendue à l'arrêt d'habitude ; ici l'appel avait échoué) : la suppression la rend.
+    const before = await t.balance()
+    await t.acct('/job/reserve-many', { holds: [{ key: `ephold.${ep.run.id}.m0.restee`, amount: 0.4, run: ep.run.id, request: 'go-000001' }], max: 30 })
+    assert.equal(await t.balance(), round1(before - 0.4))
+    assert.equal((await t.req(`/productions/${id}`, { method: 'DELETE' })).status, 200)
+    assert.equal(await t.balance(), before)
+  } finally { t.restore() }
+})
+
+test('relance complète d’un épisode prêt : l’ancienne vidéo quitte l’épisode (elle reste dans Créations) ; refusée faute de solde, elle revient', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama({ format: { episodes: 6, seconds: 30 } })
+    await t.setScript(id, SCRIPT)
+    const first = (await t.generate(id, { ...GO, expectedCost: 54 })).body.episode
+    await t.finish(first.parts[0].jobId)
+    const old = (await t.episode(id)).video
+    assert.equal((await t.episode(id)).cost, 54)
+    // Solde trop bas : 402, l'épisode reste prêt avec sa vidéo.
+    await t.acct('/debit', { jobId: 'vide-le-solde', amount: await t.balance() })
+    assert.equal((await t.generate(id, { ...GO, requestId: 'go-fresh-001', expectedCost: 54, fresh: true })).status, 402)
+    let now = await t.episode(id)
+    assert.equal(now.status, 'ready')
+    assert.deepEqual(now.video, old)
+    assert.equal(now.cost, 54)
+    // Relance acceptée : plus de vidéo ni de coût tant que la nouvelle n'est pas prête.
+    await t.acct('/credit', { paymentId: 'pay-fresh', amount: 100 })
+    const r = await t.generate(id, { ...GO, requestId: 'go-fresh-002', expectedCost: 54, fresh: true })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(r.body.episode.video, null)
+    assert.equal(r.body.episode.cost, 0)
+    now = await t.episode(id)
+    assert.equal(now.status, 'busy')
+    assert.equal(now.video, null)
+    // L'ancienne vidéo est toujours là (Créations, R2).
+    assert.equal((await t.getJob(old.jobId)).status, 'COMPLETED')
+    assert.ok(t.objects.has(old.key))
+    await t.finish(r.body.episode.parts[0].jobId)
+    now = await t.episode(id)
+    assert.equal(now.status, 'ready')
+    assert.notEqual(now.video.jobId, old.jobId)
+  } finally { t.restore() }
+})
+
+/* Corrections de la seconde relecture ---------------------------------------------------------------------------------------- */
+
+/** Script d'un podcast de 5 minutes en 480p : 7 clips, fusion m0 (clips 0 à 5) puis m1 (m0 + clip 6). */
+const LONG = Array.from({ length: 14 }, (_, i) => `Awa : réplique ${i + 1}.`).join('\n\n')
+const rowOf = (t, id) => ({ ...t.db.raw.prepare('SELECT status, failure FROM episodes WHERE production_id = ?').get(id) })
+const heldOf = (t) => Object.keys(t.store.get('epholds') ?? {})
+
+test('fusion refusée à l’envoi (502) : l’épisode échoue tout de suite, sans lecture, et rend les fusions encore réservées', async () => {
+  const t = setup()
+  try {
+    await t.acct('/credit', { paymentId: 'pay-big', amount: 400 })
+    const id = await t.podcast({ format: { episodes: 6, minutes: 5 } })
+    await t.setScript(id, LONG)
+    const ep = (await t.generate(id, { ...GO, expectedCost: 540.1 })).body.episode
+    assert.equal(await t.balance(), 99.9) // 7 clips + 2 fusions réservées
+    // Le clip 6 d'abord : c'est le dernier des clips 0 à 5 qui lance m0, et rien ne vient après (ni webhook, ni lecture).
+    await t.finish(ep.parts[6].jobId)
+    for (const p of ep.parts.slice(0, 5)) await t.finish(p.jobId)
+    t.fal.submitFails = (endpoint) => endpoint === 'fal-ai/ffmpeg-api/merge-videos'
+    await t.finish(ep.parts[5].jobId)
+    assert.deepEqual(rowOf(t, id), { status: 'failed', failure: 'merge_failed' })
+    // m0 : réservation prise puis génération remboursée ; m1 : réservation jamais prise, rendue à l'arrêt.
+    assert.deepEqual(heldOf(t), [])
+    assert.equal(await t.balance(), 100.7)
+    assert.equal(t.merges().length, 0)
+    const now = await t.episode(id)
+    assert.equal(now.merges[0].status, 'failed')
+    assert.deepEqual(now.resume, { cost: 0.8, parts: 0, merges: 2 })
+  } finally { t.restore() }
+})
+
+test('dernière fusion refusée à l’envoi (502) ou pour son contenu (422) : épisode en échec sans attendre une lecture', async () => {
+  for (const how of ['502', '422']) {
+    const t = setup()
+    try {
+      const id = await t.drama()
+      await t.setScript(id, SCRIPT)
+      const ep = (await t.generate(id, GO)).body.episode
+      await t.finish(ep.parts[0].jobId)
+      const mock = globalThis.fetch
+      globalThis.fetch = async (url, init = {}) => {
+        if (init.method === 'POST' && String(url).startsWith('https://queue.fal.run/fal-ai/ffmpeg-api/merge-videos')) {
+          return how === '422' ? Response.json({ detail: [{ type: 'content_policy_violation', msg: 'refusé' }] }, { status: 422 }) : Response.json({ detail: 'panne' }, { status: 502 })
+        }
+        return mock(url, init)
+      }
+      await t.finish(ep.parts[1].jobId)
+      assert.deepEqual(rowOf(t, id), { status: 'failed', failure: 'merge_failed' }, how)
+      assert.deepEqual(heldOf(t), [])
+      assert.equal(await t.balance(), 132, how) // clips payés, fusion remboursée
+      const m0 = t.db.raw.prepare("SELECT job_id FROM episode_parts WHERE slot = 'm0'").get().job_id
+      assert.equal((await t.getJob(m0)).failure, how === '422' ? 'moderation' : 'provider')
+    } finally { t.restore() }
+  }
+})
+
+/**
+ * Reprise qui ne refait que la fusion d'un épisode de deux clips (fusion échouée), avec un passage (`between` : lecture ou webhook
+ * d'un ancien clip) intercalé entre la prise de l'épisode et la réservation groupée. `tight` : solde juste de quoi payer la fusion.
+ */
+async function mergeOnlyResume(t, { tight = false, between = 'lecture' } = {}) {
+  const id = await t.drama()
+  await t.setScript(id, SCRIPT)
+  const ep = (await t.generate(id, GO)).body.episode
+  await t.finish(ep.parts[0].jobId)
+  await t.finish(ep.parts[1].jobId)
+  await t.finish((await t.episode(id)).merges[0].jobId, 'FAILED')
+  assert.equal((await t.episode(id)).status, 'failed')
+  if (tight) await t.acct('/debit', { jobId: 'vide', amount: round1((await t.balance()) - 0.4) })
+  const before = await t.balance()
+  const orig = t.env.ACCOUNT
+  let seen = null
+  const calls = [] // appels au Durable Object du passage intercalé
+  const spy = { idFromName: orig.idFromName, get: (n) => { const s = orig.get(n); return { fetch: (url, init) => { calls.push(new URL(String(url)).pathname); return s.fetch(url, init) } } } }
+  t.env.ACCOUNT = { idFromName: orig.idFromName, get: (n) => { const s = orig.get(n); return { fetch: async (url, init) => {
+    if (!seen && String(url).endsWith('/job/reserve-many')) {
+      t.env.ACCOUNT = spy
+      t.stalePoll()
+      if (between === 'lecture') seen = (await t.episode(id))
+      else { assert.equal(await t.hook(ep.parts[1].jobId), 200); seen = { status: rowOf(t, id).status } }
+      t.env.ACCOUNT = { idFromName: orig.idFromName, get: () => s }
+    }
+    return s.fetch(url, init)
+  } } } }
+  const r = await t.generate(id, { ...GO, requestId: 'go-fusion-02', expectedCost: 0.4 })
+  t.env.ACCOUNT = orig
+  return { id, ep, r, seen, before, calls }
+}
+
+test('reprise qui ne refait que des fusions : un passage entre la prise et la réservation ne lance rien ; la fusion part sur sa réservation', async () => {
+  for (const tight of [false, true]) {
+    for (const between of ['lecture', 'webhook']) {
+      const t = setup()
+      try {
+        const { id, r, seen, before, calls } = await mergeOnlyResume(t, { tight, between })
+        const what = `${tight ? 'solde juste' : 'solde large'}, ${between}`
+        assert.ok(seen, 'le passage intercalé a eu lieu')
+        assert.equal(seen.status, 'busy', what) // il attend la demande qui a repris l'exécution
+        assert.ok(!calls.includes('/job/reserve'), `${what} : le passage intercalé ne tente aucune réservation`)
+        assert.equal(r.status, 202, `${what} : ${JSON.stringify(r.body)}`)
+        assert.equal(t.merges().length, 2, what) // l'ancienne fusion échouée et la nouvelle, une seule fois
+        assert.equal(await t.balance(), round1(before - 0.4), what) // le devis, jamais un second débit
+        const run = r.body.episode.run.id
+        const w = t.store.get('wallet')
+        assert.equal(w.ops[`refund:ephold.${run}.m0.go-fusion-02`]?.amount, 0.4, what) // réservation prise par la fusion
+        const now = await t.episode(id)
+        assert.equal(now.requestId, 'go-fusion-02', what)
+        await t.finish(now.merges[0].jobId)
+        assert.equal((await t.episode(id)).status, 'ready', what)
+        assert.equal(await t.balance(), round1(before - 0.4), what)
+        assert.deepEqual(heldOf(t), [])
+      } finally { t.restore() }
+    }
+  }
+})
+
+test('reprise de fusions interrompue avant sa réservation : aucune fusion sur un débit ordinaire, échec « lost » sans débit après le délai', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId)
+    await t.finish((await t.episode(id)).merges[0].jobId, 'FAILED')
+    const before = await t.balance()
+    // Le Worker s'arrête entre la prise de l'épisode et la réservation groupée (Durable Object injoignable à ce moment-là).
+    const orig = t.env.ACCOUNT
+    t.env.ACCOUNT = { idFromName: orig.idFromName, get: (n) => { const s = orig.get(n); return { fetch: async (url, init) => {
+      if (String(url).endsWith('/job/reserve-many')) throw new Error('coupure')
+      return s.fetch(url, init)
+    } } } }
+    try { await t.generate(id, { ...GO, requestId: 'go-coupee-01', expectedCost: 0.4 }) } catch { /* réponse perdue */ }
+    t.env.ACCOUNT = orig
+    assert.equal(rowOf(t, id).status, 'busy')
+    // Dans le délai : un webhook en retard, une lecture, le réveil attendent la réservation, sans rien lancer ni débiter.
+    t.stalePoll()
+    assert.equal((await t.episode(id)).status, 'busy')
+    assert.equal(await t.hook(ep.parts[0].jobId), 200)
+    assert.equal(t.merges().length, 1)
+    assert.equal(await t.balance(), before)
+    // Délai passé : la fusion n'est jamais lancée sur un débit ordinaire ; l'épisode échoue (« lost »), la tentative est retirée.
+    t.db.raw.prepare('UPDATE episodes SET updated_at = ?1, polled_at = 0 WHERE production_id = ?2').run(Date.now() - 10 * 60_000, id)
+    const now = await t.episode(id)
+    assert.equal(now.status, 'failed')
+    assert.equal(now.failure, 'lost')
+    assert.equal(t.merges().length, 1)
+    assert.equal(await t.balance(), before)
+    assert.equal(t.db.raw.prepare("SELECT MAX(attempt) AS a FROM episode_parts WHERE slot = 'm0'").get().a, 1)
+    assert.deepEqual(now.resume, { cost: 0.4, parts: 0, merges: 1 })
+    // La reprise suivante paie la fusion une fois et va au bout.
+    const r = await t.generate(id, { ...GO, requestId: 'go-coupee-02', expectedCost: 0.4 })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(await t.balance(), round1(before - 0.4))
+    await t.finish((await t.episode(id)).merges[0].jobId)
+    assert.equal((await t.episode(id)).status, 'ready')
+    assert.equal(await t.balance(), round1(before - 0.4))
+    assert.deepEqual(heldOf(t), [])
+  } finally { t.restore() }
+})
+
+test('reprise : une fusion encore en file sous l’ancienne demande, échouée après la reprise, repart sur sa réservation (débit = devis)', async () => {
+  const t = setup()
+  try {
+    await t.acct('/credit', { paymentId: 'pay-big', amount: 400 })
+    const id = await t.podcast({ format: { episodes: 6, minutes: 5 } })
+    await t.setScript(id, LONG)
+    const ep = (await t.generate(id, { ...GO, expectedCost: 540.1 })).body.episode
+    for (const p of ep.parts.slice(0, 6)) await t.finish(p.jobId)
+    await t.finish(ep.parts[6].jobId, 'FAILED')
+    let now = await t.episode(id)
+    assert.deepEqual(now.merges.map((m) => m.status), ['queued', 'waiting'])
+    const clip6 = (await t.getJob(ep.parts[6].jobId)).cost
+    const quote = round1(clip6 + 0.8) // clip 6, m1, et m0 encore en file (plafond)
+    assert.equal(now.resume.cost, quote)
+    const before = await t.balance()
+    const r = await t.generate(id, { ...GO, requestId: 'go-reprise-m0', expectedCost: quote })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(await t.balance(), round1(before - quote))
+    // m0 (ancienne demande) échoue : la reprise la relance sur la réservation faite pour elle, sans débit ordinaire.
+    await t.finish(now.merges[0].jobId, 'FAILED')
+    assert.equal(t.merges().length, 2)
+    now = await t.episode(id)
+    assert.equal(now.status, 'assembling')
+    assert.equal(t.store.get('wallet').ops[`refund:ephold.${now.run.id}.m0.go-reprise-m0`]?.amount, 0.4)
+    assert.equal(await t.balance(), round1(before - quote + 0.4)) // m0 échouée remboursée, sa réservation prise par la nouvelle
+    await t.finish(now.merges[0].jobId)
+    await t.finish(r.body.episode.parts[6].jobId)
+    now = await t.episode(id)
+    await t.finish(now.merges[1].jobId)
+    now = await t.episode(id)
+    assert.equal(now.status, 'ready')
+    assert.equal(await t.balance(), round1(before - quote + 0.4)) // débit net ≤ devis
+    assert.deepEqual(heldOf(t), [])
+  } finally { t.restore() }
+})
+
+test('libération des fusions réservées : rejouée pour toutes les demandes de l’épisode, jamais pour la dernière qui a réservé sans la nommer', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    // Toute libération échoue (Durable Object injoignable pour cet appel) pendant l'échec de la première demande et sa reprise.
+    const orig = t.env.ACCOUNT
+    let broken = false
+    t.env.ACCOUNT = { idFromName: orig.idFromName, get: (n) => { const s = orig.get(n); return { fetch: async (url, init) => {
+      if (broken && String(url).endsWith('/job/hold-release')) throw new Error('injoignable')
+      return s.fetch(url, init)
+    } } } }
+    const ep = (await t.generate(id, GO)).body.episode
+    broken = true
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId, 'FAILED')
+    await t.episodes(id)
+    assert.deepEqual(heldOf(t), [`ephold.${ep.run.id}.m0.go-000001`])
+    const r = await t.generate(id, { ...GO, requestId: 'go-reprise-01', expectedCost: 54.4 })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    broken = false
+    await t.finish(r.body.episode.parts[1].jobId)
+    await t.finish((await t.episode(id)).merges[0].jobId)
+    assert.equal((await t.episode(id)).status, 'ready')
+    // À l'arrêt de la reprise, la réservation restée de la première demande est rendue aussi.
+    assert.deepEqual(heldOf(t), [])
+    assert.equal(await t.balance(), 131.6)
+  } finally { t.restore() }
+})
+
+test('/job/hold-release par épisode : demandes précédentes rendues, dernière gardée sauf nommée ; `all` rend tout ; ordre des prises respecté', async () => {
+  const t = account()
+  await t.call('/credit', { paymentId: 'pay-h', amount: 10 }) // 250
+  const hold = (run, slot, request, since) => ({ key: `ephold.${run}.${slot}.${request}`, amount: 0.4, run, request, episode: 'p/ep1', since })
+  assert.equal((await t.call('/job/reserve-many', { holds: [hold('run1', 'm0', 'go-a', 100), hold('run1', 'm1', 'go-a', 100)], max: 30 })).ok, true)
+  assert.equal((await t.call('/job/reserve-many', { holds: [hold('run1', 'm1', 'go-b', 200)], max: 30 })).ok, true)
+  // Prise en retard d'une demande plus ancienne (go-z, prise à 150) : go-b reste la dernière.
+  assert.equal((await t.call('/job/reserve-many', { holds: [hold('run1', 'm1', 'go-z', 150)], max: 30 })).ok, true)
+  assert.equal((await t.call('/balance')).balance, 248.4)
+  // Libération nommant une autre demande : go-a et go-z (précédentes) rendues, go-b (dernière, peut-être en cours) gardée.
+  let r = await t.call('/job/hold-release', { run: 'run1', request: 'go-x', episode: 'p/ep1' })
+  assert.equal(r.released, 1.2)
+  assert.deepEqual(Object.keys(await t.store.get('epholds')), ['ephold.run1.m1.go-b'])
+  // Une autre exécution du même épisode ne la rend pas non plus ; nommée, elle est rendue ; rejouée : rien de plus.
+  assert.equal((await t.call('/job/hold-release', { run: 'run2', request: 'go-c', episode: 'p/ep1' })).released, 0)
+  assert.equal((await t.call('/job/hold-release', { run: 'run1', request: 'go-b', episode: 'p/ep1' })).released, 0.4)
+  assert.equal((await t.call('/job/hold-release', { run: 'run1', request: 'go-b', episode: 'p/ep1' })).released, 0)
+  // Production supprimée (`all`) : tout ce que l'épisode détient encore, dernière demande comprise.
+  assert.equal((await t.call('/job/reserve-many', { holds: [hold('run2', 'm0', 'go-d', 300)], max: 30 })).ok, true)
+  assert.equal((await t.call('/job/hold-release', { run: 'run1', request: 'go-b', episode: 'p/ep1' })).released, 0)
+  assert.equal((await t.call('/job/hold-release', { run: 'run1', request: 'go-b', episode: 'p/ep1', all: true })).released, 0.4)
+  assert.equal((await t.call('/balance')).balance, 250)
+  // Réservation jamais faite : la fusion n'est pas lancée sur un débit ordinaire (409 `hold_pending`, rien d'écrit).
+  const merge = { ...epJob('f9', 0.4), kind: 'tool' }
+  r = await t.call('/job/reserve', { key: 'ep.run3.m0.a1', max: 30, job: merge, hold: 'ephold.run3.m0.go-e' })
+  assert.equal(r.status, 409)
+  assert.equal(r.error, 'hold_pending')
+  assert.equal(await t.store.get('job:f9'), undefined)
+  assert.equal((await t.call('/balance')).balance, 250)
+  assert.equal((await t.call('/job/reserve-many', { holds: [hold('run3', 'm0', 'go-e', 400)], max: 30 })).ok, true)
+  r = await t.call('/job/reserve', { key: 'ep.run3.m0.a1', max: 30, job: merge, hold: 'ephold.run3.m0.go-e' })
+  assert.equal(r.held, true)
+  assert.equal(r.balance, 249.6)
+})
+
+test('épisode prêt : une libération ratée à l’arrêt est rejouée par la lecture (réservation de m0 prise par la reprise et jamais consommée)', async () => {
+  const t = setup()
+  try {
+    await t.acct('/credit', { paymentId: 'pay-big', amount: 400 })
+    const id = await t.podcast({ format: { episodes: 6, minutes: 5 } })
+    await t.setScript(id, LONG)
+    const ep = (await t.generate(id, { ...GO, expectedCost: 540.1 })).body.episode
+    for (const p of ep.parts.slice(0, 6)) await t.finish(p.jobId)
+    await t.finish(ep.parts[6].jobId, 'FAILED')
+    let now = await t.episode(id)
+    const quote = now.resume.cost
+    const before = await t.balance()
+    const r = await t.generate(id, { ...GO, requestId: 'go-reprise-m0', expectedCost: quote })
+    assert.equal(r.status, 202)
+    await t.finish(now.merges[0].jobId)
+    await t.finish(r.body.episode.parts[6].jobId)
+    now = await t.episode(id)
+    // La libération échoue pendant l'arrêt (webhook de la dernière fusion → stop → releaseHolds).
+    const orig = t.env.ACCOUNT
+    t.env.ACCOUNT = { idFromName: orig.idFromName, get: (n) => { const s = orig.get(n); return { fetch: async (url, init) => {
+      if (String(url).endsWith('/job/hold-release')) throw new Error('injoignable')
+      return s.fetch(url, init)
+    } } } }
+    await t.finish(now.merges[1].jobId)
+    t.env.ACCOUNT = orig
+    for (let i = 0; i < 3; i++) { t.stalePoll(); now = await t.episode(id) }
+    console.log('SONDE R2-A statut', now.status, 'réservations', heldOf(t), 'net', round1(before - await t.balance()), 'coût réel', now.cost - 540.1 + 0, 'devis', quote)
+    assert.equal(now.status, 'ready')
+    assert.deepEqual(heldOf(t), [], 'réservation orpheline après lectures')
+  } finally { t.restore() }
+})
+
+test('fusions concurrentes : webhook et lecture simultanés quand les deux clips finissent : une seule fusion, débit = devis', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const start = await t.balance()
+    const ep = (await t.generate(id, GO)).body.episode
+    const j0 = await t.getJob(ep.parts[0].jobId)
+    const j1 = await t.getJob(ep.parts[1].jobId)
+    Object.assign(t.fal.reqs.get(j0.requestId), { status: 'COMPLETED' })
+    Object.assign(t.fal.reqs.get(j1.requestId), { status: 'COMPLETED' })
+    t.stalePoll()
+    await Promise.all([t.hook(ep.parts[0].jobId), t.hook(ep.parts[1].jobId), t.episodes(id), t.episodes(id)])
+    assert.equal(t.merges().length, 1)
+    const now = await t.episode(id)
+    await t.finish(now.merges[0].jobId)
+    const fin = await t.episode(id)
+    assert.equal(fin.status, 'ready')
+    assert.equal(round1(start - await t.balance()), 108.4)
+    assert.equal(fin.cost, 108.4)
+    assert.deepEqual(heldOf(t), [])
+  } finally { t.restore() }
+})
+
+test('relance fresh : relance complète (fresh) d’une exécution en échec dont une fusion est encore en file : net = coût réel, aucune réservation restante', async () => {
+  const t = setup()
+  try {
+    await t.acct('/credit', { paymentId: 'pay-big', amount: 800 })
+    const id = await t.podcast({ format: { episodes: 6, minutes: 5 } })
+    await t.setScript(id, LONG)
+    const start = await t.balance()
+    const ep = (await t.generate(id, { ...GO, expectedCost: 540.1 })).body.episode
+    for (const p of ep.parts.slice(0, 6)) await t.finish(p.jobId)
+    await t.finish(ep.parts[6].jobId, 'FAILED')
+    const old = await t.episode(id)
+    assert.equal(old.status, 'failed')
+    const clip6 = (await t.getJob(ep.parts[6].jobId)).cost
+    const r = await t.generate(id, { ...GO, requestId: 'go-fresh-0001', expectedCost: 540.1, fresh: true })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    await t.finish(old.merges[0].jobId) // ancienne fusion terminée après la relance : payée (vraie génération)
+    for (const p of r.body.episode.parts) await t.finish(p.jobId)
+    let now = await t.episode(id)
+    await t.finish(now.merges[0].jobId)
+    now = await t.episode(id)
+    await t.finish(now.merges[1].jobId)
+    now = await t.episode(id)
+    assert.equal(now.status, 'ready')
+    // Réel : 1re exécution = 6 clips + m0 (clip6 remboursé) ; 2e = 540.1
+    const real = round1(540.1 - clip6 - 0.4 + 540.1)
+    assert.equal(round1(start - await t.balance()), real)
+    assert.deepEqual(heldOf(t), [])
+  } finally { t.restore() }
+})

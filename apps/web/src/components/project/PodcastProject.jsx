@@ -20,6 +20,7 @@ import EpisodeGrid from './EpisodeGrid.jsx'
 import ChapterList from './ChapterList.jsx'
 import { PodcastEditorPanel, PodcastEditorStage } from './PodcastEditor.jsx'
 import useProduction, { CONFLICT_TEXT } from '../../lib/useProduction.js'
+import useEpisodes from '../../lib/useEpisodes.js'
 import '../../styles/project-kit.css'
 
 /** Podcast d'exemple « Le Grin » : message des actions qui coûteraient des cauris (écrire, générer, monter). */
@@ -168,9 +169,11 @@ export function PodcastStage({ project: p, as: Tag = 'div', className = '', onDo
 export default function PodcastProject({ onBack, panel = {}, stage = {} }) {
   const [step, setStepRaw] = useState('concept')
   const [notice, setNotice] = useState('')
-  const [open, setOpen] = useState('') // liste ouverte : 'studio' | 'unit' | ''
+  const [open, setOpen] = useState('') // liste ouverte : 'studio' | 'unit' | 'model' (modèles vidéo de l'épisode) | ''
   const [ep, setEp] = useState('ep1') // épisode choisi, le même dans le panneau (sélecteur) et la scène (grille, lecteur)
   const prod = useProduction('podcast', { onConflict: () => setNotice(CONFLICT_TEXT) })
+  // Épisodes générés (script, génération, vidéo), partagés par le panneau et la scène.
+  const episodes = useEpisodes(prod, 'podcast', { say: setNotice })
   const setStep = (s) => { setStepRaw(s); setNotice(''); setOpen('') }
   const back = onBack && (() => { prod.flush(); onBack() })
   useEffect(() => {
@@ -179,8 +182,8 @@ export default function PodcastProject({ onBack, panel = {}, stage = {} }) {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <PodcastEditorPanel prod={prod} step={step} onStep={setStep} ep={ep} onEp={setEp} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} {...panel} />
-      <PodcastEditorStage prod={prod} ep={ep} onEp={setEp} {...stage} />
+      <PodcastEditorPanel prod={prod} episodes={episodes} step={step} onStep={setStep} ep={ep} onEp={setEp} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} {...panel} />
+      <PodcastEditorStage prod={prod} episodes={episodes} ep={ep} onEp={setEp} {...stage} />
     </>
   )
 }

@@ -35,9 +35,9 @@ export default function EpisodeGrid({ title, meta, items = [], value, onChange, 
                 <span className="pk-ep-cap">
                   <b title={it.title}>{list ? <><span className="sr-only">{badge} · </span>{it.title}</> : `${badge} · ${it.title}`}</b>
                   {list && it.sub && <small>{it.sub}</small>}
-                  {!list && <StatusPill status={it.status} label={st} plain />}
+                  {!list && <StatusPill status={it.status} tone={it.tone} label={st} plain />}
                 </span>
-                {list && <StatusPill status={it.status} label={st} />}
+                {list && <StatusPill status={it.status} tone={it.tone} label={st} />}
               </button>
             </li>
           )

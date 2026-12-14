@@ -1,3 +1,4 @@
+import { episodeHook } from './episodes.js'
 import { STORING, SUBMIT_DEADLINE, advanceJob, deadlineOf, expireJob, isActive } from './jobs.js'
 import { assetItems, jobItem, ledgerItem, topupItem, walletHistory, write } from './mirror.js'
 import { applyPayment, isOpen } from './topups.js'
@@ -13,6 +14,19 @@ const WAKE_EVERY = 60_000 // tant qu'une génération est active, le compte se r
 const TERMINAL = ['COMPLETED', 'FAILED', 'CANCELED'] // statuts définitifs d'une génération
 const BLOCKED = { ok: false, error: 'account_blocked' }
 const withoutMeta = ({ meta, ...topup }) => topup // recharge sans son contexte publicitaire (voir meta.js)
+
+/**
+ * Générations d'épisode encore actives (`epjobs` : identifiant → date), plus celles qu'on ajoute : les terminées sont oubliées au
+ * passage, la liste ne grandit pas.
+ */
+function episodeSlots(eps, active, ids) {
+  const next = Object.fromEntries(Object.entries(eps).filter(([id]) => active[id]))
+  for (const id of ids) next[id] = Date.now()
+  return next
+}
+
+/** Clé d'une fusion d'épisode réservée d'avance (voir `/job/reserve-many`) : préfixe obligatoire, rien d'autre ne s'y confond. */
+const HOLD_KEY = /^ephold\.[\w.-]{1,200}$/
 
 /**
  * Durable Object : un compte = un portefeuille + ses générations + ses recharges. Les requêtes d'un même compte passent l'une
@@ -162,6 +176,10 @@ export class Account {
   /**
    * Réveil : fait avancer chaque génération active, fait échouer (et rembourse) celle qui a dépassé son délai, puis se reprogramme
    * tant qu'il en reste. Chaque génération est traitée à part : une erreur sur l'une n'empêche ni les autres ni le prochain réveil.
+   * Une génération d'épisode terminée ici (modèles sans webhook : Runware, Higgsfield ; webhook fal perdu ; délai dépassé) fait
+   * ensuite avancer son épisode, exactement comme le webhook de fal (episodeHook : fusion suivante, vidéo prête ou échec) : sans
+   * cela, l'épisode n'avancerait qu'à la prochaine lecture du site. L'avancement est rejouable (écritures conditionnées, tentatives
+   * en INSERT OR IGNORE) : un webhook ou une lecture simultanés ne lancent rien deux fois.
    */
   async alarm() {
     const storage = this.state.storage
@@ -175,6 +193,12 @@ export class Account {
         metaNext = Date.now() + WAKE_EVERY // nouvel essai au prochain réveil
       }
       const account = this.accountId ?? (this.accountId = (await storage.get('account')) ?? null)
+      const ended = new Map() // épisodes dont une génération vient de se terminer : `production/ep/run` → la génération
+      const note = async (id) => {
+        const after = await storage.get(`job:${id}`)
+        const e = after?.episode
+        if (e && !isActive(after)) ended.set(`${e.production}/${e.ep}/${e.run}`, after)
+      }
       for (const [id, at] of Object.entries((await storage.get('active')) ?? {})) {
         try {
           const job = await storage.get(`job:${id}`)
@@ -185,10 +209,10 @@ export class Account {
             if (now - at > SUBMIT_DEADLINE) { await acct('/refund', { jobId: id }); await acct('/job/release', { jobId: id }) }
             continue
           }
-          if (!isActive(job)) { await this.track(id, false); continue } // terminée mais encore listée
+          if (!isActive(job)) { await this.track(id, false); await note(id); continue } // terminée mais encore listée
           if (job.submitting) {
             // En cours d'envoi par la route ; passé le délai, la route est morte : échec remboursé.
-            if (now > deadlineOf(job)) await expireJob({ env: this.env, acct, job })
+            if (now > deadlineOf(job)) { await expireJob({ env: this.env, acct, job }); await note(id) }
             continue
           }
           let seen = job
@@ -202,8 +226,21 @@ export class Account {
           }
           // Jamais terminée chez le fournisseur : échec remboursé (`timeout`). Fichiers en cours de copie : refusé, au prochain réveil.
           if (isActive(seen) && now > deadlineOf(job)) await expireJob({ env: this.env, acct, job })
+          await note(id)
         } catch (e) {
           console.error('réveil du compte', id, e.message)
+        }
+      }
+      // Puis chaque épisode concerné avance une fois, toutes ses générations relues (deux clips terminés au même réveil : une fusion).
+      if (account && this.env.DB) {
+        const read = async (path) => (await this.fetch(new Request(`https://account${path}`))).json()
+        for (const job of ended.values()) {
+          try {
+            const ctx = { env: this.env, uid: account, origin: job.origin, admin: false, acct, read, waitUntil: (p) => this.state.waitUntil?.(p) }
+            await episodeHook(ctx, this.env.DB, job)
+          } catch (e) {
+            console.error('réveil du compte : épisode', job.episode?.ep, e.message) // au prochain webhook, réveil ou lecture
+          }
         }
       }
     } finally {
@@ -407,7 +444,7 @@ export class Account {
     // les écritures se suivent sans rien entre elles (ni D1 ni réseau) : le runtime les valide d'un bloc. Le portefeuille est écrit en
     // dernier : même coupée en route, la suite ne laisse jamais un débit sans génération.
     if (pathname === '/job/reserve') {
-      const { key, max, job } = input
+      const { key, max, job, hold } = input
       const storage = this.state.storage
       if (await blocked()) return Response.json(BLOCKED, { status: 403 }) // avant le dédoublonnage : un compte bloqué ne relance rien
       const active = (await storage.get('active')) ?? {}
@@ -418,20 +455,137 @@ export class Account {
         // Clé prise par l'ancien code, sans génération : sa route est peut-être encore en cours ; sinon la clé est reprise.
         if (active[seen] && Date.now() - active[seen] < SUBMIT_DEADLINE) return Response.json({ ok: true, existing: seen, job: null, balance: w.balance })
       }
-      if (Object.keys(active).length >= max) {
+      // Places comptées à part : les clips et fusions d'un épisode (`job.episode`) entre eux, le reste du studio entre lui (voir
+      // `/job/reserve-many`) ; un épisode en cours ne bloque donc pas les autres générations du compte.
+      const eps = (await storage.get('epjobs')) ?? {}
+      // Fusion d'épisode réservée au lancement de l'épisode (`hold`, voir `/job/reserve-many`) : la réservation passe à la génération
+      // (remboursement de la réservation et débit de la génération, montant égal, dans cette requête) au lieu d'un nouveau débit. Jamais
+      // de débit ordinaire à la place : réservation pas encore faite (la reprise qui l'a annoncée ne l'a pas encore écrite) → 409
+      // `hold_pending`, le passage réessaiera ; déjà prise, rendue ou d'un autre montant → 409 `hold_unusable`. Rien n'est écrit.
+      const holds = typeof hold === 'string' && job.episode ? (await storage.get('epholds')) ?? {} : null
+      const held = holds && Object.hasOwn(holds, hold) ? holds[hold] : null
+      const usable = Boolean(held) && Math.abs(held.amount - job.cost) < 0.05 && Boolean(w.ops[`debit:${hold}`]) && !w.ops[`refund:${hold}`]
+      if (holds && !usable) {
+        const error = !held && !w.ops[`debit:${hold}`] ? 'hold_pending' : 'hold_unusable'
+        return Response.json({ ok: false, error }, { status: 409 })
+      }
+      if (Object.keys(active).filter((id) => Boolean(eps[id]) === Boolean(job.episode)).length >= max) {
         await this.wake() // les places perdues sont rendues par le réveil, même si une alarme s'était perdue
         return Response.json({ ok: false, error: 'too_many_active', max }, { status: 429 })
       }
+      const ledger = []
+      if (usable) {
+        const back = refund(w, { jobId: hold })
+        ledger.push(ledgerItem('refund', hold, back.refunded, w.balance))
+      }
       const r = debit(w, { jobId: job.id, amount: job.cost })
-      if (!r.ok) return Response.json(r, { status: 402 }) // rien n'est écrit : pas de place à rendre
+      if (!r.ok) return Response.json(r, { status: 402 }) // rien n'est écrit (portefeuille relu à la requête suivante) : pas de place à rendre
+      ledger.push(ledgerItem('debit', job.id, job.cost, w.balance))
       active[job.id] = Date.now()
       await storage.put(`job:${job.id}`, job)
       await storage.put('active', active)
+      if (job.episode) await storage.put('epjobs', episodeSlots(eps, active, [job.id]))
+      if (usable) { delete holds[hold]; await storage.put('epholds', holds) }
       if (key) await storage.put(`idem:${key}`, job.id)
       await storage.put('wallet', w)
       await this.wake()
-      await this.record(ledgerItem('debit', job.id, job.cost, w.balance), jobItem(job))
+      await this.record(...ledger, jobItem(job))
+      return Response.json({ ok: true, balance: w.balance, ...(usable ? { held: true } : {}) })
+    }
+
+    // Réservation groupée, tout ou rien : les clips d'un épisode (apps/api/src/episodes.js) et ses fusions. `items` : [{ key, job }]
+    // (clé de demande et génération `submitting`, chacune marquée `episode`) ; `holds` : [{ key, amount, run, request }], les fusions
+    // de l'exécution, débitées dès maintenant sous leur clé « ephold.… » et gardées dans `epholds` : la fusion lancée plus tard prend sa
+    // réservation (`/job/reserve` avec `hold`) ; celle qui ne part jamais (épisode en échec, production supprimée) est remboursée par
+    // `/job/hold-release`. En une requête : clés déjà vues → les générations existantes, rien de plus (la réservation d'un groupe est
+    // atomique : rejouée, elle l'a eu en entier) ; sinon place pour tous les clips parmi les clips d'épisode actifs (au plus `max`),
+    // solde d'au moins la somme des clips et des fusions (et de `need`, le devis vu par la route) ; puis un débit par clip et par fusion,
+    // tout écrit, le portefeuille en dernier. Aucune lecture ni attente réseau entre la première écriture et la dernière : jamais une
+    // partie des débits sans les autres.
+    if (pathname === '/job/reserve-many') {
+      const { items = [], holds = [], max, need = 0 } = input
+      const storage = this.state.storage
+      if (await blocked()) return Response.json(BLOCKED, { status: 403 })
+      if (!Array.isArray(items) || !Array.isArray(holds) || !(items.length + holds.length) || items.some((it) => !it?.job?.id || !it.job.episode || !(it.job.cost > 0))
+        || holds.some((h) => typeof h?.key !== 'string' || !HOLD_KEY.test(h.key) || !(h.amount > 0) || typeof h.run !== 'string' || typeof h.request !== 'string'
+          || (h.episode != null && (typeof h.episode !== 'string' || h.episode.length > 200)))
+        || new Set(holds.map((h) => h.key)).size !== holds.length) {
+        return Response.json({ ok: false, error: 'invalid_items' }, { status: 400 })
+      }
+      const seen = await Promise.all(items.map((it) => (it.key ? storage.get(`idem:${it.key}`) : null)))
+      if (seen.some(Boolean) || holds.some((h) => w.ops[`debit:${h.key}`])) {
+        const jobs = await Promise.all(seen.map((id) => (id ? storage.get(`job:${id}`) : null)))
+        return Response.json({ ok: true, existing: true, jobs: jobs.map((j) => j ?? null), balance: w.balance })
+      }
+      const active = (await storage.get('active')) ?? {}
+      const eps = (await storage.get('epjobs')) ?? {}
+      const held = holds.length ? (await storage.get('epholds')) ?? {} : null
+      const mark = holds.find((h) => typeof h.episode === 'string')
+      const lasts = mark ? (await storage.get('eplast')) ?? {} : null
+      const prevLast = mark ? lasts[mark.episode] : null
+      const last = mark && !(prevLast && Number(prevLast.since) > Number(mark.since))
+        ? { ...lasts, [mark.episode]: { run: mark.run, request: mark.request, since: Number(mark.since) || 0 } } : null
+      const busy = Object.keys(active).filter((id) => eps[id]).length
+      if (items.length && busy + items.length > max) {
+        await this.wake()
+        return Response.json({ ok: false, error: 'too_many_active', max }, { status: 429 })
+      }
+      const total = Math.round((items.reduce((n, it) => n + it.job.cost, 0) + holds.reduce((n, h) => n + h.amount, 0)) * 10) / 10
+      const required = Math.max(total, Number(need) || 0)
+      if (w.balance < required) return Response.json({ ok: false, error: 'insufficient', missing: Math.round((required - w.balance) * 10) / 10, balance: w.balance }, { status: 402 })
+      const ledger = []
+      for (const { id, cost } of [...items.map((it) => it.job), ...holds.map((h) => ({ id: h.key, cost: h.amount }))]) {
+        const r = debit(w, { jobId: id, amount: cost })
+        if (!r.ok || r.replay) return Response.json({ ok: false, error: 'invalid_items' }, { status: 400 }) // portefeuille relu à la requête suivante : rien n'est écrit
+        ledger.push(ledgerItem('debit', id, cost, w.balance))
+      }
+      const now = Date.now()
+      for (const { job } of items) { active[job.id] = now; await storage.put(`job:${job.id}`, job) }
+      if (items.length) {
+        await storage.put('active', active)
+        await storage.put('epjobs', episodeSlots(eps, active, items.map((it) => it.job.id)))
+      }
+      if (held) {
+        for (const h of holds) held[h.key] = { amount: h.amount, run: h.run, request: h.request, at: now, ...(h.episode ? { episode: h.episode } : {}) }
+        await storage.put('epholds', held)
+      }
+      // Dernière demande qui a réservé pour cet épisode (la plus récente prise de l'épisode, `since`) : ses réservations ne sont rendues
+      // que si on la nomme ; celles des demandes précédentes, arrêtées, le sont par tout `/job/hold-release` de l'épisode.
+      if (last) await storage.put('eplast', last)
+      for (const { key, job } of items) if (key) await storage.put(`idem:${key}`, job.id)
+      await storage.put('wallet', w)
+      if (items.length) await this.wake()
+      await this.record(...ledger, ...items.map((it) => jobItem(it.job)))
       return Response.json({ ok: true, balance: w.balance })
+    }
+
+    // Fusions réservées d'une exécution d'épisode jamais lancées (épisode en échec, prêt, production supprimée) : remboursées et
+    // oubliées, en une requête. `run` + `request` : celles de cette demande, arrêtée (une reprise a les siennes). `episode` : aussi
+    // celles de toutes les autres demandes de l'épisode encore détentrices, sauf la dernière qui a réservé (`eplast`, peut-être en
+    // cours : jamais rendue sans être nommée) ; `all` (production supprimée) : toutes celles de l'épisode. Rejouée : rien de plus.
+    if (pathname === '/job/hold-release') {
+      const { run, request: req, episode, all = false } = input
+      const storage = this.state.storage
+      const held = (await storage.get('epholds')) ?? {}
+      const last = typeof episode === 'string' ? ((await storage.get('eplast')) ?? {})[episode] ?? null : null
+      const ledger = []
+      let released = 0
+      let changed = false
+      for (const [k, h] of Object.entries(held)) {
+        const named = typeof run === 'string' && h.run === run && (req == null || h.request === req)
+        const stale = typeof episode === 'string' && h.episode === episode && (all === true || !(last && h.run === last.run && h.request === last.request))
+        if (!named && !stale) continue
+        const r = refund(w, { jobId: k })
+        if (r.ok && !r.replay) { released += r.refunded; ledger.push(ledgerItem('refund', k, r.refunded, w.balance)) }
+        delete held[k]
+        changed = true
+      }
+      if (changed) {
+        await storage.put('epholds', held)
+        await storage.put('wallet', w)
+        if (ledger.length) await this.record(...ledger)
+      }
+      return Response.json({ ok: true, released: Math.round(released * 10) / 10, balance: w.balance })
     }
 
     // ── Administration : chaque action d'argent se décide ici, en une requête (lecture, calcul, écriture) ──

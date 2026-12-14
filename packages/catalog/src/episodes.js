@@ -1,0 +1,150 @@
+/**
+ * « Générer l'épisode » (podcast et série courte) : les modèles vidéo capables de faire un épisode, le découpage de sa durée en clips
+ * bornés par les capacités du modèle, l'assemblage des clips par fusions enchaînées et le devis (clips + fusions). Pur, sans
+ * dépendance : l'API s'en sert pour le prix facturé (apps/api/src/episodes.js), le site pour l'afficher avant le clic.
+ *
+ * Un épisode = N clips texte → vidéo avec son natif (dialogue synchronisé aux lèvres), chacun facturé comme une génération ordinaire,
+ * puis 0 à k fusions `video-project-editor` (fal-ai/ffmpeg-api/merge-videos, 2 à 6 vidéos par appel). Chaque clip et chaque fusion
+ * est arrondi au dixième séparément, comme la facturation : le devis est leur somme.
+ */
+import { VIDEO_MODELS, videoCost } from './models.js'
+import { findTool, toolCost } from './tools.js'
+
+export const MERGE_TOOL = 'video-project-editor'
+const merger = findTool(MERGE_TOOL)
+export const MERGE_MAX = merger.inputs[0].max // vidéos par fusion (6)
+
+/** Modèle proposé par défaut : Happy Wan, le seul qui va jusqu'à 45 s par clip (moins de clips, donc moins de raccords). */
+export const EPISODE_DEFAULT_MODEL = 'happy-wan'
+
+/**
+ * Durées d'épisode autorisées par le serveur, en secondes, par `kind` : celles de la Bible de la série (DRAMA_FORMAT.seconds) et,
+ * pour le podcast, 3 et 5 min (au-delà, le script dépasse EPISODE_LIMITS.script et le devis le plafond). Une autre durée : 400.
+ */
+export const EPISODE_SECONDS = { drama: [30, 45, 60, 90], podcast: [180, 300] }
+
+/**
+ * Bornes par défaut (l'API les lit dans son environnement : MAX_EPISODE_COST, MAX_EPISODE_PARTS) : `cost`, devis maximal d'un
+ * épisode en cauris (le podcast de 5 min en 720p passe, celui de 10 min non) ; `parts`, clips d'épisode actifs à la fois par compte
+ * (et clips d'un même épisode) ; `script`, caractères d'un script d'épisode.
+ */
+export const EPISODE_LIMITS = { cost: 1100, parts: 30, script: 6000 }
+
+/**
+ * Longueur maximale du texte envoyé pour un clip quand le modèle n'annonce pas la sienne (`caps.promptMax`, Happy Wan : 25 000) :
+ * prudente, un texte plus long serait refusé par le fournisseur après le débit (puis remboursé).
+ */
+export const EPISODE_PROMPT_MAX = 2500
+
+const round = (n) => Math.round(n * 10) / 10
+
+/**
+ * Modèle capable de faire un épisode : texte → vidéo (aucune image de départ exigée), son natif (`audio` toggle ou always, pas
+ * fourni par un fichier), durée réglable par une plage (min/max, pas une liste de valeurs ni la durée d'un audio), résolutions au
+ * choix, formats 9:16 et 16:9 (ceux des productions), capacités vérifiées.
+ */
+export function isEpisodeModel(m) {
+  const c = m?.caps
+  if (!c || m.verified === false) return false
+  if (!['text', 'both'].includes(m.input) || c.startFrame === 'required' || c.audioRef === 'required') return false
+  if (!['toggle', 'always'].includes(c.audio)) return false
+  const d = c.duration
+  if (!d || d.values || d.fromAudio || !Number.isFinite(d.min) || !Number.isFinite(d.max) || d.max < d.min) return false
+  if (!Array.isArray(c.resolutions) || !c.resolutions.length) return false
+  return Array.isArray(c.ratios) && ['9:16', '16:9'].every((r) => c.ratios.includes(r))
+}
+
+/** Les modèles d'épisode, Happy Wan d'abord, puis dans l'ordre du catalogue. */
+export const EPISODE_MODELS = VIDEO_MODELS.filter(isEpisodeModel).sort((a, b) => (b.id === EPISODE_DEFAULT_MODEL) - (a.id === EPISODE_DEFAULT_MODEL))
+export const findEpisodeModel = (id) => EPISODE_MODELS.find((m) => m.id === id) ?? null
+
+/** Ce que le site affiche du choix de modèle (puces de résolution, bornes d'un clip, fournisseur). */
+export const episodeModelView = (m) => ({
+  id: m.id, name: m.name, provider: m.provider ?? 'fal', resolutions: [...m.caps.resolutions],
+  clip: { min: m.caps.duration.min, max: m.caps.duration.max }, promptMax: promptLimit(m),
+})
+
+/** Longueur maximale du texte d'un clip pour ce modèle. */
+export const promptLimit = (m) => m.caps.promptMax ?? EPISODE_PROMPT_MAX
+
+/**
+ * Résolution par défaut : 720p pour la série (verticale, vue sur téléphone), 480p pour le podcast (plus long, donc plus cher) ; à
+ * défaut, la plus basse du modèle.
+ */
+export function defaultResolution(kind, m) {
+  const want = kind === 'drama' ? '720p' : '480p'
+  return m.caps.resolutions.includes(want) ? want : m.caps.resolutions[0]
+}
+
+/** Durée d'un épisode, en secondes : celle de la Bible pour la série, les minutes du format pour le podcast. */
+export function episodeSeconds(kind, data) {
+  const f = data?.format ?? {}
+  if (kind === 'drama') return Number(f.seconds) || null
+  if (kind === 'podcast') return Number(f.minutes) > 0 ? Math.round(Number(f.minutes) * 60) : null
+  return null
+}
+
+/** Durée autorisée pour ce `kind` (voir EPISODE_SECONDS). */
+export const allowedSeconds = (kind, secs) => Object.hasOwn(EPISODE_SECONDS, kind) && EPISODE_SECONDS[kind].includes(secs)
+
+/**
+ * Découpe `total` secondes en clips entiers, aussi égaux que possible, chacun dans [min, max] : le moins de clips possible
+ * (ceil(total / max)), les secondes en trop sur les premiers. 300 s avec 45 s au plus : six de 43 et un de 42. null si c'est impossible.
+ */
+export function splitSecs(total, { min, max }) {
+  if (!Number.isInteger(total) || total <= 0 || !(max >= 1)) return null
+  const n = Math.ceil(total / Math.floor(max))
+  const base = Math.floor(total / n)
+  const extra = total % n
+  const parts = Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0))
+  return parts.every((s) => s >= min && s <= max) ? parts : null
+}
+
+/**
+ * Fusions enchaînées pour `n` clips, `max` vidéos par appel : la première prend les clips 1 à `max`, chaque suivante le résultat de
+ * la précédente et jusqu'à `max - 1` clips de plus. Rend [{ clips: [indices], previous }] ; aucune pour un seul clip.
+ * 7 clips : [0…5], puis (résultat + 6). 14 clips : 3 fusions.
+ */
+export function mergeStages(n, max = MERGE_MAX) {
+  const stages = []
+  let next = 0
+  for (;;) {
+    const previous = stages.length > 0
+    const left = n - next
+    if (left <= 0 || (!previous && left < 2)) break
+    const take = Math.min(max - (previous ? 1 : 0), left)
+    stages.push({ clips: Array.from({ length: take }, (_, i) => next + i), previous })
+    next += take
+  }
+  return stages
+}
+
+/** Prix d'une fusion (outil facturé à l'appel, prix provisoire de 0,01 $ : 0,4 cauri). */
+export const mergeCost = () => toolCost(merger, {})
+
+/** Prix d'un clip : celui que calcule l'API pour la même génération (son compris, résolution du modèle). */
+export const clipCost = (m, secs, resolution) => videoCost(m, secs, resolution, { sound: true })
+
+/**
+ * Plan et devis d'un épisode : { ok: true, modelId, resolution, seconds, parts: [{ secs, cost }], merges: [{ clips, previous, cost }],
+ * cost } ou { ok: false, error } (`unknown_model`, `unsupported_resolution`, `invalid_duration`).
+ */
+export function episodePlan({ modelId, resolution, seconds }) {
+  const m = findEpisodeModel(modelId)
+  if (!m) return { ok: false, error: 'unknown_model' }
+  if (!m.caps.resolutions.includes(resolution)) return { ok: false, error: 'unsupported_resolution' }
+  const secs = splitSecs(seconds, m.caps.duration)
+  if (!secs) return { ok: false, error: 'invalid_duration' }
+  const parts = secs.map((s) => ({ secs: s, cost: clipCost(m, s, resolution) }))
+  const merges = mergeStages(parts.length).map((s) => ({ ...s, cost: mergeCost() }))
+  const cost = round([...parts, ...merges].reduce((n, x) => n + x.cost, 0))
+  return { ok: true, modelId: m.id, resolution, seconds, parts, merges, cost }
+}
+
+/** Devis de chaque modèle et de chaque résolution pour une durée : { [modelId]: { [résolution]: cauris } }. */
+export function episodeQuotes(seconds) {
+  return Object.fromEntries(EPISODE_MODELS.map((m) => [m.id, Object.fromEntries(m.caps.resolutions.map((r) => {
+    const p = episodePlan({ modelId: m.id, resolution: r, seconds })
+    return [r, p.ok ? p.cost : null]
+  }))]))
+}

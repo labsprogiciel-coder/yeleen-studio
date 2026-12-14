@@ -1,0 +1,123 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { SCRIPT_SAVE_DELAY, scriptSaver } from '../src/lib/episodeScripts.js'
+
+/** Horloge à la main : `tick()` déclenche les minuteries en attente. */
+function clock() {
+  let id = 0
+  const timers = new Map()
+  return {
+    setTimer: (fn) => { timers.set(++id, fn); return id },
+    clearTimer: (t) => { timers.delete(t) },
+    tick() { const fns = [...timers.values()]; timers.clear(); for (const fn of fns) fn() },
+    get pending() { return timers.size },
+  }
+}
+const flushAsync = () => new Promise((r) => setImmediate(r))
+
+/** Envoi factice : note chaque texte envoyé ; `gate` retient l'envoi jusqu'à `release()`. */
+function server({ fail = false } = {}) {
+  const sent = []
+  let release = null
+  const api = {
+    sent,
+    gate: false,
+    fail,
+    save: (ep, text) => {
+      sent.push([ep, text])
+      if (api.gate) return new Promise((resolve, reject) => { release = () => (api.fail ? reject(new Error('down')) : resolve()) })
+      return api.fail ? Promise.reject(new Error('down')) : Promise.resolve()
+    },
+    release: () => release?.(),
+  }
+  return api
+}
+
+test('une frappe attend le calme, puis part une seule fois ; l’état suit (modifié, enregistrement, enregistré)', async () => {
+  const c = clock()
+  const srv = server()
+  const states = []
+  const s = scriptSaver({ save: srv.save, onChange: (ep, st) => states.push(st.state), setTimer: c.setTimer, clearTimer: c.clearTimer })
+  s.edit('ep1', 'K')
+  s.edit('ep1', 'Ka')
+  s.edit('ep1', 'Kar')
+  assert.equal(c.pending, 1)
+  assert.equal(s.get('ep1').state, 'pending')
+  assert.deepEqual(srv.sent, [])
+  c.tick()
+  await flushAsync()
+  assert.deepEqual(srv.sent, [['ep1', 'Kar']])
+  assert.deepEqual(s.get('ep1'), { text: 'Kar', state: 'saved', error: null })
+  assert.deepEqual(states, ['pending', 'pending', 'pending', 'saving', 'saved'])
+  // Revenir au texte enregistré : rien à envoyer.
+  s.edit('ep1', 'Kar')
+  assert.equal(c.pending, 0)
+  assert.equal(s.get('ep1').state, 'saved')
+  assert.equal(SCRIPT_SAVE_DELAY, 800)
+})
+
+test('ce qui est tapé pendant un envoi part juste après, un seul envoi à la fois', async () => {
+  const c = clock()
+  const srv = server()
+  srv.gate = true
+  const s = scriptSaver({ save: srv.save, setTimer: c.setTimer, clearTimer: c.clearTimer })
+  s.edit('ep1', 'A')
+  c.tick()
+  await flushAsync()
+  s.edit('ep1', 'AB')
+  assert.equal(c.pending, 0) // pas de minuterie pendant l'envoi
+  assert.equal(s.get('ep1').state, 'pending')
+  srv.gate = false
+  srv.release()
+  await s.flush('ep1')
+  assert.deepEqual(srv.sent, [['ep1', 'A'], ['ep1', 'AB']])
+  assert.equal(s.get('ep1').state, 'saved')
+})
+
+test('échec : état « error » gardé avec l’erreur ; une nouvelle frappe ou flush réessaie', async () => {
+  const c = clock()
+  const srv = server({ fail: true })
+  const s = scriptSaver({ save: srv.save, setTimer: c.setTimer, clearTimer: c.clearTimer })
+  s.edit('ep1', 'A')
+  const r = await s.flush('ep1')
+  assert.equal(r.state, 'error')
+  assert.equal(r.error.message, 'down')
+  srv.fail = false
+  assert.deepEqual(await s.flush('ep1'), { state: 'saved', error: null })
+  assert.deepEqual(srv.sent, [['ep1', 'A'], ['ep1', 'A']])
+  // flush sans rien en attente : aucun envoi.
+  await s.flush('ep1')
+  assert.equal(srv.sent.length, 2)
+})
+
+test('texte du serveur : remplace le champ, sauf une saisie pas encore envoyée (sauf `force`, écriture par l’IA)', async () => {
+  const c = clock()
+  const srv = server()
+  const s = scriptSaver({ save: srv.save, setTimer: c.setTimer, clearTimer: c.clearTimer })
+  s.server('ep1', 'du serveur')
+  assert.deepEqual(s.get('ep1'), { text: 'du serveur', state: 'saved', error: null })
+  s.edit('ep1', 'tapé')
+  s.server('ep1', 'relu') // relecture pendant la saisie : la saisie gagne
+  assert.equal(s.get('ep1').text, 'tapé')
+  await s.hold('ep1') // avant l'IA : l'envoi prévu est abandonné
+  assert.equal(c.pending, 0)
+  s.server('ep1', 'écrit par l’IA', { force: true })
+  assert.deepEqual(s.get('ep1'), { text: 'écrit par l’IA', state: 'saved', error: null })
+  c.tick()
+  await flushAsync()
+  assert.deepEqual(srv.sent, []) // rien n'a écrasé le script de l'IA
+  assert.deepEqual(s.get('ep9'), { text: '', state: 'saved', error: null })
+})
+
+test('démontage : ce qui attend part tout de suite ; épisodes indépendants', async () => {
+  const c = clock()
+  const srv = server()
+  const s = scriptSaver({ save: srv.save, setTimer: c.setTimer, clearTimer: c.clearTimer })
+  s.edit('ep1', 'un')
+  s.edit('ep2', 'deux')
+  assert.equal(c.pending, 2)
+  s.stop()
+  await flushAsync()
+  assert.deepEqual(srv.sent, [['ep1', 'un'], ['ep2', 'deux']])
+  assert.equal(c.pending, 0)
+})

@@ -46,6 +46,16 @@ export const deleteProduction = (id) => (apiEnabled ? api.deleteProduction(id).t
  * `unavailable` (l'écriture demande un compte connecté au studio).
  */
 export const writeSeason = (id) => (apiEnabled ? api.writeSeason(id) : Promise.reject(new ApiError(0, { error: 'unavailable' })))
+/**
+ * Épisodes générés (lib/episodeRun.js) : état, script, génération payante. Sans API (moteur simulé), rien n'est simulé ni facturé :
+ * refus `unavailable`, comme l'écriture de la saison.
+ */
+const withApi = (fn) => (...a) => (apiEnabled ? fn(...a) : Promise.reject(new ApiError(0, { error: 'unavailable' })))
+export const listEpisodes = withApi((id) => api.episodes(id))
+export const saveEpisodeScript = withApi((id, ep, script) => api.saveEpisodeScript(id, ep, script))
+export const writeEpisodeScript = withApi((id, ep, opts) => api.writeEpisodeScript(id, ep, opts))
+export const generateEpisode = withApi((id, ep, spec) => api.generateEpisode(id, ep, spec))
+export const episodesAvailable = () => apiEnabled
 
 // Champs envoyés : `title` et `data` s'ils sont donnés (absents : inchangés côté API).
 const pick = (o = {}) => ({ ...(o.title != null ? { title: o.title } : {}), ...(o.data != null ? { data: o.data } : {}) })

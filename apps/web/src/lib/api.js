@@ -90,6 +90,20 @@ export const api = {
    * 422 moderation, 502 provider.
    */
   writeSeason: (id) => post(`/productions/${enc(id)}/season`, {}),
+  /**
+   * « Générer l'épisode » d'un podcast ou d'une série enregistrés (voir lib/episodeRun.js) : l'état des épisodes (script, génération,
+   * vidéo), les modèles proposés et leur devis pour la durée de la production ; lire fait avancer les générations en cours.
+   */
+  episodes: (id) => request(`/productions/${enc(id)}/episodes`),
+  /** Script d'un épisode écrit par l'utilisateur (vide : effacé), gardé par l'API : { episode }. 400 script_too_long { max }. */
+  saveEpisodeScript: (id, ep, script) => request(`/productions/${enc(id)}/episodes/${enc(ep)}/script`, { method: 'PUT', body: JSON.stringify({ script }) }),
+  /** « Écrire le script avec l'IA » (gratuit, quota par jour) : { episode, script, remaining }, script enregistré par l'API. */
+  writeEpisodeScript: (id, ep, { model } = {}) => post(`/productions/${enc(id)}/episodes/${enc(ep)}/script`, model ? { model } : {}),
+  /**
+   * Lance (ou reprend après un échec) la génération payante d'un épisode : { requestId, model, resolution, expectedCost, fresh? } →
+   * { episode, balance, cost, mode }. La même `requestId` rejouée rend l'exécution déjà lancée, sans second débit.
+   */
+  generateEpisode: (id, ep, spec) => post(`/productions/${enc(id)}/episodes/${enc(ep)}`, spec),
   /** « Améliorer » : réécrit l'instruction pour le modèle choisi ({ text, kind: 'video' | 'image', modelId }) ; gratuit, quota par jour. */
   enhance: (spec) => request('/enhance', { method: 'POST', body: JSON.stringify(spec) }),
   /** Dépose un fichier d'entrée (image, audio) chez le fournisseur ; renvoie son adresse. */

@@ -3,32 +3,30 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { AuthError, verifyClerkToken } from './auth.js'
 import { falClient } from './fal.js'
-import { buildInput, endpointFor, runwareInput } from './inputs.js'
 import { legacyOpen } from './legacy.js'
-import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, sealWebhook, webhookToken } from './jobs.js'
+import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
-import { VIDEO_MODELS, audioBilledSecs } from '@studio/catalog'
 import { REFS_CHARS } from '@studio/catalog/text'
-import { findTool } from '@studio/catalog/tools'
-import { slotTokens } from '@studio/catalog/template-slots'
-import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES, templateSource, videoTemplate } from './library.js'
+import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
 import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, cleanExisting, cleanOutput, enhanceInput, parseRefs, parseShots, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today } from './enhance.js'
 import { ledgerOf } from './mirror.js'
-import { checkedText, isBlocked } from './moderation.js'
+import { isBlocked } from './moderation.js'
 import { PaygateError, paygateClient, verifySignature } from './paygate.js'
-import { priceJob } from './pricing.js'
-import { runwareClient } from './runware.js'
-import { higgsfieldClient } from './higgsfield.js'
 import { serveFile, uploadKey } from './storage.js'
 import { newReference, recheckTopup, topupView } from './topups.js'
 import { avatarUrl, ensureUser, getUser, markWelcomed } from './users.js'
 import { hasPaid, recordSource, referralCode, sourceOf } from './share.js'
-import { KINDS as PRODUCTION_KINDS, PRODUCTION_ID, createProduction, deleteProduction, getProduction, listProductions, updateProduction } from './productions.js'
+import { KINDS as PRODUCTION_KINDS, PRODUCTION_ID, createProduction, getProduction, listProductions, updateProduction } from './productions.js'
 import { SEASON_MIN_CONCEPT, SEASON_TIMEOUT, SEASON_WRITERS, parseSeason } from './season.js'
 import { adminApp, admins, isAdmin } from './admin.js'
 import { emitMeta, markRegistration, metaConfig, metaConsent, metaContext, registrationEvent, topupEvent } from './meta.js'
 import { templateUploadApp } from './adminTemplates.js'
+import { createJob, jobView, refreshJob } from './createJob.js'
+import {
+  SCRIPT_TIMEOUT, episodeHook, episodeOf, generateEpisode, listEpisodesView, parseScript, putScript, removeProduction, runningIn, savedScript, scriptInput, scriptParts,
+  scriptScreened,
+} from './episodes.js'
 
 export { Account } from './account-do.js'
 
@@ -106,10 +104,17 @@ const call = async (c, path, body) => {
   return res.json()
 }
 const fal = (c) => falClient({ key: c.env.FAL_KEY })
-const runware = (c) => runwareClient({ key: c.env.RUNWARE_KEY })
-const onRunware = (model) => model.provider === 'runware' // voir le catalogue : Seedance 2.5, Kling 3.0, Veo 3.1 Lite
-const higgsfield = (c) => higgsfieldClient({ key: c.env.HIGGSFIELD_KEY })
-const onHiggsfield = (model) => model.provider === 'higgsfield' // Soul 2, Soul Cinema, Soul Standard (image), Cinema Studio 4.0 (vidéo), Genjutsu et Genjutsu Light (outils)
+/**
+ * Contexte d'une génération (voir createJob.js) pris dans la requête : compte, origine des adresses /files, administrateur, Durable
+ * Object du compte (POST et GET), tâches de fond. Le webhook de fal construit le sien (sans requête de l'utilisateur).
+ */
+const jobCtx = (c) => ({
+  env: c.env, uid: accountId(c), origin: new URL(c.req.url).origin, admin: isAdmin(c),
+  acct: (path, body) => call(c, path, body),
+  read: (path) => account(c).fetch(`https://account${path}`).then((r) => r.json()),
+  waitUntil: (p) => { try { c.executionCtx.waitUntil(p) } catch { /* tests, ou pas de contexte d'exécution : l'appelant attend lui-même */ } },
+})
+const reply = (c, { status, body }) => c.json(body, status)
 
 // Compte bloqué par un administrateur (voir account-do.js) : plus de recharge, d'import ni d'« Améliorer ». Les générations sont
 // refusées par le Durable Object lui-même (`/job/reserve`).
@@ -372,9 +377,19 @@ app.patch('/productions/:id', notBlocked, withDb(async (c, db) => {
   const out = await updateProduction(db, accountId(c), id, { rev: body.rev, title: body.title, data: body.data })
   return out.error ? productionError(c, out) : c.json(out)
 }))
+// Une génération d'épisode en cours (clips ou fusions) : 409 running, rien n'est supprimé (ses clips restent suivis et payés, sa
+// vidéo arrive dans Créations). Sinon la production part avec ses scripts et l'état de ses épisodes (les vidéos restent dans Créations),
+// en une transaction conditionnée à l'absence d'exécution en cours : un lancement simultané ne peut pas s'y glisser (voir
+// removeProduction et startRun dans episodes.js).
 app.delete('/productions/:id', notBlocked, withDb(async (c, db) => {
   const id = c.req.param('id')
-  return PRODUCTION_ID.test(id) && await deleteProduction(db, accountId(c), id) ? c.json({ ok: true }) : c.json({ error: 'not_found' }, 404)
+  const uid = accountId(c)
+  if (!PRODUCTION_ID.test(id)) return c.json({ error: 'not_found' }, 404)
+  if (await runningIn(db, uid, id)) return c.json({ error: 'running' }, 409) // réponse rapide ; removeProduction revérifie atomiquement
+  const done = await removeProduction(jobCtx(c), db, uid, id)
+  if (done === 'running') return c.json({ error: 'running' }, 409)
+  if (done === 'not_found') return c.json({ error: 'not_found' }, 404)
+  return c.json({ ok: true })
 }))
 /**
  * « Écrire la saison avec l’IA » (podcast ou série courte, voir SEASON_WRITERS dans season.js) : lit la production enregistrée (le site
@@ -410,6 +425,63 @@ app.post('/productions/:id/season', notBlocked, withDb(async (c, db) => {
   })
 }))
 
+// ── Épisodes (« Générer l'épisode N », podcast et série courte) : voir episodes.js et le README (contrat complet) ──
+const ownProduction = async (c, db) => {
+  const id = c.req.param('id')
+  return PRODUCTION_ID.test(id) ? getProduction(db, accountId(c), id) : null
+}
+const EP_ID = /^[\w-]{1,40}$/
+// L'état de chaque épisode (les exécutions en cours avancent au passage), les modèles proposés et leur devis pour cette production.
+app.get('/productions/:id/episodes', withDb(async (c, db) => {
+  const production = await ownProduction(c, db)
+  if (!production) return c.json({ error: 'not_found' }, 404)
+  if (!Object.hasOwn({ podcast: 1, drama: 1 }, production.kind)) return c.json({ error: 'not_generable' }, 400)
+  return reply(c, await listEpisodesView(jobCtx(c), db, production))
+}))
+// Le script d'un épisode, écrit ou modifié par l'utilisateur (vide : effacé) : gratuit, SCRIPT_MAX caractères au plus.
+app.put('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db) => {
+  const production = await ownProduction(c, db)
+  if (!production) return c.json({ error: 'not_found' }, 404)
+  if (!EP_ID.test(c.req.param('ep'))) return c.json({ error: 'episode_not_found' }, 404)
+  return reply(c, await putScript(jobCtx(c), db, production, c.req.param('ep'), await c.req.json().catch(() => null)))
+}))
+// « Écrire le script avec l'IA » : gratuit, MAX_SCRIPT_PER_DAY par jour et par compte (30 par défaut), MAX_SCRIPT_FAILURES_PER_DAY
+// échecs (5 par défaut). Le script écrit remplace celui de l'épisode (enregistré) ; refus du modèle : 422 refused { reason }.
+app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db) => {
+  const production = await ownProduction(c, db)
+  if (!production) return c.json({ error: 'not_found' }, 404)
+  const epId = c.req.param('ep')
+  if (!EP_ID.test(epId)) return c.json({ error: 'episode_not_found' }, 404)
+  const { ep, error } = episodeOf(production, epId)
+  if (error) return reply(c, error)
+  if (!`${ep.title}${ep.summary}`.trim()) return c.json({ error: 'episode_empty' }, 400)
+  const body = await c.req.json().catch(() => ({}))
+  const { parts, error: bad } = scriptParts(production, typeof body?.model === 'string' ? body.model : undefined)
+  if (bad) return reply(c, bad)
+  if (isBlocked(scriptScreened(production, ep).join('\n'))) return c.json({ error: 'moderation' }, 422)
+  const n = production.data.season.findIndex((e) => e.id === epId) + 1
+  const input = scriptInput(production, ep, n, parts, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
+  const r = await limitedValue(c, {
+    name: 'script', label: 'script', max: Number(c.env.MAX_SCRIPT_PER_DAY ?? 30), failures: Number(c.env.MAX_SCRIPT_FAILURES_PER_DAY ?? 5),
+    async ask() {
+      const res = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: SCRIPT_TIMEOUT })
+      if (res.error) throw new Error(String(res.error))
+      return parseScript(res.output, { n: parts.length, partial: res.partial === true })
+    },
+    refused: (out) => (out.refused ? { error: 'refused', status: 422, reason: out.refused } : null),
+    said: (out) => out.script,
+  })
+  if (r.response) return r.response
+  return c.json({ ...(await savedScript(jobCtx(c), db, production, epId, r.value.script)), remaining: r.remaining })
+}))
+// Lance (ou reprend après un échec) la génération payante d'un épisode : { requestId, model, resolution, expectedCost, fresh? }.
+app.post('/productions/:id/episodes/:ep', notBlocked, withDb(async (c, db) => {
+  const production = await ownProduction(c, db)
+  if (!production) return c.json({ error: 'not_found' }, 404)
+  if (!EP_ID.test(c.req.param('ep'))) return c.json({ error: 'episode_not_found' }, 404)
+  return reply(c, await generateEpisode(jobCtx(c), db, production, c.req.param('ep'), await c.req.json().catch(() => ({}))))
+}))
+
 // Bibliothèque Yeleen (D1, publique), au format de `public/catalog/yeleen.json` : le site la lit en réglant VITE_CATALOG_URL sur cette adresse.
 app.get('/catalog', withDb(async (c, db) => {
   c.header('cache-control', 'public, max-age=300')
@@ -434,46 +506,6 @@ app.get('/ledger', async (c) => {
   }
 })
 
-/**
- * Ce que la génération garde de sa demande, pour l'historique (copié dans D1, table `jobs`) : le texte (plans d'une vidéo séparés par « / »),
- * 2 000 caractères au plus, et les réglages (résolution, format, durée…) en JSON, sans les textes ni la clé de demande.
- */
-function requestOf(req, texts) {
-  const { prompt, plans, requestId, kind, modelId, inputs, ...rest } = req
-  const params = JSON.stringify({ ...rest, ...(plans ? { durations: plans.map((p) => p.dur) } : {}) })
-  return { prompt: texts.map((t) => t.trim()).filter(Boolean).join(' / ').slice(0, 2000) || null, params: params.length <= 4000 ? params : null, secs: typeof req.secs === 'number' ? req.secs : null }
-}
-
-/**
- * Outil facturé pour une durée ou une résolution maximale (`maxSecs`, `maxP`) : chaque vidéo ou audio fourni doit avoir été
- * téléversé et mesuré par ce compte (POST /uploads) et rester dans ces limites. Sinon le prix débité ne couvrirait pas le coût.
- */
-const measured = (c, url) => account(c).fetch(`https://account/media/get?url=${encodeURIComponent(url)}`).then((r) => r.json())
-/** Durée d'un fichier fixe d'un modèle (clé R2), lue dans son en-tête ; null s'il manque ou si son format n'est pas mesuré. */
-async function fixedSecs(bucket, key) {
-  try {
-    const obj = await bucket?.get(key)
-    return obj ? mediaInfo(await new Response(obj.body).arrayBuffer(), obj.httpMetadata?.contentType ?? '')?.secs ?? null : null
-  } catch (e) {
-    console.error('mesure du fichier fixe', e.message)
-    return null
-  }
-}
-async function mediaIssue(c, tool, inputs) {
-  if (!tool.maxSecs && !tool.maxP) return null
-  for (const f of tool.inputs.filter((x) => x.type === 'video' || x.type === 'audio')) {
-    const m = await measured(c, inputs[f.key])
-    if (!m) return 'unmeasured_media'
-    if (tool.maxSecs && m.secs > tool.maxSecs + 0.5) return 'media_too_long'
-    if (tool.minSecs && !(m.secs >= tool.minSecs)) return 'media_too_short'
-    if (tool.maxP && !(m.short > 0)) return 'unmeasured_media' // taille de l'image inconnue : rien ne garantit la résolution
-    if (tool.maxP && m.short > tool.maxP) return 'media_too_large'
-  }
-  return null
-}
-
-// Soumission : contrôle du texte et prix serveur → débit → envoi au fournisseur du modèle (fal ou Runware). Si l'envoi échoue,
-// remboursement immédiat.
 // « Améliorer » (bouton étincelle des zones de texte) : réécrit l'instruction pour le modèle choisi, écrit un script de voix off
 // (kind: 'voice', dans la langue choisie) ou précise le texte d'un modèle de la page Modèles (kind: 'template', workflowId + field).
 // Gratuit, MAX_ENHANCE_PER_DAY fois par jour et par compte (30 par défaut, partagé) ; un échec ne compte pas. Le texte est contrôlé
@@ -541,13 +573,15 @@ const BUSY_MAX = 1_000_000
 
 /**
  * Appel gratuit au modèle de texte limité par jour et par compte, avec un plafond d'échecs : propositions de références (`refs`),
- * écriture d'une saison (`season`). Quotas du Durable Object : `<name>` (succès du jour, `max`), `<name>-fail` (échecs du jour,
- * `failures`) et `<name>-busy` (appels en cours). `ask()` appelle fal et rend la réponse lue, ou null si elle est inutilisable (une
- * exception : panne du fournisseur) ; `said(out)` : le texte contrôlé par la modération ; `reply(out)` : le corps rendu, plus `remaining`.
- * Un échec (fournisseur, réponse illisible, modération de la sortie) rend le quota du jour mais reste compté dans les échecs : fal
+ * écriture d'une saison (`season`), d'un script d'épisode (`script`). Quotas du Durable Object : `<name>` (succès du jour, `max`),
+ * `<name>-fail` (échecs du jour, `failures`) et `<name>-busy` (appels en cours). `ask()` appelle fal et rend la réponse lue, ou null si
+ * elle est inutilisable (une exception : panne du fournisseur) ; `refused(out)` (facultatif) : un refus du modèle lui-même ({ error,
+ * status, …détails }) ou null ; `said(out)` : le texte contrôlé par la modération.
+ * Rend { value, remaining } ou { response } (l'erreur à renvoyer).
+ * Un échec (fournisseur, réponse illisible, refus, modération de la sortie) rend le quota du jour mais reste compté dans les échecs : fal
  * facture l'appel même quand la réponse est inutilisable.
  */
-async function limitedText(c, { name, label, max, failures, ask, said, reply }) {
+async function limitedValue(c, { name, label, max, failures, ask, said, refused = () => null }) {
   const day = today()
   // Appels en cours (`<name>-busy`) : un plafond d'échecs atteint à cause d'eux n'est pas « revenez demain » mais « en cours ».
   // Un appel interrompu (Worker arrêté) garde sa place jusqu'au lendemain : le message seul en dépend, jamais un appel de plus.
@@ -556,10 +590,11 @@ async function limitedText(c, { name, label, max, failures, ask, said, reply }) 
   try {
     // L'échec est compté d'avance et rendu au succès : le plafond tient même pour des appels simultanés, sans lecture à part.
     const fails = await call(c, '/quota/use', { name: `${name}-fail`, day, max: failures })
-    if (!fails.ok) return others > 0 ? c.json({ error: 'busy' }, 429) : c.json({ error: 'daily_failures', max: fails.max }, 429)
+    if (!fails.ok) return { response: others > 0 ? c.json({ error: 'busy' }, 429) : c.json({ error: 'daily_failures', max: fails.max }, 429) }
     const quota = await call(c, '/quota/use', { name, day, max })
-    if (!quota.ok) { await call(c, '/quota/use', { name: `${name}-fail`, day, undo: true }); return c.json(quota, 429) } // { error: 'daily_limit', max }
-    const failed = async (error, status) => { await call(c, '/quota/use', { name, day, undo: true }); return c.json({ error }, status) } // l'échec reste compté
+    if (!quota.ok) { await call(c, '/quota/use', { name: `${name}-fail`, day, undo: true }); return { response: c.json(quota, 429) } } // { error: 'daily_limit', max }
+    // L'échec reste compté.
+    const failed = async (error, status, extra = {}) => { await call(c, '/quota/use', { name, day, undo: true }); return { response: c.json({ ...extra, error }, status) } }
     let out
     try {
       out = await ask()
@@ -568,205 +603,30 @@ async function limitedText(c, { name, label, max, failures, ask, said, reply }) 
       return failed('provider', 502)
     }
     if (!out) return failed('provider', 502)
+    const no = refused(out)
+    if (no) { const { error, status, ...extra } = no; return failed(error, status, extra) }
     if (isBlocked(said(out))) return failed('moderation', 422)
     await call(c, '/quota/use', { name: `${name}-fail`, day, undo: true })
-    return c.json({ ...reply(out), remaining: quota.remaining })
+    return { value: out, remaining: quota.remaining }
   } finally {
     if (busy.ok) await call(c, '/quota/use', { name: `${name}-busy`, day, undo: true })
   }
 }
-
-/**
- * Fichiers d'une vidéo à refaire, dans l'ordre des entrées (la source d'une image créée ne va pas au modèle vidéo) : fixes → adresse
- * du modèle (sûre), fournies ou créées → adresse envoyée par l'application pour cet `idx`. Rend { files, trusted } ou { error }
- * (`template_input_missing` et son `idx` : entrée obligatoire absente).
- */
-function templateFiles(inputs, given, origin, texts = []) {
-  const sent = new Map((Array.isArray(given) ? given : []).filter((x) => Number.isInteger(x?.idx) && typeof x.url === 'string').map((x) => [x.idx, x.url]))
-  const files = {}
-  const trusted = []
-  const elements = []
-  const references = []
-  // Jetons « @Element2 », « @Image2 » : numérotés dans l'ordre de chaque famille. Une facultative omise ne doit être suivie d'aucune
-  // autre de sa famille (sinon les suivantes changeraient de numéro) : la première omise est alors demandée.
-  const family = (i) => (i.slot === 'element' ? 'element' : i.slot === 'reference' ? i.kind : null)
-  const skipped = {}
-  const tokens = slotTokens(inputs)
-  const joined = texts.filter((x) => typeof x === 'string').join('\n')
-  const cites = (tok) => new RegExp(`${tok}(?!\\d)`).test(joined)
-  for (const i of [...inputs].sort((a, b) => a.idx - b.idx)) {
-    if (i.slot === 'source') continue
-    const f = family(i)
-    let url
-    if (i.mode === 'fixed') {
-      if (!i.file) return { error: { error: 'template_input_missing', idx: i.idx } }
-      url = `${origin}/files/${i.file}`
-      trusted.push(url)
-    } else {
-      url = sent.get(i.idx)
-      if (!url) {
-        if (!(i.mode === 'user' && i.optional)) return { error: { error: 'template_input_missing', idx: i.idx } }
-        // Omise mais citée par le texte (« @Element2 ») : le fournisseur recevrait un jeton sans fichier.
-        if (tokens[i.idx] && cites(tokens[i.idx])) return { error: { error: 'template_input_missing', idx: i.idx } }
-        if (f) skipped[f] ??= i.idx
-        continue
-      }
-    }
-    if (f && skipped[f] != null) return { error: { error: 'template_input_missing', idx: skipped[f] } }
-    if (i.slot === 'start') files.startImageUrl = url
-    else if (i.slot === 'end') files.endImageUrl = url
-    else if (i.slot === 'audio') files.audioUrl = url
-    else if (i.slot === 'element') elements.push({ kind: i.kind, url })
-    else if (i.slot === 'reference') references.push({ kind: i.kind, url })
-  }
-  if (elements.length) files.elements = elements
-  if (references.length) { files.references = references; files.task = 'reference' }
-  return { files, trusted }
+/** limitedValue, puis la réponse : `reply(out)` (le corps rendu), plus `remaining`. */
+async function limitedText(c, { reply, ...opts }) {
+  const r = await limitedValue(c, opts)
+  return r.response ?? c.json({ ...reply(r.value), remaining: r.remaining })
 }
 
-app.post('/jobs', async (c) => {
-  let req = await c.req.json()
-  // Vidéo à refaire par Genjutsu : la source (la vidéo du modèle), sa durée et la consigne viennent de D1 ; l'application ne fournit
-  // que les photos (une par rôle, dans l'ordre) et la résolution.
-  // Un administrateur essaie aussi les modèles non publiés (« Essayer sur mon compte »), facturés normalement.
-  let tpl = null
-  if (req.kind === 'tool' && req.template != null) {
-    if (!c.env.DB) return c.json({ error: 'db_unavailable' }, 503)
-    tpl = await templateSource(c.env.DB, req.template, { unpublished: isAdmin(c) })
-    if (!tpl || tpl.tool !== req.modelId) return c.json({ error: 'unknown_template' }, 400)
-    const images = req.inputs?.images
-    if (!Array.isArray(images) || images.length !== tpl.roles.length) return c.json({ error: 'invalid_file_url' }, 400)
-    req.inputs = { images, resolution: req.inputs?.resolution, video: `${new URL(c.req.url).origin}/files/${tpl.sourceKey}`, prompt: tpl.prompt }
-  }
-  // Vidéo à refaire par le générateur de vidéos : ses entrées font foi. Les fichiers fixes sont ceux du modèle (servis par /files, sûrs) ;
-  // l'application ne fournit que ses entrées à elle (`templateInputs`, adresses fal) ; tout autre fichier envoyé est ignoré.
-  let trusted = tpl ? [req.inputs.video] : []
-  if (req.kind === 'video' && req.template != null) {
-    if (!c.env.DB) return c.json({ error: 'db_unavailable' }, 503)
-    const vt = await videoTemplate(c.env.DB, req.template, { unpublished: isAdmin(c) })
-    if (!vt) return c.json({ error: 'unknown_template' }, 400)
-    if (req.modelId !== vt.modelId) return c.json({ error: 'template_model_mismatch' }, 400)
-    const built = templateFiles(vt.inputs, req.templateInputs, new URL(c.req.url).origin, Array.isArray(req.plans) ? req.plans.map((p) => p?.text) : [])
-    if (built.error) return c.json(built.error, 400)
-    const { templateInputs, startImageUrl, endImageUrl, audioUrl, elements, references, task, ...rest } = req
-    req = { ...rest, ...built.files }
-    trusted = built.trusted
-  }
-  // Vidéo dont la durée est celle de l'audio fourni : le prix suit la durée mesurée au téléversement (POST /uploads), jamais celle
-  // qu'annonce l'application. Audio fixe d'un modèle (fichier du serveur) : mesuré dans R2 ; format non mesuré : durée maximale.
-  const fromAudio = req.kind === 'video' ? VIDEO_MODELS.find((m) => m.id === req.modelId)?.caps.duration.fromAudio : null
-  if (fromAudio && typeof req.audioUrl === 'string') {
-    if (trusted.includes(req.audioUrl)) {
-      const secs = await fixedSecs(c.env.FILES, req.audioUrl.slice(`${new URL(c.req.url).origin}/files/`.length))
-      req = { ...req, secs: secs > 0 ? audioBilledSecs(fromAudio, secs) : fromAudio.max }
-    } else {
-      const m = await measured(c, req.audioUrl)
-      if (!(m?.secs > 0)) return c.json({ error: 'unmeasured_media' }, 400)
-      // Au-dessus du maximum : même marge que les outils (un MP3 mesuré par ses trames dépasse un peu la durée qu'affiche le navigateur).
-      if (m.secs < fromAudio.min - 0.05 || m.secs > fromAudio.max + 0.5) return c.json({ error: 'invalid_duration' }, 400)
-      req = { ...req, secs: audioBilledSecs(fromAudio, m.secs) }
-    }
-  }
-  // Outil facturé à la seconde de sa source (Genjutsu) : la durée mesurée au téléversement fixe le prix (sans mesure : la durée maximale).
-  const bySecs = req.kind === 'tool' && !tpl ? findTool(req.modelId)?.bySecs : null
-  const src = bySecs && typeof req.inputs?.[bySecs] === 'string' ? await measured(c, req.inputs[bySecs]) : null
-  const price = priceJob(req, { secs: tpl ? tpl.secs : src?.secs, trusted })
-  if (!price.ok) return c.json({ error: price.error }, 400)
-  const texts = req.kind === 'video' ? req.plans.map((p) => p.text)
-    : req.kind === 'tool' ? price.model.inputs.filter((f) => f.type === 'text').map((f) => req.inputs?.[f.key] ?? '')
-      : req.kind === 'workflow' ? Object.values(req.inputs ?? {}).filter((v) => typeof v === 'string') : [req.prompt ?? '']
-  if (isBlocked(checkedText(req, texts))) return c.json({ error: 'moderation' }, 422)
-  // Garde-fou tant qu'il n'y a ni connexion ni plafond par compte : on refuse une seule demande très coûteuse.
-  const cap = Number(c.env.MAX_JOB_COST ?? 600) // 600 : une vidéo Genjutsu de 20 s en 720p (environ 490 cauris) passe
-  if (price.cost > cap) return c.json({ error: 'too_expensive', max: cap }, 400)
-  // Sans clé Runware, ses modèles sont refusés avant tout débit : les servir chez fal coûterait plus que leur prix au catalogue.
-  if (onRunware(price.model) && !c.env.RUNWARE_KEY) return c.json({ error: 'provider_unavailable' }, 503)
-  if (onHiggsfield(price.model) && !c.env.HIGGSFIELD_KEY) return c.json({ error: 'provider_unavailable' }, 503)
-  if (req.kind === 'tool' && !tpl) { // la source d'un modèle est mesurée d'avance (template_genjutsu.secs)
-    const issue = await mediaIssue(c, price.model, req.inputs ?? {})
-    if (issue) return c.json({ error: issue }, 400)
-  }
+// Soumission : contrôle du texte et prix serveur → débit → envoi au fournisseur du modèle (fal, Runware ou Higgsfield). Si l'envoi
+// échoue, remboursement immédiat. Voir createJob.js (aussi appelé par le serveur pour les clips et les fusions d'un épisode).
+app.post('/jobs', async (c) => reply(c, await createJob(jobCtx(c), await c.req.json())))
 
-  const id = crypto.randomUUID()
-  // Clé de demande : la même demande rejouée (double clic, nouvel essai après une coupure) ne coûte qu'une fois, et rend toujours la
-  // même génération, même échouée (jamais un second envoi au fournisseur sous la même clé).
-  const key = typeof req.requestId === 'string' && /^[\w.-]{8,80}$/.test(req.requestId) ? req.requestId : null
-  const provider = onRunware(price.model) ? 'runware' : onHiggsfield(price.model) ? 'higgsfield' : 'fal'
-  const endpoint = endpointFor(price.model, req)
-  const origin = new URL(c.req.url).origin
-  // Réservation : la place, le débit et la génération (`submitting` : pas encore envoyée) sont écrits par une seule requête du compte.
-  // Si la suite s'arrête quand même (Worker interrompu, erreur), le réveil du compte la fait échouer et la rembourse (voir SUBMIT_DEADLINE).
-  const draft = { id, kind: req.kind, modelId: price.model.id, provider, endpoint, cost: price.cost, count: price.count, status: 'IN_QUEUE', submitting: true, origin, createdAt: Date.now(), ...requestOf(req, texts) }
-  // Génération déjà enregistrée (même clé, ou terminée pendant l'envoi) : rendue avec son vrai statut, 202 si elle est encore active.
-  const existing = (job, balance, extra = {}) => c.json({ ...view(job), cost: job.cost ?? price.cost, balance, ...extra }, isActive(job) ? 202 : 200)
-  const r = await call(c, '/job/reserve', { key, max: Number(c.env.MAX_ACTIVE_JOBS ?? 6), job: draft })
-  if (r.existing) return existing(r.job ?? { id: r.existing, status: 'IN_QUEUE' }, r.balance, { deduped: true })
-  // { error: 'too_many_active', max }, compte bloqué, ou { error: 'insufficient', missing } : le message que l'interface affiche déjà
-  if (!r.ok) return c.json(r, r.error === 'account_blocked' ? 403 : r.error === 'too_many_active' ? 429 : 402)
-
-  // La suite (envoi au fournisseur, enregistrement, échec remboursé) est confiée à waitUntil : si le client coupe pendant l'envoi,
-  // elle va quand même au bout, et la génération acceptée par le fournisseur est enregistrée et suivie (le nouvel essai avec la même
-  // clé, ou l'historique, la retrouve) au lieu d'être remboursée par le réveil alors que le fournisseur la facture.
-  // Limite : après la coupure, waitUntil ne laisse qu'environ 30 s. Un envoi qui traîne plus longtemps retombe sur le réveil
-  // (SUBMIT_DEADLINE : échec et remboursement, sans annulation chez le fournisseur).
-  const finish = async () => {
-    let sub
-    try {
-      const withUser = { ...req, count: price.count, endUserId: accountId(c) }
-      sub = provider === 'runware' ? await runware(c).submit(runwareInput(price.model, withUser))
-        : provider === 'higgsfield' ? await higgsfield(c).submit(endpoint, buildInput(req.kind, price.model, withUser), { idempotencyKey: id })
-        : await fal(c).submit(endpoint, buildInput(req.kind, price.model, withUser), { webhookUrl: await falWebhook(c, origin, id) })
-    } catch (e) {
-      console.error(`submit ${provider}`, e.message)
-      const policy = e?.isContentPolicy === true // FalError, RunwareError ou HiggsfieldError
-      // Remboursée et notée FAILED d'un coup : la génération existe, le nouvel essai de l'interface (même clé) et son suivi la retrouvent.
-      const back = await call(c, '/job/fail', { jobId: id, failure: policy ? 'moderation' : 'provider' })
-      return c.json({ error: policy ? 'moderation' : 'provider', refunded: back.refunded ?? back.job?.refund ?? 0, balance: back.balance }, policy ? 422 : 502)
-    }
-
-    // Runware n'a pas de file visible ni d'annulation : la génération est « en cours » dès l'envoi (et une annulation n'est pas remboursée).
-    const status = provider === 'runware' ? 'IN_PROGRESS' : 'IN_QUEUE'
-    const { submitting, ...kept } = draft
-    const job = { ...kept, status, ...(provider === 'runware' ? { startedAt: Date.now() } : {}), ...sub }
-    let put
-    try {
-      put = await call(c, '/job/put', job)
-    } catch (e) {
-      await providerCancel(c.env, job) // jamais enregistrée : le réveil rembourse la réservation, on tente d'arrêter le fournisseur
-      throw e
-    }
-    // Refusée : échouée par le réveil (envoi trop long) ou annulée par l'administration entre-temps, donc déjà remboursée.
-    if (put.ok === false) {
-      await providerCancel(c.env, job)
-      return existing(put.job ?? job, (await call(c, '/balance')).balance)
-    }
-    return c.json({ jobId: id, status, cost: price.cost, balance: r.balance }, 202)
-  }
-  // Jamais rejetée (waitUntil ne doit pas recevoir de rejet) : l'erreur est rendue à la route, qui la relance comme avant.
-  const work = finish().then((res) => ({ res }), (err) => ({ err }))
-  try { c.executionCtx.waitUntil(work) } catch { /* tests, ou pas de contexte d'exécution : la route attend elle-même */ }
-  const out = await work
-  if (out.err) throw out.err
-  return out.res
-})
-
-// `timeout` (délai dépassé, voir jobs.js) est présenté comme `provider` : c'est le message que l'interface connaît (« n'a pas répondu à temps »).
-const view = (job, extra = {}) => ({ jobId: job.id, status: job.status, outputs: job.outputs, failure: job.failure === 'timeout' ? 'provider' : job.failure, refund: job.refund ?? 0, ...extra })
+const view = jobView
 const ended = (job) => !isActive(job)
 
 // Suivi par l'interface : on fait avancer la génération tant qu'elle est active (voir jobs.js ; le webhook et le réveil du compte aussi).
-app.get('/jobs/:id', async (c) => {
-  const job = await account(c).fetch(`https://account/job/get?id=${c.req.param('id')}`).then((r) => r.json())
-  if (!job) return c.json({ error: 'not_found' }, 404)
-  if (ended(job)) return c.json(view(job, { balance: (await call(c, '/balance')).balance }))
-  try {
-    const { job: next, balance, ...extra } = await advanceJob({ env: c.env, acct: (path, body) => call(c, path, body), accountId: accountId(c), origin: new URL(c.req.url).origin, job })
-    return c.json(view(next, { ...extra, balance: balance ?? (await call(c, '/balance')).balance }))
-  } catch (e) {
-    console.error(`suivi ${job.provider ?? 'fal'}`, e.message) // erreur passagère : l'interface réessaiera
-    return c.json({ error: 'upstream' }, 502)
-  }
-})
+app.get('/jobs/:id', async (c) => reply(c, await refreshJob(jobCtx(c), c.req.param('id'))))
 
 // Fichiers générés, conservés dans R2. Accès par adresse (non devinable) tant qu'il n'y a pas de comptes.
 app.get('/files/*', (c) => serveFile(c.env.FILES, c.req.path.slice('/files/'.length), c.req.raw.headers))
@@ -814,15 +674,6 @@ app.post('/jobs/:id/cancel', async (c) => {
 })
 
 /**
- * Adresse du webhook fal d'une génération : `?k=<jeton opaque>` (compte et génération chiffrés, voir sealWebhook dans jobs.js), pour
- * que ni fal ni les journaux qui gardent l'adresse ne voient le compte. Sans WEBHOOK_SECRET, pas de webhook.
- */
-async function falWebhook(c, origin, jobId) {
-  if (!c.env.WEBHOOK_SECRET) return undefined
-  return `${origin}/webhooks/fal?${new URLSearchParams({ k: await sealWebhook(c.env.WEBHOOK_SECRET, accountId(c), jobId) })}`
-}
-
-/**
  * Compte et génération d'un appel du webhook fal, ou null : jeton opaque `k`, ou ancienne forme `a`, `j`, `t` (HMAC) des générations
  * envoyées avant ce changement, acceptée jusqu'à LEGACY_UNTIL seulement (legacy.js).
  */
@@ -844,9 +695,16 @@ app.post('/webhooks/fal', async (c) => {
   const { accountId: a, jobId: j } = hook
   const stub = accountStub(c.env, a)
   const acct = async (path, body) => (await stub.fetch(`https://account${path}`, { method: 'POST', body: JSON.stringify(body) })).json()
-  const job = await stub.fetch(`https://account/job/get?id=${encodeURIComponent(j)}`).then((r) => r.json())
-  if (!job || !isActive(job)) return c.json({ ok: true })
-  const work = advanceJob({ env: c.env, acct, accountId: a, origin: job.origin ?? new URL(c.req.url).origin, job }).catch((e) => console.error('webhook fal', e.message))
+  const read = (path) => stub.fetch(`https://account${path}`).then((r) => r.json())
+  const job = await read(`/job/get?id=${encodeURIComponent(j)}`)
+  if (!job || (!isActive(job) && !job.episode)) return c.json({ ok: true })
+  const origin = job.origin ?? new URL(c.req.url).origin
+  // Génération d'un épisode : une fois terminée, l'épisode avance (fusion suivante lancée, vidéo prête, échec), sans attendre une lecture.
+  const ep = { env: c.env, uid: a, origin, admin: false, acct, read, waitUntil: (p) => { try { c.executionCtx.waitUntil(p) } catch { } } }
+  const work = (async () => {
+    const next = isActive(job) ? (await advanceJob({ env: c.env, acct, accountId: a, origin, job })).job : job
+    if (next?.episode) await episodeHook(ep, c.env.DB, next)
+  })().catch((e) => console.error('webhook fal', e.message))
   let ctx = null
   try { ctx = c.executionCtx } catch { /* tests : pas de contexte d'exécution */ }
   if (ctx) ctx.waitUntil(work)

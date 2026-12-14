@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ApiError } from './api.js'
+import { useJobs } from './jobs.jsx'
+import { episodesAvailable, generateEpisode, listEpisodes, saveEpisodeScript, writeEpisodeScript } from './productions.js'
+import { byId, episodeSeconds, isReady, isRunning, pollEvery, requestIds, scriptFields, settledText } from './episodeRun.js'
+import { scriptSaver } from './episodeScripts.js'
+
+/**
+ * Les épisodes générés d'une production (podcast ou série courte), partagés par le panneau et la scène : état de chaque épisode (script,
+ * génération, vidéo) lu sur l'API, devis des modèles, scripts en cours d'écriture, lancement. Les règles et les textes sont dans
+ * lib/episodeRun.js (pur) et l'envoi différé des scripts dans lib/episodeScripts.js.
+ *
+ * `prod` : l'objet de useProduction ; `kind` : 'podcast' | 'drama' ; `say(texte)` : annonces (vidéo prête, échec d'une génération suivie).
+ * Rend { available, load, view, byId, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh }.
+ * - Lecture : à l'ouverture, puis quand la durée, le cadre ou la saison enregistrés changent (le devis du serveur suit la production
+ *   enregistrée), et toutes les 15 s (60 s onglet masqué) tant qu'un épisode est en cours ; plus rien quand rien ne tourne.
+ * - Sans API (moteur simulé) : `available` faux, rien n'est lu, envoyé ni facturé ; le panneau le dit.
+ */
+export default function useEpisodes(prod, kind, { say } = {}) {
+  const available = episodesAvailable()
+  const jobs = useJobs() ?? {}
+  const wallet = useRef(jobs)
+  wallet.current = jobs
+  const announce = useRef(say)
+  announce.current = say
+  const prodRef = useRef(prod)
+  prodRef.current = prod
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+
+  const [load, setLoad] = useState(available ? 'idle' : 'off') // 'idle' | 'loading' | 'ready' | 'failed' | 'off'
+  const [view, setView] = useState(null) // la dernière réponse de GET …/episodes, sans les épisodes
+  const [episodes, setEpisodes] = useState({}) // id → épisode
+  const [picked, setPicked] = useState(null) // { model, resolution } choisis dans le panneau (null : ceux par défaut)
+  const [scripts, setScripts] = useState({}) // id → { text, state, error }
+  const [writing, setWriting] = useState(null) // épisode dont l'IA écrit le script
+  const [launching, setLaunching] = useState(null) // épisode en cours de lancement
+  const known = useRef({}) // épisodes connus (annonce d'une génération terminée)
+
+  // Un épisode reçu : il remplace l'ancien ; `fields` : seulement ces champs (les routes du script ne relisent pas la génération).
+  const put = useCallback((e, fields = null) => {
+    if (!e?.id) return
+    setEpisodes((m) => ({ ...m, [e.id]: fields ? { ...(m[e.id] ?? { id: e.id, status: e.status ?? 'idle' }), ...fields } : e }))
+  }, [])
+
+  const refreshRef = useRef(null) // la relecture (définie plus bas), pour l'enregistrement du script
+  const saver = useMemo(() => scriptSaver({
+    async save(ep, text) {
+      const id = await prodRef.current.sync()
+      if (!id) throw new ApiError(0, { error: 'not_saved' })
+      const r = await saveEpisodeScript(id, ep, text)
+      if (alive.current) put(r.episode, scriptFields(r.episode))
+      // Relance refusée tant qu'une partie refusée pour son contenu n'a pas changé : le serveur relit le script enregistré.
+      if (alive.current && known.current[ep]?.resume?.refused?.length) refreshRef.current?.()
+    },
+    onChange: (ep, s) => { if (alive.current) setScripts((m) => ({ ...m, [ep]: s })) },
+  }), [put])
+  useEffect(() => () => saver.stop(), [saver])
+
+  // Lecture : la plus récente l'emporte ; annonce les générations suivies qui viennent de finir et relit le solde (remboursements).
+  const seq = useRef(0)
+  const refresh = useCallback(async () => {
+    const id = prodRef.current.id
+    if (!available || id == null) return
+    const my = ++seq.current
+    setLoad((l) => (l === 'ready' ? l : 'loading'))
+    try {
+      const r = await listEpisodes(id)
+      if (!alive.current || my !== seq.current || prodRef.current.id !== id) return
+      const { episodes: list, ...rest } = r ?? {}
+      const next = byId(list)
+      setView(rest)
+      setEpisodes(next)
+      setLoad('ready')
+      for (const e of Object.values(next)) saver.server(e.id, e.script ?? '')
+      let settled = false
+      for (const e of Object.values(next)) {
+        const before = known.current[e.id]
+        if (isRunning(before) && !isRunning(e)) {
+          settled = true
+          const season = prodRef.current.doc?.data?.season ?? []
+          const n = season.findIndex((x) => x.id === e.id) + 1
+          const text = n > 0 ? settledText(e, n) : ''
+          if (text) announce.current?.(text)
+        }
+      }
+      known.current = next
+      if (settled) wallet.current.reloadWallet?.()
+    } catch {
+      if (alive.current && my === seq.current) setLoad((l) => (l === 'ready' ? l : 'failed'))
+    }
+  }, [available, saver])
+  refreshRef.current = refresh
+  useEffect(() => { known.current = episodes }, [episodes])
+
+  // Ouverture (production chargée et enregistrée), puis relecture quand ce qui fait le devis ou le « périmé » change, une fois enregistré.
+  const d = prod.doc?.data
+  const fmtKey = d ? `${episodeSeconds(kind, d)}|${d.format?.ratio}|${(d.season ?? []).map((e) => `${e.id}:${e.title}:${e.summary}`).join('|')}` : ''
+  const fetched = useRef(null)
+  useEffect(() => {
+    if (!available || prod.load !== 'ready' || prod.id == null) return
+    const first = fetched.current?.id !== prod.id
+    if (!first && (fetched.current.key === fmtKey || prod.save !== 'saved')) return
+    const t = setTimeout(() => { fetched.current = { id: prod.id, key: fmtKey }; refresh() }, first ? 0 : 300)
+    return () => clearTimeout(t)
+  }, [available, prod.load, prod.id, prod.save, fmtKey, refresh])
+
+  // Suivi tant qu'un épisode tourne : relecture régulière, et tout de suite au retour sur l'onglet.
+  const running = Object.values(episodes).some(isRunning)
+  useEffect(() => {
+    if (!running) return
+    let t = null
+    const hidden = () => typeof document !== 'undefined' && document.hidden
+    const next = () => { t = setTimeout(async () => { await refresh(); if (alive.current) next() }, pollEvery(hidden())) }
+    const onShow = () => { if (!hidden()) { clearTimeout(t); refresh().then(() => { if (alive.current) { clearTimeout(t); next() } }) } }
+    next()
+    document.addEventListener('visibilitychange', onShow)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', onShow) }
+  }, [running, refresh])
+
+  /** Le script tapé dans le champ : affiché tout de suite, enregistré après un court calme. */
+  const setScript = useCallback((ep, text) => { if (available) saver.edit(ep, text) }, [available, saver])
+
+  /** « Écrire le script avec l'IA » : { ok, remaining } ou { ok: false, error }. Le script écrit remplace celui du champ. */
+  const busyWrite = useRef(false)
+  const writeScript = useCallback(async (ep, { model } = {}) => {
+    if (busyWrite.current) return { ok: false, error: 'busy_local' }
+    busyWrite.current = true
+    setWriting(ep)
+    try {
+      await saver.hold(ep) // aucun enregistrement en retard ne doit écraser le script de l'IA
+      const id = await prodRef.current.sync()
+      if (!id) throw new ApiError(0, { error: 'not_saved' })
+      const r = await writeEpisodeScript(id, ep, { model })
+      saver.server(ep, r.script ?? r.episode?.script ?? '', { force: true })
+      if (alive.current) put(r.episode, scriptFields(r.episode))
+      return { ok: true, remaining: r.remaining }
+    } catch (error) {
+      return { ok: false, error }
+    } finally {
+      busyWrite.current = false
+      if (alive.current) setWriting(null)
+    }
+  }, [saver, put])
+
+  /**
+   * Lance (ou relance) la génération : { model, resolution, expectedCost, fresh } ; le script en attente est enregistré d'abord. Rend
+   * { ok: true, mode, cost } ou { ok: false, error } (ApiError). Les réglages identiques réutilisent la même demande tant qu'elle n'a pas
+   * été acceptée : un nouvel essai après une coupure ne facture pas deux fois.
+   */
+  const ids = useRef(null)
+  ids.current ??= requestIds()
+  const busyLaunch = useRef(false)
+  const generate = useCallback(async (ep, { model, resolution, expectedCost, fresh = false }) => {
+    if (busyLaunch.current) return { ok: false, error: 'busy_local' }
+    busyLaunch.current = true
+    setLaunching(ep)
+    try {
+      const saved = await saver.flush(ep)
+      if (saved.state === 'error') throw saved.error ?? new ApiError(0, { error: 'not_saved' })
+      const id = await prodRef.current.sync()
+      if (!id) throw new ApiError(0, { error: 'not_saved' })
+      const spec = { model, resolution, expectedCost, ...(fresh ? { fresh: true } : {}) }
+      const requestId = ids.current.take({ id, ep, ...spec })
+      const r = await generateEpisode(id, ep, { requestId, ...spec })
+      ids.current.settle()
+      if (alive.current) {
+        put(r.episode)
+        known.current = { ...known.current, [ep]: r.episode }
+      }
+      wallet.current.syncBalance?.(r.balance)
+      return { ok: true, mode: r.mode ?? 'fresh', cost: r.cost, episode: r.episode, replay: Boolean(r.replay) }
+    } catch (error) {
+      const b = error?.body ?? {}
+      if (b.episode && alive.current) put(b.episode)
+      if (Number.isFinite(b.balance)) wallet.current.syncBalance?.(b.balance)
+      if (b.error === 'price_changed') refresh()
+      return { ok: false, error }
+    } finally {
+      busyLaunch.current = false
+      if (alive.current) setLaunching(null)
+    }
+  }, [saver, put, refresh])
+
+  return { available, load, view, byId: episodes, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, isReady }
+}
+
+/** Sans le hook (scène ou panneau rendus seuls, tests d'intégration) : rien de lancé, rien d'affiché. */
+export const NO_EPISODES = Object.freeze({
+  available: false, load: 'off', view: null, byId: {}, picked: null, setPicked: () => {}, scripts: {}, setScript: () => {}, writing: null,
+  writeScript: async () => ({ ok: false, error: 'unavailable' }), launching: null, generate: async () => ({ ok: false, error: 'unavailable' }), refresh: async () => {}, isReady,
+})
