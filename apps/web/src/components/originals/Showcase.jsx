@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { SERIES, playable, serieById, shortLabel, tagLabel, wrapIndex } from './series.js'
 import { ChevronIcon, PauseIcon, PlayIcon, typo, useTrailerOk } from './shared.jsx'
+import useEdgeFade from '../../lib/useEdgeFade.js'
 
-// Onglet d'une série, et sa place dans la liste qui défile à l'horizontale (téléphone) sans faire défiler la page.
+// Onglet d'une série, et sa place dans la liste qui défile à l'horizontale (téléphone) sans faire défiler la page. La marge
+// dépasse le bord estompé (28 px, cf. originals.css) : l'onglet choisi reste net même s'il reste des séries derrière.
 const tabId = (id) => `os-tab-${id}`
 function reveal(list, el) {
   if (!list || !el) return
   const l = list.getBoundingClientRect()
   const r = el.getBoundingClientRect()
-  if (r.left < l.left) list.scrollLeft -= l.left - r.left + 8
-  else if (r.right > l.right) list.scrollLeft += r.right - l.right + 8
+  if (r.left < l.left + 32) list.scrollLeft -= l.left + 32 - r.left
+  else if (r.right > l.right - 32) list.scrollLeft += r.right - l.right + 32
 }
 
 /**
@@ -26,7 +28,7 @@ export default function Showcase({ id, onPick, onOpen, busy, mainRef }) {
   const first = playable(serie)[0]
   const live = serie.status === 'live' && Boolean(first)
   const ok = useTrailerOk()
-  const list = useRef(null)
+  const [list, fade] = useEdgeFade([n], 5) // onglets : bord estompé du côté où il reste des séries (5 px : marge de l'anneau de focus)
   const stage = useRef(null)
   const vid = useRef(null)
   const [seen, setSeen] = useState(false) // scène assez visible à l'écran
@@ -68,6 +70,8 @@ export default function Showcase({ id, onPick, onOpen, busy, mainRef }) {
 
   // Série changée d'ailleurs (en-tête, fenêtre de lecture, flèches) : son onglet reste visible dans la liste.
   useEffect(() => { reveal(list.current, document.getElementById(tabId(serie.id))) }, [serie.id])
+  // Police du site chargée après coup : la largeur des onglets change, les bords estompés sont remesurés.
+  useEffect(() => { document.fonts?.ready.then(fade) }, [fade])
 
   const go = (k, focus) => {
     const t = SERIES[wrapIndex(k, n)]
@@ -88,7 +92,7 @@ export default function Showcase({ id, onPick, onOpen, busy, mainRef }) {
     <div className="os">
       {n > 1 && (
         <div className="os-bar">
-          <div ref={list} className="os-tabs" role="tablist" aria-label="Séries Originals" onKeyDown={onKey}>
+          <div ref={list} className="os-tabs" role="tablist" aria-label="Séries Originals" onKeyDown={onKey} onScroll={fade}>
             {SERIES.map((s) => {
               const sel = s.id === serie.id
               return (

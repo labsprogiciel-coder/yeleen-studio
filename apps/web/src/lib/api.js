@@ -68,6 +68,13 @@ export const api = {
   share: () => request('/share'),
   recordSource: (t) => request('/me/source', { method: 'POST', body: JSON.stringify(t) }),
   /**
+   * Mesure publicitaire (Meta), envoyée seulement avec l'accord du navigateur : `meta` = { consent, fbp?, fbc?, url } (lib/metaPixel.js).
+   * Rend { registered, eventId } : `registered` vrai une seule fois par compte, dans les 24 h qui suivent sa création.
+   */
+  metaRegistration: (meta) => post('/me/registration', { meta }),
+  /** Accord retiré (« Refuser ») : l'API efface le contexte publicitaire gardé avec les recharges du compte. */
+  withdrawAdsConsent: () => post('/me/ads-consent', { consent: false }),
+  /**
    * Productions (podcast, plus tard série, pub, clip…) : l'état d'un panneau à étapes, gardé par l'API (voir lib/productions.js).
    * Écriture conditionnelle : `rev` est la version modifiée ; une autre version stockée répond 409 { error: 'conflict', production }.
    * `keepalive` : l'envoi survit à la fermeture de la page (dernier enregistrement à `pagehide`).

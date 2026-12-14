@@ -27,6 +27,10 @@
   // (5 échecs par jour par défaut : fal facture l'appel même quand la réponse est inutilisable ; au-delà, 429 daily_failures sans appel).
   // Sentry : secret SENTRY_DSN (sans lui, rien n'est envoyé), variable SENTRY_RELEASE facultative (version affichée dans Sentry).
   // Recharges (paygate) : PAYGATE_URL (variable), PAYGATE_KEY et PAYGATE_WEBHOOK_SECRET (secrets), TOPUP_COUNTRIES (« BF » par défaut).
+  // Mesure publicitaire (API Conversions de Meta, src/meta.js) : META_PIXEL_ID (variable, identifiant du pixel, le même que
+  // VITE_META_PIXEL_ID du site) et META_CAPI_TOKEN (secret : `wrangler secret put META_CAPI_TOKEN`), META_TEST_EVENT_CODE facultative
+  // (outil de test de Meta, à retirer ensuite). Sans les deux premiers, rien n'est envoyé ; avec, seulement pour qui a accepté dans le site.
+  // À régler dans le tableau de bord, jamais ici.
   "vars": { "ENV": "production", "ALLOWED_ORIGINS": "https://qreativ.app,https://www.qreativ.app,https://yeleen-studio.labsprogiciel.workers.dev",
 
 },

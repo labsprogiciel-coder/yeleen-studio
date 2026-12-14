@@ -67,7 +67,7 @@ export default function OriginalsSection() {
         <div className="og-head">
           <span className="og-k">Qreativ Originals</span>
           <h2 id="og-title" className="disp og-h">Des séries entières, faites avec Qreativ.</h2>
-          <p>Pas de tournage, pas d’équipe. Des personnages dessinés une fois, puis des épisodes de 45 secondes, son compris.</p>
+          <p>Pas de tournage, pas d’équipe. Des personnages créés une fois, puis des épisodes courts, son compris.</p>
         </div>
 
         <Showcase id={cur} onPick={setCur} busy={Boolean(open)} mainRef={main}
@@ -77,7 +77,7 @@ export default function OriginalsSection() {
           <div className="ob-mk">
             <div className="ob-mk-t">
               <h3>Comment on l’a fait</h3>
-              <ul className="og-facts" role="list"><li>Une planche par personnage</li><li>45 s, son compris</li></ul>
+              <ul className="og-facts" role="list"><li>Une planche par personnage</li><li>Épisodes courts, son compris</li></ul>
             </div>
             <div className="ob-mk-i">
               {MAKING.map((m) => <img key={m.src} src={m.src} alt={m.alt} width={m.w} height={m.h} loading="lazy" decoding="async" />)}
