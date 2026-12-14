@@ -6,16 +6,18 @@
  * - `update(fn)` : `fn(doc)` rend le nouveau { title, data } ; l'envoi part `delay` ms après la dernière modification, avec la
  *   version (`rev`) que l'on modifie. Une seule requête à la fois : ce qui change pendant un envoi part juste après.
  * - 409 `conflict` : la version citée n'est plus la version stockée. Deux cas :
- *   · notre propre écriture (sa réponse s'est perdue, réseau coupé après l'écriture ; ou l'envoi de secours de la fermeture) : le
+ *   · notre propre écriture (sa réponse s'est perdue, réseau coupé après l'écriture ; ou la page précédente, par sa copie de secours) : le
  *     contenu stocké est l'un de ceux que l'on a envoyés (`sent`). On prend sa version et on renvoie ce qui attend, sans rien perdre
  *     ni rien annoncer ;
- *   · vrai conflit (un autre onglet, un autre appareil) : la version du serveur remplace celle de l'écran, `on.conflict()` l'annonce.
+ *   · vrai conflit (un autre onglet, un autre appareil) : la version du serveur remplace celle de l'écran (et la copie de secours),
+ *     `on.conflict()` l'annonce.
  * - Panne (réseau, refus) : l'état le dit, la modification reste en attente et repart au prochain changement ou à la fermeture ;
  *   jamais de nouvel essai tout seul (pas de requêtes en boucle). Une création restée sans réponse est d'abord cherchée (la plus
- *   récente, si son contenu est l'un des nôtres) avant d'en lancer une autre : pas de doublon.
- * - `hide()` (pagehide, onglet caché) : vide la file en keepalive (l'envoi survit à la page). Si un PATCH est déjà en route, un
- *   second part aussitôt en citant la version qu'il produira (rev + 1) : arrivé après lui, il passe ; avant, il prend un 409 sans
- *   suite. Et tant que tout n'est pas confirmé, une copie de secours locale ({ id, rev, title, data }) est gardée pour la page suivante.
+ *   récente, si son contenu est l'un de ceux que l'on a créés) avant d'en lancer une autre : pas de doublon.
+ * - `hide()` (pagehide, onglet caché) et `stop()` (démontage) : vident la file (en keepalive pour `hide`, l'envoi survit à la page)
+ *   et, tant que tout n'est pas confirmé, gardent une copie de secours locale ({ id, rev, title, data, sent }) pour la page suivante.
+ *   Si un envoi est déjà en route, la dernière frappe attend sa réponse (ou la page suivante, par la copie) : jamais de PATCH citant
+ *   une version prédite, qui passerait par-dessus une écriture d'ailleurs si l'envoi en route prend un 409.
  *
  * `on` : { doc(doc), id(id), save(state, error), load(state), conflict() } ; `save` : 'new' | 'pending' | 'saving' | 'saved' | 'error'.
  * `ops` : { list, get, create, save } (lib/productions.js) ; `backup` : pendingBackup() ; `timers` : { setTimeout, clearTimeout }.
@@ -31,16 +33,22 @@ const SENT_KEPT = 8 // contenus envoyés dont on attend encore de savoir s'ils s
 export const contentKey = (kind, title, data) => JSON.stringify([normalizeTitle(title), normalizeProductionData(kind, data)])
 
 /**
- * Copie de secours reprise au chargement ? `backup` : { id, rev, title, data } (rev : dernière version confirmée quand elle a été
- * prise, 0 pour un brouillon) ; `latest` : la production la plus récente (ou null). Oui si le serveur n'a pas bougé depuis, sinon
- * de notre seul envoi en route (rev + 1), et que son contenu diffère. Une production plus récente d'ailleurs l'emporte : copie oubliée.
+ * Copie de secours reprise au chargement ? `backup` : { id, rev, title, data, sent } (rev : dernière version confirmée quand elle a
+ * été prise, 0 pour un brouillon ; sent : empreintes des envois alors sans réponse) ; `latest` : la production la plus récente (ou
+ * null). Oui si son contenu diffère et que le serveur n'a pas bougé depuis, ou seulement de notre envoi en route : rev + 1 ET un
+ * contenu que l'on a envoyé (la rev seule ne prouve pas que l'écriture est la nôtre). Une écriture d'ailleurs l'emporte : copie oubliée.
+ * Brouillon (jamais créé) alors qu'une production qui n'est pas la nôtre existe : 'new', repris comme une nouvelle production.
  */
 export function shouldRestore(kind, backup, latest) {
   if (!backup) return false
-  if (latest && contentKey(kind, latest.title, latest.data) === contentKey(kind, backup.title, backup.data)) return false
+  const key = latest && contentKey(kind, latest.title, latest.data)
+  if (latest && key === contentKey(kind, backup.title, backup.data)) return false
   if (!latest) return backup.id == null
   if (backup.id != null && backup.id !== latest.id) return false
-  return latest.rev <= (backup.rev ?? 0) + 1
+  const rev = backup.rev ?? 0
+  const ours = latest.rev === rev + 1 && Array.isArray(backup.sent) && backup.sent.includes(key)
+  if (backup.id == null) return ours || 'new'
+  return latest.rev <= rev || ours
 }
 
 /** Copie de secours dans le navigateur (une par `kind`), try/catch partout : stockage refusé, elle n'existe simplement pas. */
@@ -60,8 +68,8 @@ function browserStorage() {
 export function productionSaver(kind, { ops, backup = pendingBackup(), delay = SAVE_DELAY, timers = globalThis, on = {} } = {}) {
   const s = {
     id: null, rev: 0, doc: { title: '', data: normalizeProductionData(kind) }, seq: 0, saved: 0, timer: null,
-    inflight: null, inflightRev: null, inflightSeq: 0, again: false, loaded: false, loadSeq: 0, sent: new Map(), spare: 0,
-    spareReq: null, createLost: false,
+    inflight: null, again: false, loaded: false, loadSeq: 0, sent: new Map(), createLost: false,
+    created: new Map(), // contenus partis en création sans réponse sûre (jamais évincés, `sent` l'est) : reconnaître la nôtre
   }
   const tell = (name, ...a) => on[name]?.(...a)
   const status = (state, err = null) => tell('save', state, err)
@@ -93,36 +101,34 @@ export function productionSaver(kind, { ops, backup = pendingBackup(), delay = S
   }
   const schedule = () => { stopTimer(); s.timer = timers.setTimeout(() => { s.timer = null; flush() }, delay) }
 
-  // Envoi de secours à la fermeture, pendant qu'un PATCH est en route : il cite la version que ce PATCH produira.
-  const spare = () => {
-    if (s.inflightRev == null || s.seq === s.inflightSeq || s.spare === s.seq) return
-    const seq = s.spare = s.seq
-    const { title, data } = s.doc
-    remember(title, data, seq)
-    let req
-    try { req = ops.save(s.id, { rev: s.inflightRev + 1, title, data }, { keepalive: true }) } catch (e) { req = Promise.reject(e) }
-    s.spareReq = req.then((p) => { took(p, seq); if (!s.inflight) settle() }, () => { /* arrivé avant l'autre, ou perdu : l'envoi normal suit */ })
-      .finally(() => { s.spareReq = null })
-  }
   // Création dont la réponse s'est perdue : la production existe peut-être déjà. Avant d'en créer une autre, la plus récente est
-  // relue ; si son contenu est l'un des nôtres, c'est la nôtre (on la reprend, pas de doublon).
+  // relue ; si son contenu est l'un de ceux que l'on a créés, c'est la nôtre (on la reprend, pas de doublon).
+  // Limite connue : si une autre production a été modifiée depuis (autre appareil), la nôtre n'est plus la plus récente et une
+  // seconde est créée (rien n'est perdu ; seule une clé d'idempotence vérifiée par l'API l'éviterait).
   const recover = async () => {
     const [last] = await ops.list(kind)
     const p = last ? await ops.get(last.id) : null
-    const own = p ? s.sent.get(contentKey(kind, p.title, p.data)) : null
+    const k = p && contentKey(kind, p.title, p.data)
+    const own = p ? (s.created.get(k) ?? s.sent.get(k)) : null
     if (own != null) took(p, own)
+    s.created.clear()
     s.createLost = false
   }
-  // Ce qui attend repart : après le secours de la fermeture s'il est encore en route (il porte peut-être déjà la dernière frappe).
   const resume = () => {
     if (s.saved === s.seq || s.timer || s.inflight) return
-    if (s.spareReq) s.spareReq.then(resume)
-    else flush()
+    flush()
+  }
+  // Copie de secours de ce qui n'est pas confirmé, avec les empreintes des envois sans réponse (voir shouldRestore).
+  const keep = () => {
+    if (!s.loaded || s.saved === s.seq) return
+    const sent = [...s.sent].filter(([, q]) => q > s.saved).map(([k]) => k)
+    if (s.id == null) for (const k of s.created.keys()) if (!sent.includes(k)) sent.push(k)
+    backup.keep(kind, { id: s.id, rev: s.rev, title: s.doc.title, data: s.doc.data, sent })
   }
 
   function flush({ keepalive = false } = {}) {
     stopTimer()
-    if (s.inflight) { s.again = true; if (keepalive) spare(); return s.inflight } // repart à la fin de l'envoi en cours
+    if (s.inflight) { s.again = true; return s.inflight } // repart à la fin de l'envoi en cours
     if (!s.loaded || s.saved === s.seq) return Promise.resolve()
     const seq = s.seq
     const { title, data } = s.doc
@@ -131,15 +137,16 @@ export function productionSaver(kind, { ops, backup = pendingBackup(), delay = S
     // Aucune attente avant l'appel : à la fermeture de la page, la requête (ou l'écriture locale) part tout de suite.
     const send = () => {
       if (s.saved >= seq) return { id: s.id, rev: s.rev } // la création retrouvée porte déjà ce contenu
-      return s.id ? ops.save(s.id, { rev: s.rev, title, data }, { keepalive }) : ops.create(kind, { title, data })
+      if (s.id) return ops.save(s.id, { rev: s.rev, title, data }, { keepalive })
+      s.created.set(contentKey(kind, title, data), seq)
+      return ops.create(kind, { title, data }, { keepalive })
     }
     const patch = s.id != null
     let req
     try { req = !patch && s.createLost ? recover().then(send) : Promise.resolve(send()) } catch (e) { req = Promise.reject(e) }
-    s.inflightRev = patch ? s.rev : null
-    s.inflightSeq = seq
     s.inflight = req.then((p) => {
       took(p, seq)
+      if (!patch) s.created.clear()
       settle()
     }, (e) => {
       const code = e?.status ?? 0
@@ -147,7 +154,7 @@ export function productionSaver(kind, { ops, backup = pendingBackup(), delay = S
       if (code === 409 && e.body?.error === 'conflict' && p) {
         const own = s.sent.get(contentKey(kind, p.title, p.data))
         if (own != null) { took(p, own); s.again = true; settle() } // notre écriture, sa réponse perdue : on reprend à sa version
-        else { adopt(p); status('saved'); tell('conflict') }
+        else { adopt(p); backup.drop(kind); status('saved'); tell('conflict') } // la copie locale perd aussi
       } else if (code === 404 && s.id) {
         // Supprimée ailleurs : la modification en attente la recrée (une seule fois, à la suite).
         s.id = null
@@ -159,7 +166,6 @@ export function productionSaver(kind, { ops, backup = pendingBackup(), delay = S
       }
     }).finally(() => {
       s.inflight = null
-      s.inflightRev = null
       if (s.again) { s.again = false; resume() }
     })
     return s.inflight
@@ -186,8 +192,10 @@ export function productionSaver(kind, { ops, backup = pendingBackup(), delay = S
       if (p) adopt(p)
       const b = backup.read(kind)
       s.loaded = true
-      if (shouldRestore(kind, b, p)) {
+      const restore = shouldRestore(kind, b, p)
+      if (restore) {
         // Modifications de la page précédente jamais confirmées : reprises par-dessus, puis enregistrées comme une frappe.
+        if (restore === 'new') { s.id = null; s.rev = 0; tell('id', null) } // brouillon : une production à part, l'autre est laissée intacte
         s.doc = { title: normalizeTitle(b.title), data: normalizeProductionData(kind, b.data) }
         s.seq++
         tell('doc', s.doc)
@@ -207,13 +215,18 @@ export function productionSaver(kind, { ops, backup = pendingBackup(), delay = S
   function hide() {
     if (!s.loaded) return
     flush({ keepalive: true })
-    if (s.saved !== s.seq) backup.keep(kind, { id: s.id, rev: s.rev, title: s.doc.title, data: s.doc.data })
+    keep()
   }
 
-  /** Démontage : les chargements en cours sont oubliés, ce qui attend part quand même. */
+  /**
+   * Démontage : les chargements en cours sont oubliés, ce qui attend part quand même, et la copie de secours est gardée comme à la
+   * fermeture (plus de `hide()` pour ce moteur : si cet envoi échoue, la page suivante la reprend).
+   */
   function stop() {
     s.loadSeq++
-    return flush()
+    const out = flush()
+    keep()
+    return out
   }
 
   return { load, update, flush, hide, stop, doc: () => s.doc, state: s }

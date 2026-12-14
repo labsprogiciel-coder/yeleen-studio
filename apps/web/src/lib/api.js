@@ -73,7 +73,7 @@ export const api = {
    * `keepalive` : l'envoi survit à la fermeture de la page (dernier enregistrement à `pagehide`).
    */
   productions: (kind) => request(`/productions${kind ? `?${new URLSearchParams({ kind })}` : ''}`),
-  createProduction: (spec) => post('/productions', spec),
+  createProduction: (spec, { keepalive = false } = {}) => request('/productions', { method: 'POST', body: JSON.stringify(spec), ...(keepalive ? { keepalive: true } : {}) }),
   production: (id) => request(`/productions/${enc(id)}`),
   saveProduction: (id, patch, { keepalive = false } = {}) => request(`/productions/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(patch), ...(keepalive ? { keepalive: true } : {}) }),
   deleteProduction: (id) => request(`/productions/${enc(id)}`, { method: 'DELETE' }),

@@ -108,6 +108,25 @@ test('stockage refusé ou abîmé : tout marche en mémoire', async () => {
   assert.equal((await none.create('podcast')).rev, 1)
 })
 
+test('stockage plein : la mémoire fait foi, l’ancienne version du stockage n’est pas relue', async () => {
+  const storage = fakeStorage()
+  const { store } = setup({ storage })
+  const p = await store.create('podcast', { title: 'A' }) // gardée dans le stockage
+  // Le stockage se lit encore mais refuse toute écriture (quota atteint).
+  const setItem = storage.setItem
+  storage.setItem = () => { throw new Error('quota') }
+  assert.equal((await store.save(p.id, { rev: 1, title: 'B' })).rev, 2)
+  assert.deepEqual([(await store.get(p.id)).title, (await store.get(p.id)).rev], ['B', 2])
+  assert.equal((await store.save(p.id, { rev: 2, title: 'C' })).rev, 3) // pas de conflit avec la version 1 du stockage
+  const q = await store.create('podcast', { title: 'D' })
+  assert.equal((await store.get(q.id)).title, 'D')
+  assert.deepEqual((await store.list('podcast')).map((x) => x.title).sort(), ['C', 'D'])
+  // Le stockage accepte de nouveau : la prochaine écriture y remet tout.
+  storage.setItem = setItem
+  await store.save(p.id, { rev: 3, title: 'E' })
+  assert.deepEqual(JSON.parse(storage.m.get(PRODUCTIONS_KEY)).productions.map((x) => x.title), ['E', 'D'])
+})
+
 test('écriture locale sans attente : elle est faite avant que la promesse ne se règle (fermeture de la page)', () => {
   const { store, storage } = setup()
   store.create('podcast', { title: 'Vite' })

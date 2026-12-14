@@ -33,9 +33,9 @@ export { normalizeTitle }
 /* Avec l'API ---------------------------------------------------------------------------------------------------------------- */
 
 export const listProductions = (kind) => (apiEnabled ? api.productions(kind).then((r) => r.productions ?? []) : local().list(kind))
-export const createProduction = (kind, init = {}) => (apiEnabled ? api.createProduction({ kind, ...pick(init) }).then((r) => r.production) : local().create(kind, init))
+export const createProduction = (kind, init = {}, { keepalive = false } = {}) => (apiEnabled ? api.createProduction({ kind, ...pick(init) }, { keepalive }).then((r) => r.production) : local().create(kind, init))
 export const getProduction = (id) => (apiEnabled ? api.production(id).then((r) => r.production) : local().get(id))
-/** `keepalive` : dernier enregistrement à la fermeture de la page (l'envoi survit à la page). */
+/** `keepalive` (création, enregistrement) : dernier envoi à la fermeture de la page (l'envoi survit à la page). */
 export const saveProduction = (id, patch, { keepalive = false } = {}) => (apiEnabled ? api.saveProduction(id, { rev: patch?.rev, ...pick(patch) }, { keepalive }).then((r) => r.production) : local().save(id, patch))
 export const deleteProduction = (id) => (apiEnabled ? api.deleteProduction(id).then(() => true) : local().remove(id))
 
@@ -72,8 +72,12 @@ const valid = (p) => p && typeof p.id === 'string' && isProductionKind(p.kind) &
  * relu à chaque opération : un autre onglet peut l'avoir changé), null pour la mémoire seule ; `now` : horloge (ms) ; `newId` : identifiants.
  */
 export function localProductions({ storage = browserStorage(), now = Date.now, newId = randomId, max = MAX_PRODUCTIONS } = {}) {
+  // `ahead` : la mémoire a une écriture que le stockage a refusée (plein) ; elle fait foi, l'ancienne valeur du stockage n'est
+  // plus relue jusqu'à la prochaine écriture réussie (qui y remet tout).
   let mem = []
+  let ahead = false
   const read = () => {
+    if (ahead) return mem
     try {
       const raw = storage?.getItem(PRODUCTIONS_KEY)
       if (raw != null) { const v = JSON.parse(raw); mem = Array.isArray(v?.productions) ? v.productions.filter(valid) : [] }
@@ -82,7 +86,7 @@ export function localProductions({ storage = browserStorage(), now = Date.now, n
   }
   const write = (list) => {
     mem = list
-    try { storage?.setItem(PRODUCTIONS_KEY, JSON.stringify({ productions: list })) } catch { /* plein ou refusé : en mémoire seulement */ }
+    try { storage?.setItem(PRODUCTIONS_KEY, JSON.stringify({ productions: list })); ahead = false } catch { ahead = true } // plein ou refusé : en mémoire seulement
   }
   const find = (id) => read().find((p) => p.id === id) ?? fail(404, 'not_found')
   return {

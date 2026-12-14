@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ApiError } from '../src/lib/api.js'
+import { ApiError, api } from '../src/lib/api.js'
 import { localProductions } from '../src/lib/productions.js'
 import { PENDING_KEY, contentKey, pendingBackup, productionSaver, shouldRestore } from '../src/lib/productionSaver.js'
 
@@ -29,7 +29,7 @@ function harness({ storage = memStorage() } = {}) {
   const ops = {
     list: (kind) => server.list(kind),
     get: (id) => server.get(id),
-    create: (kind, init) => call('create', [kind, init], () => server.create(kind, init)),
+    create: (kind, init, opts) => call('create', [kind, init, opts], () => server.create(kind, init)),
     save: (id, patch, opts) => call('save', [id, patch, opts], () => server.save(id, patch)),
   }
   const timers = { pending: new Set(), setTimeout(fn) { const t = { fn }; this.pending.add(t); return t }, clearTimeout(t) { this.pending.delete(t) } }
@@ -94,7 +94,7 @@ test('vrai conflit (autre appareil) : la version du serveur remplace l’écran 
   assert.equal(h.queue.length, 0) // rien n'est renvoyé par-dessus
 })
 
-test('fermeture pendant un PATCH : un second PATCH keepalive part tout de suite, à la version que le premier produira', async () => {
+test('fermeture pendant un PATCH : pas de second PATCH à une version prédite ; la dernière frappe suit, ou la page suivante la reprend', async () => {
   const h = harness()
   const p = await h.server.create('podcast', {})
   const s = h.make()
@@ -104,23 +104,22 @@ test('fermeture pendant un PATCH : un second PATCH keepalive part tout de suite,
   assert.equal(h.queue.length, 1) // le PATCH de « v2 » est en route (lent)
   s.update(concept('v3 dernière frappe'))
   s.hide() // pagehide
-  s.hide() // puis visibilitychange : pas de doublon
-  assert.equal(h.queue.length, 2)
-  assert.deepEqual([h.calls[1].args[1].rev, h.calls[1].args[1].data.concept, h.calls[1].args[2]], [2, 'v3 dernière frappe', { keepalive: true }])
-  assert.ok(h.storage.m.has(PENDING_KEY), 'copie de secours tant que rien n’est confirmé')
-  // La page est partie : seules les deux requêtes déjà envoyées arrivent, dans l'ordre.
+  s.hide() // puis visibilitychange
+  assert.equal(h.queue.length, 1) // rien d'autre ne part tant que « v2 » n'a pas de réponse
+  const backup = JSON.parse(h.storage.m.get(PENDING_KEY)).podcast
+  assert.deepEqual([backup.rev, backup.data.concept, backup.sent], [1, 'v3 dernière frappe', [contentKey('podcast', '', { concept: 'v2' })]])
+
+  // Page restée (onglet seulement caché) : « v3 » part à la suite de « v2 », tout est confirmé, plus de copie de secours.
   await h.release()
+  assert.equal(h.calls.at(-1).args[1].rev, 2)
   await h.release()
   const stored = await h.server.get(p.id)
   assert.deepEqual([stored.rev, stored.data.concept], [3, 'v3 dernière frappe'])
-  // Si la page est restée (onglet seulement caché) : tout est confirmé, plus de copie de secours, aucun envoi de plus.
-  assert.equal(h.queue.length, 0)
-  assert.equal(s.state.rev, 3)
   assert.equal(h.events.saves.at(-1), 'saved')
   assert.ok(!h.storage.m.has(PENDING_KEY))
 })
 
-test('fermeture pendant un PATCH : le secours arrivé avant l’autre prend un 409 sans suite, l’envoi normal le rattrape', async () => {
+test('fermeture pendant un PATCH : « v2 » arrive après le départ de la page, la page suivante reprend « v3 » par-dessus', async () => {
   const h = harness()
   const p = await h.server.create('podcast', {})
   const s = h.make()
@@ -129,15 +128,85 @@ test('fermeture pendant un PATCH : le secours arrivé avant l’autre prend un 4
   h.tick()
   s.update(concept('v3'))
   s.hide()
-  await h.release(undefined, 1) // le secours d'abord : 409 ignoré
-  assert.equal(h.events.conflict, 0)
-  await h.release() // puis « v2 » : rev 2, et « v3 » repart à la suite
+  h.gone = true
+  await h.release({ lose: true }) // « v2 » écrit (rev 2), la page est partie
+  h.gone = false
+  const again = h.make()
+  await again.load()
+  assert.equal(again.doc().data.concept, 'v3') // rev 2 = notre envoi en route (son contenu est dans la copie)
+  h.tick()
   assert.equal(h.calls.at(-1).args[1].rev, 2)
   await h.release()
   const stored = await h.server.get(p.id)
   assert.deepEqual([stored.rev, stored.data.concept], [3, 'v3'])
-  assert.equal(s.doc().data.concept, 'v3')
   assert.equal(h.events.conflict, 0)
+})
+
+test('écriture d’ailleurs avant notre PATCH, onglet caché avec une frappe en attente : rien n’écrase l’autre version', async () => {
+  const h = harness()
+  const p = await h.server.create('podcast', {})
+  const s = h.make()
+  await s.load()
+  await h.server.save(p.id, { rev: 1, data: { concept: 'autre appareil' } }) // rev 2
+  s.update(concept('v-a'))
+  h.tick()
+  s.update(concept('v-b'))
+  s.hide() // visibilitychange
+  assert.equal(h.queue.length, 1) // pas de PATCH de secours citant rev 2
+  assert.ok(h.storage.m.has(PENDING_KEY))
+  await h.release() // 409 : vrai conflit
+  assert.equal(h.events.conflict, 1)
+  assert.equal(h.queue.length, 0)
+  const stored = await h.server.get(p.id)
+  assert.deepEqual([stored.rev, stored.data.concept], [2, 'autre appareil'])
+  assert.deepEqual([s.doc().data.concept, s.state.rev], ['autre appareil', 2])
+  assert.ok(!h.storage.m.has(PENDING_KEY), 'la copie de secours perd avec l’écran : elle n’écrasera pas l’autre version plus tard')
+})
+
+test('écriture d’ailleurs à rev + 1 puis page fermée : la copie de secours n’est pas reprise par-dessus', async () => {
+  const h = harness()
+  const p = await h.server.create('podcast', {})
+  const s = h.make()
+  await s.load()
+  s.update(concept('à moi'))
+  h.tick() // PATCH rev 1 en route
+  await h.server.save(p.id, { rev: 1, data: { concept: 'autre appareil' } }) // rev 2, d'ailleurs, avant lui
+  s.hide()
+  assert.equal(JSON.parse(h.storage.m.get(PENDING_KEY)).podcast.rev, 1)
+  // La page est partie avant la réponse (le PATCH prend un 409 côté serveur, sans effet).
+  const again = h.make()
+  await again.load()
+  assert.equal(again.doc().data.concept, 'autre appareil')
+  h.tick()
+  await settle()
+  assert.equal(h.queue.length, 1) // seulement le PATCH de l'ancienne page, jamais libéré
+  const stored = await h.server.get(p.id)
+  assert.deepEqual([stored.rev, stored.data.concept], [2, 'autre appareil'])
+  assert.ok(!h.storage.m.has(PENDING_KEY))
+})
+
+test('démontage hors ligne : la modification non enregistrée est gardée en copie de secours et reprise au montage suivant', async () => {
+  const h = harness()
+  const p = await h.server.create('podcast', { data: { concept: 'serveur' } })
+  const s = h.make()
+  await s.load()
+  s.update(concept('non enregistré'))
+  s.stop() // retour aux outils : l'envoi part, sans plus de pagehide pour ce moteur
+  assert.ok(h.storage.m.has(PENDING_KEY))
+  await h.release({ fail: true })
+  assert.equal(JSON.parse(h.storage.m.get(PENDING_KEY)).podcast.data.concept, 'non enregistré')
+  const again = h.make()
+  await again.load()
+  assert.equal(again.doc().data.concept, 'non enregistré')
+  h.tick()
+  await h.release()
+  assert.deepEqual([(await h.server.get(p.id)).data.concept, h.storage.m.has(PENDING_KEY)], ['non enregistré', false])
+
+  // Démontage dont l'envoi réussit : plus de copie.
+  again.update(concept('puis confirmé'))
+  again.stop()
+  await h.release()
+  assert.ok(!h.storage.m.has(PENDING_KEY))
 })
 
 test('fermeture pendant la création : la copie de secours est reprise au chargement suivant et enregistrée', async () => {
@@ -149,7 +218,7 @@ test('fermeture pendant la création : la copie de secours est reprise au charge
   h.tick() // POST en route
   s.update(concept('début et la suite'))
   s.hide()
-  assert.equal(h.queue.length, 1) // pas de PATCH de secours possible sans id
+  assert.equal(h.queue.length, 1) // la suite attend la réponse de la création
   h.gone = true
   await h.release({ lose: true }) // la création arrive, la page est déjà partie
   const backup = JSON.parse(h.storage.m.get(PENDING_KEY)).podcast
@@ -175,11 +244,15 @@ test('copie de secours : oubliée si le serveur a bougé ailleurs depuis, ou s�
   const at = (rev, concept, id = 'p1') => ({ id, rev, title: '', data: { concept } })
   assert.equal(shouldRestore(k, null, at(1, 'a')), false)
   assert.equal(shouldRestore(k, { id: 'p1', rev: 3, title: '', data: { concept: 'b' } }, at(3, 'a')), true) // rien n'est arrivé
-  assert.equal(shouldRestore(k, { id: 'p1', rev: 3, title: '', data: { concept: 'b' } }, at(4, 'a')), true) // notre envoi en route est arrivé
+  assert.equal(shouldRestore(k, { id: 'p1', rev: 3, title: '', data: { concept: 'b' }, sent: [contentKey(k, '', { concept: 'a' })] }, at(4, 'a')), true) // notre envoi en route est arrivé
+  assert.equal(shouldRestore(k, { id: 'p1', rev: 3, title: '', data: { concept: 'b' }, sent: [contentKey(k, '', { concept: 'z' })] }, at(4, 'a')), false) // rev + 1 d'ailleurs
+  assert.equal(shouldRestore(k, { id: 'p1', rev: 3, title: '', data: { concept: 'b' } }, at(4, 'a')), false) // rien ne prouve que c'est le nôtre
   assert.equal(shouldRestore(k, { id: 'p1', rev: 3, title: '', data: { concept: 'b' } }, at(5, 'a')), false) // écrit ailleurs depuis
   assert.equal(shouldRestore(k, { id: 'p1', rev: 3, title: '', data: { concept: 'b' } }, at(5, 'b')), false) // déjà enregistré
   assert.equal(shouldRestore(k, { id: 'p1', rev: 3, title: '', data: { concept: 'b' } }, at(3, 'a', 'p2')), false) // une autre production
   assert.equal(shouldRestore(k, { id: null, rev: 0, title: '', data: { concept: 'b' } }, null), true) // brouillon jamais créé
+  assert.equal(shouldRestore(k, { id: null, rev: 0, title: '', data: { concept: 'b' }, sent: [contentKey(k, '', { concept: 'a' })] }, at(1, 'a')), true) // créée par nous, réponse perdue
+  assert.equal(shouldRestore(k, { id: null, rev: 0, title: '', data: { concept: 'b' } }, at(1, 'a')), 'new') // créée ailleurs : à part
   assert.equal(shouldRestore(k, { id: 'p1', rev: 3, title: '', data: { concept: 'b' } }, null), false) // supprimée depuis
   // Empreinte après normalisation : champs inconnus et défauts ne font pas de différence.
   assert.equal(contentKey(k, 'T', { concept: 'x', bidule: 1 }), contentKey(k, 'T', { concept: 'x', format: { episodes: 12 } }))
@@ -253,4 +326,64 @@ test('création sans réponse : la suivante retrouve la production créée au li
   const list = await h.server.list('podcast')
   assert.equal(list.length, 1)
   assert.deepEqual([(await h.server.get(list[0].id)).data.concept, s.state.rev], ['premier, puis second', 2])
+})
+
+test('brouillon de la page précédente alors qu’une autre production a été créée ailleurs : repris à part, l’autre est intacte', async () => {
+  const h = harness()
+  const other = await h.server.create('podcast', { data: { concept: 'autre appareil' } })
+  h.storage.setItem(PENDING_KEY, JSON.stringify({ podcast: { id: null, rev: 0, title: '', data: { concept: 'mon brouillon' }, sent: [] } }))
+  const s = h.make()
+  await s.load()
+  assert.deepEqual([s.doc().data.concept, s.state.id], ['mon brouillon', null])
+  h.tick()
+  assert.equal(h.calls.at(-1).name, 'create')
+  await h.release()
+  assert.equal((await h.server.list('podcast')).length, 2)
+  assert.deepEqual([(await h.server.get(other.id)).data.concept, (await h.server.get(other.id)).rev], ['autre appareil', 1])
+  assert.equal((await h.server.get(s.state.id)).data.concept, 'mon brouillon')
+})
+
+test('création sans réponse puis longue frappe hors ligne : au retour du réseau, la production créée est retrouvée (pas de doublon)', async () => {
+  const h = harness()
+  const s = h.make()
+  await s.load()
+  s.update(concept('premier'))
+  h.tick()
+  await h.release({ lose: true }) // créée, réponse perdue
+  const list = h.ops.list
+  h.ops.list = async () => { throw new ApiError(0, { error: 'unreachable' }) } // hors ligne
+  for (let i = 0; i < 12; i++) { // plus de pauses que de contenus gardés dans `sent`
+    s.update(concept(`hors ligne ${i}`))
+    h.tick()
+    await settle()
+    assert.equal(h.events.saves.at(-1), 'error:unreachable')
+  }
+  assert.equal(h.queue.length, 0)
+  h.ops.list = list
+  s.update(concept('de retour'))
+  h.tick()
+  await settle()
+  assert.equal(h.calls.at(-1).name, 'save')
+  await h.release()
+  const all = await h.server.list('podcast')
+  assert.equal(all.length, 1)
+  assert.equal((await h.server.get(all[0].id)).data.concept, 'de retour')
+})
+
+test('nouvelle production fermée avant la réponse : la création part en keepalive, jusqu’à fetch', async () => {
+  const h = harness()
+  const s = h.make()
+  await s.load()
+  s.update(concept('vite'))
+  s.hide()
+  assert.deepEqual([h.calls[0].name, h.calls[0].args[2]], ['create', { keepalive: true }])
+
+  const calls = []
+  const real = globalThis.fetch
+  globalThis.fetch = async (url, init = {}) => { calls.push(init); return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }) }
+  try {
+    await api.createProduction({ kind: 'podcast' }, { keepalive: true })
+    await api.createProduction({ kind: 'podcast' })
+  } finally { globalThis.fetch = real }
+  assert.deepEqual(calls.map((c) => [c.method, c.keepalive]), [['POST', true], ['POST', undefined]])
 })

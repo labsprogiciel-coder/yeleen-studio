@@ -41,6 +41,9 @@ test('format : valeurs de la liste seulement (nombre en texte accepté), sinon l
   assert.deepEqual(normalizePodcast({ format: { episodes: '6', minutes: '3' } }).format, { episodes: 6, minutes: 3, ratio: '16:9' })
   assert.deepEqual(normalizePodcast({ format: { episodes: 7, minutes: 4, ratio: '4:3' } }).format, EMPTY.format)
   assert.deepEqual(normalizePodcast({ format: [12] }).format, EMPTY.format)
+  // Seuls un nombre ou un texte se convertissent : un tableau ou un booléen ne passe pas pour un nombre.
+  assert.deepEqual(normalizePodcast({ format: { episodes: [6], minutes: true } }).format, EMPTY.format)
+  assert.deepEqual(normalizePodcast({ format: { episodes: [[20]], minutes: ['3'] } }).format, EMPTY.format)
 })
 
 test('textes : longueurs bornées, types forcés, contrôles retirés, jamais rognés ni coupés au milieu d’un emoji', () => {
@@ -90,10 +93,12 @@ test('taille : un podcast plein reste bien sous 16 Ko', () => {
 })
 
 test('durées écrites à la main et chapitres déduits du déroulé', () => {
-  const cases = { '0:40': 40, '1:02:05': 3725, '≈ 3 min': 180, '1 min': 60, '30 s': 30, '1 min 30': 90, '1h20': 4800, '1,5 min': 90, 3: 180, '': null, 'bientôt': null, '3 jours': null }
+  const cases = { '0:40': 40, '1:02:05': 3725, '≈ 3 min': 180, '1 min': 60, '30 s': 30, '1 min 30': 90, '1h20': 4800, '1,5 min': 90, 3: 180, '0 s': 0, '0 min': 0, '0:00': 0, '0 h 0': 0, '': null, 'bientôt': null, '3 jours': null }
   for (const [v, n] of Object.entries(cases)) assert.equal(durationSeconds(v), n, v)
   assert.deepEqual(podcastChapters(EMPTY.outline), [{ t: 0, label: 'Le thé' }, { t: 40, label: 'Le sujet' }, { t: 220, label: 'La question des auditeurs' }, { t: 280, label: 'Le mot de la fin' }])
   assert.deepEqual(podcastChapters([{ title: ' ', duration: '?' }, { title: 'B', duration: '1 min' }, { title: 'C', duration: '' }]), [{ t: 0, label: 'Partie 1' }, { t: '–', label: 'B' }, { t: '–', label: 'C' }])
+  // Une durée nulle se lit : elle ne coupe pas les temps qui suivent.
+  assert.deepEqual(podcastChapters([{ title: 'Intro', duration: '0 s' }, { title: 'Sujet', duration: '3 min' }, { title: 'Fin' }]), [{ t: 0, label: 'Intro' }, { t: 0, label: 'Sujet' }, { t: 180, label: 'Fin' }])
 })
 
 test('épisodes à écrire : la grille en montre douze au plus, le reste est compté', () => {
@@ -113,6 +118,7 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   const inputs = [
     undefined, {}, EMPTY,
     { concept: 'a\u0000b\nc', format: { episodes: '20', minutes: 15, ratio: '9:16' }, studio: 'tv', title: 'ignoré' },
+    { format: { episodes: [6], minutes: true, ratio: ['9:16'] } },
     { outline: [{ id: 'é t', title: 1, duration: null }, { id: 'é t' }, 'x'], hosts: [{ id: '', name: 'Awa', voice: 'grave' }] },
     { options: { a: true, b: 'oui', ['c'.repeat(41)]: true }, exports: { youtube: false, mp3: true }, extra: { x: 1 } },
     { concept: '😀'.repeat(700), outline: Array.from({ length: 12 }, (_, i) => ({ id: 'x', title: '😀'.repeat(80), duration: i })) },

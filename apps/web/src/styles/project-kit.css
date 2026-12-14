@@ -78,8 +78,8 @@
 .pk-field .pk-input:focus{border-color:var(--focus);outline:2px solid var(--focus);outline-offset:-1px}
 :is(.pk-field,.pk-outline) .pk-input::placeholder{color:var(--ink-4);opacity:1}
 .pk-field .pk-hint{font-size:12.5px;color:var(--ink-3)}
-/* Téléphone : 16 px au moins, sinon le navigateur agrandit la page à la saisie. */
-@media (max-width:900px){.pk-field .pk-input,.pk-outline .pk-input{font-size:16px}}
+/* Téléphone : 16 px au moins, sinon le navigateur agrandit la page à la saisie (champs du déroulé : après leur règle, plus bas). */
+@media (max-width:900px){.pk-field .pk-input{font-size:16px}}
 /* Sous-titre d'un groupe de choix (« Épisodes par saison ») */
 .pk-sec .pk-sublabel{margin:4px 0 -2px;font-size:12.5px;font-weight:600;color:var(--ink-3)}
 /* Animateurs : pastille aux initiales, puis le champ du nom */
@@ -201,6 +201,8 @@ button.pk-tile{cursor:pointer}
 .pk-outline .pk-input.pk-dur{flex:none;width:84px;font-weight:500;color:var(--ink-3);text-align:right;font-variant-numeric:tabular-nums}
 .pk-outline .pk-input:hover{border-color:var(--line)}
 .pk-outline .pk-input:focus{border-color:var(--focus);background:var(--field);color:var(--ink)}
+/* Téléphone : 16 px au moins (14 px au bureau), sinon le navigateur agrandit la page à la saisie ; après la règle ci-dessus, qu'elle remplace. */
+@media (max-width:900px){.pk-outline .pk-input{font-size:16px}}
 
 /* Cases à cocher (habillage) et exports */
 .pk-checks{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}

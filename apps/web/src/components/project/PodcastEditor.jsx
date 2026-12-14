@@ -47,12 +47,13 @@ const has = (o, k) => Object.hasOwn(o, k)
 /**
  * État de l'enregistrement, en haut du panneau : rien tant que tout va bien (l'enregistrement est automatique, sans ligne
  * « Enregistré ») ; seule une panne s'affiche. La zone lue par les lecteurs d'écran (role="status", toujours présente) l'annonce une
- * fois, d'après la dernière issue connue (`outcome` de useProduction), et se vide au retour à la normale.
+ * fois, d'après la dernière issue connue (`outcome` de useProduction), et se vide au retour à la normale. Elle annonce aussi l'échec
+ * du chargement (le message du panneau n'est pas lu) ; vidée pendant un nouvel essai, elle annonce de nouveau chaque échec.
  */
 const failure = (error) => `Pas enregistré : ${error === 'unreachable' ? 'hors ligne' : error === 'account_blocked' ? 'compte bloqué' : 'réessaie plus tard'}`
 export function SaveState({ load, save, error, outcome }) {
   const failed = load === 'ready' && save === 'error'
-  const stable = load === 'ready' && outcome?.state === 'error' ? failure(outcome.error) : ''
+  const stable = load === 'failed' ? 'Ton émission n’a pas pu être chargée.' : load === 'ready' && outcome?.state === 'error' ? failure(outcome.error) : ''
   return (
     <span className="pk-save" data-state={failed ? 'error' : save}>
       {failed && <span aria-hidden="true"><i /><span className="pk-save-t">{failure(error)}</span></span>}

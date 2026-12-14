@@ -37,7 +37,7 @@ export function text(v, max, { lines = false } = {}) {
   return [...s.replace(lines ? CONTROL_INLINE : CONTROL, '').slice(0, max * 2)].slice(0, max).join('')
 }
 const isObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v)
-const oneOf = (v, list, fallback) => { const n = typeof list[0] === 'number' ? Number(v) : v; return list.includes(n) ? n : fallback }
+const oneOf = (v, list, fallback) => { const n = typeof list[0] === 'number' && (typeof v === 'string' || typeof v === 'number') ? Number(v) : v; return list.includes(n) ? n : fallback }
 // Identifiant d'élément (ligne du déroulé, animateur) : lettres, chiffres, « _ » et « - » ; vide ou déjà pris : `fallback`, rendu unique.
 function ids(items, max, fallback) {
   const seen = new Set()
@@ -112,7 +112,7 @@ export function durationSeconds(value) {
     total += Number(m[1]) * k
     unit = k === 3600 ? 'h' : k === 60 ? 'min' : 's'
   }
-  return at === s.length && total > 0 ? Math.round(total) : null
+  return at === s.length ? Math.round(total) : null
 }
 
 /**
