@@ -5,6 +5,8 @@ import { setTokenGetter } from './api.js'
 import { setSentryUser } from './sentry.js'
 import { sendTouch } from './share.js'
 import { setAnalyticsUser } from './posthog.js'
+import { reportRegistration, withdrawConsent } from './metaPixel.js'
+import { onAdsConsent } from './consent.js'
 import { displayName } from './accountMenu.js'
 
 /**
@@ -59,6 +61,17 @@ function Bridge({ children }) {
     if (isSignedIn) sendTouch() // première source du compte, une fois (voir lib/share.js)
     return () => setTokenGetter(null)
   }, [isSignedIn, getToken])
+  // Mesure publicitaire (Meta), avec l'accord seulement : inscription signalée une fois par compte, aussi quand l'accord arrive après
+  // la connexion ; « Refuser » efface aussi, côté API, ce qui était gardé pour les recharges en cours (voir lib/metaPixel.js).
+  useEffect(() => {
+    if (!isSignedIn || !userId) return undefined
+    reportRegistration(userId)
+    return onAdsConsent((e) => {
+      if (e.type !== 'change') return
+      if (e.choice === 'granted') reportRegistration(userId)
+      else withdrawConsent()
+    })
+  }, [isSignedIn, userId])
   const value = useMemo(() => ({ enabled: true, ready: isLoaded, signedIn: Boolean(isSignedIn) }), [isLoaded, isSignedIn])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

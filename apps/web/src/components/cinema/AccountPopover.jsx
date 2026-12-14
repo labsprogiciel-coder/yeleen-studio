@@ -5,6 +5,8 @@ import Icon from '../../lib/icons.jsx'
 import { useAccount } from '../../lib/auth.jsx'
 import { helpLink, initials, placeAccountMenu } from '../../lib/accountMenu.js'
 import { CONTACT } from '../../lib/contact.js'
+import { openAdsConsent } from '../../lib/consent.js'
+import { metaEnabled } from '../../lib/metaPixel.js'
 
 import { useRecharge } from '../../lib/rechargeDialog.jsx'
 import { useTheme } from '../../lib/theme.jsx'
@@ -149,6 +151,7 @@ export default function AccountPopover({ collapsed, onPick }) {
             {account.manage && item('manage', 'user', 'Gérer mon compte', { onClick: pick(account.manage) })}
             {admin && item('admin', 'gauge', 'Administration', { to: '/admin', onClick: () => { close(); onPick?.() } }, Link)}
             {item('theme', isDark ? 'sun' : 'moon', isDark ? 'Mode clair' : 'Mode sombre', { onClick: pick(toggleTheme) })}
+            {metaEnabled && item('ads', 'settings', 'Mesure publicitaire', { onClick: pick(openAdsConsent) })}
             {HELP && item('help', 'help', 'Aide', {
               href: HELP.href,
               onClick: () => { close(); onPick?.() },

@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom'
 import { useAuthState } from '../lib/auth.jsx'
 import { features } from '../lib/features.js'
 import { CONTACT, SOCIALS } from '../lib/contact.js'
+import { openAdsConsent } from '../lib/consent.js'
+import { metaEnabled } from '../lib/metaPixel.js'
 import { operatorsText, topupOperators } from '../lib/topups.js'
 import { OPERATOR_LOGOS } from './OperatorLogos.jsx'
 import lockup from '../assets/brand/qreativ-lockup-horizontal-reversed.svg'
@@ -95,6 +97,7 @@ export default function SiteFooter({ home = false }) {
               <h2>Légal</h2>
               <Link to="/terms">Conditions générales</Link>
               <Link to="/privacy">Confidentialité</Link>
+              {metaEnabled && <button type="button" className="sf-link" onClick={openAdsConsent}>Gérer les cookies</button>}
               <Link to="/terms#mentions-legales">Mentions légales</Link>
             </div>
           </nav>

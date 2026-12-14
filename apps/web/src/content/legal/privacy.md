@@ -14,6 +14,7 @@ Cette page explique quelles données Qreativ (qreativ.app) collecte, pourquoi, a
 - Aujourd'hui, nous n'effaçons pas automatiquement vos données, et il n'existe pas encore de suppression de compte en un clic.
 - Nous ne gardons pas votre adresse IP dans notre base de données.
 - Nos statistiques ne contiennent pas vos consignes : un clic n'enregistre ni le texte ni les attributs de l'élément cliqué (voir section 9).
+- Avec votre accord seulement (bandeau « Mesure publicitaire »), nous informons Meta (Facebook, Instagram) de vos visites, de votre inscription et de vos recharges, pour mesurer nos publicités. Sans accord, rien ne part chez Meta, et vous pouvez changer d'avis à tout moment (voir section 9).
 
 ---
 
@@ -45,6 +46,7 @@ Cette page explique quelles données Qreativ (qreativ.app) collecte, pourquoi, a
 | Stockage de votre compte | Solde, créations (consignes, liens des résultats), recharges (avec numéro de téléphone), durée et taille des fichiers envoyés | Espace de stockage propre à votre compte chez Cloudflare (Durable Object) |
 | Administration | Blocages de compte, actions de notre équipe (remboursements, corrections de solde, annulations) avec leur motif | Notre base chez Cloudflare |
 | Statistiques d'usage | Pages vues (adresse sans ses paramètres), clics (type et place de l'élément cliqué, sans son texte ni ses attributs ; aucun sur les pages d'administration), événements (type de création, modèle, coût, réussite ou échec), type d'appareil et de navigateur, taille d'écran, page d'origine (sans ses paramètres), localisation approximative (pays, ville) déduite par PostHog, identifiant anonyme stocké dans un cookie, identifiant de compte | PostHog (serveurs dans l'Union européenne) |
+| Mesure publicitaire (avec votre accord seulement) | Pages vues, inscription, recharges (montant, pack, référence) ; adresse de la page ; cookies `_fbp` et `_fbc` de Meta ; identifiant du dernier clic sur une publicité Meta (`fbclid`) ; adresse IP et navigateur ; identifiant de compte, e-mail et numéro Mobile Money, hachés (transformés par SHA-256, voir section 9) | Meta ; le stockage de votre compte chez Cloudflare le temps d'une recharge, 24 h au plus (adresse IP, navigateur, cookies) ; notre base chez Cloudflare (date de l'inscription signalée) ; votre navigateur (votre choix, `fbclid`) |
 | Rapports d'erreurs | Messages d'erreur, identifiant de compte, extraits de messages d'erreur des prestataires (sans les champs qui reprennent votre consigne, numéros de téléphone masqués), adresses techniques sans leurs paramètres | Sentry (si activé) |
 | Journaux techniques | Adresses des requêtes (qui peuvent contenir votre identifiant de compte, par exemple l'adresse d'un fichier), messages d'erreur (numéros de téléphone masqués dans ceux des prestataires), identifiant de compte | Journaux Cloudflare |
 | Données dans votre navigateur | Kit de marque (sauf le logo), préférences d'affichage, copie locale de la bibliothèque | Votre appareil |
@@ -57,7 +59,7 @@ Cette page explique quelles données Qreativ (qreativ.app) collecte, pourquoi, a
 
 **Ce que nous ne faisons pas :**
 
-- Nous ne gardons pas votre adresse IP dans notre base de données. Elle est vue par Cloudflare, par les services chargés dans votre navigateur (Clerk, PostHog, Google Fonts), et par un prestataire d'IA quand votre navigateur télécharge un résultat directement chez lui (voir section 10).
+- Nous ne gardons pas votre adresse IP dans notre base de données. Elle est vue par Cloudflare, par les services chargés dans votre navigateur (Clerk, PostHog, Google Fonts et, avec votre accord, Meta), et par un prestataire d'IA quand votre navigateur télécharge un résultat directement chez lui (voir section 10). Avec votre accord pour la mesure publicitaire, nous la transmettons aussi à Meta lors d'une inscription ou d'une recharge, et la gardons le temps d'une recharge (24 h au plus) dans le stockage de votre compte, puis l'effaçons.
 - Nous n'analysons pas les visages ni les voix pour vous identifier.
 - Nous n'enregistrons pas vos sessions à l'écran.
 
@@ -76,6 +78,7 @@ Cette page explique quelles données Qreativ (qreativ.app) collecte, pourquoi, a
 | Prévenir les abus et bloquer un compte si nécessaire | Intérêt légitime (sécurité du service) |
 | Corriger les erreurs techniques | Intérêt légitime |
 | Mesurer l'usage pour améliorer le service | [À DÉCIDER : consentement ou intérêt légitime ; aujourd'hui aucun bandeau ne demande votre accord] |
+| Mesurer l'efficacité de nos publicités sur Facebook et Instagram (Meta) | Votre consentement (bandeau « Mesure publicitaire »), que vous pouvez retirer à tout moment |
 
 **Photos et voix d'autres personnes.** Si vous envoyez la photo ou la voix de quelqu'un d'autre, vous devez avoir son accord (voir nos conditions d'utilisation).
 
@@ -111,6 +114,7 @@ Nous partageons vos données uniquement avec les prestataires ci-dessous, pour f
 **Mesure et erreurs**
 
 - **PostHog** (serveurs dans l'Union européenne) : statistiques d'usage (voir section 9).
+- **Meta** (Facebook, Instagram), avec votre accord seulement : pages vues, inscription et recharges (montant, pack, référence), adresse de la page, adresse IP, navigateur, cookies `_fbp` et `_fbc`, et votre identifiant de compte, e-mail et numéro Mobile Money hachés (voir section 9). Meta s'en sert pour mesurer nos publicités ; [À COMPLÉTER : vérifier les conditions de Meta pour ces données (Conditions relatives aux outils Business) et l'usage que Meta peut en faire pour son propre compte].
 - **Sentry** : rapports d'erreurs, avec votre identifiant de compte. Nous retirons les jetons de connexion, les cookies, le corps des requêtes, les paramètres des adresses et les messages de la console. Un rapport peut contenir un extrait de message d'erreur d'un prestataire : nous en retirons les champs qui reprennent votre consigne et masquons les numéros de téléphone.
 
 **Autres**
@@ -124,9 +128,9 @@ Nous partageons vos données uniquement avec les prestataires ci-dessous, pour f
 
 ## 5. Données envoyées hors de votre pays
 
-Nos prestataires sont établis hors de votre pays. Cloudflare, Inc. est une société américaine avec des serveurs dans le monde entier. PostHog traite nos statistiques dans l'Union européenne.
+Nos prestataires sont établis hors de votre pays. Cloudflare, Inc. est une société américaine avec des serveurs dans le monde entier. PostHog traite nos statistiques dans l'Union européenne. Meta (avec votre accord) traite les données de mesure publicitaire notamment aux États-Unis.
 
-[À COMPLÉTER : pays où Clerk, fal, Runware, Higgsfield, Sentry et la passerelle de paiement hébergent les données].
+[À COMPLÉTER : pays où Clerk, fal, Runware, Higgsfield, Sentry et la passerelle de paiement hébergent les données ; entité Meta qui reçoit les données de mesure publicitaire].
 
 [À COMPLÉTER : garanties prévues pour ces transferts (contrats, clauses) et formalités auprès de l'autorité de protection des données].
 
@@ -145,6 +149,7 @@ Aujourd'hui, **aucune suppression automatique** n'est en place. Les durées ci-d
 - **Fichiers chez fal** (envoyés pour une création, ou résultats avant copie) : nous ne les supprimons pas. [À COMPLÉTER : durée de conservation chez fal]
 - **Données chez Runware et Higgsfield** : [À COMPLÉTER : durée de conservation chez Runware et chez Higgsfield]
 - **Statistiques PostHog** : [À COMPLÉTER : durée de conservation réglée chez PostHog]
+- **Mesure publicitaire (Meta)** : votre choix est gardé dans votre navigateur environ 13 mois, puis redemandé ; l'identifiant de clic (`fbclid`) 90 jours au plus ; l'adresse IP, le navigateur et les cookies gardés avec une recharge sont effacés dès qu'elle est payée, échouée ou expirée, ou que vous retirez votre accord, et au plus tard 24 h après son lancement ; la date de l'inscription signalée reste dans notre base. [À COMPLÉTER : durée de conservation chez Meta]
 - **Erreurs Sentry** : [À COMPLÉTER : durée de conservation réglée chez Sentry]
 - **Votre navigateur** : jusqu'à ce que vous effaciez les données du site, que vous vous déconnectiez ou qu'un autre compte se connecte (voir section 7).
 
@@ -167,7 +172,7 @@ Aujourd'hui, **aucune suppression automatique** n'est en place. Les durées ci-d
 
 **Déconnexion sur un appareil partagé.** À la déconnexion, ou si un autre compte se connecte, nous effaçons de ce navigateur la liste de la bibliothèque, le kit de marque et les fichiers importés (le thème d'affichage reste). [À COMPLÉTER : tester en production que la déconnexion efface bien ces données ; sinon, corriger le code avant de publier cette phrase]. Sur un appareil partagé, vous pouvez aussi effacer les données du site dans votre navigateur.
 
-**Supprimer votre compte.** Il n'existe pas encore de suppression automatique du compte et de ses données, ni d'export. Pour le demander, écrivez-nous (section 8). Une suppression complète doit couvrir : votre compte chez Clerk ; notre base (profil, photo, créations, bibliothèque, opérations de solde, recharges, favoris, actions et blocages de notre équipe) ; nos fichiers (créations et imports) ; le stockage propre à votre compte ; vos statistiques chez PostHog ; vos rapports chez Sentry. Nous ne pouvons pas effacer nous-mêmes les copies chez fal, Runware et Higgsfield, ni celles gardées dans les caches. [À DÉCIDER : procédure de suppression du compte : qui la fait, dans quel délai, et ce qui est gardé pour la comptabilité].
+**Supprimer votre compte.** Il n'existe pas encore de suppression automatique du compte et de ses données, ni d'export. Pour le demander, écrivez-nous (section 8). Une suppression complète doit couvrir : votre compte chez Clerk ; notre base (profil, photo, créations, bibliothèque, opérations de solde, recharges, favoris, actions et blocages de notre équipe) ; nos fichiers (créations et imports) ; le stockage propre à votre compte ; vos statistiques chez PostHog ; vos rapports chez Sentry ; la trace de l'inscription signalée à Meta. Nous ne pouvons pas effacer nous-mêmes les copies chez fal, Runware et Higgsfield, ce que Meta a reçu, ni les copies gardées dans les caches. [À DÉCIDER : procédure de suppression du compte : qui la fait, dans quel délai, et ce qui est gardé pour la comptabilité].
 
 ---
 
@@ -179,6 +184,7 @@ Selon la loi applicable, vous pouvez demander :
 - à les **corriger** ;
 - à les **effacer** (voir section 7 : il n'existe pas encore de suppression automatique) ;
 - à vous **opposer** à certains usages, comme les statistiques. Aujourd'hui, le studio n'a pas de réglage pour cela : écrivez-nous à l'adresse ci-dessous. [À DÉCIDER : ajouter un interrupteur pour refuser les statistiques] ;
+- à **retirer votre accord** pour la mesure publicitaire (Meta), à tout moment et sans justification : lien « Gérer les cookies » en bas des pages publiques, ou « Mesure publicitaire » dans le menu de votre compte du studio ;
 - [À COMPLÉTER : autres droits prévus par la loi applicable, par exemple la portabilité].
 
 **Comment faire :** écrivez à [cindy@progiciellabs.xyz](mailto:cindy@progiciellabs.xyz). Nous pourrons vous demander de prouver que le compte est bien le vôtre. Nous répondons sous [À DÉCIDER : délai de réponse].
@@ -197,6 +203,13 @@ Nos événements nommés ne contiennent pas vos consignes. Quand vous cliquez, P
 
 [À COMPLÉTER : liste exacte des cookies déposés par Clerk et PostHog, avec leur durée].
 
+**Mesure publicitaire (Meta), avec votre accord seulement.** Un bandeau vous demande votre accord : « Accepter » ou « Refuser », avec le même poids. Tant que vous n'avez pas accepté, rien ne part chez Meta et le pixel de Meta n'est pas chargé ; votre choix ne change rien au service. Si vous acceptez :
+
+- votre navigateur charge le pixel de Meta (connect.facebook.net). Il envoie à Meta les pages vues (jamais sur les pages d'administration), le début et la réussite d'une recharge (montant, pack, référence) et votre inscription. Il lit lui-même l'adresse de la page et la page d'origine ; nous ne lui faisons rien envoyer tant que l'adresse porte d'autres paramètres que ceux d'une publicité (l'identifiant de clic `fbclid`, les `utm_*`), ni aucune page vue sur les pages de connexion, d'inscription et de retour de paiement. Il dépose deux cookies sur notre domaine : `_fbp` (identifiant de navigateur) et `_fbc` (dernier clic sur une publicité Meta), gardés 90 jours. Il ne reçoit de nous ni votre e-mail, ni votre numéro, ni le texte de la page, ni vos consignes, et la « correspondance avancée automatique » de Meta (qui lirait l'e-mail ou le numéro saisis dans la page) est désactivée [À COMPLÉTER : vérifier ce réglage dans le Gestionnaire d'événements de Meta avant de publier cette phrase] ;
+- notre serveur envoie aussi à Meta votre inscription (une fois, dans les 24 h qui suivent la création du compte), le début d'une recharge et la recharge payée (confirmée par la passerelle de paiement), avec le même identifiant que le pixel, pour que Meta ne les compte qu'une fois. Il y joint votre adresse IP, votre navigateur, les cookies `_fbp` et `_fbc`, et votre identifiant de compte, votre e-mail et votre numéro Mobile Money hachés : transformés par une fonction (SHA-256) qui ne permet pas de les relire, mais que Meta peut rapprocher de ses propres comptes.
+
+Si vous refusez après avoir accepté, le pixel s'arrête, ses cookies et l'identifiant de clic gardé dans votre navigateur sont effacés, et notre serveur n'envoie plus rien à Meta pour vos nouvelles demandes. Si vous êtes connecté, il efface aussi tout de suite ce qu'il gardait pour vos recharges en cours, qui ne seront pas signalées. Si vous refusez sans être connecté, ce qu'il gardait est effacé au plus tard 24 h après le lancement de la recharge : payée d'ici là, elle peut encore être signalée. [À COMPLÉTER : vérifier la durée des cookies `_fbp` et `_fbc` dans la documentation de Meta].
+
 **Erreurs (Sentry).** Si Sentry est activé sur le site, il reçoit les erreurs avec votre identifiant de compte, sans les paramètres des adresses, sans les messages de la console et sans la valeur des attributs des éléments cliqués.
 
 **Polices (Google Fonts).** Votre navigateur contacte Google pour charger nos polices. Google voit alors votre adresse IP.
@@ -207,9 +220,10 @@ Nos événements nommés ne contiennent pas vos consignes. Quand vous cliquez, P
 - votre kit de marque (nom, WhatsApp, logo, couleurs, ton, notes) : il reste sur votre appareil, sauf le logo (gardé dans votre bibliothèque) et les éléments que vous ajoutez à une création (phrase de style, nom et offre dans Spot), qui sont envoyés au prestataire d'IA ;
 - vos favoris, projets et enchaînements ;
 - vos préférences d'affichage (thème, panneaux) ;
-- l'identifiant anonyme de PostHog.
+- l'identifiant anonyme de PostHog ;
+- votre choix pour la mesure publicitaire (avec sa date) et, si vous arrivez par une publicité Meta, l'identifiant de ce clic (`fbclid`, 90 jours au plus) : il ne part chez Meta qu'avec votre accord.
 
-**Votre accord.** Aujourd'hui, aucun bandeau ne vous demande votre accord pour les statistiques. [À DÉCIDER : ajouter un bandeau de consentement, ou justifier une autre base légale pour les statistiques].
+**Votre accord.** Le bandeau « Mesure publicitaire » vous demande votre accord pour Meta seulement ; sans réponse, c'est un refus. Pour changer d'avis : lien « Gérer les cookies » en bas des pages publiques, ou « Mesure publicitaire » dans le menu de votre compte du studio. Aujourd'hui, aucun bandeau ne vous demande votre accord pour les statistiques PostHog. [À DÉCIDER : étendre le bandeau aux statistiques, ou justifier une autre base légale pour les statistiques].
 
 ---
 

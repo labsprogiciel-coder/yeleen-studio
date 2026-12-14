@@ -1,6 +1,7 @@
 import { STORING, SUBMIT_DEADLINE, advanceJob, deadlineOf, expireJob, isActive } from './jobs.js'
 import { assetItems, jobItem, ledgerItem, topupItem, walletHistory, write } from './mirror.js'
 import { applyPayment, isOpen } from './topups.js'
+import { META_KEEP, emitMeta, metaFresh, topupEvent } from './meta.js'
 import { credit, debit, emptyWallet, refund } from './wallet.js'
 
 const DEV_SEED = 240 // jetons offerts à un compte neuf, en développement seulement
@@ -11,6 +12,7 @@ const ACCOUNT_ID = /^[\w-]{3,100}$/
 const WAKE_EVERY = 60_000 // tant qu'une génération est active, le compte se réveille pour la faire avancer (voir alarm)
 const TERMINAL = ['COMPLETED', 'FAILED', 'CANCELED'] // statuts définitifs d'une génération
 const BLOCKED = { ok: false, error: 'account_blocked' }
+const withoutMeta = ({ meta, ...topup }) => topup // recharge sans son contexte publicitaire (voir meta.js)
 
 /**
  * Durable Object : un compte = un portefeuille + ses générations + ses recharges. Les requêtes d'un même compte passent l'une
@@ -24,6 +26,7 @@ const BLOCKED = { ok: false, error: 'account_blocked' }
  * elle se termine, est copiée dans R2 ou remboursée même si personne n'interroge l'API (page fermée, webhook perdu, Runware).
  * Une génération est réservée (place, débit, enregistrement) par une seule requête (`/job/reserve`) : il n'y a jamais de débit sans
  * génération. Le réveil fait échouer et rembourse celle qui n'a jamais été envoyée ou que le fournisseur ne termine pas (voir jobs.js).
+ * Le réveil efface aussi le contexte publicitaire (`topup.meta`, voir meta.js) des recharges ouvertes depuis plus de META_KEEP.
  */
 export class Account {
   constructor(state, env) {
@@ -110,11 +113,50 @@ export class Account {
     return Object.keys(map)
   }
 
-  /** Programme le prochain réveil, s'il n'y en a pas déjà un (le runtime de test n'a pas d'alarmes). */
+  /** Programme le prochain réveil dans la minute, s'il n'y en a pas déjà un plus tôt. */
   async wake() {
+    await this.wakeBy(Date.now() + WAKE_EVERY)
+  }
+
+  /**
+   * Réveil au plus tard à `at` : un réveil déjà prévu plus tôt est gardé, un plus tardif (contexte publicitaire à effacer dans 24 h)
+   * est avancé. Le runtime de test n'a pas d'alarmes.
+   */
+  async wakeBy(at) {
     const storage = this.state.storage
-    if (!storage.setAlarm || (await storage.getAlarm())) return
-    await storage.setAlarm(Date.now() + WAKE_EVERY)
+    if (!storage.setAlarm) return
+    const current = await storage.getAlarm()
+    if (current == null || current > at) await storage.setAlarm(at)
+  }
+
+  /**
+   * Mesure publicitaire (Meta) : recharges qui gardent un contexte (`topup.meta` : adresse IP, navigateur, cookies du pixel), avec
+   * la date de ce contexte (`metaHeld` : référence → date). Une recharge payée, échouée ou expirée l'efface elle-même (`dropMeta`) ;
+   * le réveil efface ceux qui ont dépassé META_KEEP (recharge abandonnée, code jamais tapé), et `all` les efface tous (accord retiré).
+   * Rend la date du prochain effacement, ou null s'il n'en reste aucun.
+   */
+  async sweepMeta({ now = Date.now(), all = false } = {}) {
+    const storage = this.state.storage
+    const held = (await storage.get('metaHeld')) ?? {}
+    let next = null
+    let swept = false
+    for (const [reference, at] of Object.entries(held)) {
+      if (!all && now - at < META_KEEP) { next = Math.min(next ?? Infinity, at + META_KEEP); continue }
+      const t = await storage.get(`topup:${reference}`)
+      if (t?.meta) await storage.put(`topup:${reference}`, withoutMeta(t)) // rien à copier dans D1 : `meta` n'y va jamais
+      delete held[reference]
+      swept = true
+    }
+    if (swept) await storage.put('metaHeld', held) // le réveil d'une génération, chaque minute, n'écrit rien pour rien
+    return next
+  }
+
+  /** La recharge n'a plus de contexte publicitaire : elle sort de `metaHeld`. */
+  async dropMeta(reference) {
+    const held = (await this.state.storage.get('metaHeld')) ?? {}
+    if (!(reference in held)) return
+    delete held[reference]
+    await this.state.storage.put('metaHeld', held)
   }
 
   /**
@@ -124,7 +166,14 @@ export class Account {
   async alarm() {
     const storage = this.state.storage
     const acct = async (path, body) => (await this.fetch(new Request(`https://account${path}`, { method: 'POST', body: JSON.stringify(body) }))).json()
+    let metaNext = null
     try {
+      try {
+        metaNext = await this.sweepMeta() // contexte publicitaire trop ancien : effacé, que la recharge ait abouti ou non
+      } catch (e) {
+        console.error('réveil du compte (mesure publicitaire)', e.message)
+        metaNext = Date.now() + WAKE_EVERY // nouvel essai au prochain réveil
+      }
       const account = this.accountId ?? (this.accountId = (await storage.get('account')) ?? null)
       for (const [id, at] of Object.entries((await storage.get('active')) ?? {})) {
         try {
@@ -160,6 +209,7 @@ export class Account {
     } finally {
       // Toujours reprogrammé tant qu'il reste une génération : un réveil qui échoue à répétition serait abandonné par le runtime.
       if (Object.keys((await storage.get('active')) ?? {}).length) await this.wake()
+      if (metaNext != null) await this.wakeBy(metaNext) // puis au prochain contexte publicitaire à effacer
     }
   }
 
@@ -281,6 +331,12 @@ export class Account {
       if (open >= max) return Response.json({ ok: false, error: 'too_many_open', max }, { status: 429 })
       await this.state.storage.put(`topup:${topup.reference}`, topup)
       await this.state.storage.put('topups', [topup.reference, ...refs].slice(0, TOPUP_INDEX))
+      if (topup.meta) {
+        // Contexte publicitaire : effacé au plus tard META_KEEP après, même si la recharge n'aboutit jamais (voir sweepMeta).
+        const at = Number.isFinite(topup.meta.at) ? topup.meta.at : topup.createdAt
+        await this.state.storage.put('metaHeld', { ...((await this.state.storage.get('metaHeld')) ?? {}), [topup.reference]: at })
+        await this.wakeBy(at + META_KEEP)
+      }
       await this.record(topupItem(topup))
       return Response.json({ ok: true })
     }
@@ -289,10 +345,21 @@ export class Account {
       const { reference, from, ...fields } = await request.json()
       const t = await this.state.storage.get(`topup:${reference}`)
       if (!t || !from.includes(t.status)) return Response.json({ ok: false, topup: t ?? null })
-      const next = { ...t, ...fields, updatedAt: Date.now() }
+      let next = { ...t, ...fields, updatedAt: Date.now() }
+      // Échouée ici (refus de paygate, jamais créée chez lui) ou contexte trop ancien : le contexte publicitaire est effacé, comme dans
+      // `/topup/apply` ; un paiement tardif sera crédité sans achat signalé.
+      if (next.meta && (next.status === 'failed' || next.status === 'expired' || !metaFresh(next.meta))) {
+        next = withoutMeta(next)
+        await this.dropMeta(reference)
+      }
       await this.state.storage.put(`topup:${reference}`, next)
       await this.record(topupItem(next))
       return Response.json({ ok: true, topup: next })
+    }
+    // Accord retiré dans le site (POST /me/ads-consent) : le contexte publicitaire de chaque recharge est effacé, plus aucun achat signalé.
+    if (pathname === '/topup/forget-meta') {
+      await this.sweepMeta({ all: true })
+      return Response.json({ ok: true })
     }
 
     // Le corps est lu AVANT le portefeuille : attendre le corps n'est pas une opération de stockage, une autre requête pourrait
@@ -314,9 +381,24 @@ export class Account {
         const r = credit(w, { paymentId: reference, amount: out.credit })
         if (r.ok && !r.replay) { await this.state.storage.put('wallet', w); credited = out.credit; items.push(ledgerItem('credit', reference, out.credit, w.balance)) }
       }
-      if (out.topup !== t) { await this.state.storage.put(`topup:${reference}`, out.topup); items.push(topupItem(out.topup)) }
+      // Mesure publicitaire (Meta) : `meta` (accord, adresse IP, navigateur, cookies du pixel) n'est gardé que le temps de la recharge,
+      // META_KEEP au plus. Payée, il sert une fois à l'achat (`Purchase`, ici seulement : le crédit n'a lieu qu'une fois par référence) ;
+      // payée, échouée, expirée ou trop ancienne, elle l'efface (un paiement tardif après un échec est crédité, sans événement).
+      let next = out.topup
+      let purchase = null
+      if (next?.meta && (credited > 0 || ['completed', 'failed', 'expired'].includes(next.status) || !metaFresh(next.meta))) {
+        if (credited > 0 && metaFresh(next.meta)) purchase = next
+        next = withoutMeta(next)
+        await this.dropMeta(reference)
+      }
+      if (next !== t) { await this.state.storage.put(`topup:${reference}`, next); items.push(topupItem(next)) }
       if (items.length) await this.record(...items)
-      return Response.json({ ok: true, topup: out.topup, credited, mismatch: out.mismatch ?? false, balance: w.balance })
+      if (purchase) {
+        const p = emitMeta(this.env, async () => [await topupEvent('Purchase', { uid: this.accountId, topup: purchase, ctx: purchase.meta })])
+        if (p && this.state.waitUntil) this.state.waitUntil(p)
+        else if (p) await p
+      }
+      return Response.json({ ok: true, topup: next, credited, mismatch: out.mismatch ?? false, balance: w.balance })
     }
 
     // Réservation d'une génération, en une requête : même clé de demande → même génération, rendue telle qu'elle est (pas de second

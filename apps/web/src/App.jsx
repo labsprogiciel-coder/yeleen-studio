@@ -15,6 +15,7 @@ import { Protected, SignInPage, SignUpPage } from './lib/auth.jsx'
 import { features } from './lib/features.js'
 import { AdminOnly } from './lib/useIsAdmin.jsx'
 import { PanelCrash } from './components/Crash.jsx'
+import AdsConsent from './components/AdsConsent.jsx' // mesure publicitaire (Meta) : bandeau d'accord et pages vues, sans effet sans pixel
 // Écrans éteints par drapeau (lib/features.js) : on revient au studio Cinéma. Les écrans d'outils sont chargés à la demande : l'accueil n'embarque pas leur code.
 const Video = lazy(() => import('./pages/Video.jsx'))
 const ImageGen = lazy(() => import('./pages/ImageGen.jsx'))
@@ -71,6 +72,7 @@ export default function App() {
       <Route path="*" element={start} />
     </Routes>
     </Suspense>
+    <AdsConsent />
     </LibraryDialogProvider>
     </ShareDialogProvider>
     </RechargeDialogProvider>

@@ -1,0 +1,216 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { api } from '../src/lib/api.js'
+import { adsConsent, adsGranted, onAdsConsent, openAdsConsent, parseConsent, setAdsConsent } from '../src/lib/consent.js'
+import { PIXEL_SRC, browserIds, clearMetaCookies, clickOf, cookieOf, createPixel, fbcOf, metaEnabled, metaFields, pageViewOk, pixelId, pixelUrlOk } from '../src/lib/metaPixel.js'
+
+const DAY = 24 * 3600_000
+const NOW = 1_800_000_000_000
+const CLIC = 'IwAR2F4-dbP0l7Mn_AbC' // casse et tirets gardés
+
+/** Fausse page : `window` (où le pixel pose `fbq`, adresse `href`) et `document` (scripts ajoutés, cookies écrits). */
+function fakePage(href = 'https://www.qreativ.app/cinema') {
+  const scripts = []
+  const cookies = []
+  const doc = {
+    createElement: (tag) => ({ tag }),
+    head: { appendChild: (el) => scripts.push(el) },
+    set cookie(v) { cookies.push(v) },
+    get cookie() { return '' },
+  }
+  const win = { location: { hostname: 'www.qreativ.app', href } }
+  return { win, doc, scripts, cookies }
+}
+/** Appels faits à `fbq` (file d'attente : le script de Meta n'est jamais chargé ici). */
+const queued = (win) => (win.fbq?.queue ?? []).map((a) => [...a])
+
+test('Meta, accord : sans choix, refusé ; un choix illisible, inconnu, futur ou de plus de 13 mois est redemandé', () => {
+  assert.equal(adsConsent(), null) // sous Node, pas de stockage : aucun choix
+  assert.equal(adsGranted(), false)
+  assert.equal(parseConsent(JSON.stringify({ choice: 'granted', at: NOW - DAY }), NOW), 'granted')
+  assert.equal(parseConsent(JSON.stringify({ choice: 'denied', at: NOW }), NOW), 'denied')
+  assert.equal(parseConsent(JSON.stringify({ choice: 'oui', at: NOW }), NOW), null)
+  assert.equal(parseConsent(JSON.stringify({ choice: 'granted' }), NOW), null)
+  assert.equal(parseConsent(JSON.stringify({ choice: 'granted', at: NOW + DAY }), NOW), null)
+  assert.equal(parseConsent(JSON.stringify({ choice: 'granted', at: NOW - 400 * DAY }), NOW), null)
+  assert.equal(parseConsent('{pas du json', NOW), null)
+  assert.equal(parseConsent(null, NOW), null)
+})
+
+test('Meta, accord : « Accepter » puis « Refuser » préviennent les abonnés ; « Gérer les cookies » rouvre le bandeau', () => {
+  const seen = []
+  const off = onAdsConsent((e) => seen.push(e))
+  try {
+    setAdsConsent('peut-être') // ignoré
+    setAdsConsent('granted')
+    assert.equal(adsGranted(), true) // stockage absent : gardé pour cette page
+    setAdsConsent('denied')
+    assert.equal(adsGranted(), false)
+    openAdsConsent()
+    assert.deepEqual(seen, [{ type: 'change', choice: 'granted' }, { type: 'change', choice: 'denied' }, { type: 'open' }])
+  } finally { off() }
+})
+
+test('Meta, clic publicitaire : fbclid gardé tel quel, _fbc au format fb.1.<ms>.<fbclid>, 90 jours au plus', () => {
+  assert.deepEqual(clickOf(`?utm_source=fb&fbclid=${CLIC}`, NOW), { fbclid: CLIC, at: NOW })
+  assert.equal(clickOf('?utm_source=fb', NOW), null)
+  assert.equal(clickOf('?fbclid=court', NOW), null)
+  assert.equal(clickOf('?fbclid=a%20b%3Cscript%3E1234', NOW), null)
+  assert.equal(clickOf(`?fbclid=${'a'.repeat(501)}`, NOW), null)
+  assert.equal(fbcOf({ fbclid: CLIC, at: NOW }, NOW + DAY), `fb.1.${NOW}.${CLIC}`)
+  assert.equal(fbcOf({ fbclid: CLIC, at: NOW }, NOW + 91 * DAY), null)
+  assert.equal(fbcOf({ fbclid: 'x', at: NOW }, NOW), null)
+  assert.equal(fbcOf(null), null)
+})
+
+test('Meta, cookies : _fbp et _fbc lus s’ils sont valables, sinon _fbc tiré du dernier clic', () => {
+  const fbp = 'fb.1.1700000000000.1234567890'
+  const fbc = `fb.1.1700000000000.${CLIC}`
+  assert.equal(cookieOf(`a=1; _fbp=${fbp}; _fbc=${fbc}`, '_fbp'), fbp)
+  assert.equal(cookieOf('a=1', '_fbp'), null)
+  assert.deepEqual(browserIds({ cookie: `_fbp=${fbp}; _fbc=${fbc}`, click: { fbclid: 'AutreClic123', at: NOW }, now: NOW }), { fbp, fbc })
+  assert.deepEqual(browserIds({ cookie: '_fbp=faux; _fbc=faux', click: { fbclid: CLIC, at: NOW }, now: NOW }), { fbp: null, fbc: `fb.1.${NOW}.${CLIC}` })
+  assert.deepEqual(browserIds({ cookie: '', click: null, now: NOW }), { fbp: null, fbc: null })
+})
+
+test('Meta, pixel : sans accord, ni fbq, ni script, ni événement', () => {
+  const p = fakePage()
+  const px = createPixel({ id: '1234567890', win: p.win, doc: p.doc, granted: () => false })
+  assert.equal(px.pageView('/cinema'), false)
+  assert.equal(px.track('InitiateCheckout', { value: 1000, currency: 'XOF' }, 'yl_1'), false)
+  assert.equal(p.win.fbq, undefined)
+  assert.equal(p.scripts.length, 0)
+})
+
+test('Meta, pixel : sans identifiant ou en économie de données, rien non plus', () => {
+  for (const opts of [{ id: null, granted: () => true }, { id: '1234567890', granted: () => true, saveData: () => true }]) {
+    const p = fakePage()
+    const px = createPixel({ ...opts, win: p.win, doc: p.doc })
+    assert.equal(px.pageView('/'), false)
+    assert.equal(p.win.fbq, undefined)
+    assert.equal(p.scripts.length, 0)
+  }
+  assert.equal(pixelId(' 1234567890 '), '1234567890')
+  assert.equal(pixelId('abc'), null)
+  assert.equal(pixelId(undefined), null)
+})
+
+test('Meta, pixel avec accord : un seul script, sans réglage automatique ni correspondance avancée, identifiant d’événement transmis', () => {
+  const p = fakePage()
+  const px = createPixel({ id: '1234567890', win: p.win, doc: p.doc, granted: () => true })
+  assert.equal(px.pageView('/'), true)
+  assert.equal(px.pageView('/admin'), false) // jamais sur l'administration
+  assert.equal(px.pageView('/admin/users?q=x'), false)
+  assert.equal(px.track('InitiateCheckout', { value: 5000, currency: 'XOF' }, 'yl_ref'), true)
+  assert.equal(p.scripts.length, 1)
+  assert.equal(p.scripts[0].src, PIXEL_SRC)
+  assert.equal(p.scripts[0].async, true)
+  assert.equal(p.win.fbq.disablePushState, true)
+  assert.deepEqual(queued(p.win), [
+    ['set', 'autoConfig', false, '1234567890'],
+    ['init', '1234567890'], // sans troisième argument : ni e-mail ni numéro
+    ['track', 'PageView', {}, {}],
+    ['track', 'InitiateCheckout', { value: 5000, currency: 'XOF' }, { eventID: 'yl_ref' }],
+  ])
+})
+
+test('Meta, pixel : le script attend le moment prévu, et « Refuser » avant son arrivée jette la file et efface les cookies', () => {
+  const p = fakePage()
+  let ok = true
+  let pending = null
+  const px = createPixel({ id: '1234567890', win: p.win, doc: p.doc, granted: () => ok, defer: (fn) => { pending = fn } })
+  px.pageView('/')
+  assert.equal(p.scripts.length, 0) // pas avant la première interaction ou l'inactivité
+  ok = false
+  px.revoke()
+  pending()
+  assert.equal(p.scripts.length, 0) // refusé entre-temps : jamais chargé
+  assert.deepEqual(queued(p.win).slice(2), [['consent', 'revoke']]) // la page vue en attente est jetée ; le réglage et `init` restent
+  assert.ok(p.cookies.includes('_fbp=; Max-Age=0; path=/'))
+  assert.ok(p.cookies.includes('_fbc=; Max-Age=0; path=/; domain=.qreativ.app'))
+  assert.ok(p.cookies.includes('_fbc=; Max-Age=0; path=/; domain=.www.qreativ.app'))
+  assert.equal(px.track('PageView'), false)
+  ok = true // accepté de nouveau
+  assert.equal(px.pageView('/'), true)
+  assert.deepEqual(queued(p.win), [
+    ['set', 'autoConfig', false, '1234567890'], ['init', '1234567890'], ['consent', 'revoke'], ['consent', 'grant'], ['track', 'PageView', {}, {}],
+  ])
+  pending()
+  assert.equal(p.scripts.length, 1) // chargé, une fois, après le nouvel accord
+})
+
+test('Meta, effacement des cookies : le domaine et chacun de ses parents', () => {
+  const p = fakePage()
+  clearMetaCookies(p.doc, 'qreativ.app')
+  assert.deepEqual(p.cookies, [
+    '_fbp=; Max-Age=0; path=/', '_fbp=; Max-Age=0; path=/; domain=.qreativ.app',
+    '_fbc=; Max-Age=0; path=/', '_fbc=; Max-Age=0; path=/; domain=.qreativ.app',
+  ])
+})
+
+test('Meta, site sans pixel (ou sous Node) : rien à envoyer à l’API', () => {
+  assert.equal(metaEnabled, false)
+  setAdsConsent('granted')
+  try { assert.equal(metaFields(), null) } finally { setAdsConsent('denied') }
+})
+
+test('Meta, inscription : POST /me/registration avec le champ `meta` dans le corps', async () => {
+  const calls = []
+  const real = globalThis.fetch
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ path: new URL(String(url).replace(/^undefined/, ''), 'http://api').pathname, method: init.method, body: JSON.parse(init.body) })
+    return new Response(JSON.stringify({ ok: true, registered: true, eventId: 'reg_1' }), { headers: { 'content-type': 'application/json' } })
+  }
+  try {
+    const meta = { consent: true, fbp: 'fb.1.1700000000000.1234567890', url: 'https://qreativ.app/cinema' }
+    assert.deepEqual(await api.metaRegistration(meta), { ok: true, registered: true, eventId: 'reg_1' })
+    assert.deepEqual(calls, [{ path: '/me/registration', method: 'POST', body: { meta } }])
+  } finally { globalThis.fetch = real }
+})
+
+test('Meta, adresses : rien ne part tant que l’adresse porte autre chose que fbclid et utm_*, ni sur connexion, inscription, paiement', () => {
+  assert.equal(pixelUrlOk('https://qreativ.app/'), true)
+  assert.equal(pixelUrlOk(`https://qreativ.app/?fbclid=${CLIC}&utm_source=facebook&utm_campaign=lancement`), true)
+  for (const bad of [
+    'https://qreativ.app/?ref=ab12cd', // code de parrainage d'un autre compte
+    `https://qreativ.app/?ref=ab12cd&fbclid=${CLIC}`,
+    'https://qreativ.app/cinema?tpl=tpl_123',
+    'https://qreativ.app/recharge/retour?ref=yl_01ABC&result=success',
+    'https://qreativ.app/sign-in?redirect_url=https%3A%2F%2Fqreativ.app%2Fcinema',
+    'https://qreativ.app/sign-in/sso-callback?__clerk_status=verified',
+    'https://qreativ.app/cinema#access_token=x',
+    'https://qreativ.app/privacy#9-cookies',
+    'https://moi:secret@qreativ.app/',
+    'javascript:alert(1)', 'pas une adresse', undefined,
+  ]) assert.equal(pixelUrlOk(bad), false, bad)
+  assert.equal(pageViewOk('/'), true)
+  assert.equal(pageViewOk('/cinema'), true)
+  for (const path of ['/admin', '/admin/users', '/sign-in', '/sign-in/factor-one', '/sign-up', '/sign-up/verify-email-address', '/recharge', '/recharge/retour'])
+    assert.equal(pageViewOk(path), false, path)
+  assert.equal(pageViewOk('/sign-inside'), true) // seulement ces chemins, pas leurs préfixes
+
+  for (const href of ['https://qreativ.app/?ref=ab12cd', 'https://qreativ.app/cinema?tpl=tpl_123', 'https://qreativ.app/sign-in/sso-callback?__clerk_status=verified']) {
+    const p = fakePage(href)
+    const px = createPixel({ id: '1234567890', win: p.win, doc: p.doc, granted: () => true })
+    assert.equal(px.pageView(new URL(href).pathname), false, href)
+    assert.equal(px.track('InitiateCheckout', { value: 5000, currency: 'XOF' }, 'yl_ref'), false, href)
+    assert.equal(p.win.fbq, undefined) // ni file, ni script : rien n'est préparé
+    assert.equal(p.scripts.length, 0)
+  }
+  const p = fakePage('https://qreativ.app/sign-up')
+  assert.equal(createPixel({ id: '1234567890', win: p.win, doc: p.doc, granted: () => true }).pageView('/sign-up'), false)
+  assert.equal(p.win.fbq, undefined)
+})
+
+test('Meta, accord retiré : POST /me/ads-consent avec `consent: false`', async () => {
+  const calls = []
+  const real = globalThis.fetch
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ path: new URL(String(url).replace(/^undefined/, ''), 'http://api').pathname, method: init.method, body: JSON.parse(init.body) })
+    return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } })
+  }
+  try {
+    assert.deepEqual(await api.withdrawAdsConsent(), { ok: true })
+    assert.deepEqual(calls, [{ path: '/me/ads-consent', method: 'POST', body: { consent: false } }])
+  } finally { globalThis.fetch = real }
+})

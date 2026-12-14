@@ -32,6 +32,17 @@ button{font:inherit;color:inherit}
 @keyframes toastin{from{opacity:0;transform:translateY(8px)}}
 @media (prefers-reduced-motion:reduce){.toast{animation:none}}
 
+/* Mesure publicitaire (components/AdsConsent.jsx) : bandeau discret en bas à gauche, sur toutes les pages ; les deux choix ont le même poids. */
+.ads-consent{position:fixed;left:16px;bottom:16px;z-index:var(--z-menu);box-sizing:border-box;width:min(400px,calc(100vw - 32px));padding:14px 16px;border:1px solid var(--line-strong);border-radius:14px;background:var(--raised);color:var(--ink);font-family:var(--font-body);font-size:13px;line-height:1.5;box-shadow:var(--shadow-pop);animation:toastin .2s cubic-bezier(.25,1,.5,1)}
+.ads-consent h2{margin:0 0 4px;font-size:14px;font-weight:700;outline-offset:2px}
+.ads-consent p{margin:0 0 10px;color:var(--ink-2)}
+.ads-consent a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.ads-consent-act{display:flex;gap:8px}
+.ads-consent-act button{flex:1;min-height:40px;border:1px solid var(--line-strong);border-radius:10px;padding:8px 12px;background:var(--fill);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.ads-consent-act button:hover{background:var(--fill-hover)}
+.ads-consent :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.ads-consent{animation:none}}
+
 /* Connexion et inscription (Clerk) : la porte d'entrée de Qreativ, sur Fog dans les deux thèmes (la charte est claire). */
 .auth-gate{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px 16px;background:var(--fog);color:var(--plum);box-sizing:border-box}
 

@@ -4,6 +4,7 @@ import Icon from '../lib/icons.jsx'
 import { api, apiEnabled } from '../lib/api.js'
 import { jetonLabel, jetons, useJobs } from '../lib/jobs.jsx'
 import { useToast } from '../lib/toasts.jsx'
+import { metaFields, trackCheckout, trackPurchase } from '../lib/metaPixel.js'
 import {
   COUNTRIES, OPERATORS, PACKS, STATUS, TOPUP_COUNTRIES, countdown, countryOfPhone, errorMessage, failureText, fcfa, isFinal, isOpen, limitError, lines,
   maskPhone, telHref, topupCountries, ussdCodes,
@@ -284,6 +285,7 @@ export default function RechargeDialog({ open, request, onClose }) {
         if (isFinal(r.topup)) {
           loadHistory()
           if (r.topup.status === 'completed' && !shown.current) toast(`Recharge réussie : +${jetonLabel(r.topup.jetons)}.`)
+          if (r.topup.status === 'completed') trackPurchase(r.topup) // l'API envoie la même (webhook) : Meta n'en garde qu'une
         }
       } catch { /* erreur passagère : on réessaie au prochain tour */ }
     }
@@ -312,8 +314,11 @@ export default function RechargeDialog({ open, request, onClose }) {
     const ticket = ++pendingCall.current
     setBusy(true); setError(null)
     try {
-      const r = await api.createTopup({ pack, country, operator, phone, ...(reference ? { reference } : {}), ...(preAuthCode ? { preAuthCode } : {}) })
+      // Mesure publicitaire (Meta) : l'accord et les identifiants du navigateur, pour une nouvelle recharge seulement (null sans accord).
+      const meta = reference ? null : metaFields()
+      const r = await api.createTopup({ pack, country, operator, phone, ...(reference ? { reference } : {}), ...(preAuthCode ? { preAuthCode } : {}), ...(meta ? { meta } : {}) })
       syncBalance(r.balance)
+      if (!reference) trackCheckout(r.topup) // même identifiant (la référence) que l'événement envoyé par l'API ; rien sans accord
       if (ticket !== pendingCall.current) { loadHistory(); return } // choix changés entre-temps : la recharge reste visible dans « Mes recharges »
       setReference(r.topup.reference)
       if (r.topup.status === 'awaiting_code') { setCodeSteps(lines(r.topup.codeInstructions)); setStep(3); return } // Orange Burkina sans code : paygate n'a rien créé
