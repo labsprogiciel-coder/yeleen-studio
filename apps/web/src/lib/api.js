@@ -75,7 +75,7 @@ export const api = {
   /** Accord retiré (« Refuser ») : l'API efface le contexte publicitaire gardé avec les recharges du compte. */
   withdrawAdsConsent: () => post('/me/ads-consent', { consent: false }),
   /**
-   * Productions (podcast, plus tard série, pub, clip…) : l'état d'un panneau à étapes, gardé par l'API (voir lib/productions.js).
+   * Productions (podcast, série courte, plus tard pub, clip…) : l'état d'un panneau à étapes, gardé par l'API (voir lib/productions.js).
    * Écriture conditionnelle : `rev` est la version modifiée ; une autre version stockée répond 409 { error: 'conflict', production }.
    * `keepalive` : l'envoi survit à la fermeture de la page (dernier enregistrement à `pagehide`).
    */
@@ -85,7 +85,7 @@ export const api = {
   saveProduction: (id, patch, { keepalive = false } = {}) => request(`/productions/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(patch), ...(keepalive ? { keepalive: true } : {}) }),
   deleteProduction: (id) => request(`/productions/${enc(id)}`, { method: 'DELETE' }),
   /**
-   * « Écrire la saison avec l’IA » d'un podcast enregistré : { season: [{ id, title, summary }], remaining } ; rien n'est enregistré
+   * « Écrire la saison avec l’IA » d'un podcast ou d'une série enregistrés : { season: [{ id, title, summary }], remaining } ; rien n'est enregistré
    * (le site l'intègre à son document). Gratuit, quota par jour (429 daily_limit | daily_failures | busy), 400 concept_too_short { min },
    * 422 moderation, 502 provider.
    */

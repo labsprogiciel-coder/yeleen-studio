@@ -26,6 +26,7 @@ function ToolIcon({ icon }) {
  * dès que la prop est passée (chaîne vide : rien d'affiché), pour que les lecteurs d'écran l'annoncent quand il change.
  * `id` et `tabIndex` passent à l'élément racine (cible d'un lien d'évitement, focus du panneau à l'ouverture).
  * `aside` : petit élément facultatif en haut à droite de l'en-tête, sur la ligne du retour (état de l'enregistrement).
+ * `subtitle` : ligne sous le titre, sur téléphone seulement (le nom du projet, « Feu Ami », que la scène montre au bureau).
  * `backName` : nom accessible du bouton retour (par défaut « Retour aux outils Vidéo » : il contient le libellé visible et dit que
  * l'on quitte le projet, à la différence de l'entrée « Vidéo » de la barre latérale).
  *
@@ -35,7 +36,7 @@ function ToolIcon({ icon }) {
  *   …sections de l'étape…
  * </ProjectPanel>
  */
-export default function ProjectPanel({ title, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
+export default function ProjectPanel({ title, subtitle, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
   const id = useId()
   const hasTabs = steps.length > 0
   const footRef = useRef(null)
@@ -63,6 +64,7 @@ export default function ProjectPanel({ title, icon, tone = 'neutral', backLabel 
           </button>
         )}
         <h2><ToolIcon icon={icon} /><span>{title}</span></h2>
+        {subtitle && <p className="pk-head-sub" title={subtitle}>{subtitle}</p>}
         {aside && <div className="pk-aside">{aside}</div>}
       </header>
       {top && <div className="pk-top">{top}</div>}

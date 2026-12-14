@@ -5,9 +5,9 @@ import {
 } from '../../lib/podcastData.js'
 import { logoFor } from '../../lib/modelLogos.js'
 import Icon from '../../lib/icons.jsx'
-import { ApiError } from '../../lib/api.js'
-import { writeSeason } from '../../lib/productions.js'
-import { REWRITE_CONFIRM_TEXT, WRITING_TEXT, applySeason, confirmable, lateSeasons, mismatchText, seasonBlocker, seasonErrorText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
+import { mismatchText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
+import useSeasonWriter from './useSeasonWriter.js'
+import SaveState from './SaveState.jsx'
 import { PODCAST } from './examples.js'
 import ProjectPanel from './ProjectPanel.jsx'
 import CastGrid from './CastGrid.jsx'
@@ -28,6 +28,8 @@ import EpisodeGrid from './EpisodeGrid.jsx'
 import ChapterList from './ChapterList.jsx'
 import '../../styles/chrome.css' // .sr-only
 import '../../styles/project-kit.css'
+
+export { SaveState }
 
 /*
  * Podcast d'une production (lib/useProduction.js, données de lib/podcastData.js) : le panneau à quatre étapes et sa scène, sur
@@ -61,90 +63,6 @@ const has = (o, k) => Object.hasOwn(o, k)
 // Résumé d'un épisode (zone de texte, une seule ligne côté API) : Entrée n'ajoute pas de retour, un collage est remis à plat.
 const noEnter = (ev) => { if (ev.key === 'Enter') ev.preventDefault() }
 const flat = (v) => v.replace(/[\r\n]+/g, ' ')
-
-/**
- * État de l'enregistrement, en haut du panneau : rien tant que tout va bien (l'enregistrement est automatique, sans ligne
- * « Enregistré ») ; seule une panne s'affiche. La zone lue par les lecteurs d'écran (role="status", toujours présente) l'annonce une
- * fois, d'après la dernière issue connue (`outcome` de useProduction), et se vide au retour à la normale. Elle annonce aussi l'échec
- * du chargement (le message du panneau n'est pas lu) ; vidée pendant un nouvel essai, elle annonce de nouveau chaque échec.
- */
-const failure = (error) => `Pas enregistré : ${error === 'unreachable' ? 'hors ligne' : error === 'account_blocked' ? 'compte bloqué' : 'réessaie plus tard'}`
-export function SaveState({ load, save, error, outcome }) {
-  const failed = load === 'ready' && save === 'error'
-  const stable = load === 'failed' ? 'Ton émission n’a pas pu être chargée.' : load === 'ready' && outcome?.state === 'error' ? failure(outcome.error) : ''
-  return (
-    <span className="pk-save" data-state={failed ? 'error' : save}>
-      {failed && <span aria-hidden="true"><i /><span className="pk-save-t">{failure(error)}</span></span>}
-      <span className="sr-only" role="status">{stable}</span>
-    </span>
-  )
-}
-
-/**
- * « Écrire la saison avec l’IA » (gratuit, voir lib/seasonWriter.js) : enregistre d'abord ce qui attend (l'API lit la production
- * enregistrée), demande la saison, puis l'intègre au document (la sauvegarde automatique l'écrit). Une saison déjà écrite n'est
- * remplacée qu'au second clic (`confirming`, oublié au changement d'étape ; un double clic ne confirme pas, voir CONFIRM_DELAY).
- * Rend { write, writing, confirming }.
- * `onDone(n, remaining, from)` : saison reçue, `from` étant l'étape d'où l'écriture est partie (null : saison arrivée après le départ
- * d'un panneau précédent) ; `say(texte)` : messages (attente, confirmation, échec).
- * Panneau démonté pendant l'écriture : sa sauvegarde est arrêtée et une autre a pu enregistrer depuis ; la saison n'y est donc pas
- * appliquée mais confiée à `lateSeasons`, que le prochain panneau ouvert sur la même production intègre à son propre document.
- */
-function useSeasonWriter({ prod, step, say, onDone }) {
-  const [writing, setWriting] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const busy = useRef(false) // double clic : un seul envoi
-  const armed = useRef(0) // heure du premier clic de la réécriture
-  const alive = useRef(true)
-  const done = useRef(onDone)
-  done.current = onDone
-  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  useEffect(() => { setConfirming(false) }, [step])
-
-  // Saison reçue après le départ d'un panneau précédent : intégrée ici dès que cette production est chargée.
-  const { load, id, update } = prod
-  const [arrivals, setArrivals] = useState(0)
-  useEffect(() => lateSeasons.listen(() => setArrivals((k) => k + 1)), [])
-  useEffect(() => {
-    if (load !== 'ready' || id == null) return
-    const late = lateSeasons.take(id)
-    if (!late) return
-    update((x) => ({ ...x, data: applySeason(x.data, late.season) }))
-    done.current(late.season.length, late.remaining, null)
-  }, [load, id, update, arrivals])
-
-  async function write() {
-    if (busy.current || prod.load !== 'ready') return
-    const d = prod.doc.data
-    const blocked = seasonBlocker(d)
-    if (blocked) { setConfirming(false); say(seasonErrorText(blocked)); return }
-    if (d.season.length > 0) {
-      if (!confirming) { armed.current = Date.now(); setConfirming(true); say(REWRITE_CONFIRM_TEXT); return }
-      if (!confirmable(armed.current, Date.now())) return // second clic d'un double clic : la mise en garde reste affichée
-    }
-    const from = step
-    busy.current = true
-    setConfirming(false)
-    setWriting(true)
-    say(WRITING_TEXT)
-    try {
-      const pid = await prod.sync()
-      if (!pid) throw new ApiError(0, { error: 'not_saved' })
-      const r = await writeSeason(pid)
-      const season = Array.isArray(r?.season) ? r.season : []
-      if (!season.length) throw new ApiError(502, { error: 'provider' })
-      if (!alive.current) { lateSeasons.put(pid, { season, remaining: r.remaining }); return }
-      prod.update((x) => ({ ...x, data: applySeason(x.data, season) }))
-      done.current(season.length, r.remaining, from)
-    } catch (e) {
-      if (alive.current) say(seasonErrorText(e))
-    } finally {
-      busy.current = false
-      if (alive.current) setWriting(false)
-    }
-  }
-  return { write, writing, confirming }
-}
 
 /**
  * Panneau à quatre étapes (Émission, Animateurs, Épisodes, Montage) d'une production podcast. `prod` : l'objet de useProduction

@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { PROJECTS, isProject, tabIn, toolIn, visibleTools } from '../src/lib/cinemaTools.js'
 import { parseFeatures } from '../src/lib/features.js'
 
@@ -13,18 +14,19 @@ const ALL = {
 const SHOWN = new Set(['image', 'video-refs', 'video-gen', 'voice-generator'])
 const ids = (list) => list.map((t) => t.id)
 
-test('drapeau projects éteint : aucune entrée podcast, la liste reste celle de SHOWN', () => {
+test('drapeau projects éteint : ni podcast ni série courte, la liste reste celle de SHOWN', () => {
   const lists = visibleTools(ALL, parseFeatures(''), SHOWN)
   assert.deepEqual(ids(lists.video), ['video-refs', 'video-gen'])
   assert.deepEqual(ids(lists.image), ['image'])
   assert.deepEqual(ids(lists.recipe), ['wf-a', 'wf-b'])
   assert.equal(toolIn(lists, 'podcast'), undefined)
   assert.equal(tabIn(lists, 'podcast'), undefined)
+  assert.equal(toolIn(lists, 'drama'), undefined)
 })
 
-test('drapeau projects allumé : Podcast YouTube en tête de l’onglet Vidéo, même sans le drapeau tools', () => {
+test('drapeau projects allumé : Podcast YouTube et Série courte en tête de l’onglet Vidéo, même sans le drapeau tools', () => {
   const lists = visibleTools(ALL, parseFeatures('projects'), SHOWN)
-  assert.deepEqual(ids(lists.video), ['podcast', 'video-refs', 'video-gen'])
+  assert.deepEqual(ids(lists.video), ['podcast', 'drama', 'video-refs', 'video-gen'])
   assert.deepEqual(ids(lists.image), ['image'])
   assert.deepEqual(ids(lists.audio), ['voice-generator'])
   const p = toolIn(lists, 'podcast')
@@ -32,11 +34,17 @@ test('drapeau projects allumé : Podcast YouTube en tête de l’onglet Vidéo, 
   assert.equal(p.desc, 'Une émission à deux voix')
   assert.ok(isProject(p))
   assert.equal(tabIn(lists, 'podcast'), 'video')
+  const d = toolIn(lists, 'drama')
+  assert.equal(d.title, 'Série courte')
+  assert.equal(d.desc, 'Un feuilleton en épisodes d’une minute')
+  assert.equal(d.icon, 'film')
+  assert.ok(isProject(d))
+  assert.equal(tabIn(lists, 'drama'), 'video')
 })
 
-test('« all » : tous les outils et le podcast ; les outils ne sont pas des projets', () => {
+test('« all » : tous les outils, le podcast et la série courte ; les outils ne sont pas des projets', () => {
   const lists = visibleTools(ALL, parseFeatures('all'), SHOWN)
-  assert.deepEqual(ids(lists.video), ['podcast', 'video-refs', 'video-gen', 'clip-editor'])
+  assert.deepEqual(ids(lists.video), ['podcast', 'drama', 'video-refs', 'video-gen', 'clip-editor'])
   assert.deepEqual(ids(lists.image), ['image', 'relight'])
   assert.equal(isProject(toolIn(lists, 'video-gen')), false)
   assert.equal(isProject(undefined), false)
@@ -49,5 +57,15 @@ test('les listes d’entrée ne sont pas modifiées, et chaque projet a une icô
   assert.equal(JSON.stringify(ALL), before)
   for (const p of Object.values(PROJECTS).flat()) {
     assert.ok(isProject(p) && p.icon && p.title && p.desc, p.id)
+  }
+  // Identifiants uniques : chacun ouvre sa vue (PROJECT_VIEWS de pages/Cinema.jsx).
+  const all = Object.values(PROJECTS).flat().map((p) => p.id)
+  assert.equal(new Set(all).size, all.length)
+})
+
+test('chaque format de projet a sa vue dans pages/Cinema.jsx', () => {
+  const src = readFileSync(new URL('../src/pages/Cinema.jsx', import.meta.url), 'utf8')
+  for (const p of Object.values(PROJECTS).flat()) {
+    assert.match(src, new RegExp(`\\n  ${p.id}: lazy\\(`), p.id)
   }
 })

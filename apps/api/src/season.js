@@ -1,11 +1,12 @@
 /**
- * « Écrire la saison avec l’IA » (podcast) : à partir du nom de l'émission, du concept, du format, du déroulé et des animateurs, le
- * modèle de texte (le même que « Améliorer », voir enhance.js) propose un titre et un résumé pour chaque épisode. Gratuit, avec ses
- * quotas (voir la route POST /productions/:id/season dans index.js). La saison n'est pas enregistrée ici : le site l'intègre à son
- * document et la sauvegarde automatique l'écrit (PATCH), comme toute autre modification.
- * Bornes : celles de `data.season` (productions.js), pour qu'une saison proposée passe la normalisation sans être coupée.
+ * « Écrire la saison avec l’IA » (podcast et série courte) : à partir du nom, du concept (le pitch d'une série), du format et des
+ * personnages, le modèle de texte (le même que « Améliorer », voir enhance.js) propose un titre et un résumé pour chaque épisode.
+ * Gratuit, avec ses quotas, communs à tous les `kind` (voir la route POST /productions/:id/season dans index.js). La saison n'est pas
+ * enregistrée ici : le site l'intègre à son document et la sauvegarde automatique l'écrit (PATCH), comme toute autre modification.
+ * Chaque `kind` qui s'écrit a son entrée dans SEASON_WRITERS : son prompt, les champs relus par la modération et les bornes de sa
+ * saison (celles de `data.season`, productions.js), pour qu'une saison proposée passe la normalisation sans être coupée.
  */
-import { SEASON_LIMITS } from './productions.js'
+import { DRAMA_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
 
 export const SEASON_TIMEOUT = 90_000 // ms : 24 épisodes, près de 4 000 jetons en sortie, dépassent les 30 s d'un appel direct
 export const SEASON_MIN_CONCEPT = 20 // caractères du concept (sans les espaces au bord) : en dessous, rien à écrire
@@ -57,6 +58,50 @@ export function seasonInput(production, model) {
   }
 }
 
+export const SYSTEM_DRAMA_SEASON = `Tu écris la saison d'une série courte (short drama) : des épisodes d'une minute environ, qui se suivent comme un feuilleton, pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Mali, Burkina Faso).
+Règles :
+- Écris en français naturel, vivant et simple.
+- Exactement le nombre d'épisodes demandé, qui racontent une seule histoire, en accord avec le pitch, avec les personnages et les décors donnés (pas d'autre personnage principal). La tension monte sur la saison ; le dernier épisode la conclut.
+- Chaque épisode : une accroche dès les premières secondes, un rebondissement, et une fin en suspens qui donne envie de voir le suivant.
+- Titre : court et accrocheur, 60 caractères au plus, sans numéro d'épisode.
+- Résumé : 1 à 2 phrases, 200 caractères au plus, qui disent ce qui arrive et comment l'épisode se termine.
+- N'invente pas de personnes réelles nommées ; rien de diffamatoire, rien de sexuel, pas de violence détaillée ou gratuite.
+- Pas d'emoji, pas de hashtag, pas de mot commençant par @.
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"episodes": [{"title": "…", "summary": "…"}]}`
+
+// « Karim (le chef) ; Mama » : noms donnés seulement, rôle ou description entre parenthèses s'il y en a un.
+const named = (items, detail) => items
+  .map((it) => ({ name: it.name.trim(), more: detail(it).trim() }))
+  .filter((it) => it.name)
+  .map((it) => (it.more ? `${it.name} (${it.more})` : it.name))
+
+/**
+ * Entrée du point d'accès fal (openrouter/router) pour une série courte normalisée ({ title, data }) : nom, nombre d'épisodes, durée
+ * et cadre, personnages « nom (rôle) », décors « nom (description) », pitch. `max_tokens` laisse la place à 30 épisodes.
+ */
+export function dramaSeasonInput(production, model) {
+  const d = production.data
+  const n = d.format.episodes
+  const name = production.title.trim()
+  const cast = named(d.cast, (c) => c.role)
+  const sets = named(d.sets, (s) => s.desc)
+  return {
+    model,
+    system_prompt: SYSTEM_DRAMA_SEASON,
+    prompt: [
+      `Série : ${name || 'sans nom pour l’instant'}.`,
+      `${n} épisodes d'environ ${d.format.seconds} secondes chacun, ${d.format.ratio === '9:16' ? 'en vertical 9:16, pour le téléphone' : 'en 16:9'}.`,
+      `Personnages : ${cast.length ? cast.join(' ; ') : 'à inventer'}.`,
+      `Décors : ${sets.length ? sets.join(' ; ') : 'libres'}.`,
+      `Pitch :\n${d.concept.trim()}`,
+      `Écris les ${n} épisodes de la saison.`,
+    ].join('\n'),
+    temperature: 0.8,
+    max_tokens: 5000,
+  }
+}
+
 /** Une ligne : caractères de contrôle et invisibles retirés, espaces resserrés, sans « @ » (aucune pièce jointe visée). */
 const line = (v) => (typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').replace(/@/g, ' ').replace(/\s+/g, ' ').trim() : '')
 // Guillemets d'encadrement : une paire ouvrante et fermante autour de tout le texte (l'apostrophe d'un mot n'est jamais touchée).
@@ -84,11 +129,12 @@ const clean = (v, max) => cut(unquote(unquote(line(v)).replace(NUMBERED, '')), m
 
 /**
  * Saison tirée de la réponse : l'objet JSON (même entouré de texte ou de ```), {"episodes": [{"title", "summary"}]}. Chaque épisode :
- * une ligne sans caractère de contrôle ni « @ » ni guillemets d'encadrement, titre de SEASON_LIMITS.title et résumé de
- * SEASON_LIMITS.summary au plus (coupés à un espace si possible) ; ceux dont le titre ou le résumé est vide sont ignorés. Les `n`
- * premiers sont gardés, numérotés ep1…epn. Rend null si la réponse est coupée (`partial`), illisible ou compte moins de `n` épisodes.
+ * une ligne sans caractère de contrôle ni « @ » ni guillemets d'encadrement, titre de `limits.title` et résumé de `limits.summary`
+ * au plus (coupés à un espace si possible) ; ceux dont le titre ou le résumé est vide sont ignorés. Les `n` premiers sont gardés
+ * (`limits.episodes` au plus), numérotés ep1…epn. Rend null si la réponse est coupée (`partial`), illisible ou compte moins de `n`
+ * épisodes. `limits` : les bornes de la saison du `kind` (celles du podcast par défaut).
  */
-export function parseSeason(output, { n, partial = false } = {}) {
+export function parseSeason(output, { n, partial = false, limits = SEASON_LIMITS } = {}) {
   if (partial || !(n >= 1)) return null
   const raw = String(output ?? '')
   const start = raw.indexOf('{')
@@ -99,11 +145,29 @@ export function parseSeason(output, { n, partial = false } = {}) {
   if (!data || typeof data !== 'object' || !Array.isArray(data.episodes)) return null
   const season = []
   for (const e of data.episodes) {
-    if (season.length >= Math.min(n, SEASON_LIMITS.episodes)) break
+    if (season.length >= Math.min(n, limits.episodes)) break
     if (!e || typeof e !== 'object') continue
-    const title = clean(e.title, SEASON_LIMITS.title)
-    const summary = clean(e.summary, SEASON_LIMITS.summary)
+    const title = clean(e.title, limits.title)
+    const summary = clean(e.summary, limits.summary)
     if (title && summary) season.push({ id: `ep${season.length + 1}`, title, summary })
   }
   return season.length === n ? season : null
+}
+
+/**
+ * Les `kind` dont la saison s'écrit avec l'IA : `input(production, model)`, l'entrée du modèle de texte ; `screened(production)`, les
+ * textes relus par la modération avant tout envoi (nom, concept et tout ce que l'utilisateur a écrit et qui part dans le prompt) ;
+ * `limits`, les bornes de la saison (parseSeason). Un `kind` absent ne s'écrit pas (400 not_writable).
+ */
+export const SEASON_WRITERS = {
+  podcast: {
+    input: seasonInput,
+    limits: SEASON_LIMITS,
+    screened: ({ title, data: d }) => [title, d.concept, ...d.outline.flatMap((o) => [o.title, o.duration]), ...d.hosts.map((h) => h.name)],
+  },
+  drama: {
+    input: dramaSeasonInput,
+    limits: DRAMA_SEASON_LIMITS,
+    screened: ({ title, data: d }) => [title, d.concept, ...d.cast.flatMap((c) => [c.name, c.role]), ...d.sets.flatMap((s) => [s.name, s.desc])],
+  },
 }

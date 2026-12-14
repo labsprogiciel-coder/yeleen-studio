@@ -3,7 +3,8 @@
  * d'affichage. Pur (ni React ni DOM) : testé sous Node (test/podcastData.test.js).
  *
  * `normalizePodcast` est une copie de celle de l'API (apps/api/src/productions.js), voulue : pas de paquet partagé entre le site et
- * le Worker. Les deux doivent rester d'accord, à l'octet près : le test les compare quand l'API est dans le même dépôt.
+ * le Worker (ses briques, communes à tous les `kind` : lib/productionShape.js). Les deux doivent rester d'accord, à l'octet près : le
+ * test les compare quand l'API est dans le même dépôt.
  * Le site s'en sert pour l'état initial d'un podcast neuf, pour relire ce qui vient du serveur ou du stockage local, et dans le
  * repli simulé (sans API). Elle ne rogne ni ne met en forme le texte : l'enregistrement suit la frappe sans déplacer le curseur.
  *
@@ -13,7 +14,10 @@
  *   le nom de l'émission est le `title` de la production (80 au plus).
  */
 import { PODCAST } from '../components/project/examples.js'
-import { initials } from './projectKit.js'
+import { initials, mentionOf, seasonEpisodes } from './projectKit.js'
+import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, text } from './productionShape.js'
+
+export { MAX_DATA_BYTES, dataBytes, normalizeTitle, text }
 
 /** Longueurs maximales (attribut maxLength des champs, mêmes bornes que l'API). */
 export const PODCAST_LIMITS = {
@@ -29,33 +33,6 @@ export const PODCAST_STUDIOS = PODCAST.studios.map((s) => s.id)
 const OUTLINE_IDS = ['the', 'sujet', 'question', 'fin']
 export const PODCAST_OUTLINE = PODCAST.concept.outline.map((o, i) => ({ id: OUTLINE_IDS[i] ?? `o${i + 1}`, title: o.title, duration: o.meta ?? '' }))
 export const PODCAST_HOSTS = [{ id: 'host-1', name: '', voice: '' }, { id: 'host-2', name: '', voice: '' }]
-/** Taille maximale du JSON de `data` (octets) : au-delà, l'API répond 413 `too_large`. 32 Ko : une saison de 24 épisodes accentués y tient. */
-export const MAX_DATA_BYTES = 32 * 1024
-
-// Texte : chaîne gardée telle quelle, nombre fini converti, le reste vide. Caractères de contrôle retirés (sauf tabulation et retour
-// à la ligne si `lines`), coupé en points de code (jamais une moitié d'emoji).
-const CONTROL = /[\u0000-\u001f\u007f]/g
-const CONTROL_INLINE = /[\u0000-\u0008\u000b-\u001f\u007f]/g
-export function text(v, max, { lines = false } = {}) {
-  const s = typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : ''
-  return [...s.replace(lines ? CONTROL_INLINE : CONTROL, '').slice(0, max * 2)].slice(0, max).join('')
-}
-const isObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v)
-const oneOf = (v, list, fallback) => { const n = typeof list[0] === 'number' && (typeof v === 'string' || typeof v === 'number') ? Number(v) : v; return list.includes(n) ? n : fallback }
-// Identifiant d'élément (ligne du déroulé, animateur, épisode) : lettres, chiffres, « _ » et « - » ; vide ou déjà pris : `fallback`, rendu unique.
-function ids(items, max, fallback) {
-  const seen = new Set()
-  return items.map((it, i) => {
-    let id = typeof it.id === 'string' ? it.id.replace(/[^\w-]/g, '').slice(0, max) : ''
-    if (!id || seen.has(id)) { id = fallback(i); for (let n = 2; seen.has(id); n++) id = `${fallback(i)}-${n}`.slice(0, max) }
-    seen.add(id)
-    return { ...it, id }
-  })
-}
-// Cases à cocher { id: booléen } : clés valides seulement (une clé trop longue est ignorée, pas coupée), `true` strict, `max` entrées.
-const KEY = /^[\w-]{1,40}$/
-const flags = (v, max) => Object.fromEntries((isObject(v) ? Object.entries(v) : []).filter(([k]) => KEY.test(k)).slice(0, max).map(([k, b]) => [k, b === true]))
-
 /**
  * Données d'un podcast, normalisées comme par l'API : types forcés, longueurs bornées, champs inconnus retirés, défauts remplis.
  * Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide. Animateurs manquants complétés, en trop retirés.
@@ -83,12 +60,6 @@ export function normalizePodcast(v) {
     season,
   }
 }
-
-/** Nom d'une production (nom de l'émission), comme l'API : 80 caractères au plus, sur une ligne. */
-export const normalizeTitle = (v) => text(v, PODCAST_LIMITS.title)
-
-/** Taille en octets du JSON de `data`, telle que l'API la mesure. */
-export const dataBytes = (data) => new TextEncoder().encode(JSON.stringify(data)).length
 
 /* Affichage --------------------------------------------------------------------------------------------------------------- */
 
@@ -146,22 +117,8 @@ export function podcastChapters(outline = []) {
  * finale de la grille : « + 12 épisodes à écrire », « + 12 épisodes écrits », null s'il n'en reste pas).
  */
 export function podcastEpisodes(format, shown = 12, season = []) {
-  const written = Array.isArray(season) ? season : []
   const n = oneOf(format?.episodes, PODCAST_FORMAT.episodes, PODCAST_FORMAT_DEFAULT.episodes)
-  const total = Math.max(n, written.length)
-  const items = Array.from({ length: Math.min(total, shown) }, (_, i) => {
-    const e = written[i]
-    return e
-      ? { id: `ep${i + 1}`, title: e.title.trim() || `Épisode ${i + 1}`, summary: e.summary.trim(), status: 'written' }
-      : { id: `ep${i + 1}`, title: 'Sujet à venir', status: 'todo' }
-  })
-  const todo = total - written.length
-  const rest = total - items.length
-  const restTodo = Math.min(rest, todo)
-  const meta = [written.length && `${written.length} écrit${written.length > 1 ? 's' : ''}`, todo && `${todo} à écrire`].filter(Boolean).join(' · ')
-  const eps = `+ ${rest} épisode${rest > 1 ? 's' : ''}`
-  const more = !rest ? null : restTodo === rest ? `${eps} à écrire` : restTodo === 0 ? `${eps} écrit${rest > 1 ? 's' : ''}` : eps
-  return { items, total, rest, written: written.length, meta, more }
+  return seasonEpisodes(n, shown, season, { todoTitle: 'Sujet à venir' })
 }
 
 /** Animateurs nommés (nom non vide), avec leurs initiales, dans l'ordre. */
@@ -173,10 +130,7 @@ export const namedHosts = (hosts = []) => hosts.filter((h) => h.name.trim()).map
  * Nom d'un animateur en mention : « @Aminata », « @Mame-Coumba » (espaces et ponctuation deviennent des traits d'union, comme les
  * mentions de lib/projectKit.js), null si le nom ne fait pas une mention (vide, ou ne commence pas par une lettre : « 2Pac »).
  */
-export function hostMention(name) {
-  const handle = String(name ?? '').trim().split(/[^\p{L}\p{M}\p{N}_]+/u).filter(Boolean).join('-')
-  return /^\p{L}/u.test(handle) ? `@${handle}` : null
-}
+export const hostMention = mentionOf
 
 /** Mentions surlignées dans le prompt d'un épisode : @Studio puis les animateurs nommés (sans @, pour PromptBox `known`). */
 export const podcastMentions = (hosts = []) => ['Studio', ...hosts.map((h) => hostMention(h?.name)).filter(Boolean).map((m) => m.slice(1))]

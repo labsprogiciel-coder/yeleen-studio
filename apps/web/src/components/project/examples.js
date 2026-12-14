@@ -1,6 +1,6 @@
 /**
  * Données d'exemple du kit projet (components/project/), reprises des maquettes du panneau de création : podcast « Le Grin »,
- * pub « Bissap Mariam » en trois versions A/B/C, clip « Soleil de minuit » en sept scènes. JS pur, sans asset ni React :
+ * série courte « Feu Ami », pub « Bissap Mariam » en trois versions A/B/C, clip « Soleil de minuit » en sept scènes. JS pur, sans asset ni React :
  * à réutiliser pour brancher les écrans, écrire des tests ou un aperçu. Les couleurs ici sont du contenu (pastilles de style,
  * couleurs des personnages, décors du lecteur), pas de l'interface : elles restent fixes dans les deux thèmes.
  * Les prix ne sont pas fixés ici (`price: null`) : ils viennent du catalogue au branchement.
@@ -95,6 +95,123 @@ export const PODCAST = {
   // `wave` : hauteurs de 0 à 1 de l'onde entre les deux animateurs (composition du lecteur).
   player: { aspect: '16:9', noun: 'l’épisode', meta: '5 min 12 · prêt · 2 voix', wave: [0.26, 0.49, 0.74, 0.4, 0.91, 0.57, 0.31, 0.8, 1, 0.51, 0.69, 0.37, 0.6, 0.29] },
   cta: { concept: 'Écrire la saison', cast: 'Créer les 2 animateurs', unitsReady: 'Régénérer l’épisode {n}', unitsTodo: 'Écrire et générer l’épisode {n}', edit: 'Monter l’épisode 1' },
+  price: null,
+}
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Série courte « Feu Ami » : short drama vertical 9:16 (ou série en épisodes 16:9)                                    */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+// Exports d'une série selon le cadre : le premier gratuit, les suivants PRO (ExportList).
+const TALL_EXPORTS = [
+  { id: 'tiktok', label: 'TikTok', meta: '1080 × 1920' },
+  { id: 'reels', label: 'Instagram Reels', meta: '1080 × 1920' },
+  { id: 'shorts', label: 'YouTube Shorts', meta: '1080 × 1920' },
+]
+const WIDE_EXPORTS = [
+  { id: 'youtube', label: 'YouTube', meta: '1920 × 1080' },
+  { id: 'facebook', label: 'Facebook', meta: '1920 × 1080' },
+  { id: 'mp4', label: 'Fichier MP4', meta: '1920 × 1080' },
+]
+
+export const DRAMA = {
+  id: 'drama',
+  title: 'Série et short drama',
+  icon: null, // en-tête sans icône, teinté (`tone`)
+  tone: 'accent',
+  project: 'Feu Ami',
+  steps: steps(['Bible', 'Casting', 'Épisodes', 'Montage']),
+  stepsLabel: 'Étapes de la série',
+  unit: { noun: 'épisode', feminine: false, plural: 'Épisodes', todo: 'À écrire' },
+  // Les deux cadres, dans l'ordre de la bascule « Format » en haut du panneau, et ce qui en dépend. Par défaut : le short drama (9:16).
+  // `genre` et `lead` : début du prompt d'un épisode ; `subtitles` : sous-titres incrustés par défaut ; `castNote` : note sous le casting.
+  formats: [
+    {
+      id: '16:9', label: 'Épisodes · 16:9', name: 'Épisodes 16:9', genre: 'Série', lead: 'cinéma 16:9', res: '1920 × 1080', subtitles: 'none',
+      castNote: 'Chaque personnage garde le même visage et la même tenue dans tous les épisodes.', exports: WIDE_EXPORTS,
+    },
+    {
+      id: '9:16', label: 'Short drama · 9:16', name: 'Short drama', genre: 'Short drama', lead: 'vertical 9:16, gros plans', res: '1080 × 1920', subtitles: 'outline',
+      castNote: 'Les fiches sont faites pour le vertical : le visage reste reconnaissable même en gros plan sur téléphone.', exports: TALL_EXPORTS,
+    },
+  ],
+  concept: {
+    title: 'Pitch',
+    text: 'Le capitaine Karim comprend que sa mission est un piège : quelqu’un, tout en haut, veut que son unité ne revienne jamais.',
+    format: ['30 épisodes', '≈ 60 s chacun', '9:16'],
+    // Règles d'écriture d'un short drama (9:16 seulement) : liste à coches de l'étape Bible, reprises par l'IA qui écrit la saison.
+    rulesTitle: 'Règles du short drama',
+    rules: ['Accroche dans les 3 premières secondes', 'Un rebondissement par épisode', 'Cliffhanger à la fin de chaque épisode', 'Sous-titres incrustés'],
+    aiLabel: 'Écrire les 30 épisodes avec l’IA',
+    // Arc de la saison (présent dans les données de la maquette, pas affiché).
+    arc: [
+      { title: 'Le piège', meta: 'Épisodes 1 à 10' },
+      { title: 'La traque', meta: 'Épisodes 11 à 20' },
+      { title: 'La riposte', meta: 'Épisodes 21 à 30' },
+    ],
+  },
+  // Personnages : `role` est la ligne courte de la fiche, `full` le nom complet (title, fiche détaillée).
+  cast: [
+    { id: 'karim', name: 'Karim', full: 'Capitaine Karim Sidibé', role: 'Le chef' },
+    { id: 'mama', name: 'Mama', full: 'Sgt-chef « Mama »', role: 'L’infirmière de combat' },
+    { id: 'awa', name: 'Awa', full: 'Sergent Awa Keïta', role: 'La tireuse d’élite' },
+    { id: 'petit', name: 'Petit', full: 'Caporal « Petit »', role: 'Le plus jeune' },
+    { id: 'fofana', name: 'Fofana', full: 'Sergent Fofana', role: 'L’opérateur radio' },
+    { id: 'diop', name: 'Diop', full: 'Soldat Ismaël Diop', role: 'La recrue' },
+    { id: 'doumbia', name: 'Doumbia', full: 'Colonel Doumbia', role: 'Celui qui donne l’ordre' },
+    { id: 'president', name: 'Président', full: 'Le Président', role: 'Jamais vu en entier' },
+  ],
+  // Couleurs des tuiles de personnages, dans l'ordre (initiales sur couleur, pas d'image) : deux voisins n'ont jamais la même.
+  castColors: [
+    { color: '#ff5a1f', ink: '#3a1456' }, { color: '#2b3bff', ink: '#ffffff' }, { color: '#1d7a4f', ink: '#ffffff' }, { color: '#ffd84d', ink: '#3a1456' },
+    { color: '#5b2a85', ink: '#ffffff' }, { color: '#0e7c86', ink: '#ffffff' }, { color: '#8a1030', ink: '#ffffff' }, { color: '#b0540c', ink: '#ffffff' },
+  ],
+  castMeta: '8',
+  castAdd: 'Personnage',
+  castAiLabel: 'Créer le casting avec l’IA',
+  // Décors : dégradés à la place des photos (pas d'image inventée), texte blanc.
+  sets: [
+    { id: 'tente', name: 'Tente', desc: 'La tente de briefing, la nuit', swatch: 'linear-gradient(160deg, #6a4a26 0%, #2a1a0c 60%, #120a04 100%)' },
+    { id: 'piste', name: 'Piste', desc: 'Le tarmac et l’hélicoptère, à l’aube', swatch: 'linear-gradient(160deg, #ffb347 0%, #8a4a6a 55%, #2a1d38 100%)' },
+  ],
+  setSwatches: [
+    'linear-gradient(160deg, #6a4a26 0%, #2a1a0c 60%, #120a04 100%)', 'linear-gradient(160deg, #ffb347 0%, #8a4a6a 55%, #2a1d38 100%)',
+    'linear-gradient(160deg, #2b8ab0 0%, #1a3f5a 55%, #0b1a26 100%)', 'linear-gradient(160deg, #7f9c7f 0%, #3f5a45 55%, #1c2a20 100%)',
+    'linear-gradient(160deg, #c9a36a 0%, #5a3f22 55%, #1e140b 100%)', 'linear-gradient(160deg, #5b2a85 0%, #2a1240 55%, #160d20 100%)',
+  ],
+  setAdd: 'Décor',
+  // L'épisode 1 dure 48 s dans la maquette (données de la version 16:9), alors que le format annonce ≈ 60 s : gardé tel quel.
+  units: [
+    { id: 'ep1', title: 'L’Ordre', idea: 'La nuit, le colonel Doumbia confie à Karim une mission de sauvetage d’otages. L’unité embarque à l’aube. Doumbia passe alors un appel : « Qu’aucun ne revienne. »', status: 'ready', duration: 48 },
+    { id: 'ep2', title: 'Nyéla', idea: 'l’unité arrive au village. Il est vide, pas d’otages.', status: 'todo' },
+    { id: 'ep3', title: 'Silence radio', idea: 'la radio de Fofana ne répond plus, l’unité est coupée du monde.', status: 'todo' },
+    { id: 'ep4', title: 'Beaucoup plus haut', idea: 'Karim découvre d’où vient vraiment l’ordre.', status: 'todo' },
+    { id: 'ep5', title: 'Le traître', idea: 'Diop est démasqué.', status: 'todo' },
+    { id: 'ep6', title: 'Feu ami', idea: 'l’unité doit choisir son camp.', status: 'todo' },
+  ],
+  unitsTotal: 30,
+  unitsFootnote: 'Épisodes 7 à 30 : à écrire dans la Bible',
+  more: '+ 24 épisodes à écrire',
+  prompts: {
+    ep1: 'Thriller militaire, vertical 9:16, gros plans. La nuit, dans la @Tente, @Doumbia tape un cercle rouge sur la carte et confie la mission à @Karim : « Douze otages. Le village de Nyéla. » @Karim doute : l’ordre ne vient pas de l’état-major. Il briefe ensuite son unité, @Mama, @Awa, @Petit, @Fofana et @Diop. @Petit plaisante : « Et si c’est un piège ? » À l’aube, sur la @Piste, l’unité embarque ; @Diop cache vite son téléphone. @Doumbia regarde l’hélicoptère partir et appelle le @Président, dont on ne voit que la chevalière : « Qu’aucun ne revienne. » Noir.',
+  },
+  models: [{ id: 'happy-wan', name: 'Happy Wan', detail: 'références · son natif' }],
+  specs: ['720p', '≈ 60 s', '9:16', 'Son ON'],
+  subtitles: { options: [{ id: 'outline', label: 'Blanc contour' }, { id: 'bold', label: 'Jaune gras' }, { id: 'none', label: 'Aucun' }], value: 'outline' },
+  finishTitle: 'Ouverture et fin',
+  // « Rappel » : désactivé à l'épisode 1 (rien à rappeler) ; `hint` en donne la raison (infobulle, lue par les lecteurs d'écran).
+  finishes: [
+    { id: 'title', label: 'Titre « Feu Ami » en ouverture', checked: true },
+    { id: 'recap', label: 'Rappel de l’épisode précédent', hint: 'Dès l’épisode 2', disabled: true, checked: false },
+    { id: 'end', label: 'Carton « À suivre » à la fin', checked: true },
+    { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
+  ],
+  exportsTitle: 'Exporter pour',
+  exports: TALL_EXPORTS,
+  // Décor du lecteur et des vignettes sans image (la nuit, couleurs du thriller).
+  stage: 'radial-gradient(circle at 50% 30%, #5b2a85 0%, #2a1240 50%, #160d20 100%)',
+  player: { aspect: '9:16', frame: 'phone', width: 338, noun: 'l’épisode', meta: '48 s · prêt · généré avec Happy Wan', subtitle: 'Il vient de plus haut, Capitaine.' },
+  cta: { concept: 'Écrire la saison', cast: 'Créer les 8 fiches', unitsReady: 'Régénérer l’épisode {n}', unitsTodo: 'Écrire et générer l’épisode {n}', edit: 'Monter l’épisode 1' },
   price: null,
 }
 

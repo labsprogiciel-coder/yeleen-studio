@@ -3,14 +3,15 @@ import assert from 'node:assert/strict'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
 import { ENHANCE_MODEL } from '../src/enhance.js'
-import { createProduction, getProduction, normalizePodcast } from '../src/productions.js'
-import { SEASON_TIMEOUT, SYSTEM_SEASON, parseSeason, seasonInput } from '../src/season.js'
+import { DRAMA_SEASON_LIMITS, SEASON_LIMITS, createProduction, getProduction, normalizeDrama, normalizePodcast } from '../src/productions.js'
+import { SEASON_TIMEOUT, SEASON_WRITERS, SYSTEM_DRAMA_SEASON, SYSTEM_SEASON, dramaSeasonInput, parseSeason, seasonInput } from '../src/season.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
 
 beforeEach(() => resetUserCache())
 
 const CONCEPT = 'Deux amis commentent la vie quotidienne à Abidjan autour d’un thé, avec humour.'
+const PITCH = 'Le jour de son mariage, Awa découvre que son fiancé cache un secret qui peut tout faire tomber.'
 const episodes = (n, f = (i) => ({ title: `Sujet ${i + 1}`, summary: `Awa et Koffi parlent du sujet ${i + 1}.` })) => ({ episodes: Array.from({ length: n }, (_, i) => f(i)) })
 const answer = (data) => () => ({ body: { output: typeof data === 'string' ? data : JSON.stringify(data) } })
 
@@ -39,11 +40,13 @@ function setup(fal, vars = {}) {
   AbortSignal.timeout = (ms) => { timeouts.push(ms); return realTimeout.call(AbortSignal, ms) }
   const create = async (data = {}, { title = 'Le Grin', owner = 'demo' } = {}) =>
     (await createProduction(db, owner, { kind: 'podcast', title, data: { concept: CONCEPT, format: { episodes: 6, minutes: 5 }, ...data } })).production.id
+  const createDrama = async (data = {}, { title = 'Feu Ami', owner = 'demo' } = {}) =>
+    (await createProduction(db, owner, { kind: 'drama', title, data: { concept: PITCH, format: { episodes: 6, seconds: 60 }, ...data } })).production.id
   const write = async (id) => {
     const res = await app.fetch(new Request(`http://api/productions/${id}/season`, { method: 'POST' }), env)
     return { status: res.status, body: await res.json() }
   }
-  return { db, env, calls, timeouts, create, write, restore: () => { globalThis.fetch = real; AbortSignal.timeout = realTimeout } }
+  return { db, env, calls, timeouts, create, createDrama, write, restore: () => { globalThis.fetch = real; AbortSignal.timeout = realTimeout } }
 }
 
 /* Entrée du modèle de texte ------------------------------------------------------------------------------------------------- */
@@ -179,7 +182,7 @@ test('route : production d’un autre compte, absente ou identifiant invalide �
   } finally { t.restore() }
 })
 
-test('route : concept de moins de 20 caractères → 400 concept_too_short ; autre chose qu’un podcast → 400 not_writable', async () => {
+test('route : concept de moins de 20 caractères → 400 concept_too_short ; ni podcast ni série courte → 400 not_writable', async () => {
   const t = setup(answer(episodes(6)), { MAX_SEASON_PER_DAY: '1' })
   try {
     for (const concept of ['', 'Deux amis au maquis', `   ${'a'.repeat(19)}   \n`]) {
@@ -298,4 +301,112 @@ test('route : quota distinct de « Améliorer » et des références', async () 
     assert.equal((await enhance()).status, 429)
     assert.equal((await t.write(await t.create())).status, 200)
   } finally { t.restore() }
+})
+
+/* Série courte (kind 'drama') ---------------------------------------------------------------------------------------------- */
+
+test('dramaSeasonInput : nom, épisodes, secondes et cadre, personnages « nom (rôle) », décors « nom (description) », pitch', () => {
+  const data = normalizeDrama({
+    concept: `  ${PITCH}\n`, format: { ratio: '9:16', episodes: 10, seconds: 45 },
+    cast: [{ name: ' Awa ', role: 'la mariée' }, { name: 'Karim', role: '  ' }, { name: '', role: 'sans nom' }],
+    sets: [{ name: 'La tente', desc: 'mariage, guirlandes' }, { name: 'La piste', desc: '' }],
+  })
+  const i = dramaSeasonInput({ title: ' Feu Ami ', data }, 'modele/test')
+  assert.equal(i.model, 'modele/test')
+  assert.equal(i.system_prompt, SYSTEM_DRAMA_SEASON)
+  assert.equal(i.temperature, 0.8)
+  assert.ok(i.max_tokens >= 4500 && i.max_tokens <= 6000) // 30 épisodes de 200 caractères tiennent
+  assert.equal(i.prompt, [
+    'Série : Feu Ami.',
+    '10 épisodes d\'environ 45 secondes chacun, en vertical 9:16, pour le téléphone.',
+    'Personnages : Awa (la mariée) ; Karim.',
+    'Décors : La tente (mariage, guirlandes) ; La piste.',
+    `Pitch :\n${PITCH}`,
+    'Écris les 10 épisodes de la saison.',
+  ].join('\n'))
+  const bare = dramaSeasonInput({ title: '', data: normalizeDrama({ concept: PITCH, format: { ratio: '16:9' } }) }, 'm').prompt
+  assert.match(bare, /^Série : sans nom pour l’instant\./)
+  assert.match(bare, /\n30 épisodes d'environ 60 secondes chacun, en 16:9\.\n/)
+  assert.match(bare, /Personnages : à inventer\./)
+  assert.match(bare, /Décors : libres\./)
+  for (const re of [/Afrique de l'Ouest francophone/, /uniquement par un objet JSON/, /personnes réelles/, /emoji/, /diffamatoire/, /"episodes"/, /60 caractères/, /200 caractères/, /fin en suspens/]) assert.match(SYSTEM_DRAMA_SEASON, re)
+  assert.notEqual(SYSTEM_DRAMA_SEASON, SYSTEM_SEASON)
+})
+
+test('SEASON_WRITERS : un rédacteur par kind écrit, bornes de chacun ; parseSeason suit les bornes données', () => {
+  assert.deepEqual(Object.keys(SEASON_WRITERS).sort(), ['drama', 'podcast'])
+  assert.equal(SEASON_WRITERS.podcast.limits, SEASON_LIMITS)
+  assert.equal(SEASON_WRITERS.drama.limits, DRAMA_SEASON_LIMITS)
+  assert.equal(SEASON_WRITERS.drama.input, dramaSeasonInput)
+  // Textes passés à la modération : nom, pitch, personnages (noms et rôles), décors (noms et descriptions).
+  const screened = SEASON_WRITERS.drama.screened({ title: 'Feu Ami', data: normalizeDrama({ concept: PITCH, cast: [{ name: 'Awa', role: 'la mariée' }], sets: [{ name: 'La tente', desc: 'guirlandes' }] }) }).join('\n')
+  for (const w of ['Feu Ami', PITCH, 'Awa', 'la mariée', 'La tente', 'guirlandes']) assert.ok(screened.includes(w), w)
+  // 30 épisodes, titre 60 et résumé 200 pour la série ; le podcast garde 24, 70 et 220.
+  const long = { episodes: Array.from({ length: 40 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })) }
+  const drama = parseSeason(JSON.stringify(long), { n: 30, limits: DRAMA_SEASON_LIMITS })
+  assert.equal(drama.length, 30)
+  assert.deepEqual([[...drama[0].title].length, [...drama[0].summary].length, drama[29].id], [60, 200, 'ep30'])
+  assert.deepEqual(normalizeDrama({ season: drama }).season, drama) // passe la normalisation sans changer
+  assert.equal(parseSeason(JSON.stringify(long), { n: 30 }), null) // podcast : 24 au plus, 30 demandés → refusé
+  const pod = parseSeason(JSON.stringify(long), { n: 24 })
+  assert.deepEqual([pod.length, [...pod[0].title].length, [...pod[0].summary].length], [24, 70, 220])
+})
+
+test('route : série courte écrite avec son propre prompt (personnages et décors), saison rendue mais pas enregistrée', async () => {
+  const t = setup(answer(episodes(6, (i) => ({ title: `Le secret ${i + 1}`, summary: `Awa découvre la vérité, partie ${i + 1}.` }))))
+  try {
+    const id = await t.createDrama({ cast: [{ name: 'Awa', role: 'la mariée' }], sets: [{ name: 'La tente', desc: 'mariage' }] })
+    const res = await t.write(id)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.season.length, 6)
+    assert.deepEqual(res.body.season[0], { id: 'ep1', title: 'Le secret 1', summary: 'Awa découvre la vérité, partie 1.' })
+    assert.equal(res.body.remaining, 4)
+    assert.equal(t.calls.length, 1)
+    assert.equal(t.calls[0].url, 'https://fal.run/openrouter/router')
+    assert.equal(t.calls[0].body.model, ENHANCE_MODEL)
+    assert.equal(t.calls[0].body.system_prompt, SYSTEM_DRAMA_SEASON)
+    assert.match(t.calls[0].body.prompt, /^Série : Feu Ami\.\n6 épisodes d'environ 60 secondes chacun, en vertical 9:16/)
+    assert.match(t.calls[0].body.prompt, /Personnages : Awa \(la mariée\)\./)
+    assert.deepEqual(t.timeouts, [SEASON_TIMEOUT])
+    const stored = await getProduction(t.db, 'demo', id)
+    assert.deepEqual([stored.rev, stored.data.season], [1, []])
+    // Trop peu d'épisodes pour la série demandée → 502 provider, comme le podcast.
+    const short = setup(answer(episodes(5)))
+    try { assert.deepEqual((await short.write(await short.createDrama())).status, 502) } finally { short.restore() }
+  } finally { t.restore() }
+})
+
+test('route : série courte, pitch trop court → 400 ; nom, pitch, personnage ou décor bloqué → 422 moderation, sans appel', async () => {
+  const t = setup(answer(episodes(6)), { MAX_SEASON_PER_DAY: '1', MAX_SEASON_FAILURES_PER_DAY: '1' })
+  try {
+    assert.deepEqual(await t.write(await t.createDrama({ concept: 'Un mariage' })), { status: 400, body: { error: 'concept_too_short', min: 20 } })
+    const blocked = [
+      t.createDrama({}, { title: 'Feu nsfw' }),
+      t.createDrama({ concept: `${PITCH} nsfw` }),
+      t.createDrama({ cast: [{ name: 'Awa', role: 'nsfw' }] }),
+      t.createDrama({ cast: [{ name: 'nsfw', role: 'la mariée' }] }),
+      t.createDrama({ sets: [{ name: 'La tente', desc: 'nsfw' }] }),
+      t.createDrama({ sets: [{ name: 'nsfw', desc: '' }] }),
+    ]
+    for (const id of await Promise.all(blocked)) assert.deepEqual(await t.write(id), { status: 422, body: { error: 'moderation' } })
+    assert.equal(t.calls.length, 0)
+    assert.equal((await t.write(await t.createDrama())).status, 200) // le quota était intact
+  } finally { t.restore() }
+})
+
+test('route : quotas communs au podcast et à la série courte (écritures et échecs du jour)', async () => {
+  const t = setup(answer(episodes(6)), { MAX_SEASON_PER_DAY: '2' })
+  try {
+    assert.equal((await t.write(await t.create())).body.remaining, 1)
+    assert.equal((await t.write(await t.createDrama())).body.remaining, 0)
+    assert.deepEqual(await t.write(await t.createDrama()), { status: 429, body: { ok: false, error: 'daily_limit', max: 2 } })
+    assert.deepEqual(await t.write(await t.create()), { status: 429, body: { ok: false, error: 'daily_limit', max: 2 } })
+    assert.equal(t.calls.length, 2)
+  } finally { t.restore() }
+  const u = setup(() => ({ status: 500, body: {} }), { MAX_SEASON_FAILURES_PER_DAY: '1' })
+  try {
+    assert.equal((await u.write(await u.create())).status, 502)
+    assert.deepEqual(await u.write(await u.createDrama()), { status: 429, body: { error: 'daily_failures', max: 1 } })
+    assert.equal(u.calls.length, 1)
+  } finally { u.restore() }
 })

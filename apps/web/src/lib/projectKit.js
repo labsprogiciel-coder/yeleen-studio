@@ -55,6 +55,15 @@ export function mentionNames(text, known = null) {
   return names
 }
 
+/**
+ * Nom en mention : « @Aminata », « @Mame-Coumba » (espaces et ponctuation deviennent des traits d'union, comme MENTION ci-dessus),
+ * null si le nom ne fait pas une mention (vide, ou ne commence pas par une lettre : « 2Pac »).
+ */
+export function mentionOf(name) {
+  const handle = String(name ?? '').trim().split(/[^\p{L}\p{M}\p{N}_]+/u).filter(Boolean).join('-')
+  return /^\p{L}/u.test(handle) ? `@${handle}` : null
+}
+
 const secs = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Math.floor(Number(n)) : 0)
 const pad2 = (n) => String(n).padStart(2, '0')
 
@@ -205,3 +214,29 @@ export function withProDefaults(items, free = 1) {
 
 /** Nombre d'options PRO cochées (pour annoncer le supplément). */
 export const proChecked = (items) => (Array.isArray(items) ? items : []).filter((it) => it.pro && it.checked).length
+
+/**
+ * Épisodes d'une saison pour le sélecteur, la grille et le lecteur (productions podcast et série) : ceux de la saison écrite (`season`,
+ * statut 'written', leur titre et leur résumé), puis, si le format en demande plus (`n`), les suivants (`todoTitle`, statut 'todo').
+ * Total : `n`, ou la saison écrite si elle en compte plus (rien d'écrit n'est caché). Les `shown` premiers seulement ; `rest` : le
+ * nombre de ceux qui ne sont pas montrés. Identifiants `ep1`, `ep2`… dans l'ordre (l'épisode choisi reste le même quand la saison est
+ * réécrite). Rend aussi `written` (épisodes écrits), `meta` (« 12 écrits », « 12 à écrire », « 6 écrits · 6 à écrire ») et `more` (la
+ * case finale de la grille : « + 12 épisodes à écrire », « + 12 épisodes écrits », null s'il n'en reste pas).
+ */
+export function seasonEpisodes(n, shown = 12, season = [], { todoTitle = 'À venir' } = {}) {
+  const written = Array.isArray(season) ? season : []
+  const total = Math.max(Number.isInteger(n) && n > 0 ? n : 0, written.length)
+  const items = Array.from({ length: Math.min(total, shown) }, (_, i) => {
+    const e = written[i]
+    return e
+      ? { id: `ep${i + 1}`, title: e.title.trim() || `Épisode ${i + 1}`, summary: e.summary.trim(), status: 'written' }
+      : { id: `ep${i + 1}`, title: todoTitle, status: 'todo' }
+  })
+  const todo = total - written.length
+  const rest = total - items.length
+  const restTodo = Math.min(rest, todo)
+  const meta = [written.length && `${written.length} écrit${written.length > 1 ? 's' : ''}`, todo && `${todo} à écrire`].filter(Boolean).join(' · ')
+  const eps = `+ ${rest} épisode${rest > 1 ? 's' : ''}`
+  const more = !rest ? null : restTodo === rest ? `${eps} à écrire` : restTodo === 0 ? `${eps} écrit${rest > 1 ? 's' : ''}` : eps
+  return { items, total, rest, written: written.length, meta, more }
+}
