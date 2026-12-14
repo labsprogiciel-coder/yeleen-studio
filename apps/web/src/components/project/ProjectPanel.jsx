@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import Icon from '../../lib/icons.jsx'
 import StepTabs from './StepTabs.jsx'
 import PriceButton from './PriceButton.jsx'
@@ -38,6 +38,22 @@ function ToolIcon({ icon }) {
 export default function ProjectPanel({ title, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
   const id = useId()
   const hasTabs = steps.length > 0
+  const footRef = useRef(null)
+  // Message affiché ou changé : le pied grandit et peut couvrir ce qui a le focus dans le corps (souvent le bouton qui vient d'être
+  // cliqué, par ex. « Réécrire la saison avec l’IA »). Le corps défile alors juste assez pour le garder visible au-dessus du pied ;
+  // sur petit écran, où la page défile et le pied reste collé en bas, c'est la page.
+  useEffect(() => {
+    const foot = footRef.current
+    const at = document.activeElement
+    const body = at?.closest?.('.pk-body')
+    if (!status || !foot || !body || at === body || !foot.parentElement?.contains(body)) return
+    const inner = body.scrollHeight > body.clientHeight + 1 && getComputedStyle(body).overflowY !== 'visible' // le corps défile
+    const edge = inner ? Math.min(body.getBoundingClientRect().bottom, foot.getBoundingClientRect().top) : foot.getBoundingClientRect().top
+    const hidden = at.getBoundingClientRect().bottom + 8 - edge
+    if (hidden <= 0) return
+    if (inner) body.scrollTop += hidden
+    else window.scrollBy(0, hidden)
+  }, [status])
   return (
     <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={title} id={rootId} tabIndex={tabIndex}>
       <header className={`pk-head${tone === 'accent' ? ' accent' : ''}`}>
@@ -55,7 +71,7 @@ export default function ProjectPanel({ title, icon, tone = 'neutral', backLabel 
         {children}
       </div>
       {(cta || footer || status !== undefined) && (
-        <div className="pk-foot">
+        <div className="pk-foot" ref={footRef}>
           {status !== undefined && <p className="pk-status" role="status">{status}</p>}
           {footer ?? (cta && <PriceButton {...cta} />)}
         </div>

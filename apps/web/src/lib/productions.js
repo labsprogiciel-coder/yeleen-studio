@@ -9,6 +9,7 @@
  *   getProduction(id)                      → production
  *   saveProduction(id, { rev, title, data }) → production (rev + 1)
  *   deleteProduction(id)                   → true
+ *   writeSeason(id)                        → { season: [{ id, title, summary }], remaining } (podcast, avec l'API seulement)
  * Les refus sont des ApiError, comme ceux de l'API : 400 bad_kind | bad_request, 404 not_found, 409 too_many,
  * 409 conflict (avec `body.production`, la version courante : `rev` n'est plus celui stocké), 413 too_large.
  *
@@ -38,6 +39,11 @@ export const getProduction = (id) => (apiEnabled ? api.production(id).then((r) =
 /** `keepalive` (création, enregistrement) : dernier envoi à la fermeture de la page (l'envoi survit à la page). */
 export const saveProduction = (id, patch, { keepalive = false } = {}) => (apiEnabled ? api.saveProduction(id, { rev: patch?.rev, ...pick(patch) }, { keepalive }).then((r) => r.production) : local().save(id, patch))
 export const deleteProduction = (id) => (apiEnabled ? api.deleteProduction(id).then(() => true) : local().remove(id))
+/**
+ * Saison écrite par l'IA (voir lib/seasonWriter.js), non enregistrée. Sans API (moteur simulé), pas de fausse saison : refus
+ * `unavailable` (l'écriture demande un compte connecté au studio).
+ */
+export const writeSeason = (id) => (apiEnabled ? api.writeSeason(id) : Promise.reject(new ApiError(0, { error: 'unavailable' })))
 
 // Champs envoyés : `title` et `data` s'ils sont donnés (absents : inchangés côté API).
 const pick = (o = {}) => ({ ...(o.title != null ? { title: o.title } : {}), ...(o.data != null ? { data: o.data } : {}) })

@@ -168,8 +168,8 @@ export function PodcastStage({ project: p, as: Tag = 'div', className = '', onDo
 export default function PodcastProject({ onBack, panel = {}, stage = {} }) {
   const [step, setStepRaw] = useState('concept')
   const [notice, setNotice] = useState('')
-  const [open, setOpen] = useState('') // liste ouverte : 'studio' | ''
-  const [ep, setEp] = useState('ep1')
+  const [open, setOpen] = useState('') // liste ouverte : 'studio' | 'unit' | ''
+  const [ep, setEp] = useState('ep1') // épisode choisi, le même dans le panneau (sélecteur) et la scène (grille, lecteur)
   const prod = useProduction('podcast', { onConflict: () => setNotice(CONFLICT_TEXT) })
   const setStep = (s) => { setStepRaw(s); setNotice(''); setOpen('') }
   const back = onBack && (() => { prod.flush(); onBack() })
@@ -179,7 +179,7 @@ export default function PodcastProject({ onBack, panel = {}, stage = {} }) {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <PodcastEditorPanel prod={prod} step={step} onStep={setStep} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} {...panel} />
+      <PodcastEditorPanel prod={prod} step={step} onStep={setStep} ep={ep} onEp={setEp} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} {...panel} />
       <PodcastEditorStage prod={prod} ep={ep} onEp={setEp} {...stage} />
     </>
   )

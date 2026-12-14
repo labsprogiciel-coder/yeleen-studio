@@ -22,6 +22,9 @@
   // mais fal l'a facturé ; au-delà, 429 daily_failures sans appel). REFS_ALLOW : comptes de l'essai, identifiants `user_…` séparés par
   // des virgules, « * » pour tout le monde ; vide ou absente (défaut) : les administrateurs (ADMIN_USER_IDS) seulement, 403 pour les
   // autres. Comme ADMIN_USER_IDS, à régler dans le tableau de bord, jamais ici (elle serait dans git et l'emporterait sur le tableau de bord).
+  // « Écrire la saison avec l’IA » (podcast, POST /productions/:id/season, même appel que « Améliorer », gratuit, sans débit) :
+  // MAX_SEASON_PER_DAY (5 écritures par jour et par compte par défaut, distinct des autres quotas) et MAX_SEASON_FAILURES_PER_DAY
+  // (5 échecs par jour par défaut : fal facture l'appel même quand la réponse est inutilisable ; au-delà, 429 daily_failures sans appel).
   // Sentry : secret SENTRY_DSN (sans lui, rien n'est envoyé), variable SENTRY_RELEASE facultative (version affichée dans Sentry).
   // Recharges (paygate) : PAYGATE_URL (variable), PAYGATE_KEY et PAYGATE_WEBHOOK_SECRET (secrets), TOPUP_COUNTRIES (« BF » par défaut).
   // Mesure publicitaire (API Conversions de Meta, src/meta.js) : META_PIXEL_ID (variable, identifiant du pixel, le même que

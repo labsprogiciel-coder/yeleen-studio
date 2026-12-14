@@ -14,6 +14,7 @@
  * - Panne (réseau, refus) : l'état le dit, la modification reste en attente et repart au prochain changement ou à la fermeture ;
  *   jamais de nouvel essai tout seul (pas de requêtes en boucle). Une création restée sans réponse est d'abord cherchée (la plus
  *   récente, si son contenu est l'un de ceux que l'on a créés) avant d'en lancer une autre : pas de doublon.
+ * - `sync()` : enregistre tout de suite et attend la confirmation ; rend l'id de la production (null : pas tout enregistré).
  * - `hide()` (pagehide, onglet caché) et `stop()` (démontage) : vident la file (en keepalive pour `hide`, l'envoi survit à la page)
  *   et, tant que tout n'est pas confirmé, gardent une copie de secours locale ({ id, rev, title, data, sent }) pour la page suivante.
  *   Si un envoi est déjà en route, la dernière frappe attend sa réponse (ou la page suivante, par la copie) : jamais de PATCH citant
@@ -219,6 +220,19 @@ export function productionSaver(kind, { ops, backup = pendingBackup(), delay = S
   }
 
   /**
+   * Enregistre tout de suite ce qui attend et attend la fin des envois (celui en route, puis la suite) : rend l'id de la production
+   * quand le serveur a tout ce que l'écran montrait à l'appel, sinon null (jamais créée, panne). Avant une action du serveur sur la
+   * production enregistrée (écrire la saison). Une frappe pendant l'attente part ensuite, comme d'habitude.
+   */
+  async function sync() {
+    if (!s.loaded) return null
+    const want = s.seq
+    await flush()
+    while (s.inflight) await s.inflight
+    return s.saved >= want ? s.id : null
+  }
+
+  /**
    * Démontage : les chargements en cours sont oubliés, ce qui attend part quand même, et la copie de secours est gardée comme à la
    * fermeture (plus de `hide()` pour ce moteur : si cet envoi échoue, la page suivante la reprend).
    */
@@ -229,5 +243,5 @@ export function productionSaver(kind, { ops, backup = pendingBackup(), delay = S
     return out
   }
 
-  return { load, update, flush, hide, stop, doc: () => s.doc, state: s }
+  return { load, update, flush, sync, hide, stop, doc: () => s.doc, state: s }
 }

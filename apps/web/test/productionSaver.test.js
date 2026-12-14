@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { ApiError, api } from '../src/lib/api.js'
 import { localProductions } from '../src/lib/productions.js'
 import { PENDING_KEY, contentKey, pendingBackup, productionSaver, shouldRestore } from '../src/lib/productionSaver.js'
+import { applySeason, seasonInbox } from '../src/lib/seasonWriter.js'
 
 /*
  * Moteur d'enregistrement (lib/productionSaver.js) contre un faux serveur : le repli local de lib/productions.js (mêmes règles que
@@ -386,4 +387,60 @@ test('nouvelle production fermée avant la réponse : la création part en keepa
     await api.createProduction({ kind: 'podcast' })
   } finally { globalThis.fetch = real }
   assert.deepEqual(calls.map((c) => [c.method, c.keepalive]), [['POST', true], ['POST', undefined]])
+})
+
+test('sync : enregistre ce qui attend (création, puis la frappe arrivée pendant l’envoi) et rend l’id ; panne : null', async () => {
+  const h = harness()
+  const s = h.make()
+  await s.load()
+  assert.equal(await s.sync(), null) // rien à enregistrer, aucune production : pas d'id
+  s.update(concept('Deux amis parlent d’argent'))
+  const done = s.sync()
+  await settle()
+  assert.equal(h.calls.at(-1).name, 'create') // parti tout de suite, sans attendre le délai
+  await h.release()
+  assert.equal(await done, 'prod-1')
+
+  s.update(concept('Premier jet'))
+  h.tick()
+  await settle()
+  s.update(concept('Premier jet, puis la suite')) // tapé pendant l'envoi : part à la suite, sync attend les deux
+  const later = s.sync()
+  await h.release()
+  await h.release()
+  assert.equal(await later, 'prod-1')
+  assert.equal((await h.server.get('prod-1')).data.concept, 'Premier jet, puis la suite')
+
+  s.update(concept('hors ligne'))
+  const lost = s.sync()
+  await settle()
+  await h.release({ fail: true })
+  assert.equal(await lost, null)
+})
+
+test('saison reçue après le départ du panneau : confiée au panneau rouvert, ni perdue ni en conflit avec ses modifications', async () => {
+  const h = harness()
+  const p = await h.server.create('podcast', { title: 'Le Grin' }) // rev 1
+  const a = h.make()
+  await a.load()
+  a.stop() // retour aux outils pendant l'écriture : la sauvegarde A est arrêtée
+  const b = h.make() // podcast rouvert : nouvelle sauvegarde B
+  await b.load()
+  b.update((doc) => ({ ...doc, title: 'Nouveau nom' }))
+  h.tick()
+  await h.release() // rev 2
+  // La réponse de l'écriture arrive : pas appliquée à A (orpheline), mais confiée au panneau ouvert (PodcastEditor.jsx).
+  const inbox = seasonInbox()
+  const season = [{ id: 'ep1', title: 'Le prix du riz', summary: 'Awa et Koffi parlent du marché.' }]
+  inbox.put(p.id, { season, remaining: 4 })
+  const late = inbox.take(b.state.id)
+  b.update((doc) => ({ ...doc, data: applySeason(doc.data, late.season) }))
+  h.tick()
+  await h.release()
+  const stored = await h.server.get(p.id)
+  assert.equal(stored.rev, 3)
+  assert.equal(stored.title, 'Nouveau nom')
+  assert.deepEqual(stored.data.season, season)
+  assert.equal(h.events.conflict, 0)
+  assert.equal(a.state.seq, 0) // rien n'est passé par A
 })

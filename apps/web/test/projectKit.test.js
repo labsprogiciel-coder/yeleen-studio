@@ -133,6 +133,8 @@ test('libellés d’état et résumé « n prêts sur N »', () => {
   assert.equal(statusLabel('todo', {}), 'À écrire')
   assert.equal(statusLabel('todo', { todo: 'À générer' }), 'À générer')
   assert.equal(statusLabel('busy'), 'En cours')
+  assert.equal(statusLabel('written', { noun: 'épisode' }), 'Écrit')
+  assert.equal(statusLabel('written', { noun: 'version', feminine: true }), 'Écrite')
   const eps = [{ status: 'ready' }, { status: 'todo' }, { status: 'todo' }]
   assert.equal(readySummary(eps, { noun: 'épisode' }), '1 prêt sur 3')
   assert.equal(readySummary([{ status: 'ready' }, { status: 'ready' }, { status: 'ready' }, {}], { noun: 'scène', feminine: true }), '3 prêtes sur 4')

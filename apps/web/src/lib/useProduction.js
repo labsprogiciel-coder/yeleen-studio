@@ -11,11 +11,12 @@ const OPS = { list: listProductions, get: getProduction, create: createProductio
  * Dernière production d'un `kind` du compte, modifiable et enregistrée toute seule. Les règles (brouillon, envoi différé, conflits,
  * réponses perdues, fermeture de la page, copie de secours) sont dans lib/productionSaver.js ; ici, l'état React et les événements.
  *
- * Rend { load: 'loading' | 'ready' | 'failed', retry, doc: { title, data }, update, flush, id,
+ * Rend { load: 'loading' | 'ready' | 'failed', retry, doc: { title, data }, update, flush, sync, id,
  *        save: 'new' | 'pending' | 'saving' | 'saved' | 'error', error: null | 'unreachable' | code de l'API,
  *        outcome: null | { state: 'saved' | 'error', error } }.
  * `save` suit chaque étape (« Enregistrement… ») ; `outcome` est la dernière issue connue (un envoi réussi ou raté, ou la version
  * chargée) : il ne bouge pas pendant la frappe ni pendant un envoi, de quoi annoncer l'état aux lecteurs d'écran sans les tromper.
+ * `sync()` : enregistre tout de suite et rend l'id de la production une fois tout confirmé (null sinon), avant une action du serveur.
  */
 export default function useProduction(kind, { delay = SAVE_DELAY, onConflict, ops = OPS } = {}) {
   const alive = useRef(false)
@@ -49,6 +50,7 @@ export default function useProduction(kind, { delay = SAVE_DELAY, onConflict, op
 
   const update = useCallback((fn) => saver.update(fn), [saver])
   const flush = useCallback((o) => saver.flush(o), [saver])
+  const sync = useCallback(() => saver.sync(), [saver])
   const retry = useCallback(() => saver.load(), [saver])
 
   useEffect(() => {
@@ -66,5 +68,5 @@ export default function useProduction(kind, { delay = SAVE_DELAY, onConflict, op
     }
   }, [saver])
 
-  return { load, retry, doc, update, flush, save, error, outcome, id }
+  return { load, retry, doc, update, flush, sync, save, error, outcome, id }
 }

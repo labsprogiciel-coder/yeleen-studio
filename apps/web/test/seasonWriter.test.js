@@ -1,0 +1,110 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ApiError } from '../src/lib/api.js'
+import { normalizePodcast } from '../src/lib/podcastData.js'
+import { writeSeason } from '../src/lib/productions.js'
+import {
+  CONFIRM_DELAY, REWRITE_CONFIRM_TEXT, SEASON_MIN_CONCEPT, WRITING_TEXT, applySeason, confirmable, lateSeasons, mismatchText, seasonBlocker,
+  seasonErrorText, seasonInbox, seasonLabels, writtenText,
+} from '../src/lib/seasonWriter.js'
+
+test('messages d’échec : chaque code de la route, avec les bornes du corps, en français', () => {
+  assert.equal(seasonErrorText(new ApiError(400, { error: 'concept_too_short', min: 20 })),
+    'Décris ton émission en quelques phrases (20 caractères au moins) avant de l’écrire.')
+  assert.equal(seasonErrorText('concept_too_short'), seasonErrorText(new ApiError(400, { error: 'concept_too_short', min: 20 })))
+  assert.equal(seasonErrorText(new ApiError(429, { ok: false, error: 'daily_limit', max: 5 })), 'Limite du jour atteinte\u00a0: 5 écritures de saison. Reviens demain.')
+  assert.equal(seasonErrorText(new ApiError(429, { error: 'daily_limit', max: 1 })), 'Limite du jour atteinte\u00a0: 1 écriture de saison. Reviens demain.')
+  assert.equal(seasonErrorText('daily_limit'), 'Limite du jour atteinte. Reviens demain.')
+  assert.match(seasonErrorText(new ApiError(429, { error: 'daily_failures', max: 5 })), /échoué aujourd’hui/)
+  assert.match(seasonErrorText(new ApiError(429, { error: 'busy' })), /en cours/)
+  assert.match(seasonErrorText(new ApiError(422, { error: 'moderation' })), /ne peut pas écrire/)
+  assert.match(seasonErrorText(new ApiError(502, { error: 'provider' })), /n’a pas abouti/)
+  assert.match(seasonErrorText(new ApiError(0, { error: 'unreachable' })), /Vérifie ta connexion/)
+  assert.equal(seasonErrorText(new ApiError(0, { error: 'unavailable' })), 'L’écriture avec l’IA demande d’être connecté.')
+  assert.equal(seasonErrorText(new ApiError(401, { error: 'unauthorized' })), 'L’écriture avec l’IA demande d’être connecté.')
+  assert.equal(seasonErrorText(new ApiError(404, { error: 'not_found' })), seasonErrorText('not_saved'))
+  // Inconnu, ou une erreur sans corps : la panne du fournisseur.
+  assert.equal(seasonErrorText(new ApiError(500, {})), seasonErrorText('provider'))
+  assert.equal(seasonErrorText(new Error('boom')), seasonErrorText('provider'))
+  // Typographie : apostrophe typographique, espace insécable avant « : » et « ; » (jamais une espace ordinaire).
+  const texts = [
+    'daily_limit', 'daily_failures', 'busy', 'moderation', 'provider', 'unreachable', 'unavailable', 'not_saved', 'account_blocked', 'concept_too_short',
+  ].map(seasonErrorText).concat(seasonErrorText(new ApiError(429, { error: 'daily_limit', max: 5 })), WRITING_TEXT, REWRITE_CONFIRM_TEXT,
+    writtenText(12, 3), mismatchText(12, 6), ...Object.values(seasonLabels({ episodes: 12, written: 12, confirming: true })))
+  for (const t of texts) { assert.doesNotMatch(t, /'/, t); assert.doesNotMatch(t, / [:;?!]/, t) }
+})
+
+test('avant l’envoi : concept de moins de 20 caractères (sans les espaces au bord) refusé', () => {
+  assert.equal(SEASON_MIN_CONCEPT, 20)
+  assert.equal(seasonBlocker({ concept: '   court   ' }), 'concept_too_short')
+  assert.equal(seasonBlocker({ concept: ` ${'x'.repeat(19)} ` }), 'concept_too_short')
+  assert.equal(seasonBlocker({ concept: 'x'.repeat(20) }), null)
+  assert.equal(seasonBlocker({}), 'concept_too_short')
+  assert.equal(seasonBlocker(null), 'concept_too_short')
+})
+
+test('applySeason : la saison reçue est normalisée, le reste des données ne bouge pas', () => {
+  const data = normalizePodcast({ concept: 'Deux amis, un thé, et les questions d’argent.', format: { episodes: 6 } })
+  const out = applySeason(data, [
+    { id: 'ep1', title: 'Le prix\ndu riz', summary: 'Ils comparent les marchés.', extra: 1 },
+    'x',
+    { id: 'ep2', title: 'é'.repeat(90), summary: 's'.repeat(300) },
+  ])
+  assert.deepEqual(out.season[0], { id: 'ep1', title: 'Le prixdu riz', summary: 'Ils comparent les marchés.' })
+  assert.deepEqual([out.season.length, [...out.season[1].title].length, out.season[1].summary.length], [2, 70, 220])
+  assert.deepEqual({ ...out, season: [] }, data)
+  assert.deepEqual(applySeason(data, null).season, [])
+  assert.deepEqual(applySeason(data, Array.from({ length: 30 }, () => ({ title: 'T' }))).season.map((e) => e.id).slice(-1), ['ep24'])
+})
+
+test('annonces : succès avec les écritures restantes, note de format, libellés écrire / réécrire / confirmer', () => {
+  assert.equal(writtenText(12, 4), 'Saison écrite\u00a0: 12 épisodes. Encore 4 écritures aujourd’hui.')
+  assert.equal(writtenText(6, 1), 'Saison écrite\u00a0: 6 épisodes. Encore 1 écriture aujourd’hui.')
+  assert.equal(writtenText(6, 0), 'Saison écrite\u00a0: 6 épisodes. Plus d’écriture possible aujourd’hui.')
+  assert.equal(writtenText(8), 'Saison écrite\u00a0: 8 épisodes.')
+  assert.equal(mismatchText(12, 6), 'La saison écrite compte 12 épisodes\u00a0; réécris-la pour passer à 6.')
+  assert.equal(mismatchText(12, 12), null)
+  assert.equal(mismatchText(0, 12), null)
+  assert.deepEqual(seasonLabels({ episodes: 12 }), { button: 'Écrire les 12 épisodes avec l’IA', cta: 'Écrire la saison' })
+  assert.deepEqual(seasonLabels({ episodes: 12, written: 12 }), { button: 'Réécrire la saison avec l’IA', cta: 'Réécrire la saison' })
+  assert.deepEqual(seasonLabels({ episodes: 12, written: 12, confirming: true }), { button: 'Confirmer\u00a0: réécrire la saison', cta: 'Confirmer\u00a0: réécrire la saison' })
+  assert.deepEqual(seasonLabels({ episodes: 8, confirming: true }), seasonLabels({ episodes: 8 })) // rien à confirmer sans saison
+  assert.equal(REWRITE_CONFIRM_TEXT, 'Les titres et résumés actuels seront remplacés. Clique encore pour confirmer.')
+  assert.equal(WRITING_TEXT, 'Écriture de la saison… une trentaine de secondes.')
+})
+
+test('sans API (moteur simulé) : pas de fausse saison, refus `unavailable`', async () => {
+  await assert.rejects(writeSeason('prod-1'), (e) => e instanceof ApiError && e.body.error === 'unavailable')
+  assert.equal(seasonErrorText(await writeSeason('prod-1').catch((e) => e)), 'L’écriture avec l’IA demande d’être connecté.')
+})
+
+test('réécriture : le second clic d’un double clic ne confirme pas, un clic plus tard si', () => {
+  assert.equal(CONFIRM_DELAY, 500)
+  const t0 = 1_000_000
+  assert.equal(confirmable(t0, t0 + 5), false) // double clic : quelques millisecondes
+  assert.equal(confirmable(t0, t0 + CONFIRM_DELAY - 1), false)
+  assert.equal(confirmable(t0, t0 + CONFIRM_DELAY), true)
+  assert.equal(confirmable(t0, t0 + 4000), true)
+})
+
+test('saison arrivée après le départ du panneau : gardée par production, rendue une seule fois, annoncée', () => {
+  const inbox = seasonInbox()
+  const heard = []
+  const stop = inbox.listen((id) => heard.push(id))
+  const season = [{ id: 'ep1', title: 'Le prix du riz', summary: 'Awa et Koffi parlent du marché.' }]
+  assert.equal(inbox.take('p1'), null)
+  inbox.put('p1', { season, remaining: 3 })
+  assert.deepEqual(heard, ['p1'])
+  assert.equal(inbox.take('p2'), null) // une autre production ne la prend pas
+  assert.deepEqual(inbox.take('p1'), { season, remaining: 3 })
+  assert.equal(inbox.take('p1'), null) // une seule fois : pas de seconde application
+  inbox.put('p1', { season: [], remaining: 2 })
+  inbox.put('p1', { season, remaining: 1 }) // la dernière reçue l'emporte
+  assert.deepEqual(inbox.take('p1'), { season, remaining: 1 })
+  inbox.put(null, { season, remaining: 0 }) // sans production : rien
+  assert.equal(heard.length, 3)
+  stop()
+  inbox.put('p1', { season, remaining: 0 })
+  assert.equal(heard.length, 3) // désabonné
+  assert.equal(typeof lateSeasons.take, 'function') // celle de la page
+})

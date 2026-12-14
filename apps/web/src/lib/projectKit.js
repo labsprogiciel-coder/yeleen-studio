@@ -168,12 +168,17 @@ export function unitWords(unit = {}) {
   }
 }
 
-/** États d'une unité. 'ready' : générée ; 'busy' : en cours ; 'todo' : rien encore (à écrire ou à générer, selon l'outil). */
-export const STATUSES = ['ready', 'busy', 'todo']
+/**
+ * États d'une unité. 'ready' : générée ; 'busy' : en cours ; 'written' : texte écrit, pas encore généré ; 'todo' : rien encore (à
+ * écrire ou à générer, selon l'outil).
+ */
+export const STATUSES = ['ready', 'busy', 'written', 'todo']
 
-/** Libellé court d'un état : « Prêt » / « Prête », « En cours », « À écrire » (ou `unit.todo`, ex. « À générer »). */
+const cap = (w) => w[0].toUpperCase() + w.slice(1)
+/** Libellé court d'un état : « Prêt » / « Prête », « En cours », « Écrit » / « Écrite », « À écrire » (ou `unit.todo`, ex. « À générer »). */
 export function statusLabel(status, unit = {}) {
-  if (status === 'ready') { const w = unitWords(unit).ready; return w[0].toUpperCase() + w.slice(1) }
+  if (status === 'ready') return cap(unitWords(unit).ready)
+  if (status === 'written') return cap(unitWords(unit).written)
   if (status === 'busy') return 'En cours'
   return unit.todo ?? 'À écrire'
 }
