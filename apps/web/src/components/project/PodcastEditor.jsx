@@ -1,4 +1,3 @@
-import { apiEnabled } from '../../lib/api.js'
 import { PODCAST_FORMAT, PODCAST_LIMITS as L, RATIO_LABELS, episodesLabel, minutesLabel, namedHosts, podcastChapters, podcastEpisodes } from '../../lib/podcastData.js'
 import { PODCAST } from './examples.js'
 import ProjectPanel from './ProjectPanel.jsx'
@@ -30,7 +29,6 @@ export const PRODUCTION_VOICE_SOON = 'L’écoute des voix arrive bientôt : auc
 
 // Couleurs des pastilles des deux animateurs (couleurs du contenu, fixes dans les deux thèmes).
 const HOST_COLORS = [{ color: '#ff5a1f', ink: '#3a1456' }, { color: '#2b3bff', ink: '#ffffff' }]
-const HOST_EXAMPLES = ['Aminata', 'Koffi']
 // Habillage : options cochées par défaut (`on`) tant que l'utilisateur n'y a pas touché ; le logo est PRO.
 const FINISHES = [
   { id: 'intro', label: 'Générique de l’émission (5 s)', on: true },
@@ -46,22 +44,17 @@ const hostLabel = (h, i) => h.name.trim() || `Animateur ${i + 1}`
 const has = (o, k) => Object.hasOwn(o, k)
 
 /**
- * État de l'enregistrement, discret, en haut du panneau. Le texte visible suit chaque étape (« Enregistrement… ») ; la zone lue par
- * les lecteurs d'écran (role="status") ne dit que la dernière issue connue (`outcome` de useProduction : un envoi réussi ou raté,
- * ou la version chargée). Rien n'est annoncé à la frappe ni pendant un envoi, jamais « Enregistré » avant que ce soit vrai ; une
- * panne l'est une fois, son retour à la normale aussi.
+ * État de l'enregistrement, en haut du panneau : rien tant que tout va bien (l'enregistrement est automatique, sans ligne
+ * « Enregistré ») ; seule une panne s'affiche. La zone lue par les lecteurs d'écran (role="status", toujours présente) l'annonce une
+ * fois, d'après la dernière issue connue (`outcome` de useProduction), et se vide au retour à la normale.
  */
 const failure = (error) => `Pas enregistré : ${error === 'unreachable' ? 'hors ligne' : error === 'account_blocked' ? 'compte bloqué' : 'réessaie plus tard'}`
 export function SaveState({ load, save, error, outcome }) {
-  const where = apiEnabled ? '' : ' sur cet appareil'
-  const failed = save === 'error'
-  const text = load !== 'ready' ? '' : failed ? failure(error)
-    : save === 'new' ? 'Enregistrement automatique'
-      : save === 'saved' ? `Enregistré${where}` : 'Enregistrement…'
-  const stable = load !== 'ready' || !outcome ? '' : outcome.state === 'error' ? failure(outcome.error) : `Enregistré${where}`
+  const failed = load === 'ready' && save === 'error'
+  const stable = load === 'ready' && outcome?.state === 'error' ? failure(outcome.error) : ''
   return (
     <span className="pk-save" data-state={failed ? 'error' : save}>
-      <span aria-hidden="true"><i /><span className="pk-save-t">{text}</span></span>
+      {failed && <span aria-hidden="true"><i /><span className="pk-save-t">{failure(error)}</span></span>}
       <span className="sr-only" role="status">{stable}</span>
     </span>
   )
@@ -78,7 +71,6 @@ export function PodcastEditorPanel({ prod, step, onStep, notice, say, open = '',
   const soon = () => say(PRODUCTION_SOON)
   const setData = (fn) => update((x) => ({ ...x, data: fn(x.data) }))
   const setFormat = (k, v) => setData((x) => ({ ...x, format: { ...x.format, [k]: v } }))
-  const setHost = (hid, patch) => setData((x) => ({ ...x, hosts: x.hosts.map((h) => (h.id === hid ? { ...h, ...patch } : h)) }))
   const setFlag = (k, fid, on) => setData((x) => ({ ...x, [k]: { ...x[k], [fid]: on } }))
   const ready = load === 'ready'
   return (
@@ -116,17 +108,6 @@ export function PodcastEditorPanel({ prod, step, onStep, notice, say, open = '',
       )}
       {ready && step === 'cast' && (
         <>
-          <Section title="Animateurs" meta="2 animateurs">
-            <ul className="pk-hosts">
-              {d.hosts.map((h, i) => (
-                <li key={h.id}>
-                  <i className="pk-avatar" style={{ background: HOST_COLORS[i].color, color: HOST_COLORS[i].ink }} aria-hidden="true">{namedHosts([h])[0]?.initials || i + 1}</i>
-                  <Field label={`Animateur ${i + 1}`} value={h.name} maxLength={L.hostName} placeholder={`Ex. ${HOST_EXAMPLES[i]}`} autoComplete="off"
-                    onChange={(v) => setHost(h.id, { name: v })} />
-                </li>
-              ))}
-            </ul>
-          </Section>
           <VoiceList title="Voix" items={d.hosts.map((h, i) => ({ id: h.id, name: hostLabel(h, i), voice: h.voice || 'à choisir' }))} onPlay={() => say(PRODUCTION_VOICE_SOON)} />
           <SwatchPicker title="Plateau" options={PODCAST.studios} value={d.studio} onChange={(v) => setData((x) => ({ ...x, studio: v }))} prefix={PODCAST.studioPrefix}
             custom={{ label: PODCAST.studioCustom, onClick: soon }} listLabel="Choisir un style de plateau" open={open === 'studio'} onOpenChange={(v) => onOpen?.(v ? 'studio' : '')} />

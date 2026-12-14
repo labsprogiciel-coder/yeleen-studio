@@ -83,10 +83,6 @@
 /* Sous-titre d'un groupe de choix (« Épisodes par saison ») */
 .pk-sec .pk-sublabel{margin:4px 0 -2px;font-size:12.5px;font-weight:600;color:var(--ink-3)}
 /* Animateurs : pastille aux initiales, puis le champ du nom */
-.pk-hosts{display:flex;flex-direction:column;gap:12px;margin:0;padding:0;list-style:none}
-.pk-hosts li{display:flex;align-items:flex-end;gap:10px}
-.pk-hosts .pk-field{flex:1}
-.pk-hosts .pk-avatar{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;font-size:16px;font-style:normal;font-weight:700}
 
 /* Petits boutons : Copier, lien d'action */
 .pk-copy.pk-copy{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
