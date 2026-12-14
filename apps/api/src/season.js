@@ -1,0 +1,109 @@
+/**
+ * « Écrire la saison avec l’IA » (podcast) : à partir du nom de l'émission, du concept, du format, du déroulé et des animateurs, le
+ * modèle de texte (le même que « Améliorer », voir enhance.js) propose un titre et un résumé pour chaque épisode. Gratuit, avec ses
+ * quotas (voir la route POST /productions/:id/season dans index.js). La saison n'est pas enregistrée ici : le site l'intègre à son
+ * document et la sauvegarde automatique l'écrit (PATCH), comme toute autre modification.
+ * Bornes : celles de `data.season` (productions.js), pour qu'une saison proposée passe la normalisation sans être coupée.
+ */
+import { SEASON_LIMITS } from './productions.js'
+
+export const SEASON_TIMEOUT = 90_000 // ms : 24 épisodes, près de 4 000 jetons en sortie, dépassent les 30 s d'un appel direct
+export const SEASON_MIN_CONCEPT = 20 // caractères du concept (sans les espaces au bord) : en dessous, rien à écrire
+
+export const SYSTEM_SEASON = `Tu écris la saison d'un podcast vidéo YouTube animé par deux personnes, pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Burkina Faso).
+Règles :
+- Écris en français naturel, vivant et simple, comme on parle entre amis.
+- Exactement le nombre d'épisodes demandé. Un sujet distinct et concret par épisode, en accord avec le concept de l'émission, et une progression sur la saison (des sujets d'entrée en matière au début, plus approfondis ensuite, un épisode de clôture à la fin).
+- Titre : court et accrocheur, 70 caractères au plus, sans numéro d'épisode.
+- Résumé : 1 à 2 phrases, 220 caractères au plus, qui disent ce dont parlent les deux animateurs dans l'épisode.
+- N'invente pas de chiffres précis (montants, statistiques, dates) ni de personnes réelles nommées ; rien de diffamatoire, rien de sexuel, rien de violent.
+- Pas d'emoji, pas de hashtag, pas de mot commençant par @.
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"episodes": [{"title": "…", "summary": "…"}]}`
+
+/** Animateurs pour le modèle de texte : leurs prénoms s'ils sont donnés, sinon « deux animateurs ». */
+function hostsLine(hosts = []) {
+  const names = hosts.map((h) => h.name.trim()).filter(Boolean)
+  if (names.length >= 2) return `Deux animateurs : ${names[0]} et ${names[1]}.`
+  if (names.length === 1) return `Deux animateurs, dont ${names[0]}.`
+  return 'Deux animateurs.'
+}
+
+/**
+ * Entrée du point d'accès fal (openrouter/router) pour une production podcast normalisée ({ title, data }) : nom, concept, nombre
+ * d'épisodes, durée, déroulé « titre (durée) » et animateurs. `max_tokens` laisse la place à 24 épisodes.
+ */
+export function seasonInput(production, model) {
+  const d = production.data
+  const n = d.format.episodes
+  const name = production.title.trim()
+  const outline = d.outline
+    .map((o) => ({ title: o.title.trim(), duration: o.duration.trim() }))
+    .filter((o) => o.title)
+    .map((o) => (o.duration ? `${o.title} (${o.duration})` : o.title))
+  return {
+    model,
+    system_prompt: SYSTEM_SEASON,
+    prompt: [
+      `Émission : ${name || 'sans nom pour l’instant'}.`,
+      `${n} épisodes d'environ ${d.format.minutes} minutes chacun.`,
+      hostsLine(d.hosts),
+      `Déroulé de chaque épisode : ${outline.length ? outline.join(' ; ') : 'libre'}.`,
+      `Concept :\n${d.concept.trim()}`,
+      `Écris les ${n} épisodes de la saison.`,
+    ].join('\n'),
+    temperature: 0.8,
+    max_tokens: 4000,
+  }
+}
+
+/** Une ligne : caractères de contrôle et invisibles retirés, espaces resserrés, sans « @ » (aucune pièce jointe visée). */
+const line = (v) => (typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').replace(/@/g, ' ').replace(/\s+/g, ' ').trim() : '')
+// Guillemets d'encadrement : une paire ouvrante et fermante autour de tout le texte (l'apostrophe d'un mot n'est jamais touchée).
+// Si l'intérieur contient encore l'un des deux signes, ce sont deux citations (« Le thé » contre « le café ») : rien n'est retiré.
+const QUOTES = [['"', '"'], ['«', '»'], ['“', '”'], ['„', '“'], ['‘', '’'], ["'", "'"]]
+function unquote(s) {
+  for (const [a, b] of QUOTES) {
+    if (s.length < a.length + b.length || !s.startsWith(a) || !s.endsWith(b)) continue
+    const inner = s.slice(a.length, -b.length)
+    return inner.includes(a) || inner.includes(b) ? s : inner.trim()
+  }
+  return s
+}
+/** Coupé à `max` points de code, à un espace si possible (pas au milieu d'un mot), terminé par « … ». */
+function cut(s, max) {
+  const cps = [...s]
+  if (cps.length <= max) return s
+  const head = cps.slice(0, max - 1).join('')
+  const at = head.lastIndexOf(' ')
+  return `${(at > head.length / 2 ? head.slice(0, at) : head).replace(/[\s,;:.–—-]+$/u, '')}…`
+}
+// « Épisode 3 : » ou « Ep. 3 - » en tête : retiré, le numéro est affiché à part.
+const NUMBERED = /^(?:épisode|ep\.?)\s*\d+\s*[:.–—-]\s*/iu
+const clean = (v, max) => cut(unquote(unquote(line(v)).replace(NUMBERED, '')), max)
+
+/**
+ * Saison tirée de la réponse : l'objet JSON (même entouré de texte ou de ```), {"episodes": [{"title", "summary"}]}. Chaque épisode :
+ * une ligne sans caractère de contrôle ni « @ » ni guillemets d'encadrement, titre de SEASON_LIMITS.title et résumé de
+ * SEASON_LIMITS.summary au plus (coupés à un espace si possible) ; ceux dont le titre ou le résumé est vide sont ignorés. Les `n`
+ * premiers sont gardés, numérotés ep1…epn. Rend null si la réponse est coupée (`partial`), illisible ou compte moins de `n` épisodes.
+ */
+export function parseSeason(output, { n, partial = false } = {}) {
+  if (partial || !(n >= 1)) return null
+  const raw = String(output ?? '')
+  const start = raw.indexOf('{')
+  const end = raw.lastIndexOf('}')
+  if (start < 0 || end < start) return null
+  let data
+  try { data = JSON.parse(raw.slice(start, end + 1)) } catch { return null }
+  if (!data || typeof data !== 'object' || !Array.isArray(data.episodes)) return null
+  const season = []
+  for (const e of data.episodes) {
+    if (season.length >= Math.min(n, SEASON_LIMITS.episodes)) break
+    if (!e || typeof e !== 'object') continue
+    const title = clean(e.title, SEASON_LIMITS.title)
+    const summary = clean(e.summary, SEASON_LIMITS.summary)
+    if (title && summary) season.push({ id: `ep${season.length + 1}`, title, summary })
+  }
+  return season.length === n ? season : null
+}

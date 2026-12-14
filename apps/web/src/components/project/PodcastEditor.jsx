@@ -1,4 +1,8 @@
+import { useEffect, useRef, useState } from 'react'
 import { PODCAST_FORMAT, PODCAST_LIMITS as L, RATIO_LABELS, episodesLabel, minutesLabel, namedHosts, podcastChapters, podcastEpisodes } from '../../lib/podcastData.js'
+import { ApiError } from '../../lib/api.js'
+import { writeSeason } from '../../lib/productions.js'
+import { REWRITE_CONFIRM_TEXT, WRITING_TEXT, applySeason, confirmable, lateSeasons, mismatchText, seasonBlocker, seasonErrorText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
 import { PODCAST } from './examples.js'
 import ProjectPanel from './ProjectPanel.jsx'
 import CastGrid from './CastGrid.jsx'
@@ -23,8 +27,11 @@ import '../../styles/project-kit.css'
  * d'examples.js, seuls les éléments communs à tout podcast servent ici : étapes, plateaux, formats d'export, noms des unités.
  */
 
-/** Actions qui coûteraient des cauris (écrire, générer, monter) : rien derrière pour l'instant. */
-export const PRODUCTION_SOON = 'L’écriture et la génération des podcasts arrivent bientôt : rien n’est lancé ni facturé. Tes réglages, eux, sont gardés.'
+/**
+ * Actions qui coûteront des cauris (voix, vidéos des épisodes, montage) : rien derrière pour l'instant. L'écriture de la saison, elle,
+ * existe (gratuite, lib/seasonWriter.js).
+ */
+export const PRODUCTION_SOON = 'La génération des voix et des vidéos et le montage des épisodes arrivent bientôt\u00a0: rien n’est lancé ni facturé. Ta saison et tes réglages, eux, sont gardés.'
 /** Écoute des voix, sans extrait audio pour l'instant. */
 export const PRODUCTION_VOICE_SOON = 'L’écoute des voix arrive bientôt : aucun son n’est joué pour l’instant.'
 
@@ -37,12 +44,15 @@ const FINISHES = [
   { id: 'chapters', label: 'Chapitres YouTube dans la description', on: true },
   { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
 ]
-const CTA = { concept: 'Écrire la saison', cast: 'Créer les 2 animateurs', units: 'Écrire la saison', edit: 'Monter les épisodes' }
+const CTA = { cast: 'Créer les 2 animateurs', units: 'Générer les épisodes', edit: 'Monter les épisodes' }
 const EPISODES_SHOWN = 12 // la grille de la scène : deux rangées de six, le reste en « + n épisodes à écrire »
 
 export const showName = (title) => title.trim() || 'Ton émission'
 const hostLabel = (h, i) => h.name.trim() || `Animateur ${i + 1}`
 const has = (o, k) => Object.hasOwn(o, k)
+// Champs d'une ligne en zone de texte (titre et résumé d'un épisode) : Entrée n'ajoute pas de retour, un collage est remis à plat.
+const noEnter = (ev) => { if (ev.key === 'Enter') ev.preventDefault() }
+const flat = (v) => v.replace(/[\r\n]+/g, ' ')
 
 /**
  * État de l'enregistrement, en haut du panneau : rien tant que tout va bien (l'enregistrement est automatique, sans ligne
@@ -63,9 +73,78 @@ export function SaveState({ load, save, error, outcome }) {
 }
 
 /**
+ * « Écrire la saison avec l’IA » (gratuit, voir lib/seasonWriter.js) : enregistre d'abord ce qui attend (l'API lit la production
+ * enregistrée), demande la saison, puis l'intègre au document (la sauvegarde automatique l'écrit). Une saison déjà écrite n'est
+ * remplacée qu'au second clic (`confirming`, oublié au changement d'étape ; un double clic ne confirme pas, voir CONFIRM_DELAY).
+ * Rend { write, writing, confirming }.
+ * `onDone(n, remaining, from)` : saison reçue, `from` étant l'étape d'où l'écriture est partie (null : saison arrivée après le départ
+ * d'un panneau précédent) ; `say(texte)` : messages (attente, confirmation, échec).
+ * Panneau démonté pendant l'écriture : sa sauvegarde est arrêtée et une autre a pu enregistrer depuis ; la saison n'y est donc pas
+ * appliquée mais confiée à `lateSeasons`, que le prochain panneau ouvert sur la même production intègre à son propre document.
+ */
+function useSeasonWriter({ prod, step, say, onDone }) {
+  const [writing, setWriting] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const busy = useRef(false) // double clic : un seul envoi
+  const armed = useRef(0) // heure du premier clic de la réécriture
+  const alive = useRef(true)
+  const done = useRef(onDone)
+  done.current = onDone
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  useEffect(() => { setConfirming(false) }, [step])
+
+  // Saison reçue après le départ d'un panneau précédent : intégrée ici dès que cette production est chargée.
+  const { load, id, update } = prod
+  const [arrivals, setArrivals] = useState(0)
+  useEffect(() => lateSeasons.listen(() => setArrivals((k) => k + 1)), [])
+  useEffect(() => {
+    if (load !== 'ready' || id == null) return
+    const late = lateSeasons.take(id)
+    if (!late) return
+    update((x) => ({ ...x, data: applySeason(x.data, late.season) }))
+    done.current(late.season.length, late.remaining, null)
+  }, [load, id, update, arrivals])
+
+  async function write() {
+    if (busy.current || prod.load !== 'ready') return
+    const d = prod.doc.data
+    const blocked = seasonBlocker(d)
+    if (blocked) { setConfirming(false); say(seasonErrorText(blocked)); return }
+    if (d.season.length > 0) {
+      if (!confirming) { armed.current = Date.now(); setConfirming(true); say(REWRITE_CONFIRM_TEXT); return }
+      if (!confirmable(armed.current, Date.now())) return // second clic d'un double clic : la mise en garde reste affichée
+    }
+    const from = step
+    busy.current = true
+    setConfirming(false)
+    setWriting(true)
+    say(WRITING_TEXT)
+    try {
+      const pid = await prod.sync()
+      if (!pid) throw new ApiError(0, { error: 'not_saved' })
+      const r = await writeSeason(pid)
+      const season = Array.isArray(r?.season) ? r.season : []
+      if (!season.length) throw new ApiError(502, { error: 'provider' })
+      if (!alive.current) { lateSeasons.put(pid, { season, remaining: r.remaining }); return }
+      prod.update((x) => ({ ...x, data: applySeason(x.data, season) }))
+      done.current(season.length, r.remaining, from)
+    } catch (e) {
+      if (alive.current) say(seasonErrorText(e))
+    } finally {
+      busy.current = false
+      if (alive.current) setWriting(false)
+    }
+  }
+  return { write, writing, confirming }
+}
+
+/**
  * Panneau à quatre étapes (Émission, Animateurs, Épisodes, Montage) d'une production podcast. `prod` : l'objet de useProduction
- * (doc, update, load, save…) ; `step`, `onStep` : étape ouverte ; `notice` : message au-dessus de l'action (« arrive bientôt »,
- * conflit), `say(texte)` le change. `open`, `onOpen` : liste déroulante ouverte (plateau). `id`, `tabIndex`, `className` : au panneau.
+ * (doc, update, sync, load, save…) ; `step`, `onStep` : étape ouverte ; `notice` : message au-dessus de l'action (« arrive bientôt »,
+ * écriture de la saison, conflit), `say(texte)` le change. `open`, `onOpen` : liste déroulante ouverte (plateau). `id`, `tabIndex`,
+ * `className` : au panneau.
+ * L'écriture de la saison part du bouton en pointillé de l'étape Émission et de l'action tangerine (Émission, et Épisodes tant que la
+ * saison n'est pas écrite) ; une fois écrite, l'étape Épisodes la montre, modifiable, et son action devient « Générer les épisodes ».
  */
 export function PodcastEditorPanel({ prod, step, onStep, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', id, tabIndex, className }) {
   const { doc, update, load } = prod
@@ -74,12 +153,56 @@ export function PodcastEditorPanel({ prod, step, onStep, notice, say, open = '',
   const setData = (fn) => update((x) => ({ ...x, data: fn(x.data) }))
   const setFormat = (k, v) => setData((x) => ({ ...x, format: { ...x.format, [k]: v } }))
   const setFlag = (k, fid, on) => setData((x) => ({ ...x, [k]: { ...x[k], [fid]: on } }))
+  const setEpisode = (eid, patch) => setData((x) => ({ ...x, season: x.season.map((e) => (e.id === eid ? { ...e, ...patch } : e)) }))
   const ready = load === 'ready'
+  const stepNow = useRef(step)
+  stepNow.current = step
+  const refocus = useRef(null)
+  const { write, writing, confirming } = useSeasonWriter({
+    prod, step, say,
+    // Toujours sur l'étape d'où l'écriture est partie (Émission), sans saisie en cours : l'étape Épisodes s'ouvre (ce qui vide le
+    // message), puis le succès s'annonce. Sinon (autre étape, champ en cours de saisie, saison arrivée après un départ) : l'annonce
+    // seule, rien ne bouge sous les doigts.
+    onDone: (n, remaining, from) => {
+      const at = document.activeElement
+      const typing = at?.matches?.('input, textarea, select, [contenteditable="true"]')
+      if (from != null && from !== 'units' && from === stepNow.current && !typing) {
+        // Le focus était dans le contenu de l'étape, qui disparaît (bouton en pointillé) : il ira au corps du panneau, qui reste.
+        refocus.current = at?.closest?.('.pk-body') ?? null
+        onStep('units')
+      }
+      say(writtenText(n, remaining))
+    },
+  })
+  useEffect(() => {
+    const body = refocus.current
+    refocus.current = null
+    const at = document.activeElement
+    if (body?.isConnected && (!at || at === document.body)) body.focus({ preventScroll: true })
+  }, [step])
+  const season = d.season
+  // Sans field-sizing (Firefox, anciens Safari), les champs des épisodes grandissent en JS avec leur texte, comme la règle CSS.
+  const seasonRef = useRef(null)
+  useEffect(() => {
+    const list = seasonRef.current
+    if (!list || (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content'))) return
+    for (const el of list.querySelectorAll('textarea')) {
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
+    }
+  }, [season, step])
+  const labels = seasonLabels({ episodes: d.format.episodes, written: season.length, confirming })
+  const eps = podcastEpisodes(d.format, 0, season)
+  const mismatch = mismatchText(season.length, d.format.episodes)
+  // Écrire la saison : gratuit (pas de prix, « Gratuit ») ; les autres actions coûteront des cauris (étape 3).
+  const writes = step === 'concept' || (step === 'units' && !season.length)
+  const cta = writes
+    ? { label: writing ? 'Écriture de la saison…' : labels.cta, note: 'Gratuit', onClick: write, busy: writing, disabled: !ready }
+    : { label: CTA[step], price: PODCAST.price, onClick: soon, disabled: !ready }
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={className} title={PODCAST.title} icon={PODCAST.icon} onBack={onBack} backLabel={backLabel}
       aside={<SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} />}
-      steps={PODCAST.steps} step={step} onStep={onStep} stepsLabel={PODCAST.stepsLabel} status={notice}
-      cta={{ label: CTA[step], price: PODCAST.price, onClick: soon, disabled: !ready }}>
+      steps={PODCAST.steps} step={step} onStep={onStep} stepsLabel={PODCAST.stepsLabel} status={notice} cta={cta}>
       {load === 'loading' && <p className="pk-box muted">Chargement de ton émission…</p>}
       {load === 'failed' && (
         <Section title="Émission">
@@ -105,7 +228,8 @@ export function PodcastEditorPanel({ prod, step, onStep, notice, say, open = '',
           </Section>
           <OutlineEditor title="Déroulé de chaque épisode" items={d.outline} limits={{ title: L.segmentTitle, duration: L.segmentDuration }}
             onChange={(oid, patch) => setData((x) => ({ ...x, outline: x.outline.map((o) => (o.id === oid ? { ...o, ...patch } : o)) }))} />
-          <DashedButton onClick={soon}>{`Écrire les ${d.format.episodes} épisodes avec l’IA`}</DashedButton>
+          {/* Pendant l'écriture : désactivé sans perdre le focus (aria-disabled, clic ignoré). */}
+          <DashedButton onClick={writing ? undefined : write} aria-disabled={writing || undefined} aria-busy={writing || undefined}>{labels.button}</DashedButton>
         </>
       )}
       {ready && step === 'cast' && (
@@ -119,9 +243,28 @@ export function PodcastEditorPanel({ prod, step, onStep, notice, say, open = '',
         </>
       )}
       {ready && step === 'units' && (
-        <Section title="Épisodes" meta={`${d.format.episodes} à écrire`}>
-          <p className="pk-box muted">Les épisodes apparaîtront quand la saison sera écrite.</p>
+        <Section title="Épisodes" meta={eps.meta}>
+          {season.length > 0
+            ? mismatch && <p className="pk-box muted">{mismatch}</p>
+            : <p className="pk-box muted">Les épisodes apparaîtront quand la saison sera écrite.</p>}
           <ChipRow label="Format de la saison" items={[episodesLabel(d.format.episodes), minutesLabel(d.format.minutes), d.format.ratio]} />
+          {season.length > 0 && (
+            <ol className="pk-season" ref={seasonRef}>
+              {season.map((e, i) => (
+                <li key={e.id}>
+                  <span className="pk-num" aria-hidden="true">{i + 1}</span>
+                  {/* Titre et résumé tiennent chacun sur une ligne (l'API retire les retours) : Entrée n'en ajoute pas, un collage est remis
+                      à plat. Zones de texte qui grandissent avec leur texte (field-sizing, sinon seasonRef) : rien n'est caché, même à 320 px. */}
+                  <div className="pk-season-fields">
+                    <Field className="pk-ep-title" label={`Titre de l’épisode ${i + 1}`} hideLabel multiline rows={1} value={e.title} maxLength={L.episodeTitle}
+                      placeholder="Titre de l’épisode" autoComplete="off" onKeyDown={noEnter} onChange={(v) => setEpisode(e.id, { title: flat(v) })} />
+                    <Field className="pk-ep-sum" label={`Résumé de l’épisode ${i + 1}`} hideLabel multiline rows={3} value={e.summary} maxLength={L.episodeSummary}
+                      placeholder={'De quoi parlent les animateurs\u00a0?'} onKeyDown={noEnter} onChange={(v) => setEpisode(e.id, { summary: flat(v) })} />
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
         </Section>
       )}
       {ready && step === 'edit' && (
@@ -143,8 +286,11 @@ function exportItems(d) {
   }))
 }
 
-/** Lecteur vide : les animateurs nommés (initiales sur leur couleur), puis où écrire la saison (masqué dans un petit lecteur). */
-function EmptyPlayer({ hosts, n }) {
+/**
+ * Lecteur vide : les animateurs nommés (initiales sur leur couleur), puis le résumé de l'épisode s'il est écrit, sinon où écrire la
+ * saison (masqué dans un petit lecteur).
+ */
+function EmptyPlayer({ hosts, n, summary }) {
   return (
     <span className="pk-pl-wait">
       {hosts.length > 0 && (
@@ -154,21 +300,24 @@ function EmptyPlayer({ hosts, n }) {
           ))}
         </span>
       )}
-      <span>Épisode {n} pas encore écrit.<span className="pk-pl-more"><br />Écris la saison depuis l’onglet Émission.</span></span>
+      {summary
+        ? <span className="pk-pl-sum">{summary}</span>
+        : <span>Épisode {n} pas encore écrit.<span className="pk-pl-more"><br />Écris la saison depuis l’onglet Émission.</span></span>}
     </span>
   )
 }
 
 /**
  * Scène d'une production podcast : lecteur (16:9 ou 9:16 selon le format) en attente, sur le décor du plateau choisi, avec le nom
- * de l'émission et ses animateurs ; grille des épisodes « À écrire » (douze au plus, le reste résumé) ; chapitres déduits du déroulé.
- * `ep`, `onEp` : épisode choisi (synchronisé avec rien d'autre tant que la saison n'est pas écrite). `as` : élément racine.
+ * de l'émission, ses animateurs et le titre de l'épisode choisi (résumé au centre s'il est écrit) ; grille des épisodes, « Écrit »
+ * ou « À écrire » (douze au plus, le reste résumé) ; chapitres déduits du déroulé. `ep`, `onEp` : épisode choisi. `as` : élément racine.
  */
 export function PodcastEditorStage({ prod, ep, onEp, as: Tag = 'div', className = '', ...rest }) {
   const { doc } = prod
   const d = doc.data
   const name = showName(doc.title)
-  const { items, total, rest: more } = podcastEpisodes(d.format, EPISODES_SHOWN)
+  const eps = podcastEpisodes(d.format, EPISODES_SHOWN, d.season)
+  const { items, total } = eps
   const index = Math.max(0, items.findIndex((it) => it.id === ep))
   const tall = d.format.ratio === '9:16'
   const hosts = namedHosts(d.hosts.map((h, i) => ({ ...h, ...HOST_COLORS[i] })))
@@ -178,9 +327,8 @@ export function PodcastEditorStage({ prod, ep, onEp, as: Tag = 'div', className 
       <PlayerFrame aspect={d.format.ratio} width={tall ? 300 : undefined} background={studio.stage} ready={false} noun="l’épisode"
         label={`${name}, épisode ${index + 1} sur ${total}`} eyebrow={`${name} · Épisode ${index + 1} sur ${total}`} title={items[index]?.title}
         meta={`${minutesLabel(d.format.minutes)} · ${hosts.length ? hosts.map((h) => h.name).join(' et ') : '2 animateurs'}`}
-        emptyText={<EmptyPlayer hosts={hosts} n={index + 1} />} />
-      <EpisodeGrid title="Épisodes" unit={PODCAST.unit} items={items} value={items[index]?.id} onChange={onEp} meta={`${total} à écrire`}
-        more={more > 0 ? `+ ${more} épisodes à écrire` : undefined} />
+        emptyText={<EmptyPlayer hosts={hosts} n={index + 1} summary={items[index]?.summary} />} />
+      <EpisodeGrid title="Épisodes" unit={PODCAST.unit} items={items} value={items[index]?.id} onChange={onEp} meta={eps.meta} more={eps.more ?? undefined} />
       <ChapterList title="Chapitres YouTube" items={podcastChapters(d.outline)} />
     </Tag>
   )

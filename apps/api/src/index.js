@@ -25,6 +25,7 @@ import { newReference, recheckTopup, topupView } from './topups.js'
 import { avatarUrl, ensureUser, getUser, markWelcomed } from './users.js'
 import { hasPaid, recordSource, referralCode, sourceOf } from './share.js'
 import { KINDS as PRODUCTION_KINDS, PRODUCTION_ID, createProduction, deleteProduction, getProduction, listProductions, updateProduction } from './productions.js'
+import { SEASON_MIN_CONCEPT, SEASON_TIMEOUT, parseSeason, seasonInput } from './season.js'
 import { adminApp, admins, isAdmin } from './admin.js'
 import { templateUploadApp } from './adminTemplates.js'
 
@@ -336,6 +337,36 @@ app.delete('/productions/:id', notBlocked, withDb(async (c, db) => {
   const id = c.req.param('id')
   return PRODUCTION_ID.test(id) && await deleteProduction(db, accountId(c), id) ? c.json({ ok: true }) : c.json({ error: 'not_found' }, 404)
 }))
+/**
+ * « Écrire la saison avec l’IA » (podcast, voir season.js) : lit la production enregistrée (le site sauvegarde d'abord) et propose un
+ * titre et un résumé pour chacun de ses `format.episodes` épisodes. Réponse { season: [{ id, title, summary }], remaining } ; la saison
+ * n'est pas enregistrée ici : le site l'intègre à son document, que la sauvegarde automatique écrit (PATCH), sans conflit de version.
+ * 404 not_found (absente ou d'un autre compte), 400 not_writable (pas un podcast), 400 concept_too_short { min } (concept de moins de
+ * SEASON_MIN_CONCEPT caractères), 422 moderation (entrée, avant tout quota ; ou sortie, l'échec reste compté).
+ * Gratuit, aucun débit : MAX_SEASON_PER_DAY écritures par jour et par compte (5 par défaut, 429 daily_limit), MAX_SEASON_FAILURES_PER_DAY
+ * échecs (5 par défaut, 429 daily_failures, ou 429 busy si d'autres écritures du compte sont en cours) ; panne ou réponse illisible : 502 provider.
+ */
+app.post('/productions/:id/season', notBlocked, withDb(async (c, db) => {
+  const id = c.req.param('id')
+  const production = PRODUCTION_ID.test(id) ? await getProduction(db, accountId(c), id) : null
+  if (!production) return c.json({ error: 'not_found' }, 404)
+  if (production.kind !== 'podcast') return c.json({ error: 'not_writable' }, 400)
+  const d = production.data
+  if (d.concept.trim().length < SEASON_MIN_CONCEPT) return c.json({ error: 'concept_too_short', min: SEASON_MIN_CONCEPT }, 400)
+  if (isBlocked([production.title, d.concept, ...d.outline.flatMap((o) => [o.title, o.duration]), ...d.hosts.map((h) => h.name)].join('\n'))) return c.json({ error: 'moderation' }, 422)
+  const input = seasonInput(production, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
+  const n = d.format.episodes
+  return limitedText(c, {
+    name: 'season', label: 'saison', max: Number(c.env.MAX_SEASON_PER_DAY ?? 5), failures: Number(c.env.MAX_SEASON_FAILURES_PER_DAY ?? 5),
+    async ask() {
+      const r = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: SEASON_TIMEOUT })
+      if (r.error) throw new Error(String(r.error))
+      return parseSeason(r.output, { n, partial: r.partial === true })
+    },
+    said: (season) => season.flatMap((e) => [e.title, e.summary]).join('\n'),
+    reply: (season) => ({ season }),
+  })
+}))
 
 // Bibliothèque Yeleen (D1, publique), au format de `public/catalog/yeleen.json` : le site la lit en réglant VITE_CATALOG_URL sur cette adresse.
 app.get('/catalog', withDb(async (c, db) => {
@@ -453,40 +484,54 @@ async function proposeRefs(c, req) {
   const existing = cleanExisting(req.existing)
   if (isBlocked(text) || isBlocked(existing.join('\n'))) return c.json({ error: 'moderation' }, 422)
   const input = enhanceInput({ text, kind: 'refs', modelId: model.id, room, existing }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
-  const day = today()
-  // Propositions en cours (`refs-busy`) : un plafond d'échecs atteint à cause d'elles n'est pas « revenez demain » mais « en cours ».
-  // Un appel interrompu (Worker arrêté) garde sa place jusqu'au lendemain : le message seul en dépend, jamais un appel de plus.
-  const busy = await call(c, '/quota/use', { name: 'refs-busy', day, max: BUSY_MAX })
-  const others = busy.ok ? BUSY_MAX - 1 - busy.remaining : 0
-  try {
-    return await askRefs(c, { day, input, room, existing, others })
-  } finally {
-    if (busy.ok) await call(c, '/quota/use', { name: 'refs-busy', day, undo: true })
-  }
+  return limitedText(c, {
+    name: 'refs', label: 'références', max: Number(c.env.MAX_REFS_PER_DAY ?? 10), failures: Number(c.env.MAX_REFS_FAILURES_PER_DAY ?? 5),
+    async ask() {
+      const r = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: REFS_TIMEOUT })
+      if (r.error) throw new Error(String(r.error))
+      return parseRefs(r.output, { room, existing, partial: r.partial === true }) // `partial` : sortie coupée à max_tokens, JSON tronqué
+    },
+    said: (out) => [out.look, ...out.refs.flatMap((r) => [r.name, r.role, r.prompt, r.describe]), ...out.skipped.map((s) => s.name)].join('\n'),
+    reply: (out) => out,
+  })
 }
 const BUSY_MAX = 1_000_000
 
-async function askRefs(c, { day, input, room, existing, others }) {
-  // L'échec est compté d'avance et rendu au succès : le plafond tient même pour des appels simultanés, sans lecture à part.
-  const fails = await call(c, '/quota/use', { name: 'refs-fail', day, max: Number(c.env.MAX_REFS_FAILURES_PER_DAY ?? 5) })
-  if (!fails.ok) return others > 0 ? c.json({ error: 'busy' }, 429) : c.json({ error: 'daily_failures', max: fails.max }, 429)
-  const quota = await call(c, '/quota/use', { name: 'refs', day, max: Number(c.env.MAX_REFS_PER_DAY ?? 10) })
-  if (!quota.ok) { await call(c, '/quota/use', { name: 'refs-fail', day, undo: true }); return c.json(quota, 429) } // { error: 'daily_limit', max }
-  const failed = async (error, status) => { await call(c, '/quota/use', { name: 'refs', day, undo: true }); return c.json({ error }, status) } // l'échec reste compté
-  let out
+/**
+ * Appel gratuit au modèle de texte limité par jour et par compte, avec un plafond d'échecs : propositions de références (`refs`),
+ * écriture d'une saison (`season`). Quotas du Durable Object : `<name>` (succès du jour, `max`), `<name>-fail` (échecs du jour,
+ * `failures`) et `<name>-busy` (appels en cours). `ask()` appelle fal et rend la réponse lue, ou null si elle est inutilisable (une
+ * exception : panne du fournisseur) ; `said(out)` : le texte contrôlé par la modération ; `reply(out)` : le corps rendu, plus `remaining`.
+ * Un échec (fournisseur, réponse illisible, modération de la sortie) rend le quota du jour mais reste compté dans les échecs : fal
+ * facture l'appel même quand la réponse est inutilisable.
+ */
+async function limitedText(c, { name, label, max, failures, ask, said, reply }) {
+  const day = today()
+  // Appels en cours (`<name>-busy`) : un plafond d'échecs atteint à cause d'eux n'est pas « revenez demain » mais « en cours ».
+  // Un appel interrompu (Worker arrêté) garde sa place jusqu'au lendemain : le message seul en dépend, jamais un appel de plus.
+  const busy = await call(c, '/quota/use', { name: `${name}-busy`, day, max: BUSY_MAX })
+  const others = busy.ok ? BUSY_MAX - 1 - busy.remaining : 0
   try {
-    const r = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: REFS_TIMEOUT })
-    if (r.error) throw new Error(String(r.error))
-    out = parseRefs(r.output, { room, existing, partial: r.partial === true }) // `partial` : sortie coupée à max_tokens, JSON tronqué
-  } catch (e) {
-    console.error('références', e.message)
-    return failed('provider', 502)
+    // L'échec est compté d'avance et rendu au succès : le plafond tient même pour des appels simultanés, sans lecture à part.
+    const fails = await call(c, '/quota/use', { name: `${name}-fail`, day, max: failures })
+    if (!fails.ok) return others > 0 ? c.json({ error: 'busy' }, 429) : c.json({ error: 'daily_failures', max: fails.max }, 429)
+    const quota = await call(c, '/quota/use', { name, day, max })
+    if (!quota.ok) { await call(c, '/quota/use', { name: `${name}-fail`, day, undo: true }); return c.json(quota, 429) } // { error: 'daily_limit', max }
+    const failed = async (error, status) => { await call(c, '/quota/use', { name, day, undo: true }); return c.json({ error }, status) } // l'échec reste compté
+    let out
+    try {
+      out = await ask()
+    } catch (e) {
+      console.error(label, e.message)
+      return failed('provider', 502)
+    }
+    if (!out) return failed('provider', 502)
+    if (isBlocked(said(out))) return failed('moderation', 422)
+    await call(c, '/quota/use', { name: `${name}-fail`, day, undo: true })
+    return c.json({ ...reply(out), remaining: quota.remaining })
+  } finally {
+    if (busy.ok) await call(c, '/quota/use', { name: `${name}-busy`, day, undo: true })
   }
-  if (!out) return failed('provider', 502)
-  const said = [out.look, ...out.refs.flatMap((r) => [r.name, r.role, r.prompt, r.describe]), ...out.skipped.map((s) => s.name)].join('\n')
-  if (isBlocked(said)) return failed('moderation', 422)
-  await call(c, '/quota/use', { name: 'refs-fail', day, undo: true })
-  return c.json({ ...out, remaining: quota.remaining })
 }
 
 /**

@@ -54,6 +54,8 @@
 .pk-cta.pk-cta[aria-busy="true"]{cursor:progress}
 .pk-cta>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .pk-cta .amt{flex:none}
+/* « Gratuit » à la place du prix (écrire la saison) */
+.pk-cta .pk-cta-note{flex:none;font-size:13px;font-weight:700;opacity:.8}
 
 /* Section : titre en petites capitales, méta ou action à droite */
 .pk-sec{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -99,6 +101,9 @@
 .pk-dash:hover{border-color:var(--ink-4);background:var(--surface)}
 .pk-dash.menu{min-height:40px;border-radius:10px;font-size:13px}
 .pk-dash.tile{height:88px;font-size:12.5px}
+/* Action en cours (écriture de la saison) : désactivé sans perdre le focus (aria-disabled), le survol ne change rien. */
+.pk-dash.pk-dash[aria-disabled="true"]{border-color:var(--line);background:var(--fill);color:var(--ink-3);cursor:not-allowed}
+.pk-dash.pk-dash[aria-busy="true"]{cursor:progress}
 .pk-cast.square .pk-dash.tile{height:auto;aspect-ratio:1}
 
 /* Puces (format, réglages techniques ; choix unique en radio) */
@@ -129,9 +134,11 @@ button.pk-row:hover{border-color:var(--line-strong)}
 .pk-pill{flex:none;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--ink-3);font-size:11.5px;font-weight:700;white-space:nowrap}
 .pk-pill.ready{background:var(--ok-bg);color:var(--ok-ink)}
 .pk-pill.busy{background:var(--lime-tint);color:var(--lime-ink)}
+.pk-pill.written{background:var(--wash-2);color:var(--ink)}
 .pk-st{flex:none;font-size:12px;font-weight:600;color:var(--ink-3);white-space:nowrap}
 .pk-st.ready{color:var(--ok-ink)}
 .pk-st.busy{color:var(--lime-ink)}
+.pk-st.written{color:var(--ink)}
 .pk-note{margin:0;font-size:13px;line-height:1.5;color:var(--ink-3)}
 .pk-note .amt{color:var(--ink);font-weight:600}
 
@@ -203,6 +210,19 @@ button.pk-tile{cursor:pointer}
 .pk-outline .pk-input:focus{border-color:var(--focus);background:var(--field);color:var(--ink)}
 /* Téléphone : 16 px au moins (14 px au bureau), sinon le navigateur agrandit la page à la saisie ; après la règle ci-dessus, qu'elle remplace. */
 @media (max-width:900px){.pk-outline .pk-input{font-size:16px}}
+
+/* Saison écrite (étape Épisodes) : numéro, puis titre et résumé modifiables, l'un sous l'autre. */
+.pk-season{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.pk-season li{display:flex;align-items:flex-start;gap:8px;min-width:0;padding:8px;border-radius:14px;background:var(--card-bg)}
+.pk-season .pk-num{margin-top:6px;background:var(--surface);color:var(--ink);font-size:12.5px}
+.pk-season .pk-season-fields{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pk-season .pk-field{gap:0}
+.pk-season .pk-field .pk-input{min-height:40px;padding:8px 10px;font-weight:600}
+/* Titre et résumé : zones de texte qui grandissent avec leur texte (field-sizing ; sinon PodcastEditor les ajuste en JS), sans
+   poignée : un titre long passe à la ligne au lieu d'être coupé, un résumé de 220 caractères se lit en entier, même à 320 px. */
+.pk-season .pk-field textarea.pk-input{field-sizing:content;resize:none;overflow:hidden}
+.pk-season .pk-ep-title textarea.pk-input{min-height:40px}
+.pk-season .pk-ep-sum textarea.pk-input{min-height:72px;font-weight:400;color:var(--ink-2)}
 
 /* Cases à cocher (habillage) et exports */
 .pk-checks{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
@@ -305,6 +325,10 @@ button.pk-tile{cursor:pointer}
 /* Très petit lecteur (téléphone de 320 à 360 px, lecteur de 310 px au plus) : les pastilles s'effacent aussi (les noms restent dans la légende), seule la ligne
    « Épisode n pas encore écrit. » tient au-dessus de la légende. */
 @container (max-width:310px){.pk-pl-hosts{display:none}}
+/* Résumé de l'épisode écrit, au centre du lecteur vide : quatre lignes au plus, moins dans un petit lecteur (la légende reste lisible). */
+.pk-pl-wait .pk-pl-sum{max-width:46ch;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow-wrap:anywhere}
+@container (max-width:480px){.pk-pl-wait .pk-pl-sum{-webkit-line-clamp:3}}
+@container (max-width:310px){.pk-pl-wait .pk-pl-sum{-webkit-line-clamp:2}}
 
 /* Chapitres */
 .pk-chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;margin:0;padding:0;list-style:none;font-size:13.5px}

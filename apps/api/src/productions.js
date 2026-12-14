@@ -13,7 +13,7 @@
  * Toutes les lectures et écritures sont bornées au compte : la production d'un autre compte est « introuvable », jamais « interdite ».
  */
 export const MAX_PRODUCTIONS = 50
-export const MAX_DATA_BYTES = 16 * 1024 // JSON de `data` après normalisation, en octets
+export const MAX_DATA_BYTES = 32 * 1024 // JSON de `data` après normalisation, en octets (24 épisodes écrits, accents compris)
 export const PRODUCTION_ID = /^[\w-]{1,80}$/
 const TITLE_MAX = 80
 
@@ -29,7 +29,7 @@ export function text(v, max, { lines = false } = {}) {
 }
 const isObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v)
 const oneOf = (v, list, fallback) => { const n = typeof list[0] === 'number' && (typeof v === 'string' || typeof v === 'number') ? Number(v) : v; return list.includes(n) ? n : fallback }
-// Identifiant d'élément (ligne du déroulé, animateur) : lettres, chiffres, « _ » et « - » ; vide ou déjà pris : `fallback`, rendu unique.
+// Identifiant d'élément (ligne du déroulé, animateur, épisode) : lettres, chiffres, « _ » et « - » ; vide ou déjà pris : `fallback`, rendu unique.
 function ids(items, max, fallback) {
   const seen = new Set()
   return items.map((it, i) => {
@@ -56,11 +56,14 @@ export const PODCAST_OUTLINE = [
   { id: 'fin', title: 'Le mot de la fin', duration: '30 s' },
 ]
 export const PODCAST_HOSTS = [{ id: 'host-1', name: '', voice: '' }, { id: 'host-2', name: '', voice: '' }]
+// Saison écrite (`season`, voir season.js) : 24 épisodes au plus, titre de 70 caractères et résumé de 220 au plus, chacun sur une ligne.
+export const SEASON_LIMITS = { episodes: 24, title: 70, summary: 220 }
 
 /**
  * { concept, format: { episodes, minutes, ratio }, outline: [{ id, title, duration }] (8 au plus), hosts: [{ id, name, voice }] (exactement 2),
- * studio, options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus) }. Un déroulé absent (pas une liste) prend celui par
- * défaut ; une liste vide reste vide (l'utilisateur a tout retiré). Les animateurs manquants sont complétés, ceux en trop retirés.
+ * studio, options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }]
+ * (24 au plus) }. Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide (l'utilisateur a tout retiré).
+ * Les animateurs manquants sont complétés, ceux en trop retirés. Une saison absente (pas une liste) est vide : pas encore écrite.
  */
 export function normalizePodcast(v) {
   const d = isObject(v) ? v : {}
@@ -70,6 +73,9 @@ export function normalizePodcast(v) {
     : PODCAST_OUTLINE.map((o) => ({ ...o }))
   const given = Array.isArray(d.hosts) ? d.hosts.filter(isObject).slice(0, 2) : []
   const hosts = ids(PODCAST_HOSTS.map((def, i) => (given[i] ? { id: given[i].id, name: text(given[i].name, 40), voice: text(given[i].voice, 40) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
+  const season = Array.isArray(d.season)
+    ? ids(d.season.filter(isObject).slice(0, 24).map((e) => ({ id: e.id, title: text(e.title, 70), summary: text(e.summary, 220) })), 24, (i) => `ep${i + 1}`)
+    : []
   return {
     concept: text(d.concept, 600, { lines: true }),
     format: { episodes: oneOf(f.episodes, PODCAST_FORMAT.episodes, 12), minutes: oneOf(f.minutes, PODCAST_FORMAT.minutes, 5), ratio: oneOf(f.ratio, PODCAST_FORMAT.ratio, '16:9') },
@@ -78,6 +84,7 @@ export function normalizePodcast(v) {
     studio: oneOf(d.studio, PODCAST_STUDIOS, PODCAST_STUDIOS[0]),
     options: flags(d.options, 20),
     exports: flags(d.exports, 10),
+    season,
   }
 }
 

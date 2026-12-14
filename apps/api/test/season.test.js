@@ -1,0 +1,301 @@
+import { test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { Account } from '../src/account-do.js'
+import app from '../src/index.js'
+import { ENHANCE_MODEL } from '../src/enhance.js'
+import { createProduction, getProduction, normalizePodcast } from '../src/productions.js'
+import { SEASON_TIMEOUT, SYSTEM_SEASON, parseSeason, seasonInput } from '../src/season.js'
+import { resetUserCache } from '../src/users.js'
+import { testD1 } from './d1.js'
+
+beforeEach(() => resetUserCache())
+
+const CONCEPT = 'Deux amis commentent la vie quotidienne à Abidjan autour d’un thé, avec humour.'
+const episodes = (n, f = (i) => ({ title: `Sujet ${i + 1}`, summary: `Awa et Koffi parlent du sujet ${i + 1}.` })) => ({ episodes: Array.from({ length: n }, (_, i) => f(i)) })
+const answer = (data) => () => ({ body: { output: typeof data === 'string' ? data : JSON.stringify(data) } })
+
+/**
+ * L'API en local (compte `demo`, sans Clerk) avec le vrai Account (stockage en mémoire), une vraie base D1 (SQLite) et un faux fal
+ * (sa réponse peut être une promesse) ; `calls` : les appels faits à fal, `timeouts` : les délais demandés (AbortSignal.timeout).
+ */
+function setup(fal, vars = {}) {
+  const db = testD1()
+  const store = new Map()
+  const storage = { get: async (k) => structuredClone(store.get(k)), put: async (k, v) => { store.set(k, structuredClone(v)) } }
+  const account = new Account({ storage }, { ENV: 'dev' })
+  const env = {
+    FAL_KEY: 'test', ENV: 'dev', ALLOWED_ORIGINS: 'http://localhost:5174', DB: db, ...vars,
+    ACCOUNT: { idFromName: (n) => n, get: () => ({ fetch: (url, init) => account.fetch(new Request(url, init)) }) },
+  }
+  const calls = []
+  const real = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body) })
+    const r = await fal(String(url))
+    return new Response(JSON.stringify(r.body), { status: r.status ?? 200 })
+  }
+  const timeouts = []
+  const realTimeout = AbortSignal.timeout
+  AbortSignal.timeout = (ms) => { timeouts.push(ms); return realTimeout.call(AbortSignal, ms) }
+  const create = async (data = {}, { title = 'Le Grin', owner = 'demo' } = {}) =>
+    (await createProduction(db, owner, { kind: 'podcast', title, data: { concept: CONCEPT, format: { episodes: 6, minutes: 5 }, ...data } })).production.id
+  const write = async (id) => {
+    const res = await app.fetch(new Request(`http://api/productions/${id}/season`, { method: 'POST' }), env)
+    return { status: res.status, body: await res.json() }
+  }
+  return { db, env, calls, timeouts, create, write, restore: () => { globalThis.fetch = real; AbortSignal.timeout = realTimeout } }
+}
+
+/* Entrée du modèle de texte ------------------------------------------------------------------------------------------------- */
+
+test('seasonInput : nom, concept, nombre d’épisodes, minutes, déroulé « titre (durée) », prénoms des animateurs', () => {
+  const data = normalizePodcast({
+    concept: `  ${CONCEPT}\n`, format: { episodes: 8, minutes: 10 },
+    outline: [{ title: 'Le thé', duration: '0:40' }, { title: '  ', duration: '1 min' }, { title: 'Le sujet', duration: '' }],
+    hosts: [{ name: ' Awa ' }, { name: 'Koffi' }],
+  })
+  const i = seasonInput({ title: ' Le Grin ', data }, 'modele/test')
+  assert.equal(i.model, 'modele/test')
+  assert.equal(i.system_prompt, SYSTEM_SEASON)
+  assert.equal(i.temperature, 0.8)
+  assert.ok(i.max_tokens >= 3500 && i.max_tokens <= 4500)
+  assert.equal(i.prompt, [
+    'Émission : Le Grin.',
+    '8 épisodes d\'environ 10 minutes chacun.',
+    'Deux animateurs : Awa et Koffi.',
+    'Déroulé de chaque épisode : Le thé (0:40) ; Le sujet.',
+    `Concept :\n${CONCEPT}`,
+    'Écris les 8 épisodes de la saison.',
+  ].join('\n'))
+  // Sans prénoms, sans déroulé, sans nom.
+  const bare = seasonInput({ title: '', data: normalizePodcast({ concept: CONCEPT, outline: [] }) }, 'm').prompt
+  assert.match(bare, /^Émission : sans nom pour l’instant\./)
+  assert.match(bare, /\nDeux animateurs\.\n/)
+  assert.match(bare, /Déroulé de chaque épisode : libre\./)
+  assert.match(bare, /12 épisodes d'environ 5 minutes/)
+  assert.match(seasonInput({ title: 'X', data: normalizePodcast({ hosts: [{ name: '' }, { name: 'Koffi' }] }) }, 'm').prompt, /Deux animateurs, dont Koffi\./)
+  // Le prompt système : public, JSON seul, pas de chiffres inventés ni de personnes réelles, pas d'emoji.
+  for (const re of [/Afrique de l'Ouest francophone/, /uniquement par un objet JSON/, /personnes réelles/, /emoji/, /diffamatoire/, /"episodes"/]) assert.match(SYSTEM_SEASON, re)
+})
+
+/* Lecture de la réponse ------------------------------------------------------------------------------------------------------ */
+
+test('parseSeason : JSON entouré de texte ou de ```, n premiers gardés, identifiants ep1…epn', () => {
+  const data = episodes(8)
+  assert.deepEqual(parseSeason(JSON.stringify(data), { n: 8 }).map((e) => e.id), ['ep1', 'ep2', 'ep3', 'ep4', 'ep5', 'ep6', 'ep7', 'ep8'])
+  const fenced = parseSeason(`Voici la saison :\n\`\`\`json\n${JSON.stringify(data)}\n\`\`\`\nBonne écoute !`, { n: 6 })
+  assert.equal(fenced.length, 6)
+  assert.deepEqual(fenced[0], { id: 'ep1', title: 'Sujet 1', summary: 'Awa et Koffi parlent du sujet 1.' })
+  assert.deepEqual(Object.keys(fenced[0]), ['id', 'title', 'summary'])
+})
+
+test('parseSeason : une ligne, sans contrôle, sans « @ », sans guillemets d’encadrement ni « Épisode n : »', () => {
+  const [a, b, c] = parseSeason(JSON.stringify({ episodes: [
+    { title: '« Le prix\n du @riz »', summary: '"Awa\tet @Koffi\u0007 parlent​ du marché."', extra: 1 },
+    { title: 'Épisode 2 : “Le maquis”', summary: 'L’heure du thé, c’est sacré.' },
+    { title: 'Ep. 3 - Le retour', summary: '\'Koffi raconte.\'' },
+  ] }), { n: 3 })
+  assert.deepEqual(a, { id: 'ep1', title: 'Le prix du riz', summary: 'Awa et Koffi parlent du marché.' })
+  assert.deepEqual(b, { id: 'ep2', title: 'Le maquis', summary: 'L’heure du thé, c’est sacré.' }) // apostrophes des mots gardées
+  assert.deepEqual(c, { id: 'ep3', title: 'Le retour', summary: 'Koffi raconte.' })
+})
+
+test('parseSeason : deux citations au début et à la fin du texte, gardées intactes', () => {
+  const [a, b, c] = parseSeason(JSON.stringify({ episodes: [
+    { title: '« Le thé » contre « le café »', summary: '"Riz" ou "mil" : Awa tranche.' },
+    { title: '“Le maquis” ou “le grin”', summary: 'Koffi raconte.' },
+    { title: '« « Le marché » »', summary: '\'Awa\' et \'Koffi\'' },
+  ] }), { n: 3 })
+  assert.equal(a.title, '« Le thé » contre « le café »')
+  assert.equal(a.summary, '"Riz" ou "mil" : Awa tranche.')
+  assert.equal(b.title, '“Le maquis” ou “le grin”')
+  assert.equal(c.title, '« « Le marché » »') // ambigu : gardé tel quel plutôt qu'abîmé
+  assert.equal(c.summary, '\'Awa\' et \'Koffi\'')
+})
+
+test('parseSeason : titres coupés à 70 et résumés à 220, à un espace si possible', () => {
+  const longTitle = 'Pourquoi le prix du riz monte toujours avant la rentrée scolaire et comment on fait pour tenir'
+  const longSummary = `${'Awa et Koffi parlent du marché '.repeat(10)}et du reste.`
+  const [e, f] = parseSeason(JSON.stringify({ episodes: [{ title: longTitle, summary: longSummary }, { title: 'x'.repeat(100), summary: 'é'.repeat(300) }] }), { n: 2 })
+  assert.ok([...e.title].length <= 70 && e.title.endsWith('…'), e.title)
+  const head = e.title.slice(0, -1)
+  assert.ok(longTitle.startsWith(head) && longTitle[head.length] === ' ', e.title) // jamais au milieu d'un mot
+  assert.ok([...e.summary].length <= 220 && e.summary.endsWith('…'))
+  assert.equal([...f.title].length, 70) // sans espace : coupé net
+  assert.equal([...f.summary].length, 220)
+  // Coupés, ils passent la normalisation sans changer.
+  assert.deepEqual(normalizePodcast({ season: [e, f] }).season, [e, f])
+})
+
+test('parseSeason : trop peu d’épisodes valides, vides ignorés, réponse coupée ou illisible → null', () => {
+  assert.equal(parseSeason(JSON.stringify(episodes(5)), { n: 6 }), null)
+  const holes = { episodes: [...episodes(6).episodes.slice(0, 3), { title: '', summary: 'x' }, { title: 'x', summary: '  ' }, null, 'texte', { title: 42 }, ...episodes(6).episodes.slice(3)] }
+  assert.deepEqual(parseSeason(JSON.stringify(holes), { n: 6 }).map((e) => [e.id, e.title]), [1, 2, 3, 4, 5, 6].map((i) => [`ep${i}`, `Sujet ${i}`]))
+  assert.equal(parseSeason(JSON.stringify(episodes(6)), { n: 6, partial: true }), null)
+  assert.equal(parseSeason(JSON.stringify(episodes(6)).slice(0, 80), { n: 6 }), null)
+  assert.equal(parseSeason('pas de JSON', { n: 6 }), null)
+  assert.equal(parseSeason('[{"title": "a", "summary": "b"}]', { n: 1 }), null)
+  assert.equal(parseSeason('{"episodes": {"title": "a"}}', { n: 1 }), null)
+  assert.equal(parseSeason(null, { n: 1 }), null)
+  assert.equal(parseSeason(JSON.stringify(episodes(30)), { n: 24 }).length, 24)
+})
+
+/* Route ---------------------------------------------------------------------------------------------------------------------- */
+
+test('route : succès, appel fal vérifié (point d’accès, modèle, délai de 90 s), saison rendue mais pas enregistrée', async () => {
+  const t = setup(answer(episodes(6)))
+  try {
+    const id = await t.create({ hosts: [{ name: 'Awa' }, { name: 'Koffi' }] })
+    const res = await t.write(id)
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body, { season: episodes(6).episodes.map((e, i) => ({ id: `ep${i + 1}`, ...e })), remaining: 4 })
+    assert.equal(t.calls.length, 1)
+    assert.equal(t.calls[0].url, 'https://fal.run/openrouter/router')
+    assert.equal(t.calls[0].body.model, ENHANCE_MODEL)
+    assert.equal(t.calls[0].body.system_prompt, SYSTEM_SEASON)
+    assert.match(t.calls[0].body.prompt, /^Émission : Le Grin\.\n6 épisodes d'environ 5 minutes/)
+    assert.match(t.calls[0].body.prompt, /Deux animateurs : Awa et Koffi\./)
+    assert.deepEqual(t.timeouts, [SEASON_TIMEOUT])
+    assert.equal(SEASON_TIMEOUT, 90_000)
+    const stored = await getProduction(t.db, 'demo', id)
+    assert.deepEqual([stored.rev, stored.data.season], [1, []]) // le site l'enregistre lui-même (PATCH)
+  } finally { t.restore() }
+  const u = setup(answer(episodes(6)), { ENHANCE_MODEL: 'autre/modele' })
+  try {
+    assert.equal((await u.write(await u.create())).status, 200)
+    assert.equal(u.calls[0].body.model, 'autre/modele')
+  } finally { u.restore() }
+})
+
+test('route : production d’un autre compte, absente ou identifiant invalide → 404 not_found, sans appel', async () => {
+  const t = setup(answer(episodes(6)))
+  try {
+    const theirs = await t.create({}, { owner: 'user_b' })
+    for (const id of [theirs, 'prod-absente', 'é%20x']) {
+      const res = await t.write(id)
+      assert.deepEqual([res.status, res.body], [404, { error: 'not_found' }], id)
+    }
+    assert.equal(t.calls.length, 0)
+  } finally { t.restore() }
+})
+
+test('route : concept de moins de 20 caractères → 400 concept_too_short ; autre chose qu’un podcast → 400 not_writable', async () => {
+  const t = setup(answer(episodes(6)), { MAX_SEASON_PER_DAY: '1' })
+  try {
+    for (const concept of ['', 'Deux amis au maquis', `   ${'a'.repeat(19)}   \n`]) {
+      const res = await t.write(await t.create({ concept }))
+      assert.deepEqual([res.status, res.body], [400, { error: 'concept_too_short', min: 20 }], JSON.stringify(concept))
+    }
+    t.db.raw.prepare("INSERT INTO productions (id, user_id, kind, title, data, rev, created_at, updated_at) VALUES ('prod-clip', 'demo', 'clip', 'Clip', ?, 1, 1, 1)")
+      .run(JSON.stringify({ concept: CONCEPT, format: { episodes: 6 } }))
+    const clip = await t.write('prod-clip')
+    assert.deepEqual([clip.status, clip.body], [400, { error: 'not_writable' }])
+    assert.equal(t.calls.length, 0)
+    assert.equal((await t.write(await t.create({ concept: 'a'.repeat(20) }))).status, 200) // 20 caractères suffisent ; le quota était intact
+  } finally { t.restore() }
+})
+
+test('route : nom, concept, déroulé (titres et durées) ou animateur bloqué → 422 moderation, sans appel ni quota', async () => {
+  const t = setup(answer(episodes(6)), { MAX_SEASON_PER_DAY: '1', MAX_SEASON_FAILURES_PER_DAY: '1' })
+  try {
+    const blocked = [
+      t.create({}, { title: 'Le Grin nsfw' }),
+      t.create({ concept: `${CONCEPT} ｎｓｆｗ` }),
+      t.create({ outline: [{ title: 'Le coin nsfw', duration: '1 min' }] }),
+      t.create({ outline: [{ title: 'Le thé', duration: 'nsfw' }] }), // la durée part aussi dans le texte envoyé
+      t.create({ hosts: [{ name: 'Awa' }, { name: 'nsfw' }] }),
+    ]
+    for (const id of await Promise.all(blocked)) {
+      const res = await t.write(id)
+      assert.deepEqual([res.status, res.body], [422, { error: 'moderation' }])
+    }
+    assert.equal(t.calls.length, 0)
+    assert.equal((await t.write(await t.create())).status, 200)
+  } finally { t.restore() }
+})
+
+test('route : sortie bloquée → 422 moderation, l’échec reste compté', async () => {
+  const t = setup(answer(episodes(6, (i) => ({ title: `Sujet ${i}`, summary: i === 3 ? 'Un épisode nsfw.' : 'Awa et Koffi parlent.' }))), { MAX_SEASON_FAILURES_PER_DAY: '1' })
+  try {
+    const id = await t.create()
+    assert.deepEqual(await t.write(id), { status: 422, body: { error: 'moderation' } })
+    assert.deepEqual(await t.write(id), { status: 429, body: { error: 'daily_failures', max: 1 } })
+    assert.equal(t.calls.length, 1)
+  } finally { t.restore() }
+})
+
+test('route : 6e écriture du jour → 429 daily_limit, sans appel ; réglable par MAX_SEASON_PER_DAY', async () => {
+  const t = setup(answer(episodes(6)))
+  try {
+    const id = await t.create()
+    for (let i = 0; i < 5; i++) assert.equal((await t.write(id)).body.remaining, 4 - i)
+    assert.deepEqual(await t.write(id), { status: 429, body: { ok: false, error: 'daily_limit', max: 5 } })
+    assert.equal(t.calls.length, 5)
+    t.env.MAX_SEASON_PER_DAY = '6'
+    assert.equal((await t.write(id)).status, 200)
+  } finally { t.restore() }
+})
+
+test('route : 5 échecs du jour, puis 429 daily_failures sans appel ; des refus daily_limit ne les remplissent pas', async () => {
+  let fail = true
+  const t = setup(() => (fail ? { body: { output: 'illisible' } } : { body: { output: JSON.stringify(episodes(6)) } }))
+  try {
+    const id = await t.create()
+    for (let i = 0; i < 5; i++) assert.deepEqual(await t.write(id), { status: 502, body: { error: 'provider' } })
+    assert.deepEqual(await t.write(id), { status: 429, body: { error: 'daily_failures', max: 5 } })
+    fail = false
+    assert.equal((await t.write(id)).status, 429) // même une demande qui aurait réussi : plus d'appel du jour
+    assert.equal(t.calls.length, 5)
+  } finally { t.restore() }
+  const u = setup(answer(episodes(6)), { MAX_SEASON_PER_DAY: '1' })
+  try {
+    const id = await u.create()
+    assert.equal((await u.write(id)).status, 200)
+    for (let i = 0; i < 6; i++) assert.equal((await u.write(id)).body.error, 'daily_limit')
+    u.env.MAX_SEASON_PER_DAY = '10'
+    assert.equal((await u.write(id)).status, 200) // le plafond des échecs est intact
+  } finally { u.restore() }
+})
+
+test('route : panne de fal, `error`, réponse coupée, illisible ou trop courte → 502 provider, quota du jour rendu', async () => {
+  let reply = { status: 500, body: { detail: 'boom' } }
+  const t = setup(() => reply, { MAX_SEASON_PER_DAY: '1', MAX_SEASON_FAILURES_PER_DAY: '10' })
+  try {
+    const id = await t.create()
+    assert.deepEqual(await t.write(id), { status: 502, body: { error: 'provider' } })
+    for (reply of [
+      { body: { output: JSON.stringify(episodes(6)), error: 'upstream' } },
+      { body: { output: JSON.stringify(episodes(6)), partial: true } }, // max_tokens atteint
+      { body: { output: 'Je ne peux pas répondre en JSON.' } },
+      { body: { output: JSON.stringify(episodes(5)) } }, // 5 épisodes pour 6 demandés
+    ]) assert.deepEqual(await t.write(id), { status: 502, body: { error: 'provider' } }, JSON.stringify(reply))
+    reply = { body: { output: JSON.stringify(episodes(6)) } }
+    assert.deepEqual((await t.write(id)).body.remaining, 0) // le quota du jour a été rendu à chaque échec
+  } finally { t.restore() }
+})
+
+test('route : une écriture en cours occupe le plafond des échecs → 429 busy (pas daily_failures), libre à son retour', async () => {
+  let open
+  const gate = new Promise((r) => { open = r })
+  const t = setup(async () => { await gate; return { body: { output: JSON.stringify(episodes(6)) } } }, { MAX_SEASON_FAILURES_PER_DAY: '1' })
+  try {
+    const id = await t.create()
+    const first = t.write(id)
+    await new Promise((r) => setTimeout(r, 20)) // la première attend fal
+    assert.deepEqual(await t.write(id), { status: 429, body: { error: 'busy' } })
+    assert.equal(t.calls.length, 1)
+    open()
+    assert.equal((await first).status, 200)
+    assert.equal((await t.write(id)).status, 200)
+  } finally { t.restore() }
+})
+
+test('route : quota distinct de « Améliorer » et des références', async () => {
+  const t = setup(answer(episodes(6)), { MAX_ENHANCE_PER_DAY: '1', MAX_SEASON_PER_DAY: '1' })
+  try {
+    const enhance = () => app.fetch(new Request('http://api/enhance', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'un plan', kind: 'image' }) }), t.env)
+    assert.equal((await enhance()).status, 200)
+    assert.equal((await enhance()).status, 429)
+    assert.equal((await t.write(await t.create())).status, 200)
+  } finally { t.restore() }
+})

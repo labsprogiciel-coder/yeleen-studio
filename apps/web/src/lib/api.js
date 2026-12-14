@@ -77,6 +77,12 @@ export const api = {
   production: (id) => request(`/productions/${enc(id)}`),
   saveProduction: (id, patch, { keepalive = false } = {}) => request(`/productions/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(patch), ...(keepalive ? { keepalive: true } : {}) }),
   deleteProduction: (id) => request(`/productions/${enc(id)}`, { method: 'DELETE' }),
+  /**
+   * « Écrire la saison avec l’IA » d'un podcast enregistré : { season: [{ id, title, summary }], remaining } ; rien n'est enregistré
+   * (le site l'intègre à son document). Gratuit, quota par jour (429 daily_limit | daily_failures | busy), 400 concept_too_short { min },
+   * 422 moderation, 502 provider.
+   */
+  writeSeason: (id) => post(`/productions/${enc(id)}/season`, {}),
   /** « Améliorer » : réécrit l'instruction pour le modèle choisi ({ text, kind: 'video' | 'image', modelId }) ; gratuit, quota par jour. */
   enhance: (spec) => request('/enhance', { method: 'POST', body: JSON.stringify(spec) }),
   /** Dépose un fichier d'entrée (image, audio) chez le fournisseur ; renvoie son adresse. */

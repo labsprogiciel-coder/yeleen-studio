@@ -4,14 +4,14 @@ import { readFileSync } from 'node:fs'
 import { Account } from '../src/account-do.js'
 import { resetAuthCache } from '../src/auth.js'
 import app from '../src/index.js'
-import { KINDS, MAX_DATA_BYTES, PODCAST_HOSTS, PODCAST_OUTLINE, createProduction, dataBytes, deleteProduction, getProduction, listProductions, normalizePodcast, normalizeProduction, updateProduction } from '../src/productions.js'
+import { KINDS, MAX_DATA_BYTES, PODCAST_HOSTS, PODCAST_OUTLINE, SEASON_LIMITS, createProduction, dataBytes, deleteProduction, getProduction, listProductions, normalizePodcast, normalizeProduction, updateProduction } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
 
 beforeEach(() => resetUserCache())
 
 const DEFAULTS = {
-  concept: '', format: { episodes: 12, minutes: 5, ratio: '16:9' }, outline: PODCAST_OUTLINE, hosts: PODCAST_HOSTS, studio: 'salon', options: {}, exports: {},
+  concept: '', format: { episodes: 12, minutes: 5, ratio: '16:9' }, outline: PODCAST_OUTLINE, hosts: PODCAST_HOSTS, studio: 'salon', options: {}, exports: {}, season: [],
 }
 
 const sqlOf = (f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8')
@@ -52,7 +52,7 @@ test('normalisation : bornes, types forcés, champs inconnus retirés', () => {
   })
   assert.equal(out.title, `Le Grin${'x'.repeat(73)}`) // contrôles retirés (retour à la ligne compris), 80 caractères
   const d = out.data
-  assert.deepEqual(Object.keys(d), ['concept', 'format', 'outline', 'hosts', 'studio', 'options', 'exports'])
+  assert.deepEqual(Object.keys(d), ['concept', 'format', 'outline', 'hosts', 'studio', 'options', 'exports', 'season'])
   assert.ok(d.concept.startsWith('Deux amis,\nun thé\t😀')) // retour à la ligne et tabulation gardés dans le concept, \u0007 retiré
   assert.equal([...d.concept].length, 600)
   assert.ok(!/[\ud800-\udbff]$/.test(d.concept)) // jamais une moitié d'emoji
@@ -75,12 +75,41 @@ test('normalisation : bornes, types forcés, champs inconnus retirés', () => {
 })
 
 test('normalisation : liste vide gardée, animateurs complétés, valeurs valides intactes', () => {
-  const good = { concept: 'x', format: { episodes: 24, minutes: 20, ratio: '9:16' }, outline: [], hosts: [{ id: 'k', name: 'Koffi', voice: 'grave' }], studio: 'maquis', options: { a: true }, exports: { b: false } }
+  const good = { concept: 'x', format: { episodes: 24, minutes: 20, ratio: '9:16' }, outline: [], hosts: [{ id: 'k', name: 'Koffi', voice: 'grave' }], studio: 'maquis', options: { a: true }, exports: { b: false }, season: [{ id: 'ep1', title: 'Le prix du riz', summary: 'Awa et Koffi parlent du marché.' }] }
   const d = normalizePodcast(good)
   assert.deepEqual(d.outline, [])
   assert.deepEqual(d.hosts, [{ id: 'k', name: 'Koffi', voice: 'grave' }, PODCAST_HOSTS[1]])
   assert.deepEqual({ ...d, hosts: undefined }, { ...good, hosts: undefined })
   assert.deepEqual(normalizePodcast(d), d) // idempotente
+})
+
+test('normalisation : saison écrite (24 épisodes au plus, titre 70 et résumé 220 sur une ligne, identifiants uniques)', () => {
+  assert.deepEqual(normalizePodcast({ season: 'x' }).season, [])
+  assert.deepEqual(normalizePodcast({ season: { ep1: {} } }).season, [])
+  const season = [
+    { id: 'ep1', title: 'Le prix\n du riz', summary: 'Ligne 1\nligne 2\u0007', extra: true },
+    'pas un objet', null, [1],
+    { id: 'ep1', title: 42, summary: null },
+    { title: 'T'.repeat(80), summary: 'é'.repeat(300) },
+    ...Array.from({ length: 30 }, (_, i) => ({ id: `x${i}`, title: `T${i}`, summary: `S${i}` })),
+  ]
+  const d = normalizePodcast({ season })
+  assert.equal(d.season.length, 24)
+  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Le prix du riz', summary: 'Ligne 1ligne 2' })
+  assert.deepEqual(d.season[1], { id: 'ep2', title: '42', summary: '' })
+  assert.deepEqual(d.season[2], { id: 'ep3', title: 'T'.repeat(70), summary: 'é'.repeat(220) })
+  assert.equal(new Set(d.season.map((e) => e.id)).size, 24)
+  assert.deepEqual(normalizePodcast(d), d) // idempotente
+  assert.deepEqual(SEASON_LIMITS, { episodes: 24, title: 70, summary: 220 })
+  // 24 épisodes accentués aux bornes, avec un podcast plein : sous MAX_DATA_BYTES (32 Ko).
+  const full = normalizePodcast({
+    concept: 'é'.repeat(600), outline: Array.from({ length: 8 }, (_, i) => ({ id: `${i}`.repeat(24), title: 'é'.repeat(60), duration: 'é'.repeat(12) })),
+    hosts: [{ name: 'é'.repeat(40), voice: 'é'.repeat(40) }, { name: 'é'.repeat(40), voice: 'é'.repeat(40) }],
+    options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
+    season: Array.from({ length: 24 }, (_, i) => ({ id: `ep${i + 1}`, title: 'é'.repeat(70), summary: 'é'.repeat(220) })),
+  })
+  assert.ok(dataBytes(full) > 16 * 1024 && dataBytes(full) < MAX_DATA_BYTES, String(dataBytes(full)))
+  assert.equal(MAX_DATA_BYTES, 32 * 1024)
 })
 
 /* D1 ------------------------------------------------------------------------------------------------------------------------ */
@@ -152,7 +181,7 @@ test('D1 : 50 productions par compte au plus, `kind` inconnu, data trop grand', 
   assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM productions WHERE user_id = 'user_a'").get().n, 50)
   assert.equal((await listProductions(db, 'user_a', 'podcast')).length, 50)
   assert.deepEqual(await createProduction(db, 'user_c', { kind: 'pub' }), { error: 'bad_kind' })
-  // La forme du podcast tient toujours sous 16 Ko : la limite est essayée ici avec un plafond abaissé.
+  // La forme du podcast tient sous 32 Ko (saison accentuée comprise) : la limite est essayée ici avec un plafond abaissé.
   assert.deepEqual(await createProduction(db, 'user_c', { kind: 'podcast', data: { concept: 'x'.repeat(600) } }, { maxBytes: 500 }), { error: 'too_large' })
   const { production } = await createProduction(db, 'user_c', { kind: 'podcast' })
   assert.deepEqual(await updateProduction(db, 'user_c', production.id, { rev: 1, data: { concept: 'x'.repeat(600) } }, { maxBytes: 500 }), { error: 'too_large' })
