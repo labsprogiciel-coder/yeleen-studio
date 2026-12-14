@@ -160,10 +160,10 @@ test('D1 : 50 productions par compte au plus, `kind` inconnu, data trop grand', 
   assert.equal(dataBytes(normalizePodcast({ concept: '😀'.repeat(5000), outline: Array.from({ length: 20 }, () => ({ id: 'é'.repeat(50), title: '"'.repeat(100), duration: '\\'.repeat(50) })) })) < MAX_DATA_BYTES, true)
 })
 
-test('migration 0014 : se rejoue sans erreur', () => {
+test('migration 0015 : se rejoue sans erreur', () => {
   const db = testD1() // déjà appliquée une fois par testD1
-  db.exec(sqlOf('0014_productions.sql'))
-  db.exec(sqlOf('0014_productions.sql'))
+  db.exec(sqlOf('0015_productions.sql'))
+  db.exec(sqlOf('0015_productions.sql'))
   assert.ok(db.raw.prepare("SELECT name FROM sqlite_master WHERE name = 'productions_user'").get())
 })
 
