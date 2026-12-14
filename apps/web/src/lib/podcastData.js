@@ -166,3 +166,65 @@ export function podcastEpisodes(format, shown = 12, season = []) {
 
 /** Animateurs nommés (nom non vide), avec leurs initiales, dans l'ordre. */
 export const namedHosts = (hosts = []) => hosts.filter((h) => h.name.trim()).map((h) => ({ ...h, name: h.name.trim(), initials: initials(h.name) }))
+
+/* Prompt d'un épisode (étape Épisodes) ---------------------------------------------------------------------------------- */
+
+/**
+ * Nom d'un animateur en mention : « @Aminata », « @Mame-Coumba » (espaces et ponctuation deviennent des traits d'union, comme les
+ * mentions de lib/projectKit.js), null si le nom ne fait pas une mention (vide, ou ne commence pas par une lettre : « 2Pac »).
+ */
+export function hostMention(name) {
+  const handle = String(name ?? '').trim().split(/[^\p{L}\p{M}\p{N}_]+/u).filter(Boolean).join('-')
+  return /^\p{L}/u.test(handle) ? `@${handle}` : null
+}
+
+/** Mentions surlignées dans le prompt d'un épisode : @Studio puis les animateurs nommés (sans @, pour PromptBox `known`). */
+export const podcastMentions = (hosts = []) => ['Studio', ...hosts.map((h) => hostMention(h?.name)).filter(Boolean).map((m) => m.slice(1))]
+
+// Phrase terminée par un point (sauf si elle finit déjà par une ponctuation forte ou un guillemet fermant).
+const sentence = (s) => (/[.!?…»"]$/.test(s) ? s : `${s}.`)
+const lowerFirst = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s)
+
+/**
+ * Prompt de l'épisode `index` (0 pour le premier) d'un podcast (`data` normalisé), dans l'esprit de celui du podcast d'exemple :
+ * plateau en @Studio, animateurs nommés en @Nom, titre et résumé de l'épisode, déroulé, durée et cadre. Rien d'inventé : un nom,
+ * un titre ou une partie du déroulé vide est omis. Épisode pas encore écrit (au-delà de la saison) : ''.
+ */
+export function podcastEpisodePrompt(data, index) {
+  const d = data ?? {}
+  const season = Array.isArray(d.season) ? d.season : []
+  const ep = Number.isInteger(index) && index >= 0 ? season[index] : null
+  if (!ep) return ''
+  const studio = PODCAST.studios.find((s) => s.id === d.studio) ?? PODCAST.studios[0]
+  const hosts = (Array.isArray(d.hosts) ? d.hosts : []).map((h) => hostMention(h?.name)).filter(Boolean)
+  const who = hosts.length >= 2 ? `${hosts.slice(0, -1).join(', ')} et ${hosts.at(-1)}` : hosts.length === 1 ? `${hosts[0]} et son co-animateur` : 'Deux animateurs'
+  const title = String(ep.title ?? '').trim()
+  const summary = String(ep.summary ?? '').trim()
+  const outline = (Array.isArray(d.outline) ? d.outline : [])
+    .map((o) => ({ title: String(o?.title ?? '').trim(), duration: String(o?.duration ?? '').trim() }))
+    .filter((o) => o.title)
+    .map((o) => (o.duration ? `${o.title} (${o.duration})` : o.title))
+  const f = d.format ?? {}
+  const parts = [
+    `Podcast vidéo, plateau @Studio : ${lowerFirst(studio.name)}, ${lowerFirst(studio.desc)}.`,
+    `${who}, face à face.`,
+    title ? `Épisode ${index + 1} : « ${title} ».` : `Épisode ${index + 1}.`,
+    summary && sentence(summary),
+    outline.length > 0 && `Déroulé : ${outline.join(', ')}.`,
+    [f.minutes && `Durée ${minutesLabel(f.minutes)}`, f.ratio && `cadre ${f.ratio}`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()),
+  ]
+  return parts.filter(Boolean).map((p, i, all) => (i === all.length - 1 ? sentence(p) : p)).join(' ')
+}
+
+/** Texte du prompt d'un épisode pas encore écrit : l'idée (son résumé) s'il y en a une, sinon où écrire la saison. */
+export const podcastPromptEmpty = (summary = '') => `Pas encore de prompt. ${String(summary).trim() ? `Idée : ${sentence(String(summary).trim())}` : 'Écris la saison dans l’onglet Émission.'} Le prompt est écrit avec l’épisode.`
+
+/**
+ * Note en pied de la liste des épisodes : ceux qui restent à écrire (« Épisodes 7 à 12 : à écrire dans l’onglet Émission »,
+ * « Épisode 12 : … »), null si tout est écrit.
+ */
+export function episodesTodoText(written, total) {
+  if (!(total > written)) return null
+  const from = written + 1
+  return `${from === total ? `Épisode ${total}` : `Épisodes ${from} à ${total}`} : à écrire dans l’onglet Émission`
+}

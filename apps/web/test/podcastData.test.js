@@ -4,9 +4,10 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PODCAST } from '../src/components/project/examples.js'
 import {
-  MAX_DATA_BYTES, PODCAST_FORMAT, PODCAST_HOSTS, PODCAST_LIMITS, PODCAST_OUTLINE, PODCAST_STUDIOS, dataBytes, durationSeconds, namedHosts, normalizePodcast,
-  normalizeTitle, podcastChapters, podcastEpisodes, text,
+  MAX_DATA_BYTES, PODCAST_FORMAT, PODCAST_HOSTS, PODCAST_LIMITS, PODCAST_OUTLINE, PODCAST_STUDIOS, dataBytes, durationSeconds, episodesTodoText, hostMention,
+  namedHosts, normalizePodcast, normalizeTitle, podcastChapters, podcastEpisodePrompt, podcastEpisodes, podcastMentions, podcastPromptEmpty, text,
 } from '../src/lib/podcastData.js'
+import { mentionParts } from '../src/lib/projectKit.js'
 
 const EMPTY = {
   concept: '',
@@ -155,6 +156,52 @@ test('épisodes avec une saison écrite : titres écrits, puis « Sujet à venir
 // Le site et l'API normalisent chacun de leur côté (pas de paquet partagé) : quand l'API est dans le même dépôt, les deux doivent
 // rendre exactement la même chose.
 const API = fileURLToPath(new URL('../../api/src/productions.js', import.meta.url))
+test('prompt d’un épisode écrit : @Studio, animateurs en mentions, titre, résumé, déroulé, durée et cadre', () => {
+  const data = normalizePodcast({
+    hosts: [{ name: 'Aminata' }, { name: 'Koffi' }],
+    season: [{ title: 'Mobile Money : qui gagne vraiment ?', summary: 'Le calcul des frais, opérateur par opérateur' }, { title: 'La tontine', summary: '' }],
+  })
+  assert.equal(podcastEpisodePrompt(data, 0),
+    'Podcast vidéo, plateau @Studio : salon, table basse, deux micros, thé à la menthe. @Aminata et @Koffi, face à face. '
+    + 'Épisode 1 : « Mobile Money : qui gagne vraiment ? ». Le calcul des frais, opérateur par opérateur. '
+    + 'Déroulé : Le thé (0:40), Le sujet (≈ 3 min), La question des auditeurs (1 min), Le mot de la fin (30 s). Durée ≈ 5 min, cadre 16:9.')
+  // Rien d'inventé : résumé vide omis, plateau et format suivis.
+  const other = { ...data, studio: 'tv', format: { episodes: 6, minutes: 10, ratio: '9:16' }, outline: [{ id: 'a', title: ' Intro ', duration: '' }, { id: 'b', title: '  ', duration: '1 min' }] }
+  assert.equal(podcastEpisodePrompt(other, 1),
+    'Podcast vidéo, plateau @Studio : plateau TV, fond LED, bureau en arc, deux caméras. @Aminata et @Koffi, face à face. Épisode 2 : « La tontine ». Déroulé : Intro. Durée ≈ 10 min, cadre 9:16.')
+  // Épisode pas encore écrit, index invalide : pas de prompt.
+  for (const i of [2, -1, 1.5, '0', undefined]) assert.equal(podcastEpisodePrompt(data, i), '')
+  assert.equal(podcastEpisodePrompt(undefined, 0), '')
+})
+
+test('prompt : seuls les animateurs nommés sont mentionnés, et seules ces mentions sont surlignées', () => {
+  const season = [{ title: '', summary: 'Écrire à @Koffi@mail ou à moi@exemple.ci ?' }]
+  const none = normalizePodcast({ season, outline: [] })
+  assert.equal(podcastEpisodePrompt(none, 0), 'Podcast vidéo, plateau @Studio : salon, table basse, deux micros, thé à la menthe. Deux animateurs, face à face. Épisode 1. Écrire à @Koffi@mail ou à moi@exemple.ci ? Durée ≈ 5 min, cadre 16:9.')
+  assert.deepEqual(podcastMentions(none.hosts), ['Studio'])
+  const one = normalizePodcast({ season, outline: [], hosts: [{ name: '' }, { name: ' Mame Coumba ' }] })
+  assert.match(podcastEpisodePrompt(one, 0), /\. @Mame-Coumba et son co-animateur, face à face\. /)
+  assert.deepEqual(podcastMentions(one.hosts), ['Studio', 'Mame-Coumba'])
+  const marked = (d) => mentionParts(podcastEpisodePrompt(d, 0), podcastMentions(d.hosts)).filter((p) => p.mention).map((p) => p.text)
+  assert.deepEqual(marked(none), ['@Studio']) // @Koffi n'est pas un animateur : pas surligné
+  assert.deepEqual(marked(normalizePodcast({ season, hosts: [{ name: 'Koffi' }, { name: 'Awa' }] })), ['@Studio', '@Koffi', '@Awa', '@Koffi'])
+  assert.equal(hostMention('N’Golo Kanté'), '@N-Golo-Kanté')
+  assert.equal(hostMention('2Pac'), null)
+  assert.equal(hostMention('  '), null)
+  assert.equal(hostMention(undefined), null)
+})
+
+test('épisode pas écrit : texte du prompt absent ; note des épisodes à écrire', () => {
+  assert.equal(podcastPromptEmpty(), 'Pas encore de prompt. Écris la saison dans l’onglet Émission. Le prompt est écrit avec l’épisode.')
+  assert.equal(podcastPromptEmpty(' Le match des trois villes '), 'Pas encore de prompt. Idée : Le match des trois villes. Le prompt est écrit avec l’épisode.')
+  assert.equal(podcastPromptEmpty('Qui gagne ?'), 'Pas encore de prompt. Idée : Qui gagne ? Le prompt est écrit avec l’épisode.')
+  assert.equal(episodesTodoText(6, 12), 'Épisodes 7 à 12 : à écrire dans l’onglet Émission')
+  assert.equal(episodesTodoText(0, 12), 'Épisodes 1 à 12 : à écrire dans l’onglet Émission')
+  assert.equal(episodesTodoText(11, 12), 'Épisode 12 : à écrire dans l’onglet Émission')
+  assert.equal(episodesTodoText(12, 12), null)
+  assert.equal(episodesTodoText(12, 6), null)
+})
+
 test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !existsSync(API) && 'API absente' }, async () => {
   const server = await import(pathToFileURL(API).href)
   const inputs = [

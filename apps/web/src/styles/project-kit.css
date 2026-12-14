@@ -211,18 +211,17 @@ button.pk-tile{cursor:pointer}
 /* Téléphone : 16 px au moins (14 px au bureau), sinon le navigateur agrandit la page à la saisie ; après la règle ci-dessus, qu'elle remplace. */
 @media (max-width:900px){.pk-outline .pk-input{font-size:16px}}
 
-/* Saison écrite (étape Épisodes) : numéro, puis titre et résumé modifiables, l'un sous l'autre. */
-.pk-season{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
-.pk-season li{display:flex;align-items:flex-start;gap:8px;min-width:0;padding:8px;border-radius:14px;background:var(--card-bg)}
-.pk-season .pk-num{margin-top:6px;background:var(--surface);color:var(--ink);font-size:12.5px}
-.pk-season .pk-season-fields{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-.pk-season .pk-field{gap:0}
-.pk-season .pk-field .pk-input{min-height:40px;padding:8px 10px;font-weight:600}
-/* Titre et résumé : zones de texte qui grandissent avec leur texte (field-sizing ; sinon PodcastEditor les ajuste en JS), sans
-   poignée : un titre long passe à la ligne au lieu d'être coupé, un résumé de 220 caractères se lit en entier, même à 320 px. */
-.pk-season .pk-field textarea.pk-input{field-sizing:content;resize:none;overflow:hidden}
-.pk-season .pk-ep-title textarea.pk-input{min-height:40px}
-.pk-season .pk-ep-sum textarea.pk-input{min-height:72px;font-weight:400;color:var(--ink-2)}
+/* Titre et résumé de l'épisode choisi (Podcast, étape Épisodes) : bouton discret sous le prompt, champs repliés par défaut. */
+.pk-ep-edit{display:flex;flex-direction:column;gap:10px;min-width:0}
+.pk-ep-toggle{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:40px;padding:0 4px;border:0;background:none;color:var(--ink-3);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
+.pk-ep-toggle:hover{color:var(--ink);text-decoration:underline}
+.pk-ep-toggle svg{flex:none;transition:transform .15s}
+.pk-ep-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){.pk-ep-toggle svg{transition:none}}
+.pk-ep-fields{display:flex;flex-direction:column;gap:12px;min-width:0}
+.pk-ep-fields[hidden]{display:none}
+/* Résumé (220 caractères au plus) : la zone grandit avec son texte là où field-sizing existe, sinon elle défile. */
+.pk-ep-fields textarea.pk-input{field-sizing:content;min-height:104px;max-height:240px}
 
 /* Cases à cocher (habillage) et exports */
 .pk-checks{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}

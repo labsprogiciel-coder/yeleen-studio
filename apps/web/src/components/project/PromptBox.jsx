@@ -27,11 +27,12 @@ function legacyCopy(text) {
  * `known` limite le surlignage aux références connues). Bouton « Copier » (presse-papiers, sinon copie de secours ; « Copié » ou « Copie impossible » deux secondes, annoncé aux
  * lecteurs d'écran ; `onCopy(texte, ok)`),
  * lien d'action en pied (« Modifier dans Émission ») avec une méta facultative à gauche. Unité pas prête : `emptyText` atténué,
- * sans bouton Copier. Pour éditer le prompt, voir components/MentionTextarea.jsx.
+ * sans bouton Copier. `children` : en fin de section, sous le lien (par ex. les champs d'un épisode, repliés). Pour éditer le prompt,
+ * voir components/MentionTextarea.jsx.
  *
  * <PromptBox title="Prompt de l'épisode 1" text={prompt} edit={{ label: 'Modifier dans Émission', onClick: toConcept }} />
  */
-export default function PromptBox({ title, text = '', ready = true, emptyText = 'Pas encore de prompt.', known = null, onCopy, edit, meta }) {
+export default function PromptBox({ title, text = '', ready = true, emptyText = 'Pas encore de prompt.', known = null, onCopy, edit, meta, children }) {
   const [copied, setCopied] = useState('') // '' | 'ok' | 'fail'
   const timer = useRef(0)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -66,6 +67,7 @@ export default function PromptBox({ title, text = '', ready = true, emptyText = 
           {edit && <button type="button" className="pk-link" onClick={edit.onClick}>{edit.label}</button>}
         </div>
       )}
+      {children}
     </Section>
   )
 }

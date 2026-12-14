@@ -1,5 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { PODCAST_FORMAT, PODCAST_LIMITS as L, RATIO_LABELS, episodesLabel, minutesLabel, namedHosts, podcastChapters, podcastEpisodes } from '../../lib/podcastData.js'
+import { useEffect, useId, useRef, useState } from 'react'
+import {
+  PODCAST_FORMAT, PODCAST_LIMITS as L, RATIO_LABELS, episodesTodoText, minutesLabel, namedHosts, podcastChapters, podcastEpisodePrompt, podcastEpisodes,
+  podcastMentions, podcastPromptEmpty,
+} from '../../lib/podcastData.js'
+import { logoFor } from '../../lib/modelLogos.js'
+import Icon from '../../lib/icons.jsx'
 import { ApiError } from '../../lib/api.js'
 import { writeSeason } from '../../lib/productions.js'
 import { REWRITE_CONFIRM_TEXT, WRITING_TEXT, applySeason, confirmable, lateSeasons, mismatchText, seasonBlocker, seasonErrorText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
@@ -9,6 +14,9 @@ import CastGrid from './CastGrid.jsx'
 import Section from './Section.jsx'
 import ChipRow from './ChipRow.jsx'
 import Field from './Field.jsx'
+import ItemPicker from './ItemPicker.jsx'
+import ModelSetting from './ModelSetting.jsx'
+import PromptBox from './PromptBox.jsx'
 import OutlineEditor from './OutlineEditor.jsx'
 import DashedButton from './DashedButton.jsx'
 import VoiceList from './VoiceList.jsx'
@@ -44,13 +52,13 @@ const FINISHES = [
   { id: 'chapters', label: 'Chapitres YouTube dans la description', on: true },
   { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
 ]
-const CTA = { cast: 'Créer les 2 animateurs', units: 'Générer les épisodes', edit: 'Monter les épisodes' }
+const CTA = { cast: 'Créer les 2 animateurs', edit: 'Monter les épisodes' }
 const EPISODES_SHOWN = 12 // la grille de la scène : deux rangées de six, le reste en « + n épisodes à écrire »
 
 export const showName = (title) => title.trim() || 'Ton émission'
 const hostLabel = (h, i) => h.name.trim() || `Animateur ${i + 1}`
 const has = (o, k) => Object.hasOwn(o, k)
-// Champs d'une ligne en zone de texte (titre et résumé d'un épisode) : Entrée n'ajoute pas de retour, un collage est remis à plat.
+// Résumé d'un épisode (zone de texte, une seule ligne côté API) : Entrée n'ajoute pas de retour, un collage est remis à plat.
 const noEnter = (ev) => { if (ev.key === 'Enter') ev.preventDefault() }
 const flat = (v) => v.replace(/[\r\n]+/g, ' ')
 
@@ -141,12 +149,15 @@ function useSeasonWriter({ prod, step, say, onDone }) {
 /**
  * Panneau à quatre étapes (Émission, Animateurs, Épisodes, Montage) d'une production podcast. `prod` : l'objet de useProduction
  * (doc, update, sync, load, save…) ; `step`, `onStep` : étape ouverte ; `notice` : message au-dessus de l'action (« arrive bientôt »,
- * écriture de la saison, conflit), `say(texte)` le change. `open`, `onOpen` : liste déroulante ouverte (plateau). `id`, `tabIndex`,
+ * écriture de la saison, conflit), `say(texte)` le change. `open`, `onOpen` : liste déroulante ouverte (plateau, épisode). `id`, `tabIndex`,
  * `className` : au panneau.
+ * `ep`, `onEp` : épisode choisi, partagé avec la scène (le choisir dans le panneau ou dans la grille change les deux).
  * L'écriture de la saison part du bouton en pointillé de l'étape Émission et de l'action tangerine (Émission, et Épisodes tant que la
- * saison n'est pas écrite) ; une fois écrite, l'étape Épisodes la montre, modifiable, et son action devient « Générer les épisodes ».
+ * saison n'est pas écrite). L'étape Épisodes suit la maquette : sélecteur d'épisode, réglages, prompt de l'épisode (déduit de
+ * l'émission, voir podcastEpisodePrompt) ; titre et résumé d'un épisode écrit se modifient sous le prompt, repliés par défaut.
+ * Une fois la saison écrite, son action devient « Générer l'épisode n ».
  */
-export function PodcastEditorPanel({ prod, step, onStep, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', id, tabIndex, className }) {
+export function PodcastEditorPanel({ prod, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', id, tabIndex, className }) {
   const { doc, update, load } = prod
   const d = doc.data
   const soon = () => say(PRODUCTION_SOON)
@@ -181,24 +192,38 @@ export function PodcastEditorPanel({ prod, step, onStep, notice, say, open = '',
     if (body?.isConnected && (!at || at === document.body)) body.focus({ preventScroll: true })
   }, [step])
   const season = d.season
-  // Sans field-sizing (Firefox, anciens Safari), les champs des épisodes grandissent en JS avec leur texte, comme la règle CSS.
-  const seasonRef = useRef(null)
-  useEffect(() => {
-    const list = seasonRef.current
-    if (!list || (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content'))) return
-    for (const el of list.querySelectorAll('textarea')) {
-      el.style.height = 'auto'
-      el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
-    }
-  }, [season, step])
+  // Titre et résumé de l'épisode choisi : repliés par défaut (la maquette n'a pas de champs), repliés de nouveau au changement d'étape.
+  const [editing, setEditing] = useState(false)
+  useEffect(() => { setEditing(false) }, [step])
+  // Dépliés, les champs s'ouvrent sous le bas du corps du panneau (prompt long) : on les amène en vue, sans toucher au focus.
+  const editRef = useRef(null)
+  const toggleEdit = () => {
+    const next = !editing
+    setEditing(next)
+    if (!next) return
+    requestAnimationFrame(() => {
+      const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      editRef.current?.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
+    })
+  }
   const labels = seasonLabels({ episodes: d.format.episodes, written: season.length, confirming })
-  const eps = podcastEpisodes(d.format, 0, season)
-  const mismatch = mismatchText(season.length, d.format.episodes)
+  // Tous les épisodes (24 au plus), pour le sélecteur ; l'épisode choisi est celui de la scène, le premier s'il n'existe plus.
+  const eps = podcastEpisodes(d.format, L.season, season)
+  const index = Math.max(0, eps.items.findIndex((it) => it.id === ep))
+  const cur = eps.items[index]
+  const n = index + 1
+  const written = cur?.status === 'written'
+  const editId = useId()
+  // « Modifier dans Émission » disparaît avec l'étape : le focus va au corps du panneau, qui reste (voir l'effet sur `step`).
+  const toConcept = () => {
+    refocus.current = document.activeElement?.closest?.('.pk-body') ?? null
+    onStep('concept')
+  }
   // Écrire la saison : gratuit (pas de prix, « Gratuit ») ; les autres actions coûteront des cauris (étape 3).
   const writes = step === 'concept' || (step === 'units' && !season.length)
   const cta = writes
     ? { label: writing ? 'Écriture de la saison…' : labels.cta, note: 'Gratuit', onClick: write, busy: writing, disabled: !ready }
-    : { label: CTA[step], price: PODCAST.price, onClick: soon, disabled: !ready }
+    : { label: step === 'units' ? `Générer l’épisode ${n}` : CTA[step], price: PODCAST.price, onClick: soon, disabled: !ready }
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={className} title={PODCAST.title} icon={PODCAST.icon} onBack={onBack} backLabel={backLabel}
       aside={<SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} />}
@@ -242,30 +267,38 @@ export function PodcastEditorPanel({ prod, step, onStep, notice, say, open = '',
           <DashedButton onClick={soon}>{PODCAST.castAiLabel}</DashedButton>
         </>
       )}
-      {ready && step === 'units' && (
-        <Section title="Épisodes" meta={eps.meta}>
-          {season.length > 0
-            ? mismatch && <p className="pk-box muted">{mismatch}</p>
-            : <p className="pk-box muted">Les épisodes apparaîtront quand la saison sera écrite.</p>}
-          <ChipRow label="Format de la saison" items={[episodesLabel(d.format.episodes), minutesLabel(d.format.minutes), d.format.ratio]} />
-          {season.length > 0 && (
-            <ol className="pk-season" ref={seasonRef}>
-              {season.map((e, i) => (
-                <li key={e.id}>
-                  <span className="pk-num" aria-hidden="true">{i + 1}</span>
-                  {/* Titre et résumé tiennent chacun sur une ligne (l'API retire les retours) : Entrée n'en ajoute pas, un collage est remis
-                      à plat. Zones de texte qui grandissent avec leur texte (field-sizing, sinon seasonRef) : rien n'est caché, même à 320 px. */}
-                  <div className="pk-season-fields">
-                    <Field className="pk-ep-title" label={`Titre de l’épisode ${i + 1}`} hideLabel multiline rows={1} value={e.title} maxLength={L.episodeTitle}
-                      placeholder="Titre de l’épisode" autoComplete="off" onKeyDown={noEnter} onChange={(v) => setEpisode(e.id, { title: flat(v) })} />
-                    <Field className="pk-ep-sum" label={`Résumé de l’épisode ${i + 1}`} hideLabel multiline rows={3} value={e.summary} maxLength={L.episodeSummary}
-                      placeholder={'De quoi parlent les animateurs\u00a0?'} onKeyDown={noEnter} onChange={(v) => setEpisode(e.id, { summary: flat(v) })} />
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Section>
+      {ready && step === 'units' && cur && (
+        <>
+          <ItemPicker title="Épisode" unit={PODCAST.unit} items={eps.items} value={cur.id} onChange={onEp} meta={eps.meta}
+            footnote={mismatchText(season.length, d.format.episodes) ?? episodesTodoText(season.length, eps.total)} listLabel="Choisir un épisode"
+            open={open === 'unit'} onOpenChange={(v) => onOpen?.(v ? 'unit' : '')} />
+          <Section label="Réglages" className="pk-settings">
+            <ModelSetting logo={logoFor('happy-wan')} name="Happy Wan" detail="vidéo" />
+            <ModelSetting logo={logoFor('eleven')} name="ElevenLabs" detail={`${d.hosts.length} voix`} />
+            <ChipRow items={['720p', minutesLabel(d.format.minutes), d.format.ratio]} />
+          </Section>
+          <PromptBox title={`Prompt de l’épisode ${n}`} text={written ? podcastEpisodePrompt(d, index) : ''} ready={written} known={podcastMentions(d.hosts)}
+            emptyText={podcastPromptEmpty(cur.summary)} edit={{ label: 'Modifier dans Émission', onClick: toConcept }}>
+            {written && (
+              <div className="pk-ep-edit" ref={editRef}>
+                <button type="button" className="pk-ep-toggle" aria-expanded={editing} aria-controls={editId} onClick={toggleEdit}>
+                  Modifier le titre et le résumé<Icon name="chevD" size={14} />
+                </button>
+                {/* Titre et résumé de l'épisode choisi (l'API les garde sur une ligne) : Entrée n'ajoute pas de retour, un collage est remis à plat. */}
+                <div id={editId} className="pk-ep-fields" hidden={!editing}>
+                  {editing && (
+                    <>
+                      <Field label={`Titre de l’épisode ${n}`} value={season[index].title} maxLength={L.episodeTitle} placeholder="Titre de l’épisode" autoComplete="off"
+                        onChange={(v) => setEpisode(season[index].id, { title: flat(v) })} />
+                      <Field label={`Résumé de l’épisode ${n}`} multiline rows={4} counter value={season[index].summary} maxLength={L.episodeSummary}
+                        placeholder={'De quoi parlent les animateurs\u00a0?'} onKeyDown={noEnter} onChange={(v) => setEpisode(season[index].id, { summary: flat(v) })} />
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+          </PromptBox>
+        </>
       )}
       {ready && step === 'edit' && (
         <>
@@ -317,7 +350,8 @@ export function PodcastEditorStage({ prod, ep, onEp, as: Tag = 'div', className 
   const d = doc.data
   const name = showName(doc.title)
   const eps = podcastEpisodes(d.format, EPISODES_SHOWN, d.season)
-  const { items, total } = eps
+  // Le lecteur suit l'épisode choisi, même au-delà des douze de la grille (choisi dans le sélecteur du panneau).
+  const { items, total } = podcastEpisodes(d.format, L.season, d.season)
   const index = Math.max(0, items.findIndex((it) => it.id === ep))
   const tall = d.format.ratio === '9:16'
   const hosts = namedHosts(d.hosts.map((h, i) => ({ ...h, ...HOST_COLORS[i] })))
@@ -328,7 +362,7 @@ export function PodcastEditorStage({ prod, ep, onEp, as: Tag = 'div', className 
         label={`${name}, épisode ${index + 1} sur ${total}`} eyebrow={`${name} · Épisode ${index + 1} sur ${total}`} title={items[index]?.title}
         meta={`${minutesLabel(d.format.minutes)} · ${hosts.length ? hosts.map((h) => h.name).join(' et ') : '2 animateurs'}`}
         emptyText={<EmptyPlayer hosts={hosts} n={index + 1} summary={items[index]?.summary} />} />
-      <EpisodeGrid title="Épisodes" unit={PODCAST.unit} items={items} value={items[index]?.id} onChange={onEp} meta={eps.meta} more={eps.more ?? undefined} />
+      <EpisodeGrid title="Épisodes" unit={PODCAST.unit} items={eps.items} value={items[index]?.id} onChange={onEp} meta={eps.meta} more={eps.more ?? undefined} />
       <ChapterList title="Chapitres YouTube" items={podcastChapters(d.outline)} />
     </Tag>
   )
