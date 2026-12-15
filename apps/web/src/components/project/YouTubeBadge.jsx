@@ -1,6 +1,6 @@
 /**
  * Le logo YouTube (rectangle rouge, triangle blanc), décoratif : le texte voisin dit déjà « YouTube » ou le format. Sans feuille de
- * style : le studio (liste des formats, parcours guidé) l'importe sans charger le kit projet (project-kit.css arrive avec le projet).
+ * style : le studio (liste des formats) l'importe sans charger le kit projet (project-kit.css arrive avec le projet).
  */
 export default function YouTubeBadge({ width = 26, height = 18 }) {
   return (

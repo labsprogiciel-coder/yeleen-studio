@@ -8,10 +8,10 @@ import FormatList from './FormatList.jsx'
  * la liste) et son formulaire (`children`). Les modèles se choisissent dans la zone principale (onglet Modèles) : l'onglet « Modèles »
  * ne paraît ici que lorsqu'un modèle y est ouvert, pour son formulaire. L'onglet Outils ne liste que deux outils (OUTILS_LIST) ; un
  * autre outil vidéo ouvert par son identifiant (vidéo à refaire, idée de l'accueil) garde son en-tête et son formulaire.
- * L'onglet Vidéo liste les formats de projet (FormatList) : `goal` est le format choisi, `onGoal(id)` le choisit ; sur téléphone
- * (`phone`), `guide` (le parcours guidé du format choisi) remplace la liste. Un format ouvert remplace ce panneau (pages/Cinema.jsx).
+ * L'onglet Vidéo liste les formats de projet (FormatList) : `onFormat(id)` ouvre celui touché, comme un outil des autres onglets ;
+ * son panneau de projet remplace alors ce panneau (pages/Cinema.jsx).
  */
-export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, goal, onGoal, phone = false, guide = null, children }) {
+export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, onFormat, phone = false, children }) {
   const onTabKeys = useTabKeys()
   const tabs = Object.keys(TOOLS).filter((t) => t !== 'recipe' || tab === 'recipe')
   const open = tool ? toolById(tool) : null
@@ -38,7 +38,7 @@ export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, goal,
             {children}
           </>
         ) : tab === 'video' ? (
-          guide ?? <FormatList goal={goal} phone={phone} onPick={onGoal} />
+          <FormatList phone={phone} onPick={onFormat} />
         ) : (
           <ul className="cx-list" aria-label={`Liste : ${TAB_LABEL[tab]}`}>
             {LISTED[tab].map((t) => (
