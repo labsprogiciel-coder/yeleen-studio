@@ -1,6 +1,7 @@
 import { EXTEND_MODEL, toJetons } from './models.js'
 import { EDIT_MODELS, findEditModel } from './editModels.js'
 import { VOICES } from './voices.js'
+import { STILLS_ENGINE, composePayload, composeUsd, timelineIssue } from './stills.js'
 
 /**
  * Outils du studio Cinéma : un seul point d'accès fal par outil, lancé tel quel (kind 'tool'). Le serveur n'accepte que ceux de
@@ -8,14 +9,17 @@ import { VOICES } from './voices.js'
  *
  * Entrées (`inputs`) :
  * - `text` : un texte (`required`, `max` caractères) ;
- * - `image`, `video`, `audio` : un fichier déposé chez fal ; `images`, `videos` : une liste, de `min` à `max` fichiers ;
+ * - `image`, `video`, `audio` : un fichier déposé chez fal ; `images`, `videos`, `audios` : une liste, de `min` à `max` fichiers ;
  * - `select` : une valeur parmi `options` ({ id, label, value? } ; `value` est ce que reçoit fal, `id` par défaut) ;
  * - `number` : un nombre entre `min` et `max` ;
  * - `model` : le modèle d'édition d'image choisi parmi `options` (identifiants de editModels.js, le premier par défaut).
+ * - `timeline` : un objet vérifié par `check` (outil interne `faceless-compose`, voir stills.js).
  * `usd(v)` : coût fournisseur d'un lancement, d'après la page du modèle chez fal ; `build(v)` : l'entrée envoyée à fal ;
  * `endpoint` : le point d'accès, ou une fonction de `v` quand il dépend du modèle choisi (voir `toolEndpoint`).
  * `v` : les entrées vérifiées, choix par défaut compris (voir `toolValues`). `maxP` : résolution maximale d'une vidéo fournie
  * (son plus petit côté : 1080 pour 1080p, en portrait comme en paysage), quand le prix dépend de la résolution de la source.
+ *
+ * `serverOnly` : outil interne (INTERNAL_TOOLS), lancé seulement par le serveur avec des fichiers à lui ; jamais listé par le site.
  *
  * Fournisseur : fal, sauf `provider: 'higgsfield'` (API Higgsfield, voir apps/api/src/higgsfield.js ; `endpoint` est alors son chemin).
  *
@@ -540,9 +544,34 @@ export const TOOLS = [
   },
 ]
 
-export const findTool = (id) => TOOLS.find((t) => t.id === id)
+/**
+ * Outils internes : lancés par le serveur seulement (`serverOnly`), jamais affichés par le site, jamais acceptés d'un client (le
+ * serveur les refuse si un seul de leurs fichiers ne vient pas de lui). `faceless-compose` assemble une vidéo faceless « Images +
+ * voix off » (voir stills.js) : les images bout à bout sur une piste, les voix sur une autre.
+ */
+export const INTERNAL_TOOLS = [
+  {
+    id: STILLS_ENGINE.compose,
+    name: 'Assemblage faceless',
+    output: 'video',
+    serverOnly: true,
+    endpoint: 'fal-ai/ffmpeg-api/compose', // 0,0002 $ par « seconde » (de sortie ou de calcul ?) : PROVISOIRE
+    inputs: [
+      { key: 'images', type: 'images', min: 1, max: 200, label: 'Images' },
+      { key: 'audios', type: 'audios', min: 1, max: 20, label: 'Voix' },
+      { key: 'timeline', type: 'timeline', label: 'Chronologie' }, // { image: [ms…], audio: [[début, ms]…] }, vérifiée par `check`
+      { key: 'seconds', type: 'number', min: 60, max: 900, label: 'Durée nominale (s)' }, // le prix ne dépend que d'elle
+    ],
+    check: (v) => timelineIssue(v), // longueurs cohérentes, ms entières > 0, voix sans chevauchement, total ≤ 2 × nominal + 5 s
+    usd: (v) => composeUsd(v.seconds), // marge ×1,5 sur la durée nominale : couvre une narration plus longue que prévu
+    build: (v) => composePayload(v),
+  },
+]
+
+/** Un outil par son identifiant : ceux du studio (TOOLS), puis les outils internes (INTERNAL_TOOLS, `serverOnly`). */
+export const findTool = (id) => TOOLS.find((t) => t.id === id) ?? INTERNAL_TOOLS.find((t) => t.id === id)
 const FILE_TYPES = ['image', 'video', 'audio']
-const LIST_TYPES = ['images', 'videos']
+const LIST_TYPES = ['images', 'videos', 'audios']
 export const isFileField = (f) => FILE_TYPES.includes(f.type) || LIST_TYPES.includes(f.type)
 
 /** Ce qui ne va pas dans les entrées d'un outil (un code, ou null). `isFile` dit si une valeur de fichier est acceptée. */

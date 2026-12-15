@@ -12,6 +12,7 @@ const OUTBOX_WARN = 5000 // au-delà, D1 est en panne depuis longtemps : on le s
 const ACCOUNT_ID = /^[\w-]{3,100}$/
 const WAKE_EVERY = 60_000 // tant qu'une génération est active, le compte se réveille pour la faire avancer (voir alarm)
 const TERMINAL = ['COMPLETED', 'FAILED', 'CANCELED'] // statuts définitifs d'une génération
+const GET_MANY = 200 // générations lues au plus par `/job/get-many`
 const BLOCKED = { ok: false, error: 'account_blocked' }
 const withoutMeta = ({ meta, ...topup }) => topup // recharge sans son contexte publicitaire (voir meta.js)
 
@@ -288,6 +289,14 @@ export class Account {
     }
 
     if (pathname === '/job/get') return Response.json((await this.state.storage.get(`job:${url.searchParams.get('id')}`)) ?? null)
+    // Plusieurs générations d'un coup (`ids`, GET_MANY au plus), dans l'ordre demandé, null pour une inconnue : le suivi d'un épisode
+    // « Images + voix off » (jusqu'à 70 générations) en une requête au compte au lieu d'une par génération.
+    if (pathname === '/job/get-many') {
+      const { ids } = await request.json().catch(() => ({}))
+      if (!Array.isArray(ids) || ids.length > GET_MANY) return Response.json({ error: 'invalid_ids', max: GET_MANY }, { status: 400 })
+      const jobs = await Promise.all(ids.map(async (id) => (typeof id === 'string' && id ? (await this.state.storage.get(`job:${id}`)) ?? null : null)))
+      return Response.json({ jobs })
+    }
     if (pathname === '/job/put') {
       const job = await request.json()
       // Un statut définitif ne change plus : un webhook ou un réveil en retard n'écrase pas une annulation (ni l'inverse) ;

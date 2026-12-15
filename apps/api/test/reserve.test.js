@@ -283,3 +283,18 @@ test('annulation pendant l’envoi : la réservation reste en file, sans rembour
     assert.deepEqual(t.active(), ['j1'])
   } finally { t.restore() }
 })
+
+test('lecture groupée (`/job/get-many`) : les générations dans l’ordre demandé, null pour une inconnue, liste bornée', async () => {
+  const t = setup(() => ({ body: {} }))
+  try {
+    for (const id of ['g1', 'g2']) assert.equal((await t.acct('/job/reserve', { key: `cle-${id}-get-many`, max: 6, job: draft(id) })).status, 200)
+    const r = await t.acct('/job/get-many', { ids: ['g2', 'inconnue', 'g1', 42, ''] })
+    assert.equal(r.status, 200)
+    assert.deepEqual(r.body.jobs.map((j) => j?.id ?? null), ['g2', null, 'g1', null, null])
+    assert.deepEqual(r.body.jobs[2], t.store.get('job:g1'))
+    assert.deepEqual((await t.acct('/job/get-many', { ids: [] })).body, { jobs: [] })
+    assert.equal((await t.acct('/job/get-many', { ids: 'g1' })).status, 400)
+    assert.equal((await t.acct('/job/get-many', { ids: Array.from({ length: 201 }, (_, i) => `j${i}`) })).body.error, 'invalid_ids')
+    assert.equal((await t.acct('/job/get-many', { ids: Array.from({ length: 200 }, (_, i) => `j${i}`) })).status, 200)
+  } finally { t.restore() }
+})

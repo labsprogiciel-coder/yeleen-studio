@@ -16,3 +16,9 @@ export const VOICES = [
   { id: 'Brian', label: 'Brian', gender: 'm', country: 'US', trait: 'Grave, profond' },
 ]
 export const findVoice = (id) => VOICES.find((v) => v.id === id) ?? VOICES[0]
+
+/**
+ * Narrateur par défaut d'une vidéo faceless « Images + voix off » (moteur `stills`) : Brian, grave et profond, le plus proche de la
+ * « voix grave de conteur » des clips animés. Utilisé quand `narrator.voiceId` de la production est vide.
+ */
+export const FACELESS_VOICE_DEFAULT = 'Brian'

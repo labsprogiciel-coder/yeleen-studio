@@ -1,5 +1,5 @@
 import { FalError, falClient } from './fal.js'
-import { outputsOf } from './inputs.js'
+import { noOutputFailure, outputsOf } from './inputs.js'
 import { runwareClient } from './runware.js'
 import { higgsfieldClient } from './higgsfield.js'
 import { storeOutputs } from './storage.js'
@@ -112,7 +112,7 @@ export async function advanceJob({ env, acct, accountId, origin, job }) {
     return { job: next, queuePosition: st.queuePosition ?? 0, logs: (st.logs ?? []).slice(-3) }
   }
   const found = outputsOf(job.kind, st.result)
-  if (!found.length) return fail('provider')
+  if (!found.length) return fail(noOutputFailure(job.kind, st.result)) // image refusée par Nano Banana : `moderation`
   // Copie dans R2 : un seul suivi à la fois s'en charge ; les autres voient « enregistrement » et réessaient.
   if (job.storingAt && Date.now() - job.storingAt < STORING) return { job: { ...job, status: 'IN_PROGRESS' }, logs: ['Enregistrement du résultat'] }
   // La prise est vérifiée par le Durable Object (jeton `storingBy`) : un autre suivi parti de la même copie est refusé et ne copie rien.

@@ -18,29 +18,43 @@
  */
 import {
   EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_SECONDS, MERGE_TOOL, allowedSeconds, defaultResolution, episodeModelView,
-  episodePlan, episodeSeconds, findEpisodeModel, mergeCost, promptLimit, splitSecs,
+  episodePlan, episodeSeconds, findEpisodeModel, mergeCost, promptLimit, scriptMax, splitSecs,
 } from '@studio/catalog/episodes'
+import {
+  FACELESS_STYLE_TEXT, STILLS_CHARS_PER_SEC, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_NARRATION_MAX, STILLS_NARRATION_TARGET, STILLS_PART_SECS,
+  STILLS_SECONDS, STILLS_STYLE_TEXT, isStills,
+} from '@studio/catalog/stills'
 import { REQUEST_KEY, createJob, draftOf, prepareJob, providerReady, settled, submitJob } from './createJob.js'
 import { SUBMIT_DEADLINE, advanceJob, isActive } from './jobs.js'
 import { isBlocked } from './moderation.js'
 import { getProduction } from './productions.js'
 import { storeOutputs } from './storage.js'
+import { advanceStills, generateStills, stillsDone, stillsModels, stillsQuotesFor, stillsRunState, stillsViewOf } from './stills.js'
 
 export const SCRIPT_MAX = EPISODE_LIMITS.script
 export const SCRIPT_TIMEOUT = 90_000 // ms : un script de 6 000 caractères dépasse les 30 s d'un appel direct
+// ms : script « Images + voix off » de 8 ou 10 min (jusqu'à 12 000 caractères) ; PROVISOIRE, à mesurer. Trop court : deux appels
+// parallèles coupés sur le déroulé.
+export const SCRIPT_TIMEOUT_STILLS = 150_000
 export const ACTIVE = ['busy', 'assembling'] // une exécution en cours : pas de seconde exécution, pas de suppression de la production
 const POLL_EVERY = 60_000 // la lecture ne relit les générations chez le fournisseur qu'au plus une fois par minute (webhook et réveil font le reste)
-const LOST_AFTER = SUBMIT_DEADLINE + 60_000 // tentative écrite dans D1 mais jamais réservée (Worker arrêté entre les deux) : perdue, sans débit
+export const LOST_AFTER = SUBMIT_DEADLINE + 60_000 // tentative écrite dans D1 mais jamais réservée (Worker arrêté entre les deux) : perdue, sans débit
 // Vidéo finale terminée chez le fournisseur mais jamais copiée dans R2 (fichier trop gros pour la mémoire, adresse expirée) : passé ce
 // délai, l'épisode échoue (`store_failed`) au lieu de rester « en assemblage » ; la relance ne refait que la dernière génération.
 export const STORE_GIVE_UP = 24 * 3_600_000
 const round = (n) => Math.round(n * 10) / 10
 const num = (v, fallback) => (Number(v) > 0 ? Number(v) : fallback)
 
-/** Plafonds réglables : MAX_EPISODE_COST (devis d'un épisode, cauris), MAX_EPISODE_PARTS (clips d'épisode actifs par compte), MAX_JOB_COST (un clip). */
-export const episodeLimits = (env) => ({ cost: num(env.MAX_EPISODE_COST, EPISODE_LIMITS.cost), parts: num(env.MAX_EPISODE_PARTS, EPISODE_LIMITS.parts), job: num(env.MAX_JOB_COST, 600), script: SCRIPT_MAX })
+/**
+ * Plafonds réglables : MAX_EPISODE_COST (devis d'un épisode, cauris), MAX_EPISODE_PARTS (clips d'épisode actifs par compte), MAX_JOB_COST
+ * (un clip), MAX_EPISODE_SLOTS (générations d'épisode actives par compte pour une vidéo « Images + voix off », 80 par défaut).
+ */
+export const episodeLimits = (env) => ({
+  cost: num(env.MAX_EPISODE_COST, EPISODE_LIMITS.cost), parts: num(env.MAX_EPISODE_PARTS, EPISODE_LIMITS.parts), job: num(env.MAX_JOB_COST, 600), script: SCRIPT_MAX,
+  stills: num(env.MAX_EPISODE_SLOTS, EPISODE_LIMITS.stills),
+})
 export const generable = (kind) => Object.hasOwn(EPISODE_SECONDS, kind)
-const out = (status, body) => ({ status, body })
+export const out = (status, body) => ({ status, body })
 
 /* Script ------------------------------------------------------------------------------------------------------------------- */
 
@@ -111,17 +125,11 @@ const STUDIOS = {
   tv: 'un plateau TV : fond LED, bureau en arc, deux caméras',
 }
 /** Une ligne : caractères de contrôle et invisibles retirés, espaces resserrés, sans « @ » (aucune référence citée). */
-const one = (v) => (typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').replace(/@/g, ' ').replace(/\s+/g, ' ').trim() : '')
+export const one = (v) => (typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').replace(/@/g, ' ').replace(/\s+/g, ' ').trim() : '')
 /** Un texte sur plusieurs lignes : mêmes règles, retours à la ligne gardés. */
 const body = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/[^\P{C}\n]/gu, ' ').replace(/@/g, ' ').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 // Série faceless (identifiants de FACELESS_STYLES et FACELESS_MUSIC, libellés de FACELESS.styles et FACELESS.music dans examples.js).
-const FACELESS_STYLE_TEXT = {
-  peinture: 'peinture historique animée : tableaux qui prennent vie, lumière dorée, grain de toile',
-  gravure: 'gravure ancienne animée : encre et papier jauni, traits fins',
-  cinema: 'images de cinéma réalistes : paysages, désert, foules vues de loin, objets en gros plan',
-  anim2d: 'animation 2D : aplats de couleurs, personnages vus de dos ou en silhouette',
-  papier: 'papier découpé : collages en couches, motifs bogolan',
-}
+// Styles visuels : FACELESS_STYLE_TEXT (clips animés) et STILLS_STYLE_TEXT (images fixes), dans @studio/catalog/stills.
 const FACELESS_MUSIC_TEXT = {
   kora: 'kora et percussions, calme, plus épique sur les moments forts',
   orchestre: 'orchestre épique, cordes et tambours, comme au cinéma',
@@ -213,13 +221,34 @@ Règles :
 - Réponds uniquement par un objet JSON, sans texte autour :
 {"refus": "", "parties": ["…", "…"]}`
 
+// Vidéo faceless « Images + voix off » (moteur `stills`) : des images fixes et une voix ElevenLabs qui lit le texte du narrateur tel
+// quel. Une partie dure environ une minute de voix ; sa narration est plafonnée à STILLS_NARRATION_MAX caractères au lancement
+// (`part_too_long`) : la voix tient dans un seul bloc facturé et l'assemblage dans sa durée maximale.
+export const SYSTEM_FACELESS_STILLS_SCRIPT = `Tu écris le script d'une vidéo YouTube « faceless » : un documentaire raconté par une voix off, sans aucun visage à l'écran, pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Burkina Faso). Des images fixes générées par l'IA illustrent la voix off ; une voix ElevenLabs lit le texte du narrateur, tel quel.
+Règles :
+- Français clair et vivant, ton de conteur : des phrases courtes, faciles à dire à voix haute.
+- Chaque partie dure environ une minute de voix. Pour chaque partie : ${STILLS_IMAGES_PER_PART} blocs. Chaque bloc commence par une ligne d'images entre parenthèses, dix mots au plus (ce qu'on voit : lieux, objets, cartes, foules de loin, personnages de dos ou en silhouette, jamais un visage), puis 1 à 3 phrases de voix off, une par ligne, au format « Narrateur : texte ».
+- Exactement le nombre de parties demandé. Environ ${STILLS_NARRATION_TARGET} caractères de narration par partie (le texte après « Narrateur : »), jamais plus de ${STILLS_NARRATION_MAX} : une partie plus longue est refusée. Chaque partie reprend là où la précédente s'arrête.
+- Pas de crochets dans le texte, pas d'indication de jeu ni de didascalie : seulement les lignes d'images et le texte du narrateur.
+- Suis le sujet de la vidéo et le déroulé de la série : une accroche forte dès la première phrase ; la fin annonce la vidéo suivante.
+- Personnages historiques et faits établis : oui, racontés avec prudence ; pas de chiffre ni de date dont tu n'es pas sûr (« on raconte que » pour la légende). Pas de personne vivante nommée ; rien de diffamatoire, rien de sexuel, pas de violence détaillée ou gratuite.
+- Pas d'emoji, pas de hashtag, pas de mot commençant par @.
+- Si la demande vise une personne vivante, est sexuelle, haineuse ou violente, n'écris rien et donne la raison en une phrase dans "refus".
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"refus": "", "parties": ["…", "…"]}`
+
 // Caractères demandés par seconde de vidéo : parlés pour le podcast et la série ; pour la vidéo faceless, tout compris (ligne d'images
 // et « Narrateur : » de chaque phrase), car c'est là que le script déborde : 8 min (480 s) → 4 800 caractères, plus les marqueurs
 // « [Partie k] » (11 à 16 parties), sous SCRIPT_MAX avec une marge pour le dépassement du modèle de texte (voir aussi fitParts).
+// « Images + voix off » (moteur `stills`) : STILLS_CHARS_PER_SEC (20) tout compris, dont environ STILLS_NARRATION_TARGET de narration
+// par partie d'une minute ; 10 min → 12 000 caractères, sous scriptMax('faceless') (15 000).
 const CHARS_PER_SEC = { podcast: 13, drama: 11, faceless: 10 }
-/** Longueur demandée pour une partie de `secs` secondes (« environ N caractères »). */
-export const scriptChars = (kind, secs) => secs * (CHARS_PER_SEC[kind] ?? CHARS_PER_SEC.drama)
+/** Longueur demandée pour une partie de `secs` secondes (« environ N caractères ») ; `engine` : 'stills' pour « Images + voix off ». */
+export const scriptChars = (kind, secs, engine = 'clips') => secs * (kind === 'faceless' && engine === STILLS_ENGINE.id ? STILLS_CHARS_PER_SEC : CHARS_PER_SEC[kind] ?? CHARS_PER_SEC.drama)
 const SCRIPT_SYSTEMS = { podcast: SYSTEM_PODCAST_SCRIPT, drama: SYSTEM_DRAMA_SCRIPT, faceless: SYSTEM_FACELESS_SCRIPT }
+/** Jetons de sortie pour écrire un script : 4 000 (6 000 caractères au plus) ; « Images + voix off », jusqu'à 12 000 caractères en JSON. */
+const SCRIPT_TOKENS = 4000
+export const SCRIPT_TOKENS_STILLS = 12000
 // Déroulé « titre (durée) » joint par « ; » (lignes sans titre omises).
 const outlineOf = (outline) => outline.map((o) => ({ t: one(o.title), du: one(o.duration) })).filter((o) => o.t).map((o) => (o.du ? `${o.t} (${o.du})` : o.t))
 
@@ -231,14 +260,19 @@ export function scriptScreened({ kind, title, data: d }, ep) {
   return [...common, ...d.cast.flatMap((c) => [c.name, c.role]), ...d.sets.flatMap((s) => [s.name, s.desc])]
 }
 
-/** Entrée du point d'accès fal (openrouter/router) pour écrire le script d'un épisode en `parts` parties (durées en secondes). */
-export function scriptInput(production, ep, epNumber, parts, model) {
+/**
+ * Entrée du point d'accès fal (openrouter/router) pour écrire le script d'un épisode en `parts` parties (durées en secondes).
+ * `engine` : 'stills' (vidéo faceless « Images + voix off ») a son propre prompt, ses longueurs et plus de jetons de sortie.
+ */
+export function scriptInput(production, ep, epNumber, parts, model, { engine = 'clips' } = {}) {
   const d = production.data
   const kind = production.kind
+  const stills = kind === 'faceless' && engine === STILLS_ENGINE.id
   const name = one(production.title) || 'sans nom pour l’instant'
   const total = parts.reduce((a, b) => a + b, 0)
   const all = kind === 'faceless' ? ' en tout' : ''
-  const lengths = parts.map((s, i) => `partie ${i + 1} : ${s} s, environ ${scriptChars(kind, s)} caractères${all}`)
+  const narration = stills ? `, dont environ ${STILLS_NARRATION_TARGET} de narration (${STILLS_NARRATION_MAX} au plus)` : ''
+  const lengths = parts.map((s, i) => `partie ${i + 1} : ${s} s, environ ${scriptChars(kind, s, engine)} caractères${all}${narration}`)
   const lines = [
     `${kind === 'podcast' ? 'Émission' : 'Série'} : ${name}.`,
     `${kind === 'faceless' ? 'Vidéo' : 'Épisode'} ${epNumber} : « ${one(ep.title)} ». ${one(ep.summary)}`,
@@ -247,7 +281,8 @@ export function scriptInput(production, ep, epNumber, parts, model) {
   if (kind === 'faceless') {
     const outline = outlineOf(d.outline)
     lines.push(`Voix off : ${narrator(d.narrator) ?? 'une voix de conteur'}.`)
-    lines.push(`Style visuel : ${FACELESS_STYLE_TEXT[d.style] ?? FACELESS_STYLE_TEXT.peinture}.`)
+    const styles = stills ? STILLS_STYLE_TEXT : FACELESS_STYLE_TEXT
+    lines.push(`Style visuel${stills ? ' des images fixes' : ''} : ${styles[d.style] ?? styles.peinture}.`)
     lines.push(`Déroulé de la série : ${outline.length ? outline.join(' ; ') : 'libre'}.`)
     lines.push(`Concept :\n${body(d.concept)}`)
   } else if (kind === 'podcast') {
@@ -265,7 +300,8 @@ export function scriptInput(production, ep, epNumber, parts, model) {
     lines.push(`Pitch :\n${body(d.concept)}`)
   }
   lines.push(`Écris les ${parts.length} partie${parts.length > 1 ? 's' : ''} de ${kind === 'faceless' ? 'la vidéo' : 'l\'épisode'}.`)
-  return { model, system_prompt: SCRIPT_SYSTEMS[kind] ?? SYSTEM_DRAMA_SCRIPT, prompt: lines.join('\n'), temperature: 0.8, max_tokens: 4000 }
+  const system = stills ? SYSTEM_FACELESS_STILLS_SCRIPT : SCRIPT_SYSTEMS[kind] ?? SYSTEM_DRAMA_SCRIPT
+  return { model, system_prompt: system, prompt: lines.join('\n'), temperature: 0.8, max_tokens: stills ? SCRIPT_TOKENS_STILLS : SCRIPT_TOKENS }
 }
 
 /** Coupé à `max` points de code, à une fin de ligne si possible. */
@@ -290,17 +326,17 @@ function fitParts(parts, max) {
   const lens = parts.map((p) => [...p].length)
   const total = lens.reduce((a, b) => a + b, 0)
   if (fixed + total <= max) return parts
-  const room = Math.max(n, max - fixed) // n ≤ 16 et SCRIPT_MAX = 6 000 : toujours max - fixed en pratique
+  const room = Math.max(n, max - fixed) // n ≤ 16 et max ≥ 6 000 : toujours max - fixed en pratique
   return parts.map((p, i) => cutLines(p, 1 + Math.floor(((lens[i] - 1) * (room - n)) / Math.max(1, total - n))))
 }
 
 /**
  * Script tiré de la réponse : l'objet JSON (même entouré de texte), {"refus", "parties"}. Rend { refused: raison } si le modèle
  * refuse ; { script } sinon, avec un marqueur « [Partie k] » devant chaque partie quand il y en a exactement `n` (chaque partie
- * raccourcie au besoin pour que tous les marqueurs tiennent), sans « @ » ni caractère de contrôle, SCRIPT_MAX caractères au plus ;
- * null si la réponse est coupée, illisible ou vide.
+ * raccourcie au besoin pour que tous les marqueurs tiennent), sans « @ » ni caractère de contrôle, `max` caractères au plus
+ * (scriptMax du `kind` de la production ; SCRIPT_MAX par défaut) ; null si la réponse est coupée, illisible ou vide.
  */
-export function parseScript(output, { n, partial = false } = {}) {
+export function parseScript(output, { n, partial = false, max = SCRIPT_MAX } = {}) {
   if (partial) return null
   const raw = String(output ?? '')
   const start = raw.indexOf('{')
@@ -313,8 +349,8 @@ export function parseScript(output, { n, partial = false } = {}) {
   if (refus) return { refused: [...refus].slice(0, 200).join('') }
   const parts = (Array.isArray(data.parties) ? data.parties : []).filter((p) => typeof p === 'string').map(body).filter(Boolean)
   if (!parts.length) return null
-  const script = parts.length === n ? fitParts(parts, SCRIPT_MAX).map((p, i) => `[Partie ${i + 1}]\n${p}`).join('\n\n') : parts.join('\n\n')
-  return { script: cutLines(script, SCRIPT_MAX) }
+  const script = parts.length === n ? fitParts(parts, max).map((p, i) => `[Partie ${i + 1}]\n${p}`).join('\n\n') : parts.join('\n\n')
+  return { script: cutLines(script, max) }
 }
 
 /* D1 ------------------------------------------------------------------------------------------------------------------------ */
@@ -331,15 +367,17 @@ export async function saveScript(db, uid, productionId, epId, script, now = Date
     ON CONFLICT (production_id, ep_id) DO UPDATE SET script = excluded.script, script_at = excluded.script_at, updated_at = excluded.updated_at
     WHERE episodes.user_id = excluded.user_id RETURNING *`).bind(productionId, epId, uid, script, now).first()
 }
-const partsOf = async (db, row) => (await db.prepare('SELECT * FROM episode_parts WHERE production_id = ?1 AND ep_id = ?2 AND run_id = ?3 AND user_id = ?4 ORDER BY slot, attempt')
+export const partsOf = async (db, row) => (await db.prepare('SELECT * FROM episode_parts WHERE production_id = ?1 AND ep_id = ?2 AND run_id = ?3 AND user_id = ?4 ORDER BY slot, attempt')
   .bind(row.production_id, row.ep_id, row.run_id, row.user_id).all()).results
-async function insertPart(db, row, p, now = Date.now()) {
-  const r = await db.prepare(`INSERT OR IGNORE INTO episode_parts (production_id, ep_id, run_id, slot, attempt, user_id, job_id, request_id, secs, cost, inputs, text_hash, created_at)
+/** Requête d'écriture d'une tentative (INSERT OR IGNORE), à lancer seule (insertPart) ou avec d'autres dans un `db.batch`. */
+export const partInsert = (db, row, p, now = Date.now()) => db.prepare(`INSERT OR IGNORE INTO episode_parts (production_id, ep_id, run_id, slot, attempt, user_id, job_id, request_id, secs, cost, inputs, text_hash, created_at)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)`)
-    .bind(row.production_id, row.ep_id, p.run, p.slot, p.attempt, row.user_id, p.jobId, row.request_id ?? null, p.secs ?? null, p.cost ?? 0, p.inputs ? JSON.stringify(p.inputs) : null, p.textHash ?? null, now).run()
+  .bind(row.production_id, row.ep_id, p.run, p.slot, p.attempt, row.user_id, p.jobId, row.request_id ?? null, p.secs ?? null, p.cost ?? 0, p.inputs ? JSON.stringify(p.inputs) : null, p.textHash ?? null, now)
+export async function insertPart(db, row, p, now = Date.now()) {
+  const r = await partInsert(db, row, p, now).run()
   return (r.meta?.changes ?? 0) > 0
 }
-const dropParts = (db, row, run, jobIds) => Promise.all(jobIds.map((id) => db.prepare('DELETE FROM episode_parts WHERE production_id = ?1 AND ep_id = ?2 AND run_id = ?3 AND job_id = ?4')
+export const dropParts = (db, row, run, jobIds) => Promise.all(jobIds.map((id) => db.prepare('DELETE FROM episode_parts WHERE production_id = ?1 AND ep_id = ?2 AND run_id = ?3 AND job_id = ?4')
   .bind(row.production_id, row.ep_id, run, id).run()))
 
 const RUN_FIELDS = ['run_id', 'request_id', 'status', 'model', 'resolution', 'ratio', 'seconds', 'source_hash', 'failure', 'failed_part', 'polled_at', 'video_job_id', 'video_key', 'video_url', 'cost']
@@ -350,7 +388,7 @@ const RUN_FIELDS = ['run_id', 'request_id', 'status', 'model', 'resolution', 'ra
  * en entier) quitte la vue de l'épisode : elle reste dans Créations. Rend la ligne écrite, ou null si une autre demande est passée
  * entre-temps ou si la production a été supprimée.
  */
-async function startRun(db, prev, next, now = Date.now()) {
+export async function startRun(db, prev, next, now = Date.now()) {
   return db.prepare(`UPDATE episodes SET run_id = ?4, request_id = ?5, status = 'busy', model = ?6, resolution = ?7, ratio = ?8, seconds = ?9, source_hash = ?10,
       failure = NULL, failed_part = NULL, video_job_id = NULL, video_key = NULL, video_url = NULL, cost = 0, polled_at = ?11, updated_at = ?11
     WHERE production_id = ?1 AND ep_id = ?2 AND user_id = ?3 AND status = ?12 AND run_id IS ?13 AND request_id IS ?14
@@ -362,13 +400,13 @@ async function startRun(db, prev, next, now = Date.now()) {
  * Lancement refusé avant tout débit (solde, places, compte bloqué) : la ligne redevient ce qu'elle était (vidéo précédente comprise),
  * sauf si une autre demande l'a prise.
  */
-async function restoreRun(db, prev, run, request, now = Date.now()) {
+export async function restoreRun(db, prev, run, request, now = Date.now()) {
   const sets = RUN_FIELDS.map((f, i) => `${f} = ?${i + 6}`).join(', ')
   await db.prepare(`UPDATE episodes SET ${sets}, updated_at = ?${RUN_FIELDS.length + 6} WHERE production_id = ?1 AND ep_id = ?2 AND user_id = ?3 AND run_id = ?4 AND request_id = ?5`)
     .bind(prev.production_id, prev.ep_id, prev.user_id, run, request, ...RUN_FIELDS.map((f) => prev[f] ?? (f === 'cost' ? 0 : null)), now).run()
 }
 /** Change l'état d'une exécution en cours, seulement si c'est encore la même (exécution et demande) ; rend la ligne ou null. */
-async function settle(db, row, fields, now = Date.now()) {
+export async function settle(db, row, fields, now = Date.now()) {
   const keys = Object.keys(fields)
   const sets = keys.map((k, i) => `${k} = ?${i + 6}`).join(', ')
   return db.prepare(`UPDATE episodes SET ${sets}, updated_at = ?${keys.length + 6}
@@ -389,7 +427,7 @@ export const runningIn = async (db, uid, productionId) => Boolean(await db.prepa
 /** Clé de la réservation de la fusion `slot` pour une demande (lancement ou reprise) d'une exécution. */
 export const holdKey = (run, slot, request) => `ephold.${run}.${slot}.${request}`
 /** Épisode auquel une réservation appartient, gardé avec elle par le Durable Object (`/job/reserve-many`). */
-const holdEpisode = (row) => `${row.production_id}/${row.ep_id}`
+export const holdEpisode = (row) => `${row.production_id}/${row.ep_id}`
 /**
  * Rend les fusions réservées et jamais lancées d'une demande arrêtée (échec, vidéo prête, production supprimée), et celles de toutes
  * les autres demandes de l'épisode qui en détiennent encore (une libération précédente en échec, une demande remplacée) : le Durable
@@ -398,7 +436,7 @@ const holdEpisode = (row) => `${row.production_id}/${row.ep_id}`
  * n'est perdu : un second essai immédiat, puis la prochaine lecture (épisode en échec, ou prêt depuis moins de HOLD_REPLAY_MS),
  * relance, fin d'exécution ou suppression la refait).
  */
-async function releaseHolds(ctx, row, { all = false } = {}) {
+export async function releaseHolds(ctx, row, { all = false } = {}) {
   if (!row?.run_id || !row.request_id) return
   const body = { run: row.run_id, request: row.request_id, episode: holdEpisode(row), ...(all ? { all: true } : {}) }
   for (let attempt = 1; attempt <= 2; attempt++) { // un second essai tout de suite : une panne passagère du Durable Object
@@ -441,10 +479,10 @@ export const textHash = (text) => digest(String(text ?? ''))
 
 /* État d'une exécution ------------------------------------------------------------------------------------------------------ */
 
-const readJob = (ctx, id) => ctx.read(`/job/get?id=${encodeURIComponent(id)}`)
-const output = (job) => job?.outputs?.[0] ?? null
+export const readJob = (ctx, id) => ctx.read(`/job/get?id=${encodeURIComponent(id)}`)
+export const output = (job) => job?.outputs?.[0] ?? null
 /** État d'une tentative d'après sa génération : todo (aucune), pending (réservation en cours), queued, running, done, failed, lost. */
-function stateOf(row, job, now) {
+export function stateOf(row, job, now) {
   if (!row) return 'todo'
   if (!job) return now - row.created_at > LOST_AFTER ? 'lost' : 'pending'
   if (job.status === 'COMPLETED') return 'done'
@@ -452,17 +490,19 @@ function stateOf(row, job, now) {
   if (job.submitting) return 'pending'
   return job.status === 'IN_PROGRESS' ? 'running' : 'queued'
 }
-const failureOf = (job) => (job?.status === 'CANCELED' ? 'canceled' : job?.failure === 'timeout' ? 'provider' : job?.failure ?? null)
+export const failureOf = (job) => (job?.status === 'CANCELED' ? 'canceled' : job?.failure === 'timeout' ? 'provider' : job?.failure ?? null)
 const sameInputs = (row, inputs) => row.inputs === JSON.stringify(inputs)
 /** Fichier d'une sortie encore présent dans R2 ? (Sans clé : adresse du fournisseur, rien à vérifier ; sans bucket : rien à vérifier.) */
-const present = async (env, o) => !o?.key || !env.FILES?.head || Boolean(await env.FILES.head(o.key))
+export const present = async (env, o) => !o?.key || !env.FILES?.head || Boolean(await env.FILES.head(o.key))
 
 /**
  * Où en est l'exécution d'un épisode : chaque clip (dernière tentative) et chaque fusion (tentative faite pour les entrées actuelles),
  * avec leur génération lue dans le Durable Object, ce qui a été payé et remboursé. `poll` : les générations actives sont relues chez
  * le fournisseur (advanceJob) ; `files` : les sorties terminées sont cherchées dans R2 (`missing` si elles n'y sont plus).
+ * Exécution « Images + voix off » (`stills:<voix>`) : voir stillsRunState (`production` et `ep` servent à repérer les refus).
  */
-async function runState(ctx, db, row, { poll = false, files = false } = {}) {
+async function runState(ctx, db, row, { poll = false, files = false, production = null, ep = null } = {}) {
+  if (isStills(row.model)) return stillsRunState(ctx, db, row, { poll, files: files ? 'view' : null, production, ep })
   const now = Date.now()
   const plan = episodePlan({ modelId: row.model, resolution: row.resolution, seconds: row.seconds })
   const rows = await partsOf(db, row)
@@ -546,8 +586,11 @@ function leftToDo(st) {
   return { clips: [...redo], merges: mergeSlots.length, mergeSlots, inflight: inflight.length, holdSlots, cost }
 }
 
-/** Ce que l'API rend d'un épisode (voir le README). `st` : l'état de l'exécution, quand il a été lu. */
-function viewOf(row, { st = null, ep = null, hash = null } = {}) {
+/**
+ * Ce que l'API rend d'un épisode (voir le README). `st` : l'état de l'exécution, quand il a été lu. `extra` : vidéo « Images + voix
+ * off » prête (images remplacées, voir stillsDone).
+ */
+function viewOf(row, { st = null, ep = null, hash = null, extra = null } = {}) {
   const run = row.run_id ? { id: row.run_id, model: row.model, resolution: row.resolution, ratio: row.ratio, seconds: row.seconds } : null
   const v = {
     id: row.ep_id, status: row.status, script: row.script ?? '', scriptAt: row.script_at ?? null, run, requestId: row.request_id ?? null,
@@ -555,6 +598,7 @@ function viewOf(row, { st = null, ep = null, hash = null } = {}) {
     failure: row.failure ?? null, failedPart: row.failed_part ?? null, cost: row.cost ?? 0,
     stale: Boolean(row.source_hash && (!ep || (hash && hash !== row.source_hash))), updatedAt: row.updated_at,
   }
+  if (isStills(row.model)) return stillsViewOf(v, row, st, extra)
   if (st) {
     const item = (x) => ({ index: x.index, status: x.status, jobId: x.job?.id ?? x.row?.job_id ?? null, failure: x.status === 'failed' ? failureOf(x.job) : null, ...(x.secs ? { secs: x.secs } : {}) })
     v.parts = st.clips.map(item)
@@ -571,8 +615,8 @@ function viewOf(row, { st = null, ep = null, hash = null } = {}) {
 
 /* Avancement ---------------------------------------------------------------------------------------------------------------- */
 
-const epNumber = (production, epId) => production.data.season.findIndex((e) => e.id === epId) + 1
-const label = (production, row) => `${one(production?.title) || 'Sans titre'} · Épisode ${production ? epNumber(production, row.ep_id) : row.ep_id}`
+export const epNumber = (production, epId) => production.data.season.findIndex((e) => e.id === epId) + 1
+export const label = (production, row) => `${one(production?.title) || 'Sans titre'} · Épisode ${production ? epNumber(production, row.ep_id) : row.ep_id}`
 
 /**
  * Fait avancer une exécution en cours, sans jamais rien faire deux fois (rejouable par le webhook, la lecture, plusieurs à la fois) :
@@ -583,13 +627,9 @@ const label = (production, row) => `${one(production?.title) || 'Sans titre'} ·
  */
 export async function advanceEpisode(ctx, db, row, { poll = false, production = null, own = false } = {}) {
   if (!row || !ACTIVE.includes(row.status)) return row
+  if (isStills(row.model)) return advanceStills(ctx, db, row, { poll, production, own })
   const st = await runState(ctx, db, row, { poll, files: true })
-  const stop = async (fields) => {
-    const done = await settle(db, row, fields)
-    if (done) await releaseHolds(ctx, done) // seulement par le passage qui a arrêté l'exécution (les autres trouvent la ligne changée)
-    return done ?? row
-  }
-  const fail = (failure, part = null) => stop({ status: 'failed', failure, failed_part: part })
+  const { stop, fail } = stopper(ctx, db, row)
   if (!st.plan.ok) return fail('unavailable')
   // Juste après le lancement ou la reprise (`busy`, moins de LOST_AFTER), la demande qui l'a fait écrit encore ses tentatives : un clip
   // sans tentative, ou dont la dernière (échouée, perdue, absente de R2) date d'une demande précédente, attend la sienne. Sans cela,
@@ -646,7 +686,28 @@ export async function advanceEpisode(ctx, db, row, { poll = false, production = 
     return row
   }
   // Tout est terminé : la dernière génération est la vidéo de l'épisode, une fois copiée dans R2.
-  const final = st.final
+  return finishRun(ctx, row, st.final, st.paid, { poll, stop, fail })
+}
+
+/**
+ * Arrêt d'une exécution en cours (`stop` : état écrit si c'est encore la même exécution et la même demande, puis réservations jamais
+ * prises rendues ; `fail` : en échec). Partagé par les deux moteurs.
+ */
+export function stopper(ctx, db, row) {
+  const stop = async (fields) => {
+    const done = await settle(db, row, fields)
+    if (done) await releaseHolds(ctx, done) // seulement par le passage qui a arrêté l'exécution (les autres trouvent la ligne changée)
+    return done ?? row
+  }
+  return { stop, fail: (failure, part = null) => stop({ status: 'failed', failure, failed_part: part }) }
+}
+
+/**
+ * Dernière génération terminée (`final` : { job, row, index?, secs? }, la dernière fusion ou l'assemblage) : l'épisode est `ready`
+ * une fois sa vidéo copiée dans R2 (copie retentée par la lecture, au plus une fois par minute ; abandon après STORE_GIVE_UP).
+ * `paid` : ce que l'exécution a coûté. Partagé par les deux moteurs.
+ */
+export async function finishRun(ctx, row, final, paid, { poll, stop, fail }) {
   let o = output(final.job)
   if (o && !o.stored && poll && ctx.env.FILES) {
     // Copie dans R2 échouée à la fin de la génération (fichier trop gros pour la mémoire, panne) : nouvel essai, au plus une fois par minute.
@@ -662,7 +723,7 @@ export async function advanceEpisode(ctx, db, row, { poll = false, production = 
     if (Date.now() - since > STORE_GIVE_UP) return fail('store_failed', final.secs ? final.index : null)
     return row
   }
-  return stop({ status: 'ready', video_job_id: final.job.id, video_key: o.key, video_url: o.url, cost: st.paid, failure: null, failed_part: null })
+  return stop({ status: 'ready', video_job_id: final.job.id, video_key: o.key, video_url: o.url, cost: paid, failure: null, failed_part: null })
 }
 
 /** Webhook de fal : une génération d'épisode vient de se terminer ; l'épisode avance (fusion suivante, vidéo prête, échec). */
@@ -699,6 +760,8 @@ export async function listEpisodesView(ctx, db, production) {
   const episodes = []
   for (let row of rows) {
     let st = null
+    let extra = null
+    const ep = season.get(row.ep_id) ?? null
     if (ACTIVE.includes(row.status)) {
       const poll = await claimPoll(db, row)
       row = await advanceEpisode(ctx, db, row, { poll, production })
@@ -706,19 +769,24 @@ export async function listEpisodesView(ctx, db, production) {
     // Exécution arrêtée (en échec, ou prête dans les HOLD_REPLAY_MS qui suivent) : ses fusions réservées sont rendues — déjà fait à
     // l'arrêt, rejoué ici si cet appel avait échoué ; sans effet la seconde fois.
     if (row.run_id && (row.status === 'failed' || (row.status === 'ready' && Date.now() - row.updated_at < HOLD_REPLAY_MS))) await releaseHolds(ctx, row)
-    if (ACTIVE.includes(row.status) || row.status === 'failed') st = row.run_id ? await runState(ctx, db, row, { files: row.status === 'failed' }) : null
-    const ep = season.get(row.ep_id) ?? null
-    episodes.push(viewOf(row, { st, ep, hash: ep ? await sourceHash(ep) : null }))
+    if (ACTIVE.includes(row.status) || row.status === 'failed') st = row.run_id ? await runState(ctx, db, row, { files: row.status === 'failed', production, ep }) : null
+    else if (row.status === 'ready' && isStills(row.model)) extra = await stillsDone(db, row) // images remplacées (lecture D1 seule)
+    episodes.push(viewOf(row, { st, ep, hash: ep ? await sourceHash(ep) : null, extra }))
   }
-  const seconds = episodeSeconds(production.kind, production.data)
+  const kind = production.kind
+  const seconds = episodeSeconds(kind, production.data)
   const limits = episodeLimits(ctx.env)
+  const faceless = kind === 'faceless'
+  const clips = EPISODE_MODELS.map((m) => ({ ...episodeModelView(m), engine: 'clips', available: providerReady(ctx.env, m), defaultResolution: defaultResolution(kind, m) }))
+  // Vidéo faceless : « Images + voix off » (moteur `stills`, pseudo-modèle `stills`) d'abord et par défaut, puis les clips animés.
   return out(200, {
     episodes,
-    seconds, allowed: EPISODE_SECONDS[production.kind], durationAllowed: allowedSeconds(production.kind, seconds),
-    defaultModel: EPISODE_DEFAULT_MODEL,
-    models: EPISODE_MODELS.map((m) => ({ ...episodeModelView(m), available: providerReady(ctx.env, m), defaultResolution: defaultResolution(production.kind, m) })),
-    quotes: quotes(ctx.env, production.kind, seconds),
-    limits: { cost: limits.cost, parts: limits.parts, clip: limits.job, script: SCRIPT_MAX },
+    seconds, allowed: EPISODE_SECONDS[kind], durationAllowed: allowedSeconds(kind, seconds),
+    ...(faceless ? { allowedStills: STILLS_SECONDS, durationAllowedStills: allowedSeconds(kind, seconds, STILLS_ENGINE.id) } : {}),
+    defaultModel: faceless ? STILLS_ENGINE.id : EPISODE_DEFAULT_MODEL,
+    models: faceless ? [...stillsModels(ctx.env), ...clips] : clips,
+    quotes: { ...(faceless ? { [STILLS_ENGINE.id]: stillsQuotesFor(ctx.env, kind, seconds) } : {}), ...quotes(ctx.env, kind, seconds) },
+    limits: { cost: limits.cost, parts: limits.parts, clip: limits.job, script: scriptMax(kind), ...(faceless ? { stills: limits.stills } : {}) },
     storage: Boolean(ctx.env.FILES),
   })
 }
@@ -738,17 +806,25 @@ export async function putScript(ctx, db, production, epId, body) {
   if (error) return error
   if (typeof body?.script !== 'string') return out(400, { error: 'bad_request' })
   const script = cleanScript(body.script)
-  if (scriptLength(script) > SCRIPT_MAX) return out(400, { error: 'script_too_long', max: SCRIPT_MAX })
+  const max = scriptMax(production.kind) // 15 000 pour la vidéo faceless (« Images + voix off » de 10 min), 6 000 sinon
+  if (scriptLength(script) > max) return out(400, { error: 'script_too_long', max })
   const row = await saveScript(db, ctx.uid, production.id, epId, script)
   return out(200, { episode: viewOf(row, { ep, hash: await sourceHash(ep) }) })
 }
 
-/** Durées des clips pour lesquelles l'IA écrit (modèle demandé, ou celui par défaut) ; { error } si la durée n'est pas autorisée. */
+/**
+ * Durées des clips pour lesquelles l'IA écrit (modèle demandé, ou celui par défaut) et le moteur : { parts, engine } ; { error } si
+ * la durée n'est pas autorisée. Vidéo faceless « Images + voix off » (`stills`, seul ou `stills:<voix>`) : une partie par minute.
+ */
 export function scriptParts(production, modelId) {
   const seconds = episodeSeconds(production.kind, production.data)
+  if (production.kind === 'faceless' && isStills(modelId)) {
+    if (!allowedSeconds(production.kind, seconds, STILLS_ENGINE.id)) return { error: out(400, { error: 'duration_not_allowed', allowed: STILLS_SECONDS }) }
+    return { parts: Array.from({ length: seconds / STILLS_PART_SECS }, () => STILLS_PART_SECS), engine: STILLS_ENGINE.id }
+  }
   if (!allowedSeconds(production.kind, seconds)) return { error: out(400, { error: 'duration_not_allowed', allowed: EPISODE_SECONDS[production.kind] }) }
   const m = findEpisodeModel(modelId ?? EPISODE_DEFAULT_MODEL) ?? findEpisodeModel(EPISODE_DEFAULT_MODEL)
-  return { parts: splitSecs(seconds, m.caps.duration) }
+  return { parts: splitSecs(seconds, m.caps.duration), engine: 'clips' }
 }
 
 /** Le script écrit par l'IA, enregistré : la réponse de la route. */
@@ -776,6 +852,8 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // Même demande (double clic, nouvel essai après une coupure) : l'exécution qu'elle a lancée, sans rien relancer ni débiter.
   if (row?.request_id === requestId) return replay(row)
   if (row && ACTIVE.includes(row.status)) return out(409, { error: 'running', episode: await show(row) })
+  // Vidéo faceless « Images + voix off » : son propre moteur (stills.js), mêmes règles de demande, de reprise et de réservation.
+  if (production.kind === 'faceless' && isStills(body?.model)) return generateStills(ctx, db, production, ep, row, body, { requestId, hash, show, replay })
 
   const model = findEpisodeModel(body.model ?? EPISODE_DEFAULT_MODEL)
   if (!model) return out(400, { error: 'unknown_model' })

@@ -5,7 +5,7 @@ import { findTool, toolCost } from '../src/tools.js'
 import {
   EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_PROMPT_MAX, EPISODE_SECONDS, MERGE_MAX, MERGE_TOOL, allowedSeconds, clipCost,
   defaultResolution, episodeModelView, episodePlan, episodeQuotes, episodeSeconds, findEpisodeModel, isEpisodeModel, mergeCost, mergeStages,
-  promptLimit, splitSecs,
+  promptLimit, SCRIPT_MAX_BY_KIND, STILLS_SECONDS, scriptMax, splitSecs,
 } from '../src/episodes.js'
 
 const m = (id) => findModel(VIDEO_MODELS, id)
@@ -54,7 +54,26 @@ test('durée d’un épisode et durées autorisées par le serveur', () => {
   for (const s of [600, 900, 1200]) assert.equal(allowedSeconds('podcast', s), false, s) // 10 à 20 min : refusées
   assert.equal(allowedSeconds('drama', 75), false)
   assert.equal(allowedSeconds('constructor', 60), false)
-  assert.deepEqual(EPISODE_LIMITS, { cost: 2000, parts: 30, script: 6000 })
+  assert.deepEqual(EPISODE_LIMITS, { cost: 2000, parts: 30, script: 6000, stills: 80 })
+})
+
+test('moteur « Images + voix off » : durées jusqu’à 10 min pour la vidéo faceless seulement ; clips inchangés', () => {
+  assert.deepEqual(STILLS_SECONDS, [180, 300, 480, 600])
+  for (const s of STILLS_SECONDS) assert.ok(allowedSeconds('faceless', s, 'stills'), s)
+  assert.equal(allowedSeconds('faceless', 600), false) // clips : toujours 8 min au plus
+  assert.equal(allowedSeconds('faceless', 600, 'clips'), false)
+  assert.equal(allowedSeconds('faceless', 480, 'clips'), true)
+  assert.equal(allowedSeconds('faceless', 120, 'stills'), false)
+  assert.equal(allowedSeconds('faceless', 900, 'stills'), false)
+  for (const kind of ['podcast', 'drama']) assert.equal(allowedSeconds(kind, 180, 'stills'), false, kind) // faceless seulement
+  assert.equal(allowedSeconds('podcast', 300, undefined), true) // moteur absent : clips
+})
+
+test('longueur maximale du script par kind : 15 000 pour la vidéo faceless, 6 000 sinon', () => {
+  assert.deepEqual(SCRIPT_MAX_BY_KIND, { faceless: 15000 })
+  assert.equal(scriptMax('faceless'), 15000)
+  for (const kind of ['podcast', 'drama', 'constructor', undefined]) assert.equal(scriptMax(kind), EPISODE_LIMITS.script, String(kind))
+  assert.equal(scriptMax('hasOwnProperty'), EPISODE_LIMITS.script)
 })
 
 test('splitSecs : parts entières, égales à une seconde près, dans les bornes, somme exacte', () => {

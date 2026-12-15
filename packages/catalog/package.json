@@ -16,7 +16,8 @@
     "./styles": "./src/styles.js",
     "./template-slots": "./src/templateSlots.js",
     "./text": "./src/text.js",
-    "./episodes": "./src/episodes.js"
+    "./episodes": "./src/episodes.js",
+    "./stills": "./src/stills.js"
   },
   "scripts": {
     "test": "node --test"

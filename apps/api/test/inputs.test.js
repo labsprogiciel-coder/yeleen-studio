@@ -105,3 +105,35 @@ test('image : le style choisi s’ajoute après le texte, avant le style de la m
   const i = buildInput('image', nano, { prompt: 'un hippo', style: 'cinema', brandStyle: 'tons chauds', resolution: '1K', ratio: 'Auto' })
   assert.equal(i.prompt, `un hippo, ${styleText('cinema')}, tons chauds`)
 })
+
+test('Nano Banana 2 : graine (31 bits) et format du fichier transmis quand ils sont donnés, png par défaut', () => {
+  const nb2 = IMAGE_MODELS.find((m) => m.id === 'nano-banana-2')
+  const base = { prompt: 'une caravane dans le désert', count: 1, resolution: '1K', ratio: '16:9' }
+  assert.deepEqual(buildInput('image', nb2, { ...base, seed: 123456, outputFormat: 'jpeg' }),
+    { prompt: 'une caravane dans le désert', num_images: 1, aspect_ratio: '16:9', resolution: '1K', output_format: 'jpeg', seed: 123456 })
+  const plain = buildInput('image', nb2, base)
+  assert.equal(plain.output_format, 'png')
+  assert.equal('seed' in plain, false)
+  assert.equal(buildInput('image', nb2, { ...base, seed: 0xffffffff }).seed, 0x7fffffff) // bornée même si pricing.js ne l'a pas vue
+  assert.equal('seed' in buildInput('image', nb2, { ...base, seed: 1.5 }), false)
+})
+
+test('outil interne faceless-compose : la vidéo rendue en simple adresse (video_url) est lue, les autres outils ne changent pas', () => {
+  const r = { video_url: 'https://v3.fal.media/files/out.mp4', thumbnail_url: 'https://v3.fal.media/files/out.jpg' }
+  assert.deepEqual(outputsOf('tool', r), [{ url: 'https://v3.fal.media/files/out.mp4', contentType: 'video/mp4' }])
+  // Fichiers trouvés autrement : video_url ignorée ; adresse non https : rien.
+  const both = { video: { url: 'https://v3.fal.media/files/a.mp4', content_type: 'video/mp4' }, video_url: 'https://v3.fal.media/files/b.mp4' }
+  assert.deepEqual(outputsOf('tool', both).map((o) => o.url), ['https://v3.fal.media/files/a.mp4'])
+  assert.deepEqual(outputsOf('tool', { video_url: 'http://v3.fal.media/files/out.mp4' }), [])
+  assert.deepEqual(outputsOf('workflow', r), []) // seulement pour un outil
+})
+
+test('image refusée par Nano Banana (aucune image, une explication) : échec `moderation`, sinon `provider`', async () => {
+  const { noOutputFailure } = await import('../src/inputs.js')
+  assert.equal(noOutputFailure('image', { images: [], description: 'Je ne peux pas créer cette image.' }), 'moderation')
+  assert.equal(noOutputFailure('image', { images: [], description: '  ' }), 'provider')
+  assert.equal(noOutputFailure('image', { images: [] }), 'provider')
+  assert.equal(noOutputFailure('image', { description: 'x' }), 'provider')
+  assert.equal(noOutputFailure('audio', { images: [], description: 'x' }), 'provider')
+  assert.equal(noOutputFailure('tool', null), 'provider')
+})

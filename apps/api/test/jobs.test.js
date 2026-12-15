@@ -193,3 +193,19 @@ test('réveil du compte : une panne passagère de fal ne fait pas échouer la g�
     assert.equal((await (await t.req(`/jobs/${jobId}`)).json()).status, 'COMPLETED')
   } finally { t.restore() }
 })
+
+test('image refusée par Nano Banana (aucune image, une explication) : échec `moderation`, remboursé', async () => {
+  const phase = { v: 'queue' }
+  const base = falWith(phase)
+  const t = setup((url, init) => (phase.v === 'done' && !url.includes('/status') && !url.includes('/nano-banana-pro') ? { body: { images: [], description: 'Je ne peux pas générer cette image.' } } : base(url, init)))
+  try {
+    const start = (await (await t.req('/wallet')).json()).balance
+    const { jobId } = await (await t.req('/jobs', post(image))).json()
+    phase.v = 'done'
+    await t.wake()
+    const seen = await (await t.req(`/jobs/${jobId}`)).json()
+    assert.equal(seen.status, 'FAILED')
+    assert.equal(seen.failure, 'moderation')
+    assert.equal((await (await t.req('/wallet')).json()).balance, start)
+  } finally { t.restore() }
+})

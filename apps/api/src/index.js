@@ -7,6 +7,7 @@ import { legacyOpen } from './legacy.js'
 import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
 import { REFS_CHARS } from '@studio/catalog/text'
+import { scriptMax } from '@studio/catalog/episodes'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
 import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, cleanExisting, cleanOutput, enhanceInput, parseRefs, parseShots, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today } from './enhance.js'
@@ -24,7 +25,7 @@ import { emitMeta, markRegistration, metaConfig, metaConsent, metaContext, regis
 import { templateUploadApp } from './adminTemplates.js'
 import { createJob, jobView, refreshJob } from './createJob.js'
 import {
-  SCRIPT_TIMEOUT, episodeHook, episodeOf, generable, generateEpisode, listEpisodesView, parseScript, putScript, removeProduction, runningIn, savedScript, scriptInput,
+  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, listEpisodesView, parseScript, putScript, removeProduction, runningIn, savedScript, scriptInput,
   scriptParts, scriptScreened,
 } from './episodes.js'
 
@@ -438,7 +439,7 @@ app.get('/productions/:id/episodes', withDb(async (c, db) => {
   if (!generable(production.kind)) return c.json({ error: 'not_generable' }, 400)
   return reply(c, await listEpisodesView(jobCtx(c), db, production))
 }))
-// Le script d'un épisode, écrit ou modifié par l'utilisateur (vide : effacé) : gratuit, SCRIPT_MAX caractères au plus.
+// Le script d'un épisode, écrit ou modifié par l'utilisateur (vide : effacé) : gratuit, scriptMax(kind) caractères au plus.
 app.put('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db) => {
   const production = await ownProduction(c, db)
   if (!production) return c.json({ error: 'not_found' }, 404)
@@ -456,17 +457,18 @@ app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db
   if (error) return reply(c, error)
   if (!`${ep.title}${ep.summary}`.trim()) return c.json({ error: 'episode_empty' }, 400)
   const body = await c.req.json().catch(() => ({}))
-  const { parts, error: bad } = scriptParts(production, typeof body?.model === 'string' ? body.model : undefined)
+  const { parts, engine, error: bad } = scriptParts(production, typeof body?.model === 'string' ? body.model : undefined)
   if (bad) return reply(c, bad)
   if (isBlocked(scriptScreened(production, ep).join('\n'))) return c.json({ error: 'moderation' }, 422)
   const n = production.data.season.findIndex((e) => e.id === epId) + 1
-  const input = scriptInput(production, ep, n, parts, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
+  const input = scriptInput(production, ep, n, parts, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL, { engine })
   const r = await limitedValue(c, {
     name: 'script', label: 'script', max: Number(c.env.MAX_SCRIPT_PER_DAY ?? 30), failures: Number(c.env.MAX_SCRIPT_FAILURES_PER_DAY ?? 5),
     async ask() {
-      const res = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: SCRIPT_TIMEOUT })
+      // « Images + voix off » : un script plus long (blocs d’images et narration), donc plus de temps.
+      const res = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: engine === 'stills' ? SCRIPT_TIMEOUT_STILLS : SCRIPT_TIMEOUT })
       if (res.error) throw new Error(String(res.error))
-      return parseScript(res.output, { n: parts.length, partial: res.partial === true })
+      return parseScript(res.output, { n: parts.length, partial: res.partial === true, max: scriptMax(production.kind) })
     },
     refused: (out) => (out.refused ? { error: 'refused', status: 422, reason: out.refused } : null),
     said: (out) => out.script,
