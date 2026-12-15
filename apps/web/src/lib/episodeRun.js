@@ -708,7 +708,9 @@ export function scriptErrorText(err, { kind = 'drama' } = {}) {
   const w = episodeWords(kind)
   switch (code) {
     case 'episode_not_found': return `${w.This} n’est pas encore enregistré${w.e}. Attends un instant, puis réessaie.`
-    case 'episode_empty': return `Donne d’abord un titre ou un résumé à ${w.this} (« Modifier le titre et le résumé »).`
+    case 'episode_empty': return kind === 'faceless'
+      ? 'Cette vidéo n’a ni titre ni résumé. Réécris les vidéos dans l’onglet Chaîne, puis réessaie.'
+      : `Donne d’abord un titre ou un résumé à ${w.this} (« Modifier le titre et le résumé »).`
     case 'duration_not_allowed': return quoteErrorText('duration_not_allowed', { kind })
     case 'moderation': return kind === 'faceless'
       ? 'L’IA ne peut pas écrire ce script. Reformule le titre, le résumé, le concept, le déroulé ou la voix off, puis réessaie.'
