@@ -13,7 +13,7 @@ import {
   notWrittenText, quoteErrorText, staleText, unitOf, voicesNote,
   STILLS, allowedFor, assemblingLabel, engineOf, episodeDefaultModel, isStillsRun, launchModelId, modelDetail, narratorVoiceId, replacedText,
   resolutionLabel, runModelId, runVoice, scriptMax, scriptWritingText, SCRIPT_WRITING_TEXT, noApiText, readyCount, stillsRows,
-  nativeSound, runDuration, runModelName,
+  nativeSound, runDuration, runModelName, runSound,
 } from '../src/lib/episodeRun.js'
 
 const drama = (format = {}) => normalizeDrama({ format: { ratio: '9:16', episodes: 6, seconds: 60, ...format } })
@@ -248,7 +248,19 @@ test('lecteur, montage et exports : méta de la vidéo, options « bientôt », 
   assert.deepEqual(exports.map((x) => [x.meta, x.hint]), [['1280 × 720', undefined], ['9:16', SOON], ['MP3', SOON]])
   assert.deepEqual(realExports([{ id: 'tiktok', meta: '1080 × 1920' }], { resolution: '480p', ratio: '9:16' })[0].meta, '480 × 854')
   assert.equal(episodeTodoText('drama', ''), 'Épisode pas encore écrit : écris la suite de la saison dans la Bible, puis son script ici.')
-  assert.equal(episodeTodoText('podcast', 'Le mobile money'), 'Épisode pas encore écrit (idée : Le mobile money) : écris la suite de la saison dans l’onglet Émission, puis son script ici.')
+  // Podcast : en phrases comme la maquette ; la saison s'écrit en entier (pas de « suite »), le script ici.
+  assert.equal(episodeTodoText('podcast', 'Le mobile money'), 'Épisode pas encore écrit. Idée\u00a0: Le mobile money. Écris la saison dans l’onglet Émission, puis son script ici.')
+  assert.equal(episodeTodoText('podcast', 'Qui gagne ?'), 'Épisode pas encore écrit. Idée\u00a0: Qui gagne ? Écris la saison dans l’onglet Émission, puis son script ici.')
+  assert.equal(episodeTodoText('podcast'), 'Épisode pas encore écrit. Écris la saison dans l’onglet Émission, puis son script ici.')
+  // Podcast prêt, comme la maquette : durée réelle, état, voix des animateurs (seulement si donné : modèle au son natif).
+  const pod = { status: 'ready', video: { url: 'u' }, run: { ...run, seconds: 312 } }
+  assert.equal(stageMeta(pod, 'x', 'podcast', { voices: 2 }), '5\u00a0min\u00a012 · prêt · 2\u00a0voix')
+  assert.equal(stageMeta(pod, 'x', 'podcast'), '5\u00a0min\u00a012 · prêt')
+  assert.equal(stageMeta({ ...pod, stale: true }, 'x', 'podcast', { voices: 2 }), '5\u00a0min\u00a012 · ancienne version · 2\u00a0voix')
+  assert.equal(stageMeta({ ...pod, run: { ...run, seconds: undefined } }, 'x', 'podcast', { voices: 2 }), '720p · prêt · 2\u00a0voix') // ancienne génération sans durée
+  assert.equal(stageMeta(null, 'Pas encore écrit', 'podcast', { voices: 2 }), 'Pas encore écrit')
+  assert.equal(stageMeta({ status: 'failed' }, 'x', 'podcast', { voices: 2 }), 'Génération en échec')
+  assert.equal(stageMeta({ status: 'busy', parts: [{ index: 0, status: 'done' }, { index: 1, status: 'queued' }] }, 'x', 'podcast'), 'Génération · 1/2 clips')
 })
 
 test('messages d’un refus du lancement : chaque code, avec les bornes du corps, rien de facturé', () => {
@@ -433,7 +445,10 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.equal(episodeTodoText('faceless', 'le pèlerinage de 1324'), 'Vidéo pas encore écrite (idée\u00a0: le pèlerinage de 1324)\u00a0: écris les vidéos dans l’onglet Chaîne, puis son script ici.')
   assert.equal(episodeTodoText('faceless'), 'Vidéo pas encore écrite\u00a0: écris les vidéos dans l’onglet Chaîne, puis son script ici.')
   assert.equal(episodeTodoText('faceless', '', 6), 'Vidéo pas encore écrite\u00a0: réécris les vidéos dans l’onglet Chaîne (toute la série est réécrite), puis son script ici.')
-  assert.equal(episodeTodoText('podcast', '', 6), 'Épisode pas encore écrit\u00a0: écris la suite de la saison dans l’onglet Émission, puis son script ici.')
+  // Podcast écrit en partie (saison d'une autre longueur) : l'écriture refait toute la saison.
+  assert.equal(episodeTodoText('podcast', '', 6), 'Épisode pas encore écrit. Réécris la saison dans l’onglet Émission (toute la saison est réécrite), puis son script ici.')
+  assert.equal(notWrittenText('podcast'), 'Épisode pas encore écrit\u00a0: écris la saison, puis son script.')
+  assert.equal(notWrittenText('podcast', 6), 'Épisode pas encore écrit\u00a0: réécris la saison (toute la saison est réécrite), puis son script.')
   assert.equal(stageMeta(ready, 'x', 'faceless'), '720p · 8\u00a0min · prête')
   assert.equal(stageMeta(ready, 'x'), '720p · 8\u00a0min · prêt')
   assert.deepEqual(unitOf('faceless'), { noun: 'vidéo', feminine: true })
@@ -441,7 +456,7 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.equal(episodeWords('drama').where, 'la Bible')
   assert.equal(episodeWords('podcast').where, 'l’onglet Émission')
   assert.equal(episodeWords('faceless').step, 'Étape Vidéos')
-  for (const t of [staleText('faceless'), montageText('faceless'), notWrittenText('faceless'), voicesNote('faceless'), episodeTodoText('faceless', 'x')]) typo(t)
+  for (const t of [staleText('faceless'), montageText('faceless'), notWrittenText('faceless'), voicesNote('faceless'), episodeTodoText('faceless', 'x'), episodeTodoText('podcast', 'x', 6), notWrittenText('podcast', 6)]) typo(t)
 })
 
 test('exports : une image (`still`, la miniature YouTube) garde sa taille et passe « bientôt »', () => {
@@ -660,4 +675,7 @@ test('durée d’un épisode prêt (montage), modèle de la génération et son 
   assert.equal(nativeSound(HAPPY), true)
   assert.equal(nativeSound({ id: STILLS, engine: STILLS }), false)
   assert.deepEqual([nativeSound({ id: 'inconnu' }), nativeSound(null)], [false, false])
+  // Le même pour une génération faite : « 2 voix » du podcast seulement si son modèle a fait le son.
+  assert.equal(runSound(run), true)
+  assert.deepEqual([runSound({ model: 'stills:Brian' }), runSound({ model: 'inconnu' }), runSound({}), runSound(null)], [false, false, false, false])
 })

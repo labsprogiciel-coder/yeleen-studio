@@ -100,7 +100,8 @@ export const unitOf = (kind) => (kind === 'faceless' ? { noun: 'vidéo', feminin
 /**
  * Mots des textes du parcours selon le `kind`, accordés : « l’épisode » / « la vidéo » (`the`), « Cet épisode » / « Cette vidéo »
  * (`This`), « prêt » / « prête », « il » / « elle »… `where` : où s'écrit la suite (l’onglet Émission, la Bible, l’onglet Chaîne) ;
- * `step` : l'étape de la génération (note de l'action du montage).
+ * `suite` : ce qui s'y écrit (le podcast écrit toute la saison d'un coup, pas une suite) ; `step` : l'étape de la génération (note de
+ * l'action du montage).
  */
 export function episodeWords(kind) {
   if (kind === 'faceless') {
@@ -111,7 +112,8 @@ export function episodeWords(kind) {
   }
   return {
     the: 'l’épisode', The: 'L’épisode', this: 'cet épisode', This: 'Cet épisode', a: 'un épisode', all: 'tout l’épisode', noun: 'épisode', Cap: 'Épisode',
-    e: '', ready: 'prêt', written: 'écrit', he: 'il', suite: 'la suite de la saison', where: kind === 'podcast' ? 'l’onglet Émission' : 'la Bible', step: 'Étape Épisodes',
+    e: '', ready: 'prêt', written: 'écrit', he: 'il', suite: kind === 'podcast' ? 'la saison' : 'la suite de la saison', where: kind === 'podcast' ? 'l’onglet Émission' : 'la Bible',
+    step: 'Étape Épisodes',
   }
 }
 
@@ -227,6 +229,9 @@ export function modelDetail(m) {
  * voix off » (la voix vient d'ElevenLabs) et pour un modèle que le catalogue ne connaît pas : rien plutôt qu'un « Son ON » faux.
  */
 export const nativeSound = (m) => Boolean(m) && engineOf(m) !== STILLS && ['toggle', 'always'].includes(findEpisodeModel(m.id)?.caps?.audio)
+
+/** Le même pour une génération faite (`run.model`) : son modèle avait-il le son natif ? Faux s'il est inconnu. */
+export const runSound = (run) => nativeSound(run?.model ? { id: runModelId(run.model) } : null)
 
 /**
  * Nom du modèle qui a généré l'épisode (« Happy Wan »), d'après `run.model` et les modèles proposés (`models`, voir `episodeModels`),
@@ -531,14 +536,16 @@ export function montageCta({ n, available = true, episode = null, kind = 'drama'
 
 /** Épisode du sélecteur pas encore écrit (au-delà de la saison) : ni script ni génération. */
 export const NOT_WRITTEN_TEXT = 'Épisode pas encore écrit\u00a0: écris la suite de la saison, puis son script.'
-// Ce qu'il faut faire pour écrire un épisode manquant. Série faceless : l'écriture refait toute la série (pas de « suite » seule),
-// donc « réécris les vidéos » dès qu'une partie est écrite (`written` : vidéos déjà écrites).
-const todoAction = (kind, w, written) => (kind === 'faceless' && written > 0 ? `réécris ${w.suite}` : `écris ${w.suite}`)
-const todoNote = (kind, written) => (kind === 'faceless' && written > 0 ? ' (toute la série est réécrite)' : '')
+// Ce qu'il faut faire pour écrire un épisode manquant. Série faceless et podcast : l'écriture refait toute la série (la saison), pas
+// une « suite » seule, donc « réécris les vidéos » (« la saison ») dès qu'une partie est écrite (`written` : épisodes déjà écrits).
+const WHOLE = { faceless: ' (toute la série est réécrite)', podcast: ' (toute la saison est réécrite)' }
+const todoAction = (kind, w, written) => (Object.hasOwn(WHOLE, kind) && written > 0 ? `réécris ${w.suite}` : `écris ${w.suite}`)
+const todoNote = (kind, written) => (Object.hasOwn(WHOLE, kind) && written > 0 ? WHOLE[kind] : '')
 
 /**
  * Le même selon le `kind` : « Vidéo pas encore écrite : écris les vidéos, puis son script. » d'une série faceless vide ;
- * « … : réécris les vidéos (toute la série est réécrite), puis son script. » si `written` vidéos le sont déjà.
+ * « … : réécris les vidéos (toute la série est réécrite), puis son script. » si `written` vidéos le sont déjà. Podcast : « écris la
+ * saison », « réécris la saison (toute la saison est réécrite) ».
  */
 export const notWrittenText = (kind, written = 0) => {
   const w = episodeWords(kind)
@@ -547,11 +554,16 @@ export const notWrittenText = (kind, written = 0) => {
 
 /**
  * À l'étape Épisodes (Vidéos), un épisode pas encore écrit : où l'écrire (`summary` : l'idée, s'il y en a une ; `written` : épisodes
- * déjà écrits, pour la série faceless qui se réécrit en entier).
+ * déjà écrits, pour la série faceless et le podcast qui se réécrivent en entier). Podcast, en phrases comme la maquette :
+ * « Épisode pas encore écrit. Écris la saison dans l’onglet Émission, puis son script ici. » (le script s'écrit ici, pas avec la saison).
  */
 export function episodeTodoText(kind, summary = '', written = 0) {
   const w = episodeWords(kind)
   const idea = String(summary ?? '').trim()
+  if (kind === 'podcast') {
+    const act = todoAction(kind, w, written)
+    return `${w.Cap} pas encore ${w.written}.${idea ? ` Idée\u00a0: ${/[.!?…»]$/.test(idea) ? idea : `${idea}.`}` : ''} ${act[0].toUpperCase()}${act.slice(1)} dans ${w.where}${todoNote(kind, written)}, puis son script ici.`
+  }
   return `${w.Cap} pas encore ${w.written}${idea ? ` (idée\u00a0: ${idea})` : ''}\u00a0: ${todoAction(kind, w, written)} dans ${w.where}${todoNote(kind, written)}, puis son script ici.`
 }
 
@@ -574,11 +586,13 @@ export function runDuration(seconds, kind = 'drama') {
  * Méta du lecteur pour un épisode généré : « 720p · 60 s · prêt », « Génération · 1/2 clips », « Génération en échec » ; `fallback`
  * (texte de l'épisode écrit, pas encore généré) sinon. `kind` : l'accord (« 480p · 8 min · prête » d'une vidéo faceless).
  * `by` : le nom du modèle qui l'a généré (voir `runModelName`) ; donné, la méta suit la maquette de la série, sans la résolution :
- * « 48 s · prêt · généré avec Happy Wan ».
+ * « 48 s · prêt · généré avec Happy Wan ». Podcast, comme sa maquette : la durée réelle (`runDuration`) puis l'état, et `voices` (le
+ * nombre d'animateurs, à ne donner que si le modèle a fait le son, voir `runSound`) : « 5 min 12 · prêt · 2 voix ».
  */
-export function stageMeta(e, fallback = '', kind = 'drama', { by = null } = {}) {
+export function stageMeta(e, fallback = '', kind = 'drama', { by = null, voices = null } = {}) {
   if (isReady(e)) {
     const state = e.stale ? 'ancienne version' : episodeWords(kind).ready
+    if (kind === 'podcast') return [runDuration(e.run?.seconds, kind) || e.run?.resolution, state, voices > 0 ? `${voices}\u00a0voix` : null].filter(Boolean).join(' · ')
     const secs = e.run?.seconds ? secsText(e.run.seconds) : null
     if (by) return [secs, state, `généré${episodeWords(kind).e} avec ${by}`].filter(Boolean).join(' · ')
     return [e.run?.resolution, secs, state].filter(Boolean).join(' · ')

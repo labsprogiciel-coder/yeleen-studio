@@ -274,7 +274,7 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
             </>
           ) : <p className="pk-box muted">{episodeTodoText('drama', cur.summary)}</p>}
           {/* Titre et résumé de l'épisode (l'IA en part pour écrire le script) ; « Modifier dans la Bible » pour la saison entière. */}
-          <Section title={`Épisode ${n}`} className="pk-ep-sum" action={<button type="button" className="pk-mini" onClick={toConcept}>Modifier dans la Bible</button>}>
+          <Section title={`Épisode ${n}`} className="pk-ep-sum" action={<button type="button" className="pk-tlink" onClick={toConcept}>Modifier dans la Bible</button>}>
             {written && cur.summary && <p className="pk-note">{insecables(cur.summary)}</p>}
             {written && (
               <div className="pk-ep-edit" ref={editRef}>

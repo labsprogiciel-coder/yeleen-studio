@@ -9,7 +9,8 @@
  * repli simulé (sans API). Elle ne rogne ni ne met en forme le texte : l'enregistrement suit la frappe sans déplacer le curseur.
  *
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
- *   hosts: [{ id, name ≤ 40, voice ≤ 40 }] (exactement 2), studio (plateau d'examples.js), options: { id: booléen } (20 au plus),
+ *   hosts: [{ id, name ≤ 40, voice ≤ 40 }] (exactement 2), studio (plateau d'examples.js), subtitles (sous-titres incrustés de
+ *   PODCAST.subtitles, « Aucun » par défaut comme la maquette), options: { id: booléen } (20 au plus),
  *   exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (24 au plus ; vide : saison pas encore écrite) } ;
  *   le nom de l'émission est le `title` de la production (80 au plus).
  */
@@ -29,6 +30,9 @@ export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], minutes: [3, 5
 export const PODCAST_FORMAT_DEFAULT = { episodes: 12, minutes: 5, ratio: '16:9' }
 /** Plateaux : ceux du podcast d'exemple, le premier par défaut (l'API garde la même liste). */
 export const PODCAST_STUDIOS = PODCAST.studios.map((s) => s.id)
+/** Sous-titres incrustés : ceux du podcast d'exemple, « Aucun » par défaut (l'API garde la même liste et le même défaut). */
+export const PODCAST_SUBTITLES = PODCAST.subtitles.options.map((o) => o.id)
+export const PODCAST_SUBTITLES_DEFAULT = PODCAST.subtitles.value
 // Déroulé par défaut : les libellés du podcast d'exemple, sous des identifiants fixes (les mêmes que l'API).
 const OUTLINE_IDS = ['the', 'sujet', 'question', 'fin']
 export const PODCAST_OUTLINE = PODCAST.concept.outline.map((o, i) => ({ id: OUTLINE_IDS[i] ?? `o${i + 1}`, title: o.title, duration: o.meta ?? '' }))
@@ -55,6 +59,7 @@ export function normalizePodcast(v) {
     outline,
     hosts,
     studio: oneOf(d.studio, PODCAST_STUDIOS, PODCAST_STUDIOS[0]),
+    subtitles: oneOf(d.subtitles, PODCAST_SUBTITLES, PODCAST_SUBTITLES_DEFAULT),
     options: flags(d.options, 20),
     exports: flags(d.exports, 10),
     season,
@@ -115,10 +120,27 @@ export function podcastChapters(outline = []) {
  * pas montrés. Identifiants `ep1`, `ep2`… dans l'ordre (l'épisode choisi reste le même quand la saison est réécrite).
  * Rend aussi `written` (épisodes écrits), `meta` (« 12 écrits », « 12 à écrire », « 6 écrits · 6 à écrire ») et `more` (la case
  * finale de la grille : « + 12 épisodes à écrire », « + 12 épisodes écrits », null s'il n'en reste pas).
+ * `ready` (épisodes générés, facultatif) : `meta` dit alors « 1 prêt sur 12 », comme la maquette (voir `readyCount`).
  */
-export function podcastEpisodes(format, shown = 12, season = []) {
+export function podcastEpisodes(format, shown = 12, season = [], { ready } = {}) {
   const n = oneOf(format?.episodes, PODCAST_FORMAT.episodes, PODCAST_FORMAT_DEFAULT.episodes)
-  return seasonEpisodes(n, shown, season, { todoTitle: 'Sujet à venir' })
+  return seasonEpisodes(n, shown, season, { todoTitle: 'Sujet à venir', ready })
+}
+
+/** Habillage, première option : « Générique « Le Grin » (5 s) » avec le nom de l'émission, « Générique de l’émission (5 s) » sans nom. */
+export const introLabel = (title) => {
+  const name = String(title ?? '').trim()
+  return name ? `Générique «\u00a0${name}\u00a0» (5\u00a0s)` : 'Générique de l’émission (5\u00a0s)'
+}
+
+/**
+ * Lecteur sans vidéo, comme la maquette (texte seul, deux lignes) : l'épisode `n` pas encore écrit (« Écris la saison depuis
+ * l’onglet Émission. », « Réécris… » si une saison d'une autre longueur est déjà écrite : `written` épisodes, la saison se réécrit
+ * en entier), ou écrit mais pas encore généré (`isWritten`) : son script s'écrit à l'étape Épisodes (`script` : déjà écrit ?).
+ */
+export function podcastWaitText(n, { isWritten = false, written = 0, script = false } = {}) {
+  if (isWritten) return [`Épisode ${n} pas encore généré.`, script ? 'Génère-le depuis l’onglet Épisodes.' : 'Écris son script dans l’onglet Épisodes, puis génère-le.']
+  return [`Épisode ${n} pas encore écrit.`, written > 0 ? 'Réécris la saison depuis l’onglet Émission.' : 'Écris la saison depuis l’onglet Émission.']
 }
 
 /** Animateurs nommés (nom non vide), avec leurs initiales, dans l'ordre. */

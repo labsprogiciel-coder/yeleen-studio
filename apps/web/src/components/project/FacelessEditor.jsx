@@ -277,7 +277,7 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
             </>
           ) : <p className="pk-box muted">{episodeTodoText('faceless', cur.summary, season.length)}</p>}
           {/* Titre et résumé de la vidéo (l'IA en part pour écrire le script) ; « Modifier dans Chaîne » pour toute la série. */}
-          <Section title={`Vidéo ${n}`} className="pk-ep-sum" action={<button type="button" className="pk-mini" onClick={toConcept}>Modifier dans Chaîne</button>}>
+          <Section title={`Vidéo ${n}`} className="pk-ep-sum" action={<button type="button" className="pk-tlink" onClick={toConcept}>Modifier dans Chaîne</button>}>
             {written && cur.summary && <p className="pk-note">{cur.summary}</p>}
             {written && (
               <div className="pk-ep-edit" ref={editRef}>

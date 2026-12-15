@@ -273,7 +273,8 @@ export function EpisodeMontage({ e, n, title, ratio, video, kind, engine = 'clip
   const eng = e?.run ? (isStillsRun(e) ? STILLS : 'clips') : engine
   // Vidéo prête sans durée connue (ancienne génération) : sa résolution et sa taille, comme avant.
   const size = () => [run?.resolution, videoSize(run?.resolution, run?.ratio ?? ratio)].filter(Boolean).join(' · ')
-  const detail = isReady(e) ? runDuration(run?.seconds, kind) || size() : isRunning(e) ? 'en cours' : 'pas encore générée'
+  // Accordé à l'unité de la ligne (« Épisode 1 … pas encore généré », « Vidéo 1 … pas encore générée »).
+  const detail = isReady(e) ? runDuration(run?.seconds, kind) || size() : isRunning(e) ? 'en cours' : `pas encore généré${w.e}`
   return (
     <Section title={`${w.Cap} à monter`}>
       <ModelSetting name={`${w.Cap} ${n} · ${title}`} detail={detail} />

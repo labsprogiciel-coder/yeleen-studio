@@ -51,6 +51,9 @@ const flags = (v, max) => Object.fromEntries((isObject(v) ? Object.entries(v) : 
 
 // Plateaux : les identifiants de PODCAST.studios (apps/web/src/components/project/examples.js), le premier par défaut.
 export const PODCAST_STUDIOS = ['salon', 'radio', 'maquis', 'bureau', 'tv']
+// Sous-titres incrustés : les identifiants de PODCAST.subtitles (examples.js), « Aucun » par défaut comme la maquette.
+export const PODCAST_SUBTITLES = ['outline', 'bold', 'none']
+export const PODCAST_SUBTITLES_DEFAULT = 'none'
 export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], minutes: [3, 5, 10, 15, 20], ratio: ['16:9', '9:16'] }
 // Déroulé par défaut : celui de PODCAST.concept.outline (examples.js).
 export const PODCAST_OUTLINE = [
@@ -65,7 +68,7 @@ export const SEASON_LIMITS = { episodes: 24, title: 70, summary: 220 }
 
 /**
  * { concept, format: { episodes, minutes, ratio }, outline: [{ id, title, duration }] (8 au plus), hosts: [{ id, name, voice }] (exactement 2),
- * studio, options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }]
+ * studio, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }]
  * (24 au plus) }. Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide (l'utilisateur a tout retiré).
  * Les animateurs manquants sont complétés, ceux en trop retirés. Une saison absente (pas une liste) est vide : pas encore écrite.
  */
@@ -86,6 +89,7 @@ export function normalizePodcast(v) {
     outline,
     hosts,
     studio: oneOf(d.studio, PODCAST_STUDIOS, PODCAST_STUDIOS[0]),
+    subtitles: oneOf(d.subtitles, PODCAST_SUBTITLES, PODCAST_SUBTITLES_DEFAULT),
     options: flags(d.options, 20),
     exports: flags(d.exports, 10),
     season,

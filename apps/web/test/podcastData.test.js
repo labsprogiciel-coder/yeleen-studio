@@ -4,8 +4,9 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PODCAST } from '../src/components/project/examples.js'
 import {
-  MAX_DATA_BYTES, PODCAST_FORMAT, PODCAST_HOSTS, PODCAST_LIMITS, PODCAST_OUTLINE, PODCAST_STUDIOS, dataBytes, durationSeconds, episodesTodoText, hostMention,
-  namedHosts, normalizePodcast, normalizeTitle, podcastChapters, podcastEpisodePrompt, podcastEpisodes, podcastMentions, podcastPromptEmpty, text,
+  MAX_DATA_BYTES, PODCAST_FORMAT, PODCAST_HOSTS, PODCAST_LIMITS, PODCAST_OUTLINE, PODCAST_STUDIOS, PODCAST_SUBTITLES, dataBytes, durationSeconds, episodesTodoText,
+  hostMention, introLabel, namedHosts, normalizePodcast, normalizeTitle, podcastChapters, podcastEpisodePrompt, podcastEpisodes, podcastMentions, podcastPromptEmpty,
+  podcastWaitText, text,
 } from '../src/lib/podcastData.js'
 import { mentionParts } from '../src/lib/projectKit.js'
 
@@ -20,6 +21,7 @@ const EMPTY = {
   ],
   hosts: [{ id: 'host-1', name: '', voice: '' }, { id: 'host-2', name: '', voice: '' }],
   studio: 'salon',
+  subtitles: 'none',
   options: {},
   exports: {},
   season: [],
@@ -29,6 +31,7 @@ test('podcast vide : défauts du contrat, libellés et plateaux du podcast d’e
   for (const v of [undefined, null, {}, [], 'x', 42]) assert.deepEqual(normalizePodcast(v), EMPTY)
   assert.deepEqual(PODCAST_OUTLINE.map((o) => [o.title, o.duration]), PODCAST.concept.outline.map((o) => [o.title, o.meta]))
   assert.deepEqual(PODCAST_STUDIOS, PODCAST.studios.map((s) => s.id))
+  assert.deepEqual(PODCAST_SUBTITLES, PODCAST.subtitles.options.map((o) => o.id))
   assert.deepEqual(PODCAST_FORMAT, { episodes: [6, 8, 10, 12, 20, 24], minutes: [3, 5, 10, 15, 20], ratio: ['16:9', '9:16'] })
   // Les défauts ne sont pas partagés : modifier un podcast ne change pas le suivant.
   const a = normalizePodcast()
@@ -153,6 +156,30 @@ test('épisodes avec une saison écrite : titres écrits, puis « Sujet à venir
   assert.equal(podcastEpisodes({ episodes: 12 }, 11, []).more, '+ 1 épisode à écrire')
 })
 
+test('épisodes prêts : « 1 prêt sur 12 » à côté du sélecteur et de la grille (comme la maquette), pluriel, zéro', () => {
+  const season = normalizePodcast({ season: Array.from({ length: 12 }, (_, i) => ({ title: `T${i}` })) }).season
+  assert.equal(podcastEpisodes({ episodes: 12 }, 12, season, { ready: 1 }).meta, '1 prêt sur 12')
+  assert.equal(podcastEpisodes({ episodes: 12 }, 12, season, { ready: 3 }).meta, '3 prêts sur 12')
+  assert.equal(podcastEpisodes({ episodes: 24 }, 12, [], { ready: 0 }).meta, '0 prêt sur 24')
+  // Le total est celui de la saison, pas de la grille ; sans `ready`, le compte des épisodes écrits reste.
+  assert.equal(podcastEpisodes({ episodes: 20 }, 12, season, { ready: 2 }).meta, '2 prêts sur 20')
+  assert.equal(podcastEpisodes({ episodes: 12 }, 12, season).meta, '12 écrits')
+})
+
+test('montage et lecteur : générique au nom de l’émission, sous-titres « Aucun » par défaut, texte du lecteur vide', () => {
+  assert.equal(introLabel(' Le Grin '), 'Générique «\u00a0Le Grin\u00a0» (5\u00a0s)')
+  assert.equal(introLabel(''), 'Générique de l’émission (5\u00a0s)')
+  assert.equal(introLabel(undefined), 'Générique de l’émission (5\u00a0s)')
+  assert.equal(normalizePodcast().subtitles, 'none')
+  assert.equal(normalizePodcast({ subtitles: 'bold' }).subtitles, 'bold')
+  assert.equal(normalizePodcast({ subtitles: 'word' }).subtitles, 'none')
+  // Lecteur sans vidéo : texte seul, comme la maquette ; vrai selon l'état (rien n'est écrit dans l'onglet Émission pour un épisode écrit).
+  assert.deepEqual(podcastWaitText(3), ['Épisode 3 pas encore écrit.', 'Écris la saison depuis l’onglet Émission.'])
+  assert.deepEqual(podcastWaitText(9, { written: 6 }), ['Épisode 9 pas encore écrit.', 'Réécris la saison depuis l’onglet Émission.'])
+  assert.deepEqual(podcastWaitText(1, { isWritten: true, written: 12 }), ['Épisode 1 pas encore généré.', 'Écris son script dans l’onglet Épisodes, puis génère-le.'])
+  assert.deepEqual(podcastWaitText(1, { isWritten: true, written: 12, script: true }), ['Épisode 1 pas encore généré.', 'Génère-le depuis l’onglet Épisodes.'])
+})
+
 // Le site et l'API normalisent chacun de leur côté (pas de paquet partagé) : quand l'API est dans le même dépôt, les deux doivent
 // rendre exactement la même chose.
 const API = fileURLToPath(new URL('../../api/src/productions.js', import.meta.url))
@@ -213,8 +240,13 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
     { concept: '😀'.repeat(700), outline: Array.from({ length: 12 }, (_, i) => ({ id: 'x', title: '😀'.repeat(80), duration: i })) },
     { season: [{ id: 'ep1', title: 'a\nb', summary: 'é'.repeat(300), x: 1 }, null, { id: 'ep1', title: 3 }, ...Array.from({ length: 30 }, () => ({ title: '😀'.repeat(90), summary: 's' }))] },
     { season: 'pas une liste' },
+    { subtitles: 'bold' }, { subtitles: 'word' }, { subtitles: ['none'] }, { subtitles: '' },
   ]
-  for (const v of inputs) assert.deepEqual(normalizePodcast(v), server.normalizePodcast(v))
+  for (const v of inputs) {
+    assert.deepEqual(normalizePodcast(v), server.normalizePodcast(v))
+    assert.equal(JSON.stringify(normalizePodcast(v)), JSON.stringify(server.normalizePodcast(v))) // à l'octet près (ordre des clés compris)
+  }
+  assert.deepEqual(server.PODCAST_SUBTITLES, PODCAST_SUBTITLES)
   assert.deepEqual(server.PODCAST_STUDIOS, PODCAST_STUDIOS)
   assert.deepEqual(server.PODCAST_OUTLINE, PODCAST_OUTLINE)
   assert.deepEqual(server.PODCAST_FORMAT, PODCAST_FORMAT)

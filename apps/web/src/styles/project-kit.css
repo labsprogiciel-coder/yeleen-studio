@@ -67,11 +67,13 @@
 @media (max-width:900px){.pk-tabs .pk-tab{min-height:36px}}
 @media (max-width:359px){.pk-tabs{grid-auto-columns:auto;gap:2px;padding:2px}.pk-tabs .pk-tab{padding:0 2px}}
 
-/* Bouton d'action tangerine avec prix en cauris */
-.pk-cta.pk-cta{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:0 16px;border:1px solid var(--lime-edge);border-radius:12px;background:var(--lime);color:var(--on-lime);font:inherit;font-size:15px;font-weight:700;cursor:pointer;box-shadow:inset 0 -3px 0 var(--lime-edge);transition:background-color .15s}
+/* Bouton d'action tangerine avec prix en cauris : sans bordure visible, l'arête basse seule (comme toutes les maquettes) ; éteint, un
+   trait intérieur le détache du panneau. La bordure transparente reste pour le mode contraste élevé (forced-colors efface les ombres).
+   Le focus garde le contour du site (outline). */
+.pk-cta.pk-cta{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:0 16px;border:1px solid transparent;border-radius:12px;background:var(--lime);color:var(--on-lime);font:inherit;font-size:15px;font-weight:700;cursor:pointer;box-shadow:inset 0 -3px 0 var(--lime-edge);transition:background-color .15s}
 .pk-cta:hover:not(:disabled,[aria-disabled="true"]){background:var(--lime-hover)}
 .pk-cta:active:not(:disabled,[aria-disabled="true"]){box-shadow:inset 0 -1px 0 var(--lime-edge);transform:translateY(1px)}
-.pk-cta.pk-cta:is(:disabled,[aria-disabled="true"]){background:var(--fill);border-color:var(--line);color:var(--ink-3);box-shadow:none;cursor:not-allowed}
+.pk-cta.pk-cta:is(:disabled,[aria-disabled="true"]){background:var(--fill);color:var(--ink-3);box-shadow:inset 0 0 0 1px var(--line);cursor:not-allowed}
 .pk-cta.pk-cta[aria-busy="true"]{cursor:progress}
 .pk-cta>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .pk-cta .amt{flex:none}
@@ -184,7 +186,8 @@ button.pk-row:hover{border-color:var(--line-strong)}
 .pk-pop .pk-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 10px 0 6px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .pk-opt:hover{background:var(--fill)}
 .pk-opt:focus-visible{outline-offset:-2px;background:var(--fill)}
-.pk-opt[aria-selected="true"]{background:var(--fill-hover)}
+/* Option choisie : le fond pâle des maquettes (#eef1f6 en clair, voir --opt-on). */
+.pk-opt[aria-selected="true"]{background:var(--opt-on)}
 .pk-opt>span:nth-child(2){flex:1;min-width:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk-pop .pk-note{padding:8px 10px 4px;font-size:12.5px}
 .pk-pop .pk-dash{margin-top:4px}
@@ -210,8 +213,14 @@ button.pk-tile{cursor:pointer}
 .pk-cast.square .pk-tile{height:auto;aspect-ratio:1}
 .pk-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .pk-tile i{position:absolute;left:0;right:0;top:10px;font-style:normal;text-align:center;font-family:var(--font-display);font-size:30px;font-weight:700;line-height:1;opacity:.9}
-.pk-tile b{position:absolute;left:8px;right:8px;bottom:6px;font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pk-tile.pic b{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+/* « @nom » blanc sur ombre, quelle que soit la couleur de la tuile (maquette Podcast) ; photo de série ou drama : ombre plus forte
+   (maquettes Série et Drama). */
+.pk-tile b{position:absolute;left:8px;right:8px;bottom:6px;color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.6);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-tile.pic b{text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.pk-drama .pk-tile.pic b{text-shadow:0 1px 3px rgba(0,0,0,.8)}
+/* Tuile de couleur sans photo d'un personnage (série, drama) : aucune maquette ne la montre, le nom garde l'encre de la tuile
+   (lisible sur le jaune de examples.js). */
+.pk-drama .pk-tile:not(.pic) b{color:inherit;text-shadow:none}
 
 /* Voix : « @nom · rôle », description sur une ligne, bouton écouter */
 .pk-voices{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
@@ -220,11 +229,13 @@ button.pk-tile{cursor:pointer}
 .pk-voice .pk-tx b{font-size:14px}
 /* Carte seule (narrateur faceless) : la voix décrite passe sur deux lignes au lieu d'être tronquée sur une. */
 .pk-voice.solo .pk-tx small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow-wrap:anywhere}
-.pk-round.pk-round{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--ink);cursor:pointer}
+/* Bouton rond (écouter, changer la voix) : 36 px comme les maquettes, 40 px sur téléphone et tablette (cible tactile). */
+.pk-round.pk-round{flex:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--ink);cursor:pointer}
 .pk-round:hover{border-color:var(--line-strong)}
 .pk-round[aria-pressed="true"]{border-color:var(--focus);color:var(--lime-ink)}
 .pk-round.bare{border-color:transparent;background:none;color:var(--ink-3)}
 .pk-round.bare:hover{background:var(--fill);color:var(--ink)}
+@media (max-width:900px){.pk-round.pk-round{width:40px;height:40px}}
 
 /* Déroulé numéroté */
 .pk-outline{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
@@ -362,26 +373,21 @@ button.pk-tile{cursor:pointer}
 .pk-scene:hover{border-color:var(--line-strong)}
 .pk-tl-gap{flex:1 1 0;min-width:0;height:64px;border:1.5px dashed var(--line);border-radius:10px;box-sizing:border-box}
 
-/* Lecteur en attente (podcast d'une production) : animateurs nommés au-dessus du message */
+/* Lecteur en attente (série, vidéo faceless) : le résumé de l'unité écrite au centre */
 .pk-pl-wait{display:flex;flex-direction:column;align-items:center;gap:14px}
-.pk-pl-hosts{display:flex;justify-content:center;gap:18px;flex-wrap:wrap}
-.pk-pl-hosts>span{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:140px}
-.pk-pl-hosts i{display:grid;place-items:center;width:clamp(40px,12cqi,72px);aspect-ratio:1;border-radius:50%;font-family:var(--font-display);font-size:clamp(16px,4.5cqi,28px);font-style:normal;font-weight:700}
-.pk-pl-hosts b{max-width:100%;padding:2px 10px;border-radius:999px;background:rgba(18,10,26,.55);font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pk-player.tall .pk-pl-hosts i{width:56px;font-size:22px}
-/* Petit lecteur 16:9 (téléphone) : les noms (déjà dans la légende) et la seconde ligne s'effacent, sinon ils chevauchent la légende. */
-@container (max-width:480px){.pk-pl-hosts b,.pk-pl-more{display:none}.pk-pl-wait{gap:8px}.pk-pl-hosts{gap:10px}.pk-player .pk-pl-wait{font-size:14px}}
-/* Très petit lecteur (téléphone de 320 à 360 px, lecteur de 310 px au plus) : les pastilles s'effacent aussi (les noms restent dans la légende), seule la ligne
-   « Épisode n pas encore écrit. » tient au-dessus de la légende. */
-@container (max-width:310px){.pk-pl-hosts{display:none}}
+/* Petit lecteur 16:9 (téléphone) : un rien plus petit, pour ne pas chevaucher la légende. */
+@container (max-width:480px){.pk-pl-wait{gap:8px}.pk-player .pk-pl-wait{font-size:14px}}
+/* Petit lecteur 16:9 (téléphone) : la seconde ligne du podcast (« Écris… ») s’efface, sinon elle
+   chevauche la légende ; la case « à faire » du panneau dit déjà où l'écrire. */
+@container (max-width:480px){.pk-pl-more{display:none}}
 /* Résumé de l'épisode écrit, au centre du lecteur vide : quatre lignes au plus, moins dans un petit lecteur (la légende reste lisible). */
 .pk-pl-wait .pk-pl-sum{max-width:46ch;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow-wrap:anywhere}
 @container (max-width:480px){.pk-pl-wait .pk-pl-sum{-webkit-line-clamp:3}}
 @container (max-width:310px){.pk-pl-wait .pk-pl-sum{-webkit-line-clamp:2}}
 
 /* Chapitres */
-.pk-chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;margin:0;padding:0;list-style:none;font-size:13.5px}
-.pk-chapters li{display:flex;gap:8px;min-width:0}
+.pk-chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;margin:0;padding:0;list-style:none;font-size:14px}
+.pk-chapters li{display:flex;gap:10px;min-width:0}
 .pk-chapters time{flex:none;min-width:36px;font-weight:700;color:var(--lime-ink);font-variant-numeric:tabular-nums}
 
 @media (max-width:560px){
@@ -414,6 +420,11 @@ button.pk-tile{cursor:pointer}
 .pk-mini.pk-mini:hover{border-color:var(--line-strong)}
 .pk-mini.pk-remove{align-self:flex-start;border-color:var(--danger-line);background:none;color:var(--danger-ink)}
 .pk-mini.pk-remove:hover{background:var(--danger-bg);border-color:var(--danger-ink)}
+/* Lien d'action en texte (« Modifier dans Émission », à droite d'un titre de section), comme les maquettes : accent, sans bordure ;
+   cible de 44 px au moins (::after). */
+.pk-tlink.pk-tlink{flex:none;position:relative;min-height:32px;padding:0 4px;border:0;background:none;color:var(--lime-ink);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.pk-tlink.pk-tlink::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+.pk-tlink:hover{text-decoration:underline;text-underline-offset:2px}
 /* Scène : lecteur et liste côte à côte quand la place le permet, empilés sinon (le lecteur vertical garde sa largeur). */
 .pk-split{display:flex;flex-wrap:wrap;align-items:flex-start;gap:20px 28px;min-width:0}
 .pk-split>*{flex:1 1 100%;min-width:0}
