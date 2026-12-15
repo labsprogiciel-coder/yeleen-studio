@@ -16,7 +16,9 @@ import {
 import { downloadAsset } from '../SendToMenu.jsx'
 import ModelLogo from '../ModelLogo.jsx'
 import Section from './Section.jsx'
-import ChipRow from './ChipRow.jsx'
+import Segmented from './Segmented.jsx'
+import SpecPills from './SpecPills.jsx'
+import { specPill } from '../../lib/settingsChoices.js'
 import Field from './Field.jsx'
 import ModelSetting from './ModelSetting.jsx'
 import DashedButton from './DashedButton.jsx'
@@ -75,22 +77,23 @@ export function useEpisodeStep({ eps, kind, data, ep, n, say, step }) {
 // Logo d'un modèle proposé : « Images + voix off » prend celui de son modèle d'images (Nano Banana 2).
 const STILLS_IMAGE_MODEL = STILLS_ENGINE.image
 const logoOf = (m) => logoFor(engineOf(m) === STILLS ? STILLS_IMAGE_MODEL : m.id)
-// Puce de résolution : « 480p » (taille réelle en infobulle) ; « 1K » et « Standard » dessous pour « Images + voix off ».
+// Choix de résolution : « 480p » (taille réelle en infobulle) ; « 1K » et « Standard » à côté pour « Images + voix off ».
 const resolutionChip = (m, r, ratio) => {
   const sub = resolutionLabel(m, r)
-  if (sub) return { id: r, label: <>{r}<small className="pk-chip-soon">{sub}</small></>, title: `${r} · ${sub}`, aria: `${r}, ${sub}` }
+  if (sub) return { id: r, label: r, sub, title: `${r} · ${sub}`, aria: `${r}, ${sub}` }
   return { id: r, label: r, title: `${r} · ${videoSize(r, ratio)}` }
 }
 
 /**
  * Réglages de l'épisode : modèle vidéo (la ligne s'ouvre sur la liste des modèles capables de faire un épisode, chacun avec son prix
  * pour cette durée, aligné à droite et jamais coupé), résolution (celles du modèle), durée de l'épisode (celles du format, « bientôt »
- * écrit sous celles qui ne se génèrent pas encore ; `onDuration` change le format de la production), sans note en dessous. Un modèle choisi, ou Échap, referme la liste et rend le focus à la ligne du modèle.
+ * écrit sous celles qui ne se génèrent pas encore ; `onDuration` change le format de la production) — deux réglages compacts
+ * (Segmented : l'intitulé à gauche, le choix à droite), sans note en dessous. Un modèle choisi, ou Échap, referme la liste et rend le focus à la ligne du modèle.
  * « Images + voix off » (vidéo faceless) : résolutions 1K « Standard » et 2K « HD », jusqu'à 10 min, `voice` : la voix du narrateur ;
  * présenté en deux lignes comme la maquette (`stillsRows`) : « Nano Banana · images », qui ouvre la liste des modèles, puis
  * « ElevenLabs · voix off · Brian », simple information.
- * `specs` (série) : informations sous le modèle, comme les puces de la maquette (« 9:16 », « Son ON », voir lib/dramaData.js
- * `dramaSpecs`).
+ * `specs` (série) : petites pastilles d'information sous le modèle, avec leur icône (« 9:16 », « Son ON », voir lib/dramaData.js
+ * `dramaSpecs`, et SpecPills).
  */
 export function EpisodeSettings({ eps, kind, data, models, choice, voice = null, specs = null, onDuration, open, onOpen }) {
   const m = choice.model
@@ -144,21 +147,11 @@ export function EpisodeSettings({ eps, kind, data, models, choice, voice = null,
         </ul>
       )}
       {rows && <ModelSetting logo={logoFor(rows[1].model)} name={rows[1].name} detail={rows[1].detail} />}
-      {specs?.length > 0 && (
-        <ul className="pk-chips pk-specs" style={{ '--n': specs.length }} aria-label="Cadre et son">
-          {specs.map((x) => <li key={x} className="pk-chip"><span>{x}</span></li>)}
-        </ul>
-      )}
-      <p className="pk-sublabel" aria-hidden="true">Résolution</p>
-      <ChipRow label="Résolution" items={m.resolutions.map((r) => resolutionChip(m, r, data.format.ratio))} value={choice.resolution}
+      {specs?.length > 0 && <SpecPills label="Cadre et son" items={specs.map(specPill)} />}
+      <Segmented label="Résolution" items={m.resolutions.map((r) => resolutionChip(m, r, data.format.ratio))} value={choice.resolution}
         onChange={(r) => eps.setPicked({ model: m.id, resolution: r })} />
-      <p className="pk-sublabel" aria-hidden="true">{`Durée de ${w.the}`}</p>
-      <ChipRow label={`Durée de ${w.the}`} items={durations.map((x) => ({
-        id: x.id,
-        label: x.allowed ? x.label : <>{x.label}<small className="pk-chip-soon">{SOON}</small></>,
-        aria: x.allowed ? x.aria : `${x.aria}, ${SOON}`,
-        title: x.allowed ? x.label : `${x.label} · ${SOON}`,
-      }))} value={duration} onChange={onDuration} />
+      <Segmented label={`Durée de ${w.the}`} items={durations.map((x) => ({ id: x.id, label: x.label, aria: x.aria, soon: x.allowed ? null : SOON }))}
+        value={duration} onChange={onDuration} />
     </Section>
   )
 }

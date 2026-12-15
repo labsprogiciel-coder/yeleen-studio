@@ -1,3 +1,4 @@
+import { radioKeys } from '../../lib/radioKeys.js'
 import '../../styles/project-kit.css'
 
 const norm = (it) => (typeof it === 'string' ? { id: it, label: it } : it)
@@ -22,15 +23,7 @@ export default function ChipRow({ items = [], columns, value, onChange, label })
     )
   }
   const current = list.some((it) => it.id === value) ? value : list[0]?.id
-  const onKeyDown = (e) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
-    if (!step) return
-    e.preventDefault()
-    const i = list.findIndex((it) => it.id === current)
-    const next = list[(i + step + list.length) % list.length]
-    onChange(next.id)
-    e.currentTarget.querySelector(`[data-id="${CSS.escape(String(next.id))}"]`)?.focus()
-  }
+  const onKeyDown = (e) => radioKeys(e, list.map((it) => it.id), current, onChange)
   return (
     <div className="pk-chips" style={style} role="radiogroup" aria-label={label} onKeyDown={onKeyDown}>
       {list.map((it) => (

@@ -20,6 +20,7 @@ import FormatSwitch from './FormatSwitch.jsx'
 import CastGrid from './CastGrid.jsx'
 import Section from './Section.jsx'
 import ChipRow from './ChipRow.jsx'
+import Segmented from './Segmented.jsx'
 import Field from './Field.jsx'
 import ItemPicker from './ItemPicker.jsx'
 import DashedButton from './DashedButton.jsx'
@@ -231,10 +232,8 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
             placeholder="Qui, quel danger, quel secret ? Ex. Le capitaine Karim comprend que sa mission est un piège."
             onChange={(v) => setData((x) => ({ ...x, concept: v }))} />
           <Section title="Format" className="pk-format">
-            <p className="pk-sublabel" aria-hidden="true">Épisodes par saison</p>
-            <ChipRow label="Épisodes par saison" items={DRAMA_FORMAT.episodes.map((k) => ({ id: k, label: String(k) }))} value={d.format.episodes} onChange={(v) => setFormat('episodes', v)} />
-            <p className="pk-sublabel" aria-hidden="true">Durée d’un épisode<span className="pk-unit-alt"> (secondes)</span></p>
-            <ChipRow label="Durée d’un épisode" items={DRAMA_FORMAT.seconds.map((s) => ({ id: s, label: <>{s}<span className="pk-unit">{' '}s</span></>, title: `${s} s`, aria: `${s} secondes` }))}
+            <Segmented label="Épisodes par saison" items={DRAMA_FORMAT.episodes.map((k) => ({ id: k, label: String(k) }))} value={d.format.episodes} onChange={(v) => setFormat('episodes', v)} />
+            <Segmented label="Durée d’un épisode" items={DRAMA_FORMAT.seconds.map((s) => ({ id: s, label: `${s}\u00a0s`, aria: `${s} secondes` }))}
               value={d.format.seconds} onChange={(v) => setFormat('seconds', v)} />
           </Section>
           {/* Pendant l'écriture : désactivé sans perdre le focus (aria-disabled, clic ignoré). */}
