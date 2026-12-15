@@ -385,7 +385,7 @@ test('faceless : messages du devis et des refus en « vidéo » ; podcast et sé
   assert.match(episodeErrorText(new ApiError(400, { error: 'duration_not_allowed' }), { kind: 'faceless' }), /3, 5 ou 8\u00a0min/)
   assert.equal(episodeErrorText(new ApiError(404, { error: 'episode_not_found' }), { kind: 'faceless' }), 'Cette vidéo n’est pas encore enregistrée. Attends un instant, puis réessaie.')
   assert.equal(episodeErrorText(new ApiError(404, { error: 'episode_not_found' })), 'Cet épisode n’est pas encore enregistré. Attends un instant, puis réessaie.')
-  assert.equal(scriptErrorText(new ApiError(400, { error: 'episode_empty' }), { kind: 'faceless' }), 'Donne d’abord un titre ou un résumé à cette vidéo (« Modifier le titre et le résumé »).')
+  assert.equal(scriptErrorText(new ApiError(400, { error: 'episode_empty' }), { kind: 'faceless' }), 'Cette vidéo n’a ni titre ni résumé. Réécris les vidéos dans l’onglet Chaîne, puis réessaie.')
   assert.equal(scriptErrorText(new ApiError(422, { error: 'moderation' }), { kind: 'faceless' }), 'L’IA ne peut pas écrire ce script. Reformule le titre, le résumé, le concept, le déroulé ou la voix off, puis réessaie.')
   assert.equal(scriptErrorText(new ApiError(422, { error: 'refused' }), { kind: 'faceless' }), 'L’IA refuse d’écrire ce script. Reformule la vidéo, puis réessaie.')
   assert.equal(scriptErrorText(new ApiError(422, { error: 'refused' })), 'L’IA refuse d’écrire ce script. Reformule l’épisode, puis réessaie.')

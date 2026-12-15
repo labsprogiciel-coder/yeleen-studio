@@ -1,15 +1,14 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { VOICES } from '@studio/catalog/voices'
 import {
   FACELESS_FORMAT, FACELESS_LIMITS as L, RATIO_LABELS, facelessChapters, facelessEpisodes, facelessExports, facelessFinishes, facelessStyle,
   facelessTodoText, minutesLabel, narratorTile, narratorVoice, seriesName, shortTitle,
 } from '../../lib/facelessData.js'
-import Icon from '../../lib/icons.jsx'
 import { flagFor } from '../../lib/flags.js'
 import { logoFor } from '../../lib/modelLogos.js'
 import useListbox from '../../lib/useListbox.js'
 import {
-  SOON, STILLS, chaptersWithin, durationChoices, episodeTodoText, isReady, notWrittenText, progressText, readyCount, realExports, soonItems, stageMeta, videoRatio,
+  SOON, STILLS, chaptersWithin, durationChoices, isReady, notWrittenText, progressText, readyCount, realExports, soonItems, stageMeta, videoRatio,
   withRuns,
 } from '../../lib/episodeRun.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
@@ -97,9 +96,6 @@ function NarratorVoice({ narrator, onChange, onPlay, open, onOpenChange }) {
 
 const EPISODES_SHOWN = 6 // la grille de la scène : six vidéos, sans ligne « + 14 vidéos à écrire » (la maquette n'en montre pas)
 
-// Résumé d'une vidéo (zone de texte, une seule ligne côté API) : Entrée n'ajoute pas de retour, un collage est remis à plat.
-const noEnter = (ev) => { if (ev.key === 'Enter') ev.preventDefault() }
-const flat = (v) => v.replace(/[\r\n]+/g, ' ')
 // « voix d’Ibrahim », « voix de Moussa » (prénom du narrateur, s'il est donné).
 const voiceOf = (name) => (/^[aeiouyhàâäéèêëîïôöûüÿæœ]/i.test(name) ? `voix d’${name}` : `voix de ${name}`)
 
@@ -112,8 +108,8 @@ const voiceOf = (name) => (/^[aeiouyhàâäéèêëîïôöûüÿæœ]/i.test(na
  * l'action tangerine (Chaîne, et Vidéos tant que rien n'est écrit). Style : la voix ElevenLabs du narrateur (liste des voix, écoute
  * bientôt), son prénom et la voix décrite (que suit le modèle vidéo des clips animés), le style visuel et la musique de fond (clips
  * animés seulement pour l'instant), repris dans le prompt de chaque image ou clip. Vidéos : réglages (« Images + voix off » ou un modèle
- * vidéo, la résolution, la durée), même pour une vidéo pas encore écrite (comme la maquette), puis son script (ou, pas encore écrite, où
- * l'écrire), puis « Générer la vidéo N » à son prix réel (EpisodeStep.jsx). Montage : la vidéo assemblée
+ * vidéo, la résolution, la durée), même pour une vidéo pas encore écrite (comme la maquette), puis, une fois écrite, l'état de sa
+ * génération et son script ; rien d'autre sous la durée. « Générer la vidéo N » à son prix réel (EpisodeStep.jsx). Montage : la vidéo assemblée
  * se télécharge et se partage ; sous-titres, habillage et exports en haute définition arrivent bientôt.
  */
 export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
@@ -124,7 +120,6 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
   const setFormat = (k, v) => setData((x) => ({ ...x, format: { ...x.format, [k]: v } }))
   const setNarrator = (k, v) => setData((x) => ({ ...x, narrator: { ...x.narrator, [k]: v } }))
   const setFlag = (k, fid, on) => setData((x) => ({ ...x, [k]: { ...x[k], [fid]: on } }))
-  const setEpisode = (eid, patch) => setData((x) => ({ ...x, season: x.season.map((e) => (e.id === eid ? { ...e, ...patch } : e)) }))
   const ready = load === 'ready'
   const stepNow = useRef(step)
   stepNow.current = step
@@ -150,19 +145,6 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
     if (body?.isConnected && (!at || at === document.body)) body.focus({ preventScroll: true })
   }, [step])
   const season = d.season
-  // Titre et résumé de la vidéo choisie : repliés par défaut, repliés de nouveau au changement d'étape.
-  const [editing, setEditing] = useState(false)
-  useEffect(() => { setEditing(false) }, [step])
-  const editRef = useRef(null)
-  const toggleEdit = () => {
-    const next = !editing
-    setEditing(next)
-    if (!next) return
-    requestAnimationFrame(() => {
-      const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      editRef.current?.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
-    })
-  }
   const labels = seasonLabels({ episodes: d.format.episodes, written: season.length, confirming, kind: 'faceless' })
   // Toutes les vidéos (20 au plus), pour le sélecteur ; la vidéo choisie est celle de la scène, la première si elle n'existe plus.
   // « 1 prête sur 20 » à côté du sélecteur (comme la maquette) : les vidéos générées, sur toute la série.
@@ -172,15 +154,9 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
   const cur = eps.items[index]
   const n = index + 1
   const written = cur?.status === 'written'
-  const editId = useId()
   // Génération de la vidéo choisie (réglages, devis, script, action) et sa vidéo prête.
   const gen = useEpisodeStep({ eps: episodes, kind: 'faceless', data: d, ep: cur?.id, n, say, step })
   const video = useEpisodeVideo(gen.e, `${seriesName(doc.title)} · Vidéo ${n}.mp4`)
-  // « Modifier dans Chaîne » disparaît avec l'étape : le focus va au corps du panneau, qui reste (voir l'effet sur `step`).
-  const toConcept = () => {
-    refocus.current = document.activeElement?.closest?.('.pk-body') ?? null
-    onStep('concept')
-  }
   // Écrire les vidéos : gratuit (pas de prix, « Gratuit »). Vidéos : « Générer la vidéo N » au prix du serveur ; Montage :
   // télécharger la vidéo assemblée ; voix et style sur mesure : bientôt.
   const writes = step === 'concept' || (step === 'units' && !season.length)
@@ -188,7 +164,7 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
     ? { label: writing ? 'Écriture des vidéos…' : labels.cta, note: 'Gratuit', onClick: write, busy: writing, disabled: !ready }
     : step === 'cast' ? { label: FACELESS.styleAiLabel, price: FACELESS.price, note: SOON, onClick: soon, disabled: !ready } // la voix se choisit déjà ; le style par l'IA, bientôt
       : !ready ? { label: step === 'units' ? `Générer la vidéo ${n}` : `Monter la vidéo ${n}`, disabled: true }
-        : step === 'units' ? (written ? gen.cta : { label: `Générer la vidéo ${n}`, disabled: true, title: notWrittenText('faceless', season.length) }) // le corps dit déjà où l'écrire
+        : step === 'units' ? (written ? gen.cta : { label: `Générer la vidéo ${n}`, disabled: true, title: notWrittenText('faceless', season.length) }) // le sélecteur dit combien en écrire
           : montageAction({ eps: episodes, e: gen.e, n, video, onStep, kind: 'faceless' })
   // Moteur choisi pour la prochaine génération (« Images + voix off » par défaut) : durées permises, textes de la voix et de la musique.
   const engine = gen.engine
@@ -256,34 +232,13 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
               aussi pour une vidéo pas encore écrite, comme la maquette (le devis vient de la production, rien n'est demandé de plus). */}
           <EpisodeSettings eps={episodes} kind="faceless" data={d} models={gen.models} choice={gen.choice} voice={gen.voice}
             onDuration={(v) => setFormat('minutes', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} />
-          {written ? (
+          {/* Une vidéo écrite : l'état de sa génération et son script (requis pour la générer). Rien d'autre sous les réglages. */}
+          {written && (
             <>
               <EpisodeRun e={gen.e} kind="faceless" />
               <EpisodeScript eps={episodes} kind="faceless" ep={cur.id} n={n} model={gen.choice.model?.id} script={gen.script} say={say} step={step} />
             </>
-          ) : <p className="pk-box muted">{episodeTodoText('faceless', cur.summary, season.length)}</p>}
-          {/* Titre et résumé de la vidéo (l'IA en part pour écrire le script) ; « Modifier dans Chaîne » pour toute la série. */}
-          <Section title={`Vidéo ${n}`} className="pk-ep-sum" action={<button type="button" className="pk-tlink" onClick={toConcept}>Modifier dans Chaîne</button>}>
-            {written && cur.summary && <p className="pk-note">{cur.summary}</p>}
-            {written && (
-              <div className="pk-ep-edit" ref={editRef}>
-                <button type="button" className="pk-ep-toggle" aria-expanded={editing} aria-controls={editId} onClick={toggleEdit}>
-                  Modifier le titre et le résumé<Icon name="chevD" size={14} />
-                </button>
-                {/* Titre et résumé de la vidéo choisie (l'API les garde sur une ligne) : Entrée n'ajoute pas de retour, un collage est remis à plat. */}
-                <div id={editId} className="pk-ep-fields" hidden={!editing}>
-                  {editing && (
-                    <>
-                      <Field label={`Titre de la vidéo ${n}`} value={season[index].title} maxLength={L.episodeTitle} placeholder="Titre de la vidéo" autoComplete="off"
-                        onChange={(v) => setEpisode(season[index].id, { title: flat(v) })} />
-                      <Field label={`Résumé de la vidéo ${n}`} multiline rows={4} counter value={season[index].summary} maxLength={L.episodeSummary}
-                        placeholder={'Que raconte cette vidéo ?'} onKeyDown={noEnter} onChange={(v) => setEpisode(season[index].id, { summary: flat(v) })} />
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
-          </Section>
+          )}
         </>
       )}
       {ready && step === 'edit' && cur && (
