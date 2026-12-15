@@ -24,8 +24,7 @@ import RailDrawer from '../components/cinema/RailDrawer.jsx'
 import { readRail, saveRail } from '../lib/railPrefs.js'
 import ToolPanel from '../components/cinema/ToolPanel.jsx'
 import Showcase from '../components/cinema/Showcase.jsx'
-import GuidedPath from '../components/cinema/GuidedPath.jsx'
-import { DEFAULT_FORMAT, formatById, isLive } from '../lib/videoFormats.js'
+import { formatById, isLive } from '../lib/videoFormats.js'
 import { TOOLS, tabOf } from '../components/cinema/tools.js'
 import ProjectPicker from '../components/cinema/ProjectPicker.jsx'
 import { CreateLeft } from './video/CreateTab.jsx'
@@ -146,15 +145,6 @@ export default function Cinema() {
   const [crumb, setCrumb] = useState({ tool: null, text: '', name: '' })
   const onCrumb = useCallback((text, name = '') => setCrumb({ tool, text, name }), [tool])
   const crumbText = ProjectView && crumb.tool === tool ? (phone ? crumb.name : crumb.text) : ''
-  // Format choisi dans l'onglet Vidéo (lib/videoFormats.js). Grand écran : sa ligne est marquée et son parcours guidé s'affiche en tête
-  // de Créations (null : le format par défaut). Téléphone : null montre la liste, un format montre son détail dans le panneau ; il
-  // s'efface quand on revient à l'onglet, à « Nouvelle création » ou en quittant l'onglet, mais reste pendant le projet ouvert
-  // depuis lui (le retour ramène à son détail).
-  const [goal, setGoal] = useState(null)
-  const format = formatById(goal ?? (phone ? null : DEFAULT_FORMAT))
-  const guided = isLive(format) ? format : null
-  useEffect(() => { if (phone && tab !== 'video') setGoal(null) }, [phone, tab])
-  const clearGoal = () => { if (phone) setGoal(null) }
   // Les modèles se montrent dans la zone principale : un projet ouvert la cache, il se ferme d'abord (volet « Modèles » sur téléphone).
   const showTemplates = () => { if (ProjectView) setTool(null); setView('templates'); setPview('creations') }
   // La barre latérale : « Modèles » ouvre l'onglet Modèles de la zone principale (on y choisit) ; les autres, leur onglet d'outils.
@@ -286,34 +276,18 @@ export default function Cinema() {
     setParams((p) => { const n = new URLSearchParams(p); n.delete('p'); n.delete('m'); return n }, { replace: true })
   }, [landingKey]) // eslint-disable-line react-hooks/exhaustive-deps
   // Changer d'onglet montre la liste de ses outils (sur téléphone, la liste des formats de l'onglet Vidéo, pas le détail d'un format).
-  const openTab = (t) => { setError(''); setTab(t); setTool(null); setStartTpl(null); setGenTpl(null); setPview('creer'); clearGoal() }
+  const openTab = (t) => { setError(''); setTab(t); setTool(null); setStartTpl(null); setGenTpl(null); setPview('creer') }
   // « Vidéo » d'un projet : retour à la liste, le focus sur l'entrée du projet (le bouton cliqué a disparu avec le panneau du projet).
-  // Sur téléphone, le détail du format est resté choisi : la liste n'est pas là, le focus va à son action « Commencer… ».
   const backFromProject = () => {
     const id = tool
     openTool(null)
     requestAnimationFrame(() => {
-      const to = document.querySelector(`#cx-outils [data-tool="${id}"]`) ?? document.querySelector(`#cx-outils [data-start="${id}"]`)
-      to?.focus({ preventScroll: true })
+      document.querySelector(`#cx-outils [data-tool="${id}"]`)?.focus({ preventScroll: true })
     })
   }
-  // Un format de la liste Vidéo : sur grand écran, son parcours remplace celui d'avant dans la zone principale (le focus reste sur la
-  // ligne), qui revient aux Créations si elle montrait les Modèles (le parcours n'y est pas) ; sur téléphone, son détail remplace la
-  // liste et le focus va à son titre (la ligne touchée a disparu).
-  const pickFormat = (id) => {
-    setGoal(id)
-    if (phone) requestAnimationFrame(() => document.getElementById('cx-guide-h')?.focus({ preventScroll: true }))
-    else setView('creations')
-  }
-  // « ‹ Vidéo » du détail (téléphone) : retour à la liste, le focus sur la ligne du format.
-  const backFromFormat = () => {
-    const id = goal
-    setGoal(null)
-    requestAnimationFrame(() => document.querySelector(`#cx-outils [data-tool="${id}"]`)?.focus({ preventScroll: true }))
-  }
-  // « Commencer… » : ouvre le panneau du projet du format (le même que depuis l'ancienne liste).
-  const startFormat = (f) => openTool(f.project)
-  const newCreation = () => { openTool(null); setView('creations'); clearGoal() }
+  // Un format de la liste Vidéo : comme un outil des onglets Image et Audio, un format vivant ouvre tout de suite son panneau de projet.
+  const pickFormat = (id) => { const f = formatById(id); if (isLive(f)) openTool(f.project) }
+  const newCreation = () => { openTool(null); setView('creations') }
   useEffect(() => { // « Envoyer vers » un modèle : l'image arrive comme photo de départ, même si Cinéma est déjà ouvert
     if (pending?.target !== 'cinema.recipe') return
     const h = take('cinema.recipe')
@@ -716,7 +690,7 @@ export default function Cinema() {
       <div className={`cx-body${phone ? ` is-${pview}` : ''}${ProjectView ? ' is-project' : ''}`} {...(phone ? { id: 'cx-vue', role: 'tabpanel', 'aria-labelledby': `cx-pv-${pview}` } : {})}>
       {/* Un format de projet remplace le panneau d'outils et la zone principale : panneau à étapes à gauche, scène à droite (sur
           téléphone, « Créer » et « Créations »), mêmes identifiants pour le lien d'évitement et le focus des vues.
-          Son état (étape, épisode…) vit tant qu'il est ouvert ; « Vidéo » ramène à la liste (au détail du format sur téléphone). */}
+          Son état (étape, épisode…) vit tant qu'il est ouvert ; « Vidéo » ramène à la liste des formats. */}
       {ProjectView ? (
         <Suspense fallback={null}>
           <ProjectView key={tool} onBack={backFromProject} onCrumb={onCrumb}
@@ -724,8 +698,7 @@ export default function Cinema() {
             stage={{ as: 'main', id: 'main', tabIndex: -1, className: 'cx-main' }} />
         </Suspense>
       ) : (<>
-      <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates} goal={goal ?? DEFAULT_FORMAT} onGoal={pickFormat} phone={phone}
-        guide={phone && guided ? <GuidedPath key={guided.id} format={guided} compact onStart={startFormat} onBack={backFromFormat} /> : null}>
+      <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates} onFormat={pickFormat} phone={phone}>
       {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" onDone={launched} />}
       {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} onDone={launched} />}
       {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} onTool={openTool} onDone={launched} />}
@@ -749,7 +722,6 @@ export default function Cinema() {
         picked={genTpl ?? startTpl}
         onUnpick={() => { setGenTpl(null); setStartTpl(null); setView('templates') }}
         top={runBusy ? <RunStrip jobs={runJobs} onDone={() => setRun(null)} /> : null}
-        guide={!phone && tab === 'video' && !tool && guided ? <GuidedPath format={guided} onStart={startFormat} /> : null}
       />
       </>)}
       </div>

@@ -147,7 +147,6 @@
 .cx-formats button[aria-disabled="true"]:hover{background:none}
 /* Seuls la tuile et le titre pâlissent : l'anneau de focus et « Bientôt disponible » (seul signe visible de l'état) gardent leur contraste. */
 .cx-formats button[aria-disabled="true"] .cx-li-ic,.cx-formats button[aria-disabled="true"] b{opacity:.5}
-.cx-li-go{flex:none;display:grid;color:var(--ink-3)}
 .cx-note{margin:0;padding:14px;border-radius:14px;background:var(--card);font-size:14px;line-height:1.5;color:var(--ink-2)}
 
 /* Le panneau partagé de l'écran Vidéo : sans son propre défilement, c'est la colonne qui défile ; Générer reste collé en bas. */
@@ -234,39 +233,6 @@
 .cx-pager{display:flex;align-items:center;gap:18px;margin-top:8px;font-size:15px;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .cx-pager button{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--ink);cursor:pointer}
 .cx-pager button:disabled{opacity:.35;cursor:default}
-
-/* Parcours guidé d'un format de l'onglet Vidéo (GuidedPath.jsx) : en tête de Créations sur grand écran ; `compact` sur téléphone,
-   dans le panneau, l'action collée en bas (voir plus bas). Le disque du numéro suit le thème (--ink sur --panel). */
-.cx-guide{display:flex;flex-direction:column;gap:6px}
-.cx-guide-eyebrow{margin:0;font-size:12.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3)}
-.cx-main .cx-guide h2{display:flex;align-items:center;gap:10px;margin:0;font-size:28px;line-height:1.15}
-.cx-guide h2>svg{flex:none}
-#cx-guide-h:focus{outline:0}
-.cx-guide-intro{margin:0 0 14px;font-size:15px;line-height:1.45;color:var(--ink-2)}
-.cx-guide-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
-/* Quatre étapes : sur une ligne si la zone est large, deux par deux sinon, une par ligne dans une zone très étroite. */
-@container (max-width:860px){.cx-guide-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@container (max-width:380px){.cx-guide-steps{grid-template-columns:minmax(0,1fr)}}
-.cx-guide-steps li{display:flex;align-items:flex-start;gap:12px;padding:14px;border-radius:14px;background:var(--card)}
-.cx-guide-steps li>span:last-child{min-width:0}
-.cx-guide-n{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--panel);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
-.cx-guide-steps b{display:block;font-size:15px;font-weight:600}
-.cx-guide-steps small{display:block;margin-top:4px;font-size:13.5px;line-height:1.4;color:var(--ink-3)}
-.cx-guide-act{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:14px}
-.cx-guide-go{min-height:44px;padding:0 20px;border:0;border-radius:12px;background:var(--lime);color:var(--on-lime);font-size:15px;font-weight:600;box-shadow:inset 0 -3px 0 var(--lime-edge);cursor:pointer}
-.cx-guide-go:hover{background:var(--lime-hover)}
-.cx-guide-note{margin:0;font-size:13.5px;color:var(--ink-3)}
-.cx-guide.compact{gap:12px}
-/* « ‹ Vidéo » : comme le retour du panneau de projet (prune, gras) ; la cible de 44px est un ::after, l'anneau de focus reste serré. */
-.cx-guide.compact .cx-back{position:relative;border-radius:6px;color:var(--ink);font-size:13.5px;font-weight:600}
-.cx-guide.compact .cx-back::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
-.cx-guide.compact .cx-head p{margin:4px 0 0;font-size:13.5px;line-height:1.4;color:var(--ink-2)}
-.cx-guide.compact .cx-guide-steps{grid-template-columns:minmax(0,1fr);gap:6px}
-.cx-guide.compact .cx-guide-steps li{align-items:center;padding:10px 12px}
-.cx-guide.compact .cx-guide-n{width:26px;height:26px;font-size:12.5px}
-.cx-guide.compact .cx-guide-steps b{font-size:14.5px}
-.cx-guide.compact .cx-guide-steps small{margin-top:2px;font-size:13px}
-.cx-guide-foot .cx-guide-go{width:100%;min-height:48px}
 
 /* Modèles en cartes : le titre à gauche, la vignette à droite */
 .cx-sec{display:flex;flex-direction:column;gap:14px}
@@ -398,8 +364,6 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
   .cx-tabs{gap:2px}
   .cx-tabs button{flex:1 0 auto;padding:0 8px;min-height:44px}
   .cx-tabs.is-5 button{padding:0 6px}
-  /* Détail d'un format (GuidedPath compact) : « Commencer… » reste collé en bas de l'écran tant que le détail est à l'écran. */
-  .cx-guide-foot{position:sticky;bottom:0;z-index:var(--z-sticky);margin:0 -12px;padding:10px 12px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--edge);border-radius:0 0 17px 17px;background:var(--panel)}
   .cx-card{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:14px}
   .cx-cards{grid-template-columns:minmax(0,1fr)}
 }
