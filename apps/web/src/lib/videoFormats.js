@@ -39,7 +39,7 @@ export const VIDEO_FORMATS = [
     cta: 'Commencer la vidéo',
     steps: guide(FACELESS, [
       'Le sujet de ta chaîne, le format et le déroulé de chaque vidéo.',
-      'La voix off, le style visuel et la musique de fond.',
+      'La voix du narrateur et le style visuel de tes images.',
       'Chaque vidéo, écrite puis générée.',
       'La vidéo assemblée, à télécharger et partager, avec ses chapitres YouTube.',
     ]),
