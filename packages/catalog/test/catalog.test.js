@@ -290,3 +290,15 @@ test('références créées par l’IA : Nano Banana 2 en 1K à 2,9 cauris, 6 au
   assert.equal(cat.REFS_CHARS, text.REFS_CHARS) // le même objet, par les deux chemins d'import
   assert.equal(cat.REF_IMAGE_RULES, 'Personnes fictives. Aucun texte, lettre, logo, drapeau ni insigne dans l’image.')
 })
+
+// Prix 2K de Nano Banana 2 (changement à part : il touche aussi le studio image) : fal facture 0,12 $ l'image en 2K.
+test('Nano Banana 2 : 2,9 cauris en 1K, 4,3 en 2K (×1,5, comme l’outil d’édition)', async () => {
+  const { EDIT_MODELS } = await import('../src/editModels.js')
+  const nano = IMAGE_MODELS.find((m) => m.id === 'nano-banana-2')
+  assert.equal(imageCost(nano, '1K', 1), 2.9)
+  assert.equal(imageCost(nano, '2K', 1), 4.3)
+  assert.equal(imageCost(nano, '2K', 1), toJetons(0.12))
+  assert.equal(imageCost(nano, '2K', 2), 8.6)
+  const edit = EDIT_MODELS.find((m) => m.id === 'nano-banana-2')
+  assert.equal(toJetons(edit.usd({ size: '2K', count: 1 })), imageCost(nano, '2K', 1)) // même prix dans les deux studios
+})
