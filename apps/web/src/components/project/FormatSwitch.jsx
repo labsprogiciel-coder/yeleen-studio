@@ -1,3 +1,4 @@
+import { radioKeys } from '../../lib/radioKeys.js'
 import '../../styles/project-kit.css'
 
 /**
@@ -9,15 +10,7 @@ import '../../styles/project-kit.css'
  */
 export default function FormatSwitch({ label = 'Format', options = [], value, onChange, disabled = false }) {
   const current = options.some((o) => o.id === value) ? value : options[0]?.id
-  const onKeyDown = (e) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
-    if (!step || disabled) return
-    e.preventDefault()
-    const i = options.findIndex((o) => o.id === current)
-    const next = options[(i + step + options.length) % options.length]
-    onChange?.(next.id)
-    e.currentTarget.querySelector(`[data-id="${CSS.escape(String(next.id))}"]`)?.focus()
-  }
+  const onKeyDown = (e) => { if (!disabled) radioKeys(e, options.map((o) => o.id), current, onChange) }
   return (
     <div className="pk-seg" style={{ '--n': Math.max(options.length, 1) }} role="radiogroup" aria-label={label} onKeyDown={onKeyDown}>
       {options.map((o) => (

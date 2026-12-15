@@ -15,6 +15,8 @@ import ProjectPanel from './ProjectPanel.jsx'
 import CastGrid from './CastGrid.jsx'
 import Section from './Section.jsx'
 import ChipRow from './ChipRow.jsx'
+import Segmented from './Segmented.jsx'
+import { ratioChoices } from '../../lib/settingsChoices.js'
 import Field from './Field.jsx'
 import ItemPicker from './ItemPicker.jsx'
 import OutlineEditor from './OutlineEditor.jsx'
@@ -180,13 +182,10 @@ export function PodcastEditorPanel({ prod, episodes = NO_EPISODES, step, onStep,
             placeholder="De quoi parle ton émission, pour qui, sur quel ton ? Ex. Deux amis, un thé, et les questions d’argent qu’on n’ose pas poser."
             onChange={(v) => setData((x) => ({ ...x, concept: v }))} />
           <Section title="Format" className="pk-format">
-            <p className="pk-sublabel" aria-hidden="true">Épisodes par saison</p>
-            <ChipRow label="Épisodes par saison" items={PODCAST_FORMAT.episodes.map((n) => ({ id: n, label: String(n) }))} value={d.format.episodes} onChange={(v) => setFormat('episodes', v)} />
-            <p className="pk-sublabel" aria-hidden="true">Durée d’un épisode<span className="pk-unit-alt"> (minutes)</span></p>
-            <ChipRow label="Durée d’un épisode" items={PODCAST_FORMAT.minutes.map((m) => ({ id: m, label: <>{m}<span className="pk-unit">{'\u00a0'}min</span></>, title: `${m} min`, aria: `${m} minutes` }))}
+            <Segmented label="Épisodes par saison" items={PODCAST_FORMAT.episodes.map((n) => ({ id: n, label: String(n) }))} value={d.format.episodes} onChange={(v) => setFormat('episodes', v)} />
+            <Segmented label="Durée d’un épisode" items={PODCAST_FORMAT.minutes.map((m) => ({ id: m, label: `${m}\u00a0min`, aria: `${m} minutes` }))}
               value={d.format.minutes} onChange={(v) => setFormat('minutes', v)} />
-            <p className="pk-sublabel" aria-hidden="true">Cadre</p>
-            <ChipRow label="Cadre" items={PODCAST_FORMAT.ratio.map((r) => ({ id: r, label: RATIO_LABELS[r] }))} value={d.format.ratio} onChange={(v) => setFormat('ratio', v)} />
+            <Segmented label="Cadre" items={ratioChoices(PODCAST_FORMAT.ratio, RATIO_LABELS)} value={d.format.ratio} onChange={(v) => setFormat('ratio', v)} />
           </Section>
           <OutlineEditor title="Déroulé de chaque épisode" items={d.outline} limits={{ title: L.segmentTitle, duration: L.segmentDuration }}
             onChange={(oid, patch) => setData((x) => ({ ...x, outline: x.outline.map((o) => (o.id === oid ? { ...o, ...patch } : o)) }))} />

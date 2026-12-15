@@ -22,6 +22,9 @@ const P = {
   clock: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>,
   ratio: <rect x="6" y="4" width="12" height="16" rx="2" />,
   screen: <rect x="3" y="6" width="18" height="12" rx="2" />,
+  // Cadre d'une vidéo dessiné à ses proportions : vertical (9:16) ou horizontal (16:9).
+  frame916: <rect x="7" y="3" width="10" height="18" rx="2" />,
+  frame169: <rect x="3" y="7" width="18" height="10" rx="2" />,
   bitrate: <rect x="3" y="6" width="14" height="12" rx="2" />,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
   settings: <><path d="M4 8h10M18 8h2M4 16h2M10 16h10" /><circle cx="16" cy="8" r="2" /><circle cx="8" cy="16" r="2" /></>,

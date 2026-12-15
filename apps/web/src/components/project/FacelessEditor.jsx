@@ -20,6 +20,8 @@ import { FACELESS } from './examples.js'
 import ProjectPanel from './ProjectPanel.jsx'
 import Section from './Section.jsx'
 import ChipRow from './ChipRow.jsx'
+import Segmented from './Segmented.jsx'
+import { ratioChoices } from '../../lib/settingsChoices.js'
 import Field from './Field.jsx'
 import ItemPicker from './ItemPicker.jsx'
 import OutlineEditor from './OutlineEditor.jsx'
@@ -213,19 +215,12 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
             placeholder="De quoi parlent tes vidéos, sur quel ton ? Ex. L’histoire des grands empires d’Afrique racontée comme un film."
             onChange={(v) => setData((x) => ({ ...x, concept: v }))} />
           <Section title="Format" className="pk-format">
-            <p className="pk-sublabel" aria-hidden="true">Vidéos par série</p>
-            <ChipRow label="Vidéos par série" items={FACELESS_FORMAT.episodes.map((k) => ({ id: k, label: String(k) }))} value={d.format.episodes} onChange={(v) => setFormat('episodes', v)} />
-            <p className="pk-sublabel" aria-hidden="true">Durée d’une vidéo<span className="pk-unit-alt"> (minutes)</span></p>
+            <Segmented label="Vidéos par série" items={FACELESS_FORMAT.episodes.map((k) => ({ id: k, label: String(k) }))} value={d.format.episodes} onChange={(v) => setFormat('episodes', v)} />
             {/* Comme les réglages de l'étape Vidéos : une durée que le serveur ne génère pas encore pour le moteur choisi (10 min en clips
                 animés) est marquée « bientôt ». */}
-            <ChipRow label="Durée d’une vidéo" items={durationChoices('faceless', engine).map((x) => ({
-              id: x.id,
-              label: <>{x.id}<span className="pk-unit">{' '}min</span>{!x.allowed && <small className="pk-chip-soon">{SOON}</small>}</>,
-              title: x.allowed ? `${x.id} min` : `${x.id} min · ${SOON}`,
-              aria: x.allowed ? x.aria : `${x.aria}, ${SOON}`,
-            }))} value={d.format.minutes} onChange={(v) => setFormat('minutes', v)} />
-            <p className="pk-sublabel" aria-hidden="true">Cadre</p>
-            <ChipRow label="Cadre" items={FACELESS_FORMAT.ratio.map((r) => ({ id: r, label: RATIO_LABELS[r] }))} value={d.format.ratio} onChange={(v) => setFormat('ratio', v)} />
+            <Segmented label="Durée d’une vidéo" items={durationChoices('faceless', engine).map((x) => ({ id: x.id, label: x.label, aria: x.aria, soon: x.allowed ? null : SOON }))}
+              value={d.format.minutes} onChange={(v) => setFormat('minutes', v)} />
+            <Segmented label="Cadre" items={ratioChoices(FACELESS_FORMAT.ratio, RATIO_LABELS)} value={d.format.ratio} onChange={(v) => setFormat('ratio', v)} />
           </Section>
           <OutlineEditor title="Déroulé de chaque vidéo" items={d.outline} limits={{ title: L.segmentTitle, duration: L.segmentDuration }}
             onChange={(oid, patch) => setData((x) => ({ ...x, outline: x.outline.map((o) => (o.id === oid ? { ...o, ...patch } : o)) }))} />
