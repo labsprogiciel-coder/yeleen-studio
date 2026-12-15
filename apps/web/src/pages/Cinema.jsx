@@ -141,11 +141,11 @@ export default function Cinema() {
   // Format de projet ouvert : il remplace le panneau d'outils et la zone principale (voir cx-body plus bas).
   const ProjectView = tool && Object.hasOwn(PROJECT_VIEWS, tool) ? PROJECT_VIEWS[tool] : null
   // Fil d'Ariane du projet ouvert, après le projet de la barre du haut (« / Empires d’Afrique · Faceless ») : donné par sa vue
-  // (`onCrumb`), gardé avec l'outil qui l'a donné pour ne pas montrer celui d'un autre projet. Grand écran seulement : sur téléphone,
-  // le nom est sous le titre du panneau.
-  const [crumb, setCrumb] = useState({ tool: null, text: '' })
-  const onCrumb = useCallback((text) => setCrumb({ tool, text }), [tool])
-  const crumbText = ProjectView && !phone && crumb.tool === tool ? crumb.text : ''
+  // (`onCrumb`), gardé avec l'outil qui l'a donné pour ne pas montrer celui d'un autre projet. Sur téléphone, le nom seul
+  // (« / Feu Ami », maquette SerieMobile), et rien tant que le projet n'a pas de nom.
+  const [crumb, setCrumb] = useState({ tool: null, text: '', name: '' })
+  const onCrumb = useCallback((text, name = '') => setCrumb({ tool, text, name }), [tool])
+  const crumbText = ProjectView && crumb.tool === tool ? (phone ? crumb.name : crumb.text) : ''
   // Format choisi dans l'onglet Vidéo (lib/videoFormats.js). Grand écran : sa ligne est marquée et son parcours guidé s'affiche en tête
   // de Créations (null : le format par défaut). Téléphone : null montre la liste, un format montre son détail dans le panneau ; il
   // s'efface quand on revient à l'onglet, à « Nouvelle création » ou en quittant l'onglet, mais reste pendant le projet ouvert

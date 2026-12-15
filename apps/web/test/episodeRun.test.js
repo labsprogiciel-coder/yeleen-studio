@@ -13,6 +13,7 @@ import {
   notWrittenText, quoteErrorText, staleText, unitOf, voicesNote,
   STILLS, allowedFor, assemblingLabel, engineOf, episodeDefaultModel, isStillsRun, launchModelId, modelDetail, narratorVoiceId, replacedText,
   resolutionLabel, runModelId, runVoice, scriptMax, scriptWritingText, SCRIPT_WRITING_TEXT, noApiText, readyCount, stillsRows,
+  nativeSound, runDuration, runModelName,
 } from '../src/lib/episodeRun.js'
 
 const drama = (format = {}) => normalizeDrama({ format: { ratio: '9:16', episodes: 6, seconds: 60, ...format } })
@@ -238,6 +239,10 @@ test('lecteur, montage et exports : méta de la vidéo, options « bientôt », 
   assert.equal(stageMeta({ status: 'assembling' }, 'x'), 'Assemblage des clips')
   assert.equal(stageMeta({ status: 'failed' }, 'x'), 'Génération en échec')
   assert.equal(stageMeta(null, 'écrit, pas encore généré'), 'écrit, pas encore généré')
+  // Série : le modèle qui l'a généré, sans la résolution (comme la maquette « 48 s · prêt · généré avec Happy Wan »).
+  assert.equal(stageMeta({ status: 'ready', video: { url: 'u' }, run: { ...run, seconds: 48 } }, 'x', 'drama', { by: 'Happy Wan' }), '48\u00a0s · prêt · généré avec Happy Wan')
+  assert.equal(stageMeta({ status: 'ready', video: { url: 'u' }, run, stale: true }, 'x', 'drama', { by: 'Happy Wan' }), '60\u00a0s · ancienne version · généré avec Happy Wan')
+  assert.equal(stageMeta({ status: 'failed' }, 'x', 'drama', { by: 'Happy Wan' }), 'Génération en échec')
   assert.deepEqual(soonItems([{ id: 'a' }, { id: 'b', hint: 'Dès l’épisode 2' }]).map((x) => x.hint), [SOON, 'Dès l’épisode 2'])
   const exports = realExports([{ id: 'youtube', meta: '1920 × 1080' }, { id: 'shorts', meta: '9:16' }, { id: 'mp3', meta: 'MP3' }], { resolution: '720p', ratio: '16:9' })
   assert.deepEqual(exports.map((x) => [x.meta, x.hint]), [['1280 × 720', undefined], ['9:16', SOON], ['MP3', SOON]])
@@ -634,4 +639,25 @@ test('readyCount : les vidéos générées (« Ancienne version » comprise), pa
 test('« Images + voix off » en deux lignes, comme la maquette : Nano Banana · images, ElevenLabs · voix off (et la voix)', () => {
   assert.deepEqual(stillsRows().map((r) => [r.model, r.name, r.detail]), [['nano-banana-2', 'Nano Banana', 'images'], ['eleven-v3', 'ElevenLabs', 'voix off']])
   assert.equal(stillsRows('Brian')[1].detail, 'voix off · Brian')
+})
+
+test('durée d’un épisode prêt (montage), modèle de la génération et son natif', () => {
+  // Série en secondes, podcast et vidéo faceless en minutes et secondes (« 8 min 04 », « 5 min 12 »), comme les maquettes.
+  assert.equal(runDuration(48, 'drama'), '48\u00a0s')
+  assert.equal(runDuration(90, 'drama'), '90\u00a0s')
+  assert.equal(runDuration(484, 'faceless'), '8\u00a0min\u00a004')
+  assert.equal(runDuration(312, 'podcast'), '5\u00a0min\u00a012')
+  assert.equal(runDuration(480, 'faceless'), '8\u00a0min')
+  assert.equal(runDuration(45, 'podcast'), '45\u00a0s')
+  assert.deepEqual([runDuration(null), runDuration(0), runDuration('x')], ['', '', ''])
+  // Nom du modèle de la génération : celui des modèles proposés, sinon le catalogue ; rien pour « Images + voix off » ou un inconnu.
+  assert.equal(runModelName(run, [HAPPY]), 'Happy Wan')
+  assert.equal(runModelName(run, []), 'Happy Wan')
+  assert.equal(runModelName({ model: 'stills:Brian' }, []), null)
+  assert.deepEqual([runModelName({ model: 'inconnu' }), runModelName(null)], [null, null])
+  // « Son ON » : les modèles d'épisode du catalogue génèrent le son ; pas « Images + voix off » ni un modèle inconnu.
+  assert.ok(EPISODE_MODELS.every((m) => nativeSound({ id: m.id })))
+  assert.equal(nativeSound(HAPPY), true)
+  assert.equal(nativeSound({ id: STILLS, engine: STILLS }), false)
+  assert.deepEqual([nativeSound({ id: 'inconnu' }), nativeSound(null)], [false, false])
 })

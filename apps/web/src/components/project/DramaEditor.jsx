@@ -1,11 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
-  DRAMA_FORMAT, DRAMA_LIMITS as L, castTiles, dramaEpisodes, dramaExports, dramaFinishes, dramaFormat, dramaSubtitles, dramaTodoText,
+  DRAMA_FORMAT, DRAMA_LIMITS as L, castTiles, dramaEpisodes, dramaExports, dramaFinishes, dramaFormat, dramaSpecs, dramaSubtitles, dramaTodoText,
   fichesLabel, insecables, secondsLabel, setTiles,
 } from '../../lib/dramaData.js'
 import Icon from '../../lib/icons.jsx'
-import { NOT_WRITTEN_TEXT, SOON, episodeTodoText, isReady, progressText, realExports, soonItems, stageMeta, withRuns } from '../../lib/episodeRun.js'
+import {
+  NOT_WRITTEN_TEXT, SOON, episodeModels, episodeTodoText, isReady, nativeSound, progressText, readyCount, realExports, runDuration, runModelName,
+  soonItems, stageMeta, withRuns,
+} from '../../lib/episodeRun.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
+import useMedia from '../../lib/useMedia.js'
+import { PHONE_MAX } from '../../lib/accountMenu.js'
 import { mismatchText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
 import useSeasonWriter from './useSeasonWriter.js'
 import SaveState from './SaveState.jsx'
@@ -42,6 +47,7 @@ import '../../styles/project-kit.css'
 export const DRAMA_SOON = 'La génération des fiches des personnages et des décors arrive bientôt : rien n’est lancé ni facturé. Ta série et tes réglages, eux, sont gardés.'
 
 const EPISODES_SHOWN = 6 // la liste de la scène : six épisodes, le reste en « + 24 épisodes à écrire »
+const PHONE = `(max-width:${PHONE_MAX}px)` // téléphone et tablette : une vue à la fois (Créer / Créations), comme Cinéma
 
 export const seriesName = (title) => title.trim() || 'Ta série'
 // Résumé d'un épisode (zone de texte, une seule ligne côté API) : Entrée n'ajoute pas de retour, un collage est remis à plat.
@@ -81,8 +87,10 @@ function Sheet({ list, item, onChange, onRemove, onClose }) {
  * l'action), `open`/`onOpen` (liste déroulante ouverte : 'unit' ou 'model'), `episodes` (lib/useEpisodes.js, partagé avec la scène),
  * `id`, `tabIndex`, `className` (au panneau), `backName` (nom accessible du retour, voir ProjectPanel).
  * En haut, la bascule de format (9:16 ou 16:9). L'écriture de la saison part du bouton en pointillé de la Bible et de l'action
- * tangerine (Bible, et Épisodes tant que la saison n'est pas écrite). Épisodes : réglages (modèle, résolution, durée), script de
- * l'épisode, puis « Générer l'épisode N » à son prix réel (EpisodeStep.jsx). Montage : la vidéo assemblée se télécharge et se
+ * tangerine (Bible, et Épisodes tant que la saison n'est pas écrite). Épisodes : « 1 prêt sur 30 », réglages (modèle, cadre et son,
+ * résolution, durée), même pour un épisode pas encore écrit (comme la maquette), script de l'épisode, puis « Générer l'épisode N » à
+ * son prix réel (EpisodeStep.jsx) ; sur téléphone, où la scène est dans l'autre vue, un lecteur compact de l'épisode sous le
+ * sélecteur (comme la maquette SerieMobile). Montage : la vidéo assemblée se télécharge et se
  * partage ; sous-titres, habillage et exports en haute définition arrivent bientôt. Les fiches aussi.
  * Casting : une tuile ouvre la fiche du personnage ou du décor (nom et rôle), « + Personnage » et « + Décor » en ajoutent.
  */
@@ -173,7 +181,9 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
   }
   const labels = seasonLabels({ episodes: d.format.episodes, written: season.length, confirming })
   // Tous les épisodes (30 au plus), pour le sélecteur ; l'épisode choisi est celui de la scène, le premier s'il n'existe plus.
-  const eps = dramaEpisodes(d.format, L.season, season)
+  // « 1 prêt sur 30 » à côté du sélecteur (comme la maquette) : les épisodes générés, sur toute la saison.
+  const all = dramaEpisodes(d.format, L.season, season).items
+  const eps = dramaEpisodes(d.format, L.season, season, { ready: readyCount(all, episodes.byId) })
   const index = Math.max(0, eps.items.findIndex((it) => it.id === ep))
   const cur = eps.items[index]
   const n = index + 1
@@ -198,9 +208,13 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
           : montageAction({ eps: episodes, e: gen.e, n, video, onStep })
   // Résolution des exports : celle de la vidéo prête, sinon celle choisie pour la prochaine génération.
   const resolution = isReady(gen.e) ? gen.e.run?.resolution : gen.choice.resolution
+  // Téléphone : le lecteur de la scène n'est pas à l'écran (vue « Créations ») ; l'étape Épisodes en montre un compact.
+  const phone = useMedia(PHONE)
+  const name = doc.title.trim()
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={['pk-drama', className].filter(Boolean).join(' ')} title={DRAMA.title} icon={DRAMA.icon} tone={DRAMA.tone}
-      subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel} backName={backName}
+      phoneTitle={name || undefined} phoneTag={fmt.label.split(' · ')}
+      onBack={onBack} backLabel={backLabel} backName={backName}
       aside={<SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} loadFailed="Ta série n’a pas pu être chargée." />}
       top={<FormatSwitch label="Format" options={DRAMA.formats.map((f) => ({ id: f.id, label: f.label }))} value={fmt.id} disabled={!ready} onChange={(v) => setFormat('ratio', v)} />}
       steps={DRAMA.steps} step={step} onStep={onStep} stepsLabel={DRAMA.stepsLabel} status={notice} cta={cta}>
@@ -247,10 +261,14 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
           <ItemPicker title="Épisode" unit={DRAMA.unit} items={withRuns(eps.items, episodes.byId)} value={cur.id} onChange={onEp} meta={eps.meta}
             footnote={mismatchText(season.length, d.format.episodes) ?? dramaTodoText(season.length, eps.total)} listLabel="Choisir un épisode"
             open={open === 'unit'} onOpenChange={(v) => onOpen?.(v ? 'unit' : '')} />
+          {phone && <PanelPlayer e={gen.e} n={n} total={eps.total} name={seriesName(doc.title)} cur={cur} ratio={fmt.id} video={video} />}
+          {/* Modèle, cadre et son, résolution, durée et découpage : aussi pour un épisode pas encore écrit, comme la maquette (le devis
+              vient de la production, rien n'est demandé de plus). */}
+          <EpisodeSettings eps={episodes} kind="drama" data={d} models={gen.models} choice={gen.choice} quote={gen.quote}
+            specs={dramaSpecs(d.format.ratio, nativeSound(gen.choice.model))}
+            onDuration={(v) => setFormat('seconds', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} />
           {written ? (
             <>
-              <EpisodeSettings eps={episodes} kind="drama" data={d} models={gen.models} choice={gen.choice} quote={gen.quote}
-                onDuration={(v) => setFormat('seconds', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} />
               <EpisodeRun e={gen.e} />
               <EpisodeScript eps={episodes} kind="drama" ep={cur.id} n={n} model={gen.choice.model?.id} script={gen.script} say={say} step={step} />
             </>
@@ -281,7 +299,7 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
       )}
       {ready && step === 'edit' && cur && (
         <>
-          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={fmt.id} video={video} />
+          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={fmt.id} video={video} kind="drama" />
           {/* Pas encore fait (pas de ffmpeg) : visible, marqué « bientôt » ; les choix sont gardés pour plus tard. */}
           <Section title="Sous-titres incrustés" meta={SOON}>
             <ChipRow label="Sous-titres incrustés (bientôt)" items={DRAMA.subtitles.options} value={dramaSubtitles(d)} onChange={(v) => setData((x) => ({ ...x, subtitles: v }))} />
@@ -302,6 +320,23 @@ function EmptyEpisode({ n, summary }) {
 }
 
 /**
+ * Lecteur compact de l'épisode choisi, dans le panneau sur téléphone (maquette SerieMobile) : la vidéo prête s'y lit, avec la pastille
+ * « Épisode 1 · 48 s » ; sinon ce que dit le lecteur de la scène (en cours, résumé, où l'écrire). Pas de légende : le sélecteur juste
+ * au-dessus donne déjà le numéro et le titre. Au bureau, seul le lecteur de la scène existe.
+ */
+function PanelPlayer({ e, n, total, name, cur, ratio, video }) {
+  const tall = ratio === '9:16'
+  const ready = isReady(e)
+  const dur = ready ? runDuration(e.run?.seconds, 'drama') : ''
+  return (
+    <PlayerFrame aspect={ratio} width={tall ? 200 : undefined} ready={ready} video={video ? e.video.url : undefined}
+      onDownload={video?.download} onShare={video?.share} noun={DRAMA.player.noun} label={`${name}, épisode ${n} sur ${total}`}
+      pill={[`Épisode ${n}`, dur].filter(Boolean).join(' · ')}
+      emptyText={progressText(e) || <EmptyEpisode n={n} summary={cur?.summary} />} />
+  )
+}
+
+/**
  * Scène d'une série courte : lecteur en attente (téléphone 9:16 de 338 px à gauche, liste des épisodes à droite ; en 16:9, lecteur
  * pleine largeur et grille de vignettes dessous), sur le décor de la série, avec son nom et le titre de l'épisode choisi (résumé au
  * centre s'il est écrit). Liste : six épisodes, « Écrit » ou « À écrire », le reste résumé (« + 24 épisodes à écrire »). Pas de
@@ -315,21 +350,24 @@ export function DramaEditorStage({ prod, episodes = NO_EPISODES, ep, onEp, as: T
   const name = seriesName(doc.title)
   const fmt = dramaFormat(d.format.ratio)
   const tall = fmt.id === '9:16'
-  const shown = dramaEpisodes(d.format, EPISODES_SHOWN, d.season)
   // Le lecteur suit l'épisode choisi, même au-delà des six de la liste (choisi dans le sélecteur du panneau).
   const { items, total } = dramaEpisodes(d.format, L.season, d.season)
+  // « 1 prêt sur 30 » en tête de la liste, comme la maquette : les épisodes générés, sur toute la saison.
+  const shown = dramaEpisodes(d.format, EPISODES_SHOWN, d.season, { ready: readyCount(items, episodes.byId) })
   const index = Math.max(0, items.findIndex((it) => it.id === ep))
   const cur = items[index]
   const e = cur ? episodes.byId[cur.id] ?? null : null
   const video = useEpisodeVideo(e, `${name} · Épisode ${index + 1}.mp4`)
   const running = progressText(e)
+  // « 48 s · prêt · généré avec Happy Wan » : le modèle de la génération, s'il est connu (sinon « 720p · 60 s · prêt »).
+  const by = isReady(e) ? runModelName(e.run, episodeModels(episodes.view, 'drama')) : null
   return (
     <Tag className={`pk-stage pk-drama-stage${className ? ` ${className}` : ''}`} {...rest}>
       <div className={`pk-split${tall ? ' tall' : ''}`}>
-        <PlayerFrame aspect={fmt.id} frame={tall ? DRAMA.player.frame : undefined} width={tall ? DRAMA.player.width : undefined} background={DRAMA.stage} ready={isReady(e)}
+        <PlayerFrame aspect={fmt.id} frame={tall ? DRAMA.player.frame : undefined} width={tall ? DRAMA.player.width : undefined} ready={isReady(e)}
           video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
           noun={DRAMA.player.noun} label={`${name}, épisode ${index + 1} sur ${total}`} eyebrow={`${name} · Épisode ${index + 1} sur ${total}`} title={cur?.title}
-          meta={stageMeta(e, cur?.status === 'written' ? `${secondsLabel(d.format.seconds)} · écrit, pas encore généré` : 'Pas encore écrit')}
+          meta={stageMeta(e, cur?.status === 'written' ? `${secondsLabel(d.format.seconds)} · écrit, pas encore généré` : 'Pas encore écrit', 'drama', { by })}
           emptyText={running || <EmptyEpisode n={index + 1} summary={cur?.summary} />} />
         <EpisodeGrid title="Épisodes" unit={DRAMA.unit} items={withRuns(shown.items, episodes.byId)} value={cur?.id} onChange={onEp} meta={shown.meta}
           layout={tall ? 'rows' : 'grid'} columns={6} more={shown.more ?? undefined} />

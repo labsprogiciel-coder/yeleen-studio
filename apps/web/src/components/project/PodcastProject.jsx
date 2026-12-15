@@ -163,7 +163,7 @@ export function PodcastStage({ project: p, as: Tag = 'div', className = '', onDo
  * `panel` et `stage` : props passées au panneau et à la scène (id, classe, élément racine…).
  * « Retour » enregistre d'abord ce qui attend (le démontage le ferait aussi). À l'ouverture, si le focus s'est perdu (le bouton
  * cliqué a disparu avec la liste), il va au panneau (`panel.id`, `tabIndex` -1).
- * `onCrumb(texte)` : le fil d'Ariane de la barre du haut (« Le Grin · Podcast »), redonné quand le nom change.
+ * `onCrumb(texte, nom)` : le fil d'Ariane de la barre du haut (« Le Grin · Podcast », et le nom seul pour le téléphone), redonné quand le nom change.
  *
  * <PodcastProject onBack={() => openTool(null)} panel={{ id: 'cx-outils' }} stage={{ as: 'main', id: 'main' }} />
  */
@@ -179,7 +179,7 @@ export default function PodcastProject({ onBack, onCrumb, panel = {}, stage = {}
   const back = onBack && (() => { prod.flush(); onBack() })
   // Fil d'Ariane de la barre du haut : « Le Grin · Podcast ».
   const crumb = projectCrumb(prod.doc.title, PODCAST.crumb)
-  useEffect(() => { onCrumb?.(crumb) }, [crumb]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onCrumb?.(crumb, prod.doc.title.trim()) }, [crumb]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const at = document.activeElement
     if (panel.id && (!at || at === document.body)) document.getElementById(panel.id)?.focus({ preventScroll: true })

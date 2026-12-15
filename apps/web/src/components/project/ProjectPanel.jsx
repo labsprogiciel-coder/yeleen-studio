@@ -29,6 +29,9 @@ function ToolIcon({ icon }) {
  * `aside` : petit élément facultatif en haut à droite de l'en-tête, sur la ligne du retour (état de l'enregistrement).
  * `subtitle` : ligne sous le titre, sur téléphone seulement (le nom du projet, « Feu Ami », que la barre du haut et la scène montrent
  * au bureau). `label` : nom accessible du panneau quand le titre affiché est plus court (« Vidéo faceless » pour « Faceless »).
+ * `phoneTitle`, `phoneTag` (série, comme la maquette SerieMobile) : sur téléphone, le titre devient le nom du projet (« Feu Ami »,
+ * 18 px) et le format s'écrit à droite sur deux lignes (`phoneTag` : ['Épisodes', '16:9']) ; au bureau, rien ne change. Sans
+ * `phoneTitle` (projet sans nom), le titre de l'outil reste.
  * `backName` : nom accessible du bouton retour (par défaut « Retour aux outils Vidéo » : il contient le libellé visible et dit que
  * l'on quitte le projet, à la différence de l'entrée « Vidéo » de la barre latérale).
  *
@@ -38,7 +41,7 @@ function ToolIcon({ icon }) {
  *   …sections de l'étape…
  * </ProjectPanel>
  */
-export default function ProjectPanel({ title, label, subtitle, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
+export default function ProjectPanel({ title, label, subtitle, phoneTitle, phoneTag, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
   const id = useId()
   const hasTabs = steps.length > 0
   const footRef = useRef(null)
@@ -59,14 +62,16 @@ export default function ProjectPanel({ title, label, subtitle, icon, tone = 'neu
   }, [status])
   return (
     <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={label ?? title} id={rootId} tabIndex={tabIndex}>
-      <header className={`pk-head${tone === 'accent' ? ' accent' : ''}`}>
+      <header className={`pk-head${tone === 'accent' ? ' accent' : ''}${phoneTitle ? ' has-pt' : ''}${phoneTag?.length ? ' has-tag' : ''}`}>
         {onBack && (
           <button type="button" className="pk-back" aria-label={backName ?? `Retour aux outils ${backLabel}`} onClick={onBack}>
             <Icon name="chevL" size={14} />{backLabel}
           </button>
         )}
-        <h2><ToolIcon icon={icon} /><span>{title}</span></h2>
+        {/* Un seul des deux titres est affiché (et lu) à la fois : celui de l'outil au bureau, le nom du projet sur téléphone. */}
+        <h2><ToolIcon icon={icon} /><span className="pk-head-t">{title}</span>{phoneTitle && <span className="pk-head-pt" title={phoneTitle}>{phoneTitle}</span>}</h2>
         {subtitle && <p className="pk-head-sub" title={subtitle}>{subtitle}</p>}
+        {phoneTag?.length > 0 && <p className="pk-head-tag">{phoneTag.map((t, i) => <span key={i}>{t}</span>)}</p>}
         {aside && <div className="pk-aside">{aside}</div>}
       </header>
       {top && <div className="pk-top">{top}</div>}

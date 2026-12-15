@@ -14,7 +14,7 @@ import '../../styles/project-kit.css'
  * `panel` et `stage` : props passées au panneau et à la scène (id, classe, élément racine…).
  * « Retour » enregistre d'abord ce qui attend (le démontage le ferait aussi). À l'ouverture, si le focus s'est perdu (le bouton
  * cliqué a disparu avec la liste), il va au panneau (`panel.id`, `tabIndex` -1).
- * `onCrumb(texte)` : le fil d'Ariane de la barre du haut (« Empires d’Afrique · Faceless »), redonné quand le nom change.
+ * `onCrumb(texte, nom)` : le fil d'Ariane de la barre du haut (« Empires d’Afrique · Faceless », et le nom seul pour le téléphone), redonné quand le nom change.
  *
  * <FacelessProject onBack={() => openTool(null)} onCrumb={setCrumb} panel={{ id: 'cx-outils' }} stage={{ as: 'main', id: 'main' }} />
  */
@@ -31,7 +31,7 @@ export default function FacelessProject({ onBack, onCrumb, panel = {}, stage = {
   const pick = (id) => { setEp(id); setOpen('') }
   const back = onBack && (() => { prod.flush(); onBack() })
   const crumb = projectCrumb(prod.doc.title, FACELESS.crumb)
-  useEffect(() => { onCrumb?.(crumb) }, [crumb]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onCrumb?.(crumb, prod.doc.title.trim()) }, [crumb]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const at = document.activeElement
     if (panel.id && (!at || at === document.body)) document.getElementById(panel.id)?.focus({ preventScroll: true })

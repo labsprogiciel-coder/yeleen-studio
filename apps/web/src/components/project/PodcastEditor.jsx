@@ -234,7 +234,7 @@ export function PodcastEditorPanel({ prod, episodes = NO_EPISODES, step, onStep,
       )}
       {ready && step === 'edit' && cur && (
         <>
-          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={d.format.ratio} video={video} />
+          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={d.format.ratio} video={video} kind="podcast" />
           {/* Pas encore fait (pas de ffmpeg) : visible, marqué « bientôt » ; les choix sont gardés pour plus tard. */}
           <OptionList title="Habillage" items={soonItems(FINISHES.map((f) => ({ ...f, checked: has(d.options, f.id) ? d.options[f.id] : Boolean(f.on) })))} onToggle={(fid, on) => setFlag('options', fid, on)} proPrice={PODCAST.price} />
           <ExportList items={realExports(exportItems(d), { resolution, ratio: d.format.ratio })} onToggle={(fid, on) => setFlag('exports', fid, on)} proPrice={PODCAST.price} />

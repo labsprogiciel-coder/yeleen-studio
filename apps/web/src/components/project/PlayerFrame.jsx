@@ -12,11 +12,13 @@ const BADGE_ICON = { wave: 'wave', music: 'music', rec: null }
  * En bas, la légende : surtitre, titre, méta. Pas prête (`ready={false}`) : `emptyText` au centre, sans outils.
  * `video` : adresse d'une vidéo prête, lue dans le cadre avec les commandes du navigateur (la légende passe alors en haut, pour ne
  * pas couvrir les commandes, et s'efface pendant la lecture : elle revient en pause et au survol).
+ * `pill` : petite pastille en bas à gauche d'une vidéo prête (« Épisode 1 · 48 s », lecteur compact du panneau sur téléphone), à la
+ * place de la légende ; en haut quand la vidéo se lit dans le cadre (les commandes sont en bas), effacée pendant la lecture.
  * Tout ce qui est posé sur l'image reste blanc sur voile sombre, quel que soit le thème.
  *
  * <PlayerFrame background={style.stage} eyebrow="Le Grin · Épisode 1 sur 12" title="Mobile Money" meta="5 min 12 · prêt · 2 voix" noun="l’épisode" onDownload={dl} onShare={share} />
  */
-export default function PlayerFrame({ aspect = '16:9', frame, width, background, image, imageAlt = '', ready = true, emptyText, eyebrow, title, meta, badge, noun = 'la vidéo', onDownload, onShare, onPlay, subtitle, toolsColumn = false, label, video, children }) {
+export default function PlayerFrame({ aspect = '16:9', frame, width, background, image, imageAlt = '', ready = true, emptyText, eyebrow, title, meta, badge, noun = 'la vidéo', onDownload, onShare, onPlay, subtitle, toolsColumn = false, label, video, pill, children }) {
   const tall = aspect === '9:16'
   const style = { background: background || undefined, width: tall ? width ?? 338 : undefined }
   const playing = ready && Boolean(video)
@@ -50,6 +52,7 @@ export default function PlayerFrame({ aspect = '16:9', frame, width, background,
       )}
       {ready && onPlay && <button type="button" className="pk-pl-play" aria-label={`Lire ${noun}`} onClick={onPlay}><Icon name="play" size={26} fill="currentColor" /></button>}
       {ready && subtitle && <p className="pk-pl-sub">{subtitle}</p>}
+      {ready && pill && <span className="pk-pl-pill">{pill}</span>}
       {(eyebrow || title || meta) && (
         <figcaption className="pk-pl-cap">
           {eyebrow && <small>{eyebrow}</small>}

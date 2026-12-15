@@ -5,8 +5,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DRAMA } from '../src/components/project/examples.js'
 import {
   DRAMA_FORMAT, DRAMA_FORMAT_DEFAULT, DRAMA_LIMITS, DRAMA_SUBTITLES, MAX_DATA_BYTES, PROMPT_FROM_BIBLE, castTiles, citedText, dataBytes,
-  dramaEpisodePrompt, dramaEpisodes, dramaExports, dramaFinishes, dramaFormat, dramaMentions, dramaPromptEmpty, dramaSubtitles, dramaTodoText,
-  fichesLabel, isTall, normalizeDrama, normalizeTitle, secondsLabel, setTiles,
+  dramaEpisodePrompt, dramaEpisodes, dramaExports, dramaFinishes, dramaFormat, dramaMentions, dramaPromptEmpty, dramaSpecs, dramaStartStep,
+  dramaSubtitles, dramaTodoText, fichesLabel, isTall, normalizeDrama, normalizeTitle, secondsLabel, setTiles,
 } from '../src/lib/dramaData.js'
 import { PRODUCTION_KINDS, normalizeProductionData } from '../src/lib/productions.js'
 import { mentionParts } from '../src/lib/projectKit.js'
@@ -91,6 +91,9 @@ test('format affiché : cadre, libellés, épisodes de la saison et note de ce q
   ])
   assert.deepEqual([eps.total, eps.written, eps.rest, eps.meta, eps.more], [30, 2, 24, '2 écrits · 28 à écrire', '+ 24 épisodes à écrire'])
   assert.equal(dramaEpisodes({ episodes: 7 }).total, 30) // nombre inconnu : le défaut
+  // Avec le nombre d'épisodes générés : « N prêt(s) sur 30 », comme la maquette (épisode au masculin).
+  assert.deepEqual([0, 1, 2].map((ready) => dramaEpisodes({ episodes: 30 }, 6, [], { ready }).meta), ['0 prêt sur 30', '1 prêt sur 30', '2 prêts sur 30'])
+  assert.equal(dramaEpisodes({ episodes: 6 }, 6, [], { ready: 1 }).meta, '1 prêt sur 6')
   assert.equal(dramaEpisodes({ episodes: 6 }, 6).more ?? null, null)
   assert.equal(dramaTodoText(6, 30), 'Épisodes 7 à 30 : à écrire dans la Bible')
   assert.equal(dramaTodoText(29, 30), 'Épisode 30 : à écrire dans la Bible')
@@ -208,4 +211,14 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   assert.deepEqual(server.KINDS, PRODUCTION_KINDS)
   assert.deepEqual(server.normalizeProduction('drama', 'Feu\nAmi', { concept: 'x' }), { title: normalizeTitle('Feu\nAmi'), data: normalizeProductionData('drama', { concept: 'x' }) })
   assert.equal(normalizeTitle('Feu\nAmi'), 'FeuAmi')
+})
+
+test('étape d’ouverture et puces du cadre : Épisodes dès que la saison est écrite, « 9:16 » et « Son ON »', () => {
+  assert.equal(dramaStartStep(normalizeDrama({ season: [{ id: 'ep1', title: 'L’Ordre', summary: '' }] })), 'units')
+  assert.equal(dramaStartStep(normalizeDrama()), 'concept') // série neuve : rien à montrer à l'étape Épisodes
+  assert.equal(dramaStartStep(undefined), 'concept') // pas encore chargée
+  assert.deepEqual(dramaSpecs('9:16', true), ['9:16', 'Son ON'])
+  assert.deepEqual(dramaSpecs('16:9', true), ['16:9', 'Son ON'])
+  assert.deepEqual(dramaSpecs('16:9', false), ['16:9']) // pas de son natif : rien plutôt qu'un « Son ON » faux
+  assert.deepEqual(dramaSpecs(undefined), ['9:16'])
 })

@@ -103,7 +103,7 @@
 .cx-proj>svg:last-child{display:none}
 .cx-proj-dot{flex:none;width:14px;height:14px;border-radius:4px}
 .cx-proj-ud{display:grid;place-items:center;width:26px;height:26px;border:1px solid var(--edge);border-radius:8px;color:var(--ink-3)}
-/* Fil d'Ariane d'un projet ouvert, après le projet : « / Empires d’Afrique · Faceless » (grand écran seulement). */
+/* Fil d'Ariane d'un projet ouvert, après le projet : « / Empires d’Afrique · Faceless » ; sur téléphone, le nom seul (« / Feu Ami »). */
 .cx-crumb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:500;color:var(--ink-3)}
 
 /* Panneau d'outils */
@@ -352,10 +352,16 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
   .cx-fold{width:44px;height:44px}
   .cx-proj{min-width:0}
   .cx-proj>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cx-top>.cx-bal{width:auto;gap:6px;padding:0 10px}
+  /* Fil d'Ariane du projet ouvert (« / Feu Ami ») : il cède la place en premier, le nom du projet reste lisible. */
+  .cx-top-l:has(.cx-crumb)>.cx-proj{flex-shrink:0;max-width:calc(100% - 50px)}
+  .cx-crumb{flex:0 1 auto}
+  /* Le solde en pastille blanche (rayon 12), comme les maquettes Mobile et SerieMobile. */
+  .cx-top>.cx-bal{width:auto;gap:6px;padding:0 10px;background:var(--surface)}
+  .cx-top>.cx-bal:hover{background:var(--fill)}
   .cx-top>.cx-bal b{margin:0;font-size:14px}
   .cx-top>.cx-bal .cx-lbl{display:none}
-  .cx-top>.cx-bal .cx-bal-dot{box-shadow:0 0 0 2px var(--shell)}
+  .cx-top>.cx-bal .cx-bal-dot{box-shadow:0 0 0 2px var(--surface)}
+  .cx-top>.cx-bal:hover .cx-bal-dot{box-shadow:0 0 0 2px var(--fill)}
   /* Une vue à la fois : « Créer » montre le panneau d'outils, « Créations » la zone principale (l'autre garde son état). */
   .cx-body.is-creer>.cx-main,.cx-body.is-creations>.cx-panel{display:none}
   /* Liste des outils : la description tient sur une ligne. */
@@ -477,3 +483,11 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
   .cx-project .pk-foot{position:sticky;bottom:0;z-index:var(--z-sticky);margin:0 -12px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-radius:0 0 17px 17px;background:var(--panel-bg)}
   .cx-main.pk-stage{overflow:visible;padding:12px}
 }
+
+/* Téléphone, projet ouvert : « Projet personnel / Feu Ami » comme la maquette SerieMobile, sans la flèche du sélecteur pour que le nom
+   tienne ; sous 375 px, la place manque, le fil s'efface (le nom est déjà le titre du panneau) et la flèche revient. */
+@media (max-width:900px) and (min-width:375px){
+  .cx-top-l:has(.cx-crumb)>.cx-proj{gap:6px;padding:0 6px}
+  .cx-top-l:has(.cx-crumb) .cx-proj-ud{display:none}
+}
+@media (max-width:374px){.cx-crumb{display:none}}

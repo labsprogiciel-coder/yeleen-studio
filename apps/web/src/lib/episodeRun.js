@@ -14,7 +14,7 @@
  */
 import {
   EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_SECONDS, allowedSeconds, defaultResolution, episodeModelView, episodePlan,
-  episodeSeconds, scriptMax,
+  episodeSeconds, findEpisodeModel, scriptMax,
 } from '@studio/catalog/episodes'
 import {
   STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_RESOLUTION_LABELS, STILLS_SECONDS, isStills, parseStillsModel, stillsModelId,
@@ -219,6 +219,23 @@ export function modelDetail(m) {
   if (m.available === false) return 'indisponible'
   if (engineOf(m) === STILLS) return `${m.perPart?.images ?? STILLS_IMAGES_PER_PART} images par minute · voix ElevenLabs`
   return `son natif · ${m.clip.min} à ${m.clip.max}\u00a0s par clip`
+}
+
+/**
+ * Le modèle `m` génère-t-il le son de l'épisode (« Son ON ») ? Vrai pour un modèle de clips du catalogue à son natif (`audio` toggle ou
+ * always) : l'API lance toujours les clips d'un épisode avec le son (`sound: true`, apps/api/src/episodes.js). Faux pour « Images +
+ * voix off » (la voix vient d'ElevenLabs) et pour un modèle que le catalogue ne connaît pas : rien plutôt qu'un « Son ON » faux.
+ */
+export const nativeSound = (m) => Boolean(m) && engineOf(m) !== STILLS && ['toggle', 'always'].includes(findEpisodeModel(m.id)?.caps?.audio)
+
+/**
+ * Nom du modèle qui a généré l'épisode (« Happy Wan »), d'après `run.model` et les modèles proposés (`models`, voir `episodeModels`),
+ * sinon le catalogue ; null s'il est inconnu (ou « Images + voix off », qui n'est pas un modèle vidéo).
+ */
+export function runModelName(run, models = []) {
+  const id = runModelId(run?.model)
+  if (!id || id === STILLS) return null
+  return (models ?? []).find((m) => m.id === id)?.name ?? findEpisodeModel(id)?.name ?? null
 }
 
 /**
@@ -542,11 +559,30 @@ export function episodeTodoText(kind, summary = '', written = 0) {
 export const secsText = (s) => (s >= 120 ? `${Math.round(s / 60)}\u00a0min` : `${s}\u00a0s`)
 
 /**
+ * Durée réelle d'un épisode généré, à droite de « Épisode à monter » (comme les maquettes) : en secondes pour la série (« 48 s »), en
+ * minutes et secondes pour le podcast et la vidéo faceless (« 5 min 12 », « 8 min », « 45 s » sous la minute). '' sans durée.
+ */
+export function runDuration(seconds, kind = 'drama') {
+  const s = Math.round(Number(seconds))
+  if (!Number.isFinite(s) || s <= 0) return ''
+  if (kind === 'drama' || s < 60) return `${s}\u00a0s`
+  const rest = s % 60
+  return `${Math.floor(s / 60)}\u00a0min${rest ? `\u00a0${String(rest).padStart(2, '0')}` : ''}`
+}
+
+/**
  * Méta du lecteur pour un épisode généré : « 720p · 60 s · prêt », « Génération · 1/2 clips », « Génération en échec » ; `fallback`
  * (texte de l'épisode écrit, pas encore généré) sinon. `kind` : l'accord (« 480p · 8 min · prête » d'une vidéo faceless).
+ * `by` : le nom du modèle qui l'a généré (voir `runModelName`) ; donné, la méta suit la maquette de la série, sans la résolution :
+ * « 48 s · prêt · généré avec Happy Wan ».
  */
-export function stageMeta(e, fallback = '', kind = 'drama') {
-  if (isReady(e)) return [e.run?.resolution, e.run?.seconds ? secsText(e.run.seconds) : null, e.stale ? 'ancienne version' : episodeWords(kind).ready].filter(Boolean).join(' · ')
+export function stageMeta(e, fallback = '', kind = 'drama', { by = null } = {}) {
+  if (isReady(e)) {
+    const state = e.stale ? 'ancienne version' : episodeWords(kind).ready
+    const secs = e.run?.seconds ? secsText(e.run.seconds) : null
+    if (by) return [secs, state, `généré${episodeWords(kind).e} avec ${by}`].filter(Boolean).join(' · ')
+    return [e.run?.resolution, secs, state].filter(Boolean).join(' · ')
+  }
   if (isRunning(e)) return e.status === 'assembling' ? assemblingLabel(e).replace(/…$/, '') : ['Génération', progressShort(e)].filter(Boolean).join(' · ')
   if (e?.status === 'failed') return 'Génération en échec'
   return fallback
