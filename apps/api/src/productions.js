@@ -133,10 +133,12 @@ export function normalizeDrama(v) {
 // Format : nombre de vidéos, durée d'une vidéo (minutes), cadre (16:9, YouTube, par défaut ; 9:16, Shorts).
 export const FACELESS_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], ratio: ['16:9', '9:16'] }
 // Styles visuels et musiques : identifiants de FACELESS.styles et FACELESS.music (apps/web/src/components/project/examples.js), le
-// premier par défaut. Sous-titres incrustés : ceux de FACELESS.subtitles (« Blanc contour » par défaut, quel que soit le cadre).
+// premier par défaut. Sous-titres incrustés : ceux de FACELESS.subtitles (« Jaune gras » par défaut, comme la maquette, quel que soit le
+// cadre ; une série enregistrée garde le sien).
 export const FACELESS_STYLES = ['peinture', 'gravure', 'cinema', 'anim2d', 'papier']
 export const FACELESS_MUSIC = ['kora', 'orchestre', 'balafon', 'none']
 export const FACELESS_SUBTITLES = ['outline', 'bold', 'none']
+export const FACELESS_SUBTITLES_DEFAULT = 'bold'
 // Déroulé par défaut : celui de FACELESS.concept.outline (examples.js), 8 min en tout.
 export const FACELESS_OUTLINE = [
   { id: 'accroche', title: 'L’accroche', duration: '30 s' },
@@ -176,7 +178,7 @@ export function normalizeFaceless(v) {
     narrator: { name: text(n.name, N.name), voice: text(n.voice, N.voice), voiceId: oneOf(n.voiceId, FACELESS_VOICES, '') },
     style: oneOf(d.style, FACELESS_STYLES, FACELESS_STYLES[0]),
     music: oneOf(d.music, FACELESS_MUSIC, FACELESS_MUSIC[0]),
-    subtitles: oneOf(d.subtitles, FACELESS_SUBTITLES, FACELESS_SUBTITLES[0]),
+    subtitles: oneOf(d.subtitles, FACELESS_SUBTITLES, FACELESS_SUBTITLES_DEFAULT),
     options: flags(d.options, 20),
     exports: flags(d.exports, 10),
     season: ids(list(d.season, S.episodes).map((e) => ({ id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary) })), 24, (i) => `ep${i + 1}`),

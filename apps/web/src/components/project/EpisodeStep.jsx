@@ -11,7 +11,7 @@ import {
   SCRIPT_REWRITE_TEXT, SOON, STILLS, confirmText, durationChoices, engineOf, episodeChoice, episodeCta, episodeDefaultModel, episodeErrorText,
   episodeModels, episodeQuote, episodeWords, failureText, isReady, isRunning, isStillsRun, launchModelId, launchedText, modelDetail, montageCta,
   montageText, narratorVoiceId, progressText, replacedText, resolutionLabel, runVoice, scriptErrorText, scriptMax, scriptStateText, scriptWritingText,
-  scriptWrittenText, settledText, splitText, staleText, videoAsset, videoSize, voicesNote,
+  scriptWrittenText, settledText, splitText, staleText, stillsRows, videoAsset, videoSize, voicesNote,
 } from '../../lib/episodeRun.js'
 import { downloadAsset } from '../SendToMenu.jsx'
 import ModelLogo from '../ModelLogo.jsx'
@@ -87,7 +87,9 @@ const resolutionChip = (m, r, ratio) => {
  * pour cette durée, aligné à droite et jamais coupé), résolution (celles du modèle), durée de l'épisode (celles du format, « bientôt »
  * écrit sous celles qui ne se génèrent pas encore ; `onDuration` change le format de la production) et le découpage annoncé
  * (« 2 clips de 30 s, assemblés automatiquement »). Un modèle choisi, ou Échap, referme la liste et rend le focus à la ligne du modèle.
- * « Images + voix off » (vidéo faceless) : résolutions 1K « Standard » et 2K « HD », jusqu'à 10 min, `voice` : la voix du narrateur.
+ * « Images + voix off » (vidéo faceless) : résolutions 1K « Standard » et 2K « HD », jusqu'à 10 min, `voice` : la voix du narrateur ;
+ * présenté en deux lignes comme la maquette (`stillsRows`) : « Nano Banana · images », qui ouvre la liste des modèles, puis
+ * « ElevenLabs · voix off · Brian », simple information.
  */
 export function EpisodeSettings({ eps, kind, data, models, choice, quote, voice = null, onDuration, open, onOpen }) {
   const m = choice.model
@@ -111,10 +113,14 @@ export function EpisodeSettings({ eps, kind, data, models, choice, quote, voice 
   const duration = kind === 'drama' ? data.format.seconds : data.format.minutes
   const w = episodeWords(kind)
   if (!m) return null
+  const rows = kind === 'faceless' && engine === STILLS ? stillsRows(voice) : null
   return (
     <Section label="Réglages" className="pk-settings">
-      <ModelSetting ref={row} logo={logoOf(m)} name={m.name} detail={modelDetail(m)} onClick={() => onOpen?.(!open)} expanded={open}
-        label={`Modèle vidéo : ${m.name}. Changer de modèle`} onKeyDown={onKeyDown} />
+      {rows
+        ? <ModelSetting ref={row} logo={logoFor(rows[0].model)} name={rows[0].name} detail={rows[0].detail} onClick={() => onOpen?.(!open)} expanded={open}
+            label={`Modèle vidéo : ${m.name} (${rows.map((r) => `${r.name} · ${r.detail}`).join(', ')}). Changer de modèle`} title={`${m.name} · ${modelDetail(m)}`} onKeyDown={onKeyDown} />
+        : <ModelSetting ref={row} logo={logoOf(m)} name={m.name} detail={modelDetail(m)} onClick={() => onOpen?.(!open)} expanded={open}
+            label={`Modèle vidéo : ${m.name}. Changer de modèle`} onKeyDown={onKeyDown} />}
       {open && (
         <ul className="pk-models" aria-label={`Modèles vidéo capables de faire ${w.a}`} onKeyDown={onKeyDown}>
           {models.map((x) => {
@@ -136,6 +142,7 @@ export function EpisodeSettings({ eps, kind, data, models, choice, quote, voice 
           })}
         </ul>
       )}
+      {rows && <ModelSetting logo={logoFor(rows[1].model)} name={rows[1].name} detail={rows[1].detail} />}
       <p className="pk-sublabel" aria-hidden="true">Résolution</p>
       <ChipRow label="Résolution" items={m.resolutions.map((r) => resolutionChip(m, r, data.format.ratio))} value={choice.resolution}
         onChange={(r) => eps.setPicked({ model: m.id, resolution: r })} />

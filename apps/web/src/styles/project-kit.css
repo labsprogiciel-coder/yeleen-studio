@@ -39,15 +39,18 @@
 .pk-status{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--lime-tint);color:var(--ink);font-size:13.5px;font-weight:600;line-height:1.4}
 .pk-status:empty{margin:0;padding:0}
 
-/* Onglets d'étapes : quatre libellés courts dans une pilule */
-/* Colonnes `auto` : chaque onglet prend au moins la largeur de son libellé (« Animateurs » entier dans un panneau de 340 px ou à 390 px),
-   la place restante est partagée ; trop étroit malgré tout, le libellé se tronque (overflow:hidden, minimum 0). */
-.pk-tabs{flex:none;display:grid;grid-auto-columns:auto;grid-auto-flow:column;gap:4px;padding:3px;border:1px solid var(--line);border-radius:999px}
-.pk-tabs .pk-tab{min-height:40px;min-width:0;padding:0 4px;border:0;border-radius:999px;background:none;color:var(--ink-3);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background-color .15s,color .15s}
+/* Onglets d'étapes : quatre libellés courts dans une pilule (onglets de 34 px, barre de 42 px, comme les maquettes) */
+/* Colonnes égales comme les maquettes (`1fr`), mais jamais plus étroites que leur libellé (« Animateurs » entier dans un panneau de
+   340 px ou à 390 px : cette colonne garde sa largeur, les autres se partagent le reste). */
+.pk-tabs{flex:none;display:grid;grid-auto-columns:minmax(max-content,1fr);grid-auto-flow:column;gap:4px;padding:3px;border:1px solid var(--line);border-radius:999px}
+.pk-tabs .pk-tab{min-height:34px;min-width:0;padding:0 4px;border:0;border-radius:999px;background:none;color:var(--ink-3);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background-color .15s,color .15s}
 .pk-tab:hover{color:var(--ink);background:var(--wash)}
 .pk-tab[aria-selected="true"]{background:var(--ink);color:var(--surface)}
-/* Écran de 320 à 359 px (référence WCAG 1.4.10) : marges internes réduites pour que « Animateurs » tienne en entier. */
-@media (max-width:359px){.pk-tabs{gap:2px;padding:2px}.pk-tabs .pk-tab{padding:0 2px}}
+/* Écran de 320 à 359 px (référence WCAG 1.4.10) : marges internes réduites pour que « Animateurs » tienne en entier ; colonnes `auto`
+   (chacune au moins son libellé, le reste partagé) : trop étroit malgré tout, le libellé se tronque (overflow:hidden, minimum 0). */
+/* Téléphone et tablette : onglets de 36 px (maquette SerieMobile), une cible tactile un peu plus grande. */
+@media (max-width:900px){.pk-tabs .pk-tab{min-height:36px}}
+@media (max-width:359px){.pk-tabs{grid-auto-columns:auto;gap:2px;padding:2px}.pk-tabs .pk-tab{padding:0 2px}}
 
 /* Bouton d'action tangerine avec prix en cauris */
 .pk-cta.pk-cta{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:0 16px;border:1px solid var(--lime-edge);border-radius:12px;background:var(--lime);color:var(--on-lime);font:inherit;font-size:15px;font-weight:700;cursor:pointer;box-shadow:inset 0 -3px 0 var(--lime-edge);transition:background-color .15s}
@@ -256,9 +259,13 @@ button.pk-tile{cursor:pointer}
 .pk-pl-layer{position:absolute;inset:0}
 .pk-pl-empty{position:absolute;inset:0 0 30% 0;display:grid;place-items:center;margin:0;padding:0 24px;text-align:center;font-size:15px;line-height:1.5;color:rgba(255,255,255,.85)}
 .pk-player.tall .pk-pl-empty{inset:0 0 25% 0}
-.pk-pl-badge{position:absolute;left:12px;top:12px;display:inline-flex;align-items:center;gap:6px;max-width:calc(100% - 130px);padding:4px 10px;border-radius:999px;background:rgba(18,10,26,.55);font-size:12.5px;font-weight:700}
+.pk-pl-badge{position:absolute;z-index:1;left:18px;top:16px;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;max-width:calc(100% - 130px);height:26px;padding:0 10px;border-radius:999px;background:rgba(18,10,26,.55);font-size:12px;font-weight:600}
 .pk-pl-badge .rec{width:8px;height:8px;border-radius:50%;background:var(--lime)}
-.pk-pl-badge>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-pl-badge>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Onde en barres (« Voix off » de la série faceless) : barres blanches de 3 px, hauteurs données en px ; 9 px avant le libellé. */
+.pk-pl-bars{flex:none;display:flex;align-items:center;gap:3px}
+.pk-pl-badge.wave{gap:9px}
+.pk-pl-bars i{width:3px;border-radius:2px;background:#fff}
 .pk-pl-tools{position:absolute;z-index:1;right:12px;top:12px;display:flex;gap:8px}
 .pk-pl-tools.col{flex-direction:column}
 .pk-player .pk-pl-tool{display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:rgba(18,10,26,.55);color:#fff;cursor:pointer}
@@ -267,7 +274,7 @@ button.pk-tile{cursor:pointer}
 .pk-player :focus-visible{outline-color:#fff}
 .pk-pl-sub{position:absolute;left:16px;right:16px;bottom:130px;margin:0;text-align:center;font-size:17px;font-weight:800;line-height:1.3;text-shadow:0 0 3px #000,0 1px 4px #000}
 .pk-pl-cap{position:absolute;pointer-events:none;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:2px;padding:40px 18px 16px;background:linear-gradient(transparent,rgba(18,10,26,.82))}
-.pk-pl-cap small{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-pl-cap small{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk-pl-cap b{font-family:var(--font-display);font-size:24px;font-weight:700;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk-player.tall .pk-pl-cap b{font-family:var(--font-body);font-size:15px}
 .pk-pl-cap span{font-size:13px;opacity:.85}
@@ -285,23 +292,26 @@ button.pk-tile{cursor:pointer}
 .pk-thumb-duo{display:flex;gap:4px}
 .pk-thumb-duo i{width:18px;height:18px;border-radius:50%}
 
-/* Zone principale d'un projet (scène) : lecteur, liste des unités, chapitres, empilés. */
-.pk-stage{box-sizing:border-box;display:flex;flex-direction:column;gap:18px;min-width:0;color:var(--ink);container-type:inline-size}
+/* Zone principale d'un projet (scène) : lecteur, liste des unités, chapitres, empilés (20 px entre eux, comme les maquettes). */
+.pk-stage{box-sizing:border-box;display:flex;flex-direction:column;gap:20px;min-width:0;color:var(--ink);container-type:inline-size}
 /* Scène étroite (tablette, colonne de 400 px) : trois vignettes par ligne et chapitres sur une colonne, quelle que soit la fenêtre. */
 @container (max-width:640px){
   .pk-stage .pk-eps:not(.list):not(.rows){grid-template-columns:repeat(3,minmax(0,1fr))}
   .pk-stage .pk-chapters{grid-template-columns:minmax(0,1fr)}
 }
 
-/* Liste des unités : grille de vignettes 16:9, lignes à vignette 9:16 */
-.pk-eps{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
-.pk-eps .pk-ep{display:flex;flex-direction:column;gap:6px;width:100%;min-width:0;padding:4px;border:2px solid var(--line-soft);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s}
+/* Liste des unités : grille de vignettes 16:9, lignes à vignette 9:16. Comme les maquettes : cartes sur la surface (la choisie
+   cerclée, pas teintée), vignette d'une unité pas prête sombre (--thumb-bg) avec son numéro en petit. */
+.pk-eps{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.pk-eps .pk-ep{display:flex;flex-direction:column;gap:6px;width:100%;min-width:0;padding:5px 5px 6px;border:2px solid var(--line-soft);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s}
 .pk-ep:hover{border-color:var(--line-strong)}
-.pk-ep[aria-pressed="true"]{border-color:var(--focus);background:var(--wash)}
-/* Focus clavier : anneau détaché du cadre (la sélection, elle, colore le cadre et le fond) ; les deux se distinguent. */
+.pk-ep[aria-pressed="true"]{border-color:var(--focus)}
+/* Focus clavier : anneau détaché du cadre (la sélection, elle, colore le cadre) ; les deux se distinguent. */
 .pk-eps .pk-ep:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
-.pk-thumb{position:relative;display:grid;place-items:center;aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:var(--fill) center/cover no-repeat;color:var(--ink-3);font-size:18px;font-weight:700}
+.pk-thumb{position:relative;display:grid;place-items:center;aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:var(--thumb-bg) center/cover no-repeat;color:var(--thumb-ink);font-size:13px;font-weight:700}
 .pk-thumb.pic{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+/* Titre court d'une vidéo prête sur sa vignette (série faceless, « MANSA MUSA ») : jaune fixe, posé sur le décor du style. */
+.pk-thumb .pk-thumb-t{max-width:100%;padding:0 4px;box-sizing:border-box;color:#ffd84d;font-size:11px;font-weight:800;line-height:1.15;text-align:center;text-transform:uppercase;text-shadow:none;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .pk-ep-cap{display:flex;flex-direction:column;gap:1px;min-width:0;padding:0 2px 2px}
 .pk-ep-cap b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk-ep-cap .pk-st{font-size:11.5px}
@@ -438,8 +448,20 @@ button.pk-tile{cursor:pointer}
 .pk-player.tall.has-video .pk-pl-cap{padding-right:110px}
 /* Pendant la lecture, la légende et les outils s'effacent pour ne pas couvrir le haut de l'image (visages) ; ils reviennent en
    pause, au survol (souris) et quand un outil a le focus clavier. */
-.pk-player.has-video :is(.pk-pl-cap,.pk-pl-tools){transition:opacity .2s}
-.pk-player.has-video.is-playing .pk-pl-cap,.pk-player.has-video.is-playing .pk-pl-tools:not(:focus-within){opacity:0}
+/* Badge (« Voix off ») en haut à gauche : la légende passe dessous, et il s'efface avec elle pendant la lecture. */
+.pk-player.has-video.has-badge .pk-pl-cap{padding-top:52px}
+/* Lecteur 16:9 étroit (téléphone) : pas la place pour le badge et la légende au-dessus des commandes de la vidéo ; le badge
+   (décoratif) s'efface et la légende reste en haut, serrée, comme sans badge. */
+@container (max-width:480px){
+  .pk-player:not(.tall).has-video .pk-pl-badge{display:none}
+  .pk-player:not(.tall).has-video.has-badge .pk-pl-cap{padding-top:14px}
+}
+.pk-player.has-video :is(.pk-pl-cap,.pk-pl-tools,.pk-pl-badge){transition:opacity .2s}
+.pk-player.has-video.is-playing :is(.pk-pl-cap,.pk-pl-badge),.pk-player.has-video.is-playing .pk-pl-tools:not(:focus-within){opacity:0}
 .pk-player.has-video.is-playing .pk-pl-tools:not(:focus-within){pointer-events:none}
-@media (hover:hover){.pk-player.has-video.is-playing:hover :is(.pk-pl-cap,.pk-pl-tools){opacity:1;pointer-events:auto}}
-@media (prefers-reduced-motion:reduce){.pk-player.has-video :is(.pk-pl-cap,.pk-pl-tools){transition:none}}
+@media (hover:hover){.pk-player.has-video.is-playing:hover :is(.pk-pl-cap,.pk-pl-tools,.pk-pl-badge){opacity:1;pointer-events:auto}}
+@media (prefers-reduced-motion:reduce){.pk-player.has-video :is(.pk-pl-cap,.pk-pl-tools,.pk-pl-badge){transition:none}}
+/* Série faceless (FacelessEditor.jsx, `pk-faceless` sur le panneau et la scène) : dans les réglages de la vidéo, le nom du modèle
+   (« Nano Banana », « ElevenLabs », ou un modèle vidéo) reste entier, c'est le détail à droite qui se tronque. */
+.pk-faceless .pk-settings .pk-row>b{flex:0 0 auto;max-width:75%}
+.pk-faceless .pk-settings .pk-row>small{flex:1 1 auto;min-width:0;max-width:none}

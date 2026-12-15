@@ -12,7 +12,7 @@ import {
   soonItems, splitText, stageMeta, videoAsset, videoRatio, videoSize, withRuns, MONTAGE_TEXT, NOT_WRITTEN_TEXT, STALE_TEXT, VOICES_NOTE, montageText,
   notWrittenText, quoteErrorText, staleText, unitOf, voicesNote,
   STILLS, allowedFor, assemblingLabel, engineOf, episodeDefaultModel, isStillsRun, launchModelId, modelDetail, narratorVoiceId, replacedText,
-  resolutionLabel, runModelId, runVoice, scriptMax, scriptWritingText, SCRIPT_WRITING_TEXT,
+  resolutionLabel, runModelId, runVoice, scriptMax, scriptWritingText, SCRIPT_WRITING_TEXT, noApiText, readyCount, stillsRows,
 } from '../src/lib/episodeRun.js'
 
 const drama = (format = {}) => normalizeDrama({ format: { ratio: '9:16', episodes: 6, seconds: 60, ...format } })
@@ -425,9 +425,9 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.equal(voicesNote('faceless', 'stills'), 'Voix off ElevenLabs (Brian), en français.')
   assert.equal(voicesNote('podcast', 'stills'), VOICES_NOTE)
   assert.equal(voicesNote('podcast'), VOICES_NOTE)
-  assert.equal(episodeTodoText('faceless', 'le pèlerinage de 1324'), 'Vidéo pas encore écrite (idée\u00a0: le pèlerinage de 1324)\u00a0: écris les vidéos dans l’onglet Prompt, puis son script ici.')
-  assert.equal(episodeTodoText('faceless'), 'Vidéo pas encore écrite\u00a0: écris les vidéos dans l’onglet Prompt, puis son script ici.')
-  assert.equal(episodeTodoText('faceless', '', 6), 'Vidéo pas encore écrite\u00a0: réécris les vidéos dans l’onglet Prompt (toute la série est réécrite), puis son script ici.')
+  assert.equal(episodeTodoText('faceless', 'le pèlerinage de 1324'), 'Vidéo pas encore écrite (idée\u00a0: le pèlerinage de 1324)\u00a0: écris les vidéos dans l’onglet Chaîne, puis son script ici.')
+  assert.equal(episodeTodoText('faceless'), 'Vidéo pas encore écrite\u00a0: écris les vidéos dans l’onglet Chaîne, puis son script ici.')
+  assert.equal(episodeTodoText('faceless', '', 6), 'Vidéo pas encore écrite\u00a0: réécris les vidéos dans l’onglet Chaîne (toute la série est réécrite), puis son script ici.')
   assert.equal(episodeTodoText('podcast', '', 6), 'Épisode pas encore écrit\u00a0: écris la suite de la saison dans l’onglet Émission, puis son script ici.')
   assert.equal(stageMeta(ready, 'x', 'faceless'), '720p · 8\u00a0min · prête')
   assert.equal(stageMeta(ready, 'x'), '720p · 8\u00a0min · prêt')
@@ -605,4 +605,33 @@ test('stills : refus du lancement (partie trop longue, sans voix off, voix incon
   assert.equal(videoSize('2K', '9:16'), '')
   assert.deepEqual(realExports([{ id: 'youtube', meta: '1920 × 1080' }], { resolution: '1K', ratio: '16:9' }).map((x) => x.meta), ['1K'])
   for (const t of [launchedText({ mode: 'resume', cost: 8.8, n: 1, kind: 'faceless', engine: 'stills' }), montageText('faceless', 'stills'), voicesNote('faceless', 'stills', 'Aria')]) typo(t)
+})
+
+test('sans API : « La génération des vidéos… » pour une série faceless, « des épisodes » pour le podcast et la série', () => {
+  const FACELESS_NO_API = 'La génération des vidéos demande d’être connecté au studio\u00a0: rien n’est lancé ni facturé ici.'
+  assert.equal(noApiText('faceless'), FACELESS_NO_API)
+  assert.equal(noApiText('drama'), NO_API_TEXT)
+  assert.equal(noApiText('podcast'), NO_API_TEXT)
+  assert.equal(episodeCta({ n: 1, kind: 'faceless', available: false }).why, FACELESS_NO_API)
+  assert.equal(episodeCta({ n: 1, kind: 'podcast', available: false }).why, NO_API_TEXT)
+  assert.equal(montageCta({ n: 1, kind: 'faceless', available: false }).why, FACELESS_NO_API)
+  assert.equal(montageCta({ n: 1, kind: 'drama', available: false }).why, NO_API_TEXT)
+  assert.equal(episodeErrorText(new ApiError(401, {}), { kind: 'faceless' }), FACELESS_NO_API)
+  assert.equal(episodeErrorText(new ApiError(0, { error: 'unavailable' }), { kind: 'podcast' }), NO_API_TEXT)
+})
+
+test('readyCount : les vidéos générées (« Ancienne version » comprise), pas celles en cours, en échec ou à écrire', () => {
+  const items = [
+    { id: 'ep1', status: 'written' }, { id: 'ep2', status: 'written' }, { id: 'ep3', status: 'written' }, { id: 'ep4', status: 'written' }, { id: 'ep5', status: 'todo' },
+  ]
+  const ready = { status: 'ready', video: { url: 'https://x/v.mp4' } }
+  const runs = { ep1: ready, ep2: { ...ready, stale: true }, ep3: { status: 'busy' }, ep4: { status: 'failed' }, ep5: ready }
+  assert.equal(readyCount(items, runs), 2)
+  assert.equal(readyCount(items, {}), 0)
+  assert.equal(readyCount([], runs), 0)
+})
+
+test('« Images + voix off » en deux lignes, comme la maquette : Nano Banana · images, ElevenLabs · voix off (et la voix)', () => {
+  assert.deepEqual(stillsRows().map((r) => [r.model, r.name, r.detail]), [['nano-banana-2', 'Nano Banana', 'images'], ['eleven-v3', 'ElevenLabs', 'voix off']])
+  assert.equal(stillsRows('Brian')[1].detail, 'voix off · Brian')
 })

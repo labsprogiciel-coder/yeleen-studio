@@ -27,7 +27,8 @@ function ToolIcon({ icon }) {
  * dès que la prop est passée (chaîne vide : rien d'affiché), pour que les lecteurs d'écran l'annoncent quand il change.
  * `id` et `tabIndex` passent à l'élément racine (cible d'un lien d'évitement, focus du panneau à l'ouverture).
  * `aside` : petit élément facultatif en haut à droite de l'en-tête, sur la ligne du retour (état de l'enregistrement).
- * `subtitle` : ligne sous le titre, sur téléphone seulement (le nom du projet, « Feu Ami », que la scène montre au bureau).
+ * `subtitle` : ligne sous le titre, sur téléphone seulement (le nom du projet, « Feu Ami », que la barre du haut et la scène montrent
+ * au bureau). `label` : nom accessible du panneau quand le titre affiché est plus court (« Vidéo faceless » pour « Faceless »).
  * `backName` : nom accessible du bouton retour (par défaut « Retour aux outils Vidéo » : il contient le libellé visible et dit que
  * l'on quitte le projet, à la différence de l'entrée « Vidéo » de la barre latérale).
  *
@@ -37,7 +38,7 @@ function ToolIcon({ icon }) {
  *   …sections de l'étape…
  * </ProjectPanel>
  */
-export default function ProjectPanel({ title, subtitle, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
+export default function ProjectPanel({ title, label, subtitle, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
   const id = useId()
   const hasTabs = steps.length > 0
   const footRef = useRef(null)
@@ -57,7 +58,7 @@ export default function ProjectPanel({ title, subtitle, icon, tone = 'neutral', 
     else window.scrollBy(0, hidden)
   }, [status])
   return (
-    <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={title} id={rootId} tabIndex={tabIndex}>
+    <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={label ?? title} id={rootId} tabIndex={tabIndex}>
       <header className={`pk-head${tone === 'accent' ? ' accent' : ''}`}>
         {onBack && (
           <button type="button" className="pk-back" aria-label={backName ?? `Retour aux outils ${backLabel}`} onClick={onBack}>

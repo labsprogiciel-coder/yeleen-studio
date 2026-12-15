@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { logoFor } from '../../lib/modelLogos.js'
-import { durationLabel, itemLabel } from '../../lib/projectKit.js'
+import { durationLabel, itemLabel, projectCrumb } from '../../lib/projectKit.js'
 import { PODCAST, ctaFor } from './examples.js'
 import ProjectPanel from './ProjectPanel.jsx'
 import Section from './Section.jsx'
@@ -163,10 +163,11 @@ export function PodcastStage({ project: p, as: Tag = 'div', className = '', onDo
  * `panel` et `stage` : props passées au panneau et à la scène (id, classe, élément racine…).
  * « Retour » enregistre d'abord ce qui attend (le démontage le ferait aussi). À l'ouverture, si le focus s'est perdu (le bouton
  * cliqué a disparu avec la liste), il va au panneau (`panel.id`, `tabIndex` -1).
+ * `onCrumb(texte)` : le fil d'Ariane de la barre du haut (« Le Grin · Podcast »), redonné quand le nom change.
  *
  * <PodcastProject onBack={() => openTool(null)} panel={{ id: 'cx-outils' }} stage={{ as: 'main', id: 'main' }} />
  */
-export default function PodcastProject({ onBack, panel = {}, stage = {} }) {
+export default function PodcastProject({ onBack, onCrumb, panel = {}, stage = {} }) {
   const [step, setStepRaw] = useState('concept')
   const [notice, setNotice] = useState('')
   const [open, setOpen] = useState('') // liste ouverte : 'studio' | 'unit' | 'model' (modèles vidéo de l'épisode) | ''
@@ -176,6 +177,9 @@ export default function PodcastProject({ onBack, panel = {}, stage = {} }) {
   const episodes = useEpisodes(prod, 'podcast', { say: setNotice })
   const setStep = (s) => { setStepRaw(s); setNotice(''); setOpen('') }
   const back = onBack && (() => { prod.flush(); onBack() })
+  // Fil d'Ariane de la barre du haut : « Le Grin · Podcast ».
+  const crumb = projectCrumb(prod.doc.title, PODCAST.crumb)
+  useEffect(() => { onCrumb?.(crumb) }, [crumb]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const at = document.activeElement
     if (panel.id && (!at || at === document.body)) document.getElementById(panel.id)?.focus({ preventScroll: true })

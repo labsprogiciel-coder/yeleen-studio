@@ -68,6 +68,8 @@ export const pollEvery = (hidden = false) => (hidden ? 60_000 : 15_000)
 
 /** Sans API (moteur simulé, repli local) : rien n'est simulé ni facturé. */
 export const NO_API_TEXT = 'La génération des épisodes demande d’être connecté au studio\u00a0: rien n’est lancé ni facturé ici.'
+/** Le même selon le `kind` : « La génération des vidéos… » d'une série faceless, NO_API_TEXT sinon. */
+export const noApiText = (kind) => (kind === 'faceless' ? NO_API_TEXT.replace('des épisodes', 'des vidéos') : NO_API_TEXT)
 export const EMPTY_SCRIPT_TEXT = 'Écris le script ou fais-le écrire par l’IA.'
 /** Génération éteinte pendant que l'IA écrit le script : la vidéo suivra le nouveau script, pas l'ancien. */
 export const SCRIPT_BUSY_TEXT = 'Script en cours d’écriture\u00a0: attends qu’il soit prêt pour générer.'
@@ -97,14 +99,14 @@ export const unitOf = (kind) => (kind === 'faceless' ? { noun: 'vidéo', feminin
 
 /**
  * Mots des textes du parcours selon le `kind`, accordés : « l’épisode » / « la vidéo » (`the`), « Cet épisode » / « Cette vidéo »
- * (`This`), « prêt » / « prête », « il » / « elle »… `where` : où s'écrit la suite (l’onglet Émission, la Bible, l’onglet Prompt) ;
+ * (`This`), « prêt » / « prête », « il » / « elle »… `where` : où s'écrit la suite (l’onglet Émission, la Bible, l’onglet Chaîne) ;
  * `step` : l'étape de la génération (note de l'action du montage).
  */
 export function episodeWords(kind) {
   if (kind === 'faceless') {
     return {
       the: 'la vidéo', The: 'La vidéo', this: 'cette vidéo', This: 'Cette vidéo', a: 'une vidéo', all: 'toute la vidéo', noun: 'vidéo', Cap: 'Vidéo',
-      e: 'e', ready: 'prête', written: 'écrite', he: 'elle', suite: 'les vidéos', where: 'l’onglet Prompt', step: 'Étape Vidéos',
+      e: 'e', ready: 'prête', written: 'écrite', he: 'elle', suite: 'les vidéos', where: 'l’onglet Chaîne', step: 'Étape Vidéos',
     }
   }
   return {
@@ -218,6 +220,16 @@ export function modelDetail(m) {
   if (engineOf(m) === STILLS) return `${m.perPart?.images ?? STILLS_IMAGES_PER_PART} images par minute · voix ElevenLabs`
   return `son natif · ${m.clip.min} à ${m.clip.max}\u00a0s par clip`
 }
+
+/**
+ * « Images + voix off » d'une vidéo faceless, présenté en deux lignes comme la maquette : les images (Nano Banana, la ligne qui ouvre la
+ * liste des modèles) et la voix off (ElevenLabs, avec la voix du narrateur `voice`, « Brian », si elle est connue). `model` : l'identifiant
+ * du modèle du catalogue, pour son logo (lib/modelLogos.js).
+ */
+export const stillsRows = (voice = null) => [
+  { id: 'image', model: STILLS_ENGINE.image, name: 'Nano Banana', detail: 'images' },
+  { id: 'voice', model: STILLS_ENGINE.tts, name: 'ElevenLabs', detail: voice ? `voix off · ${voiceLabel(stillsVoice(voice))}` : 'voix off' },
+]
 
 /**
  * Durées d'un épisode proposées à l'étape Épisodes (les mêmes que dans la Bible ou l'Émission) : { id (valeur du format), seconds,
@@ -428,6 +440,9 @@ export function withRuns(items, byId) {
   })
 }
 
+/** Nombre d'unités générées (« Prête », « Ancienne version » comprise) parmi `items`, d'après `byId` (voir `withRuns`). */
+export const readyCount = (items, byId) => withRuns(items, byId).filter((it) => it.status === 'ready').length
+
 /* Action « Générer l'épisode N » ------------------------------------------------------------------------------------------ */
 
 /**
@@ -447,7 +462,7 @@ export function withRuns(items, byId) {
 export function episodeCta({ n, kind = 'drama', limits = null, available = true, episode = null, quote = null, choice = null, ratio = null, script = '', balance = null, confirming = false, writing = false, voice = null }) {
   const w = episodeWords(kind)
   const gen = `Générer ${w.the} ${n}`
-  if (!available) return { action: 'none', label: gen, price: null, note: SOON, disabled: true, why: NO_API_TEXT }
+  if (!available) return { action: 'none', label: gen, price: null, note: SOON, disabled: true, why: noApiText(kind) }
   if (isRunning(episode)) {
     return { action: 'none', label: episode.status === 'assembling' ? assemblingLabel(episode) : `Génération de ${w.the} ${n}…`, price: null, note: progressShort(episode), busy: true }
   }
@@ -491,7 +506,7 @@ export function episodeCta({ n, kind = 'drama', limits = null, available = true,
  */
 export function montageCta({ n, available = true, episode = null, kind = 'drama' }) {
   const w = episodeWords(kind)
-  if (!available) return { action: 'none', label: `Monter ${w.the} ${n}`, price: null, note: SOON, disabled: true, why: NO_API_TEXT }
+  if (!available) return { action: 'none', label: `Monter ${w.the} ${n}`, price: null, note: SOON, disabled: true, why: noApiText(kind) }
   if (isReady(episode)) return { action: 'download', label: `Télécharger ${w.the} ${n}`, price: null, note: 'Assemblé' }
   if (isRunning(episode)) return { action: 'none', label: episode.status === 'assembling' ? assemblingLabel(episode) : `Génération de ${w.the} ${n}…`, price: null, note: progressShort(episode), busy: true }
   return { action: 'units', label: `Générer ${w.the} ${n} d’abord`, price: null, note: w.step }
@@ -627,6 +642,7 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
   const w = episodeWords(kind)
   switch (code) {
     case 'unreachable': return `${COMMON.unreachable} La même demande ne sera pas facturée deux fois.`
+    case 'unavailable': return noApiText(kind)
     case 'running': return `Une génération de ${w.this} est déjà en cours.`
     case 'unknown_model': return 'Ce modèle n’est plus proposé\u00a0: choisis-en un autre.'
     case 'provider_unavailable': return `Ce modèle n’est pas disponible pour l’instant\u00a0: choisis-en un autre.${none}`

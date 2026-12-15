@@ -192,12 +192,22 @@ export function statusLabel(status, unit = {}) {
   return unit.todo ?? 'À écrire'
 }
 
+/**
+ * Fil d'Ariane d'un projet ouvert, après le projet de la barre du haut (pages/Cinema.jsx) : « Empires d’Afrique · Faceless » ; le format
+ * seul tant que la production n'a pas de nom (comme la ligne sous le titre du panneau sur téléphone, absente sans nom).
+ */
+export const projectCrumb = (title, label) => [String(title ?? '').trim(), label].filter(Boolean).join(' · ')
+
 /** Résumé « 1 prêt sur 6 », « 3 prêtes sur 7 », « 0 prêt sur 12 » (un état `ready` compte comme prêt). */
 export function readySummary(units, unit = {}) {
   const list = Array.isArray(units) ? units : []
-  const n = list.filter((u) => u?.status === 'ready').length
+  return readyText(list.filter((u) => u?.status === 'ready').length, list.length, unit)
+}
+
+/** Le même à partir des nombres : « 1 prête sur 20 », « 2 prêtes sur 20 », « 0 prête sur 20 » (`unit` : voir `unitWords`). */
+export function readyText(n, total, unit = {}) {
   const w = unitWords(unit)
-  return `${n} ${n >= 2 ? w.readyPlural : w.ready} sur ${list.length}`
+  return `${n} ${n >= 2 ? w.readyPlural : w.ready} sur ${total}`
 }
 
 /**
@@ -224,9 +234,9 @@ export const proChecked = (items) => (Array.isArray(items) ? items : []).filter(
  * réécrite) ; ceux à écrire prennent `ep` et leur rang (`ep7`), sans reprendre un identifiant déjà pris. Rend aussi `written` (épisodes écrits), `meta` (« 12 écrits », « 12 à écrire », « 6 écrits · 6 à écrire ») et `more` (la
  * case finale de la grille : « + 12 épisodes à écrire », « + 12 épisodes écrits », null s'il n'en reste pas).
  * `unit` (voir `unitWords`) : l'unité affichée, l'épisode par défaut ; une vidéo faceless donne « Vidéo 3 », « 6 écrites · 14 à écrire »,
- * « + 14 vidéos à écrire ».
+ * « + 14 vidéos à écrire ». `ready` (nombre d'unités générées, facultatif) : `meta` dit alors « 1 prête sur 20 » (série faceless).
  */
-export function seasonEpisodes(n, shown = 12, season = [], { todoTitle = 'À venir', unit = {} } = {}) {
+export function seasonEpisodes(n, shown = 12, season = [], { todoTitle = 'À venir', unit = {}, ready } = {}) {
   const written = Array.isArray(season) ? season : []
   const total = Math.max(Number.isInteger(n) && n > 0 ? n : 0, written.length)
   const w = unitWords(unit)
@@ -242,7 +252,9 @@ export function seasonEpisodes(n, shown = 12, season = [], { todoTitle = 'À ven
   const todo = total - written.length
   const rest = total - items.length
   const restTodo = Math.min(rest, todo)
-  const meta = [written.length && `${written.length} écrit${e}${written.length > 1 ? 's' : ''}`, todo && `${todo} à écrire`].filter(Boolean).join(' · ')
+  const meta = Number.isInteger(ready) && ready >= 0
+    ? readyText(ready, total, unit)
+    : [written.length && `${written.length} écrit${e}${written.length > 1 ? 's' : ''}`, todo && `${todo} à écrire`].filter(Boolean).join(' · ')
   const eps = `+ ${rest} ${w.noun}${rest > 1 ? 's' : ''}`
   const more = !rest ? null : restTodo === rest ? `${eps} à écrire` : restTodo === 0 ? `${eps} écrit${e}${rest > 1 ? 's' : ''}` : eps
   return { items, total, rest, written: written.length, meta, more }

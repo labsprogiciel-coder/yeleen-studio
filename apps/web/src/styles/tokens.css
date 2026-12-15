@@ -37,6 +37,8 @@
   --raised: #22152f;      /* menus et feuilles au-dessus du reste */
   --fill: #2e1e3d;        /* pastilles, puces, vignettes */
   --fill-hover: #352446;  /* fond d'un contrôle sombre au survol */
+  --thumb-bg: var(--fill); /* vignette d'une vidéo pas encore prête (grille des projets) : sombre dans les deux thèmes */
+  --thumb-ink: var(--ink-3); /* son numéro */
 
   --line-soft: #241732;   /* séparateurs discrets */
   --line: #36264a;        /* bordures de champs */
@@ -111,6 +113,8 @@
   --raised: #ffffff;
   --fill: #e3e7ef;
   --fill-hover: #d9dee9;
+  --thumb-bg: #2a1d38;    /* comme les maquettes des projets (#bcc3d1 dessus : 9:1) */
+  --thumb-ink: #bcc3d1;
 
   --line-soft: #e6e9f0;
   --line: #d6dbe5;

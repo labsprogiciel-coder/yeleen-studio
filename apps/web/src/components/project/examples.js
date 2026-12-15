@@ -26,6 +26,7 @@ const MUSIC = [
 export const PODCAST = {
   id: 'podcast',
   title: 'Podcast YouTube',
+  crumb: 'Podcast', // le format dans le fil d'Ariane de la barre du haut (« Projet personnel / Le Grin · Podcast »)
   icon: { brand: 'youtube' },
   project: 'Le Grin',
   steps: steps(['Émission', 'Animateurs', 'Épisodes', 'Montage']),
@@ -219,14 +220,20 @@ export const DRAMA = {
 /* Faceless « Empires d’Afrique » : une série de vidéos en voix off, sans visage à l'écran                             */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-// Pas de `models` ici (la maquette montrait un modèle d'images et une voix ElevenLabs) : l'écran montre le vrai modèle vidéo choisi.
+// Pas de `models` ici : l'étape Vidéos montre le vrai modèle choisi. « Images + voix off » y est présenté comme la maquette, en
+// deux lignes « Nano Banana · images » et « ElevenLabs · voix off » (`stillsRows`, lib/episodeRun.js, dans EpisodeStep.jsx) ;
+// les autres moteurs, le modèle vidéo.
+// `title` : nom accessible du panneau (« Vidéo faceless », comme la liste des formats) ; `panelTitle` : le titre affiché, court.
+// `crumb` : le format dans le fil d'Ariane de la barre du haut (« Projet personnel / Empires d’Afrique · Faceless »).
 export const FACELESS = {
   id: 'faceless',
   title: 'Vidéo faceless',
+  panelTitle: 'Faceless',
+  crumb: 'Faceless',
   icon: { brand: 'youtube' },
   project: 'Empires d’Afrique',
-  steps: steps(['Prompt', 'Style', 'Vidéos', 'Montage']),
-  stepsLabel: 'Étapes de la série faceless',
+  steps: steps(['Chaîne', 'Style', 'Vidéos', 'Montage']),
+  stepsLabel: 'Étapes de la chaîne',
   unit: { noun: 'vidéo', feminine: true, plural: 'Vidéos', todo: 'À écrire' },
   concept: {
     title: 'Concept',
@@ -268,12 +275,13 @@ export const FACELESS = {
     { id: 'ep6', title: 'Les amazones du Dahomey', idea: 'les guerrières du roi Ghézo.', status: 'todo' },
   ],
   unitsTotal: 20,
-  unitsFootnote: 'Vidéos 7 à 20 : à écrire dans l’onglet Prompt',
+  unitsFootnote: 'Vidéos 7 à 20 : à écrire dans l’onglet Chaîne',
+  // Plus affiché (la grille de la maquette s'arrête aux six vignettes) : gardé pour la parité avec `seasonEpisodes` (test).
   more: '+ 14 vidéos à écrire',
   prompts: {
     ep1: 'Vidéo faceless, aucun visage. @Narrateur raconte, ton de conteur. Style @Peinture : tableaux animés, lumière dorée. 0:00 Accroche : une caravane dans le désert, de l’or qui brille. « En 1324, un roi traverse le Sahara avec 12 tonnes d’or. » Le contexte : l’empire du Mali, carte animée de Niani à Tombouctou. Le récit : le pèlerinage vers La Mecque, l’or distribué au Caire, le prix de l’or qui s’effondre. La leçon : Tombouctou devient une ville de savoir. Fin : « Abonne-toi pour la suite : Soundiata, le roi lion. »',
   },
-  subtitles: { options: [{ id: 'outline', label: 'Blanc contour' }, { id: 'bold', label: 'Jaune gras' }, { id: 'none', label: 'Aucun' }], value: 'outline' },
+  subtitles: { options: [{ id: 'outline', label: 'Blanc contour' }, { id: 'bold', label: 'Jaune gras' }, { id: 'none', label: 'Aucun' }], value: 'bold' }, // « Jaune gras » par défaut, comme la maquette
   finishTitle: 'Habillage',
   // `on` : coché tant que l'utilisateur n'y a pas touché.
   finishes: [
@@ -290,7 +298,7 @@ export const FACELESS = {
     { id: 'thumb', label: 'Miniature YouTube', meta: '1280 × 720', still: true },
   ],
   chapters: [{ t: 0, label: 'L’accroche' }, { t: 30, label: 'L’empire du Mali' }, { t: 120, label: 'Le pèlerinage de 1324' }, { t: 424, label: 'Tombouctou, la ville du savoir' }],
-  player: { aspect: '16:9', noun: 'la vidéo', meta: '8 min 04 · prête · voix d’Ibrahim', subtitle: 'En 1324, Mansa Musa quitte Niani avec 60 000 hommes… et 12 tonnes d’or.' },
+  player: { aspect: '16:9', noun: 'la vidéo', badge: { label: 'Voix off', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '8 min 04 · prête · voix d’Ibrahim', subtitle: 'En 1324, Mansa Musa quitte Niani avec 60 000 hommes… et 12 tonnes d’or.' },
   cta: { concept: 'Écrire les 20 vidéos', cast: 'Créer la voix et le style', unitsReady: 'Régénérer la vidéo {n}', unitsTodo: 'Écrire et générer la vidéo {n}', edit: 'Monter la vidéo 1' },
   price: null,
 }

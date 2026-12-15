@@ -68,3 +68,9 @@ test('formatRows : les formats non vivants sont grisés et disent « Bientôt di
   assert.equal(SOON_TEXT, 'Bientôt disponible')
   assert.deepEqual(rows.filter((r) => r.yt).map((r) => r.id), ['faceless', 'podcast'])
 })
+
+test('parcours de la faceless : « Chaîne » en premier, l’étape Style cite la musique de fond (son choix est dans le panneau)', () => {
+  const steps = formatById('faceless').steps
+  assert.equal(steps[0].name, 'Chaîne')
+  assert.equal(steps[1].desc, 'La voix du narrateur, le style visuel de tes images et la musique de fond.')
+})
