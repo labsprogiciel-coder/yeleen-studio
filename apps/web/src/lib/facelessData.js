@@ -30,10 +30,14 @@ export const FACELESS_LIMITS = {
 /** Choix du format : nombre de vidéos, durée d'une vidéo (minutes), cadre. Défauts : 20, 8, 16:9 (ceux de la maquette). */
 export const FACELESS_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], ratio: ['16:9', '9:16'] }
 export const FACELESS_FORMAT_DEFAULT = { episodes: 20, minutes: 8, ratio: '16:9' }
-/** Styles visuels, musiques et sous-titres : ceux de la série d'exemple, le premier par défaut (l'API garde les mêmes listes). */
+/**
+ * Styles visuels, musiques et sous-titres : ceux de la série d'exemple, le premier par défaut, sauf les sous-titres : « Jaune gras »
+ * (FACELESS.subtitles.value), comme la maquette (l'API garde les mêmes listes et le même défaut).
+ */
 export const FACELESS_STYLES = FACELESS.styles.map((s) => s.id)
 export const FACELESS_MUSIC = FACELESS.music.map((m) => m.id)
 export const FACELESS_SUBTITLES = FACELESS.subtitles.options.map((o) => o.id)
+export const FACELESS_SUBTITLES_DEFAULT = FACELESS.subtitles.value
 // Déroulé par défaut : les libellés de la série d'exemple, sous des identifiants fixes (les mêmes que l'API).
 const OUTLINE_IDS = ['accroche', 'contexte', 'recit', 'lecon']
 export const FACELESS_OUTLINE = FACELESS.concept.outline.map((o, i) => ({ id: OUTLINE_IDS[i] ?? `o${i + 1}`, title: o.title, duration: o.meta ?? '' }))
@@ -69,7 +73,7 @@ export function normalizeFaceless(v) {
     narrator: { name: text(n.name, L.narratorName), voice: text(n.voice, L.narratorVoice), voiceId: oneOf(n.voiceId, FACELESS_VOICES, '') },
     style: oneOf(d.style, FACELESS_STYLES, FACELESS_STYLES[0]),
     music: oneOf(d.music, FACELESS_MUSIC, FACELESS_MUSIC[0]),
-    subtitles: oneOf(d.subtitles, FACELESS_SUBTITLES, FACELESS_SUBTITLES[0]),
+    subtitles: oneOf(d.subtitles, FACELESS_SUBTITLES, FACELESS_SUBTITLES_DEFAULT),
     options: flags(d.options, L.options),
     exports: flags(d.exports, L.exports),
     season: ids(list(d.season, L.season).map((e) => ({ id: e.id, title: text(e.title, L.episodeTitle), summary: text(e.summary, L.episodeSummary) })), 24, (i) => `ep${i + 1}`),
@@ -87,22 +91,29 @@ export const seriesName = (title) => String(title ?? '').trim() || 'Ta série'
 
 /**
  * Vidéos de la série (voir lib/projectKit.js `seasonEpisodes`) : celles qui ne sont pas encore écrites s'appellent « Sujet à venir » ;
- * « 6 écrites · 14 à écrire », « + 14 vidéos à écrire », « Vidéo 3 » pour une vidéo écrite sans titre.
+ * « 6 écrites · 14 à écrire », « + 14 vidéos à écrire », « Vidéo 3 » pour une vidéo écrite sans titre. `ready` : nombre de vidéos
+ * générées (lib/episodeRun.js `readyCount`) ; donné, `meta` devient « 1 prête sur 20 », comme la maquette.
  */
-export function facelessEpisodes(format, shown = 6, season = []) {
+export function facelessEpisodes(format, shown = 6, season = [], { ready } = {}) {
   const n = oneOf(format?.episodes, FACELESS_FORMAT.episodes, FACELESS_FORMAT_DEFAULT.episodes)
-  return seasonEpisodes(n, shown, season, { todoTitle: 'Sujet à venir', unit: FACELESS.unit })
+  return seasonEpisodes(n, shown, season, { todoTitle: 'Sujet à venir', unit: FACELESS.unit, ready })
 }
 
 /**
- * Note en pied de la liste des vidéos : celles qui restent à écrire (« Vidéos 7 à 20 : à écrire dans l’onglet Prompt »,
+ * Note en pied de la liste des vidéos : celles qui restent à écrire (« Vidéos 7 à 20 : à écrire dans l’onglet Chaîne »,
  * « Vidéo 20 : … »), null si tout est écrit.
  */
 export function facelessTodoText(written, total) {
   if (!(total > written)) return null
   const from = written + 1
-  return `${from === total ? `Vidéo ${total}` : `Vidéos ${from} à ${total}`} : à écrire dans l’onglet Prompt`
+  return `${from === total ? `Vidéo ${total}` : `Vidéos ${from} à ${total}`} : à écrire dans l’onglet Chaîne`
 }
+
+/**
+ * Titre court d'une vidéo, pour sa vignette prête (« MANSA MUSA » dans la maquette, en capitales par la feuille de style) : ce qui
+ * précède la première virgule, le premier deux-points ou tiret (« Mansa Musa, l’homme le plus riche… » → « Mansa Musa »), sinon le titre.
+ */
+export const shortTitle = (title) => String(title ?? '').split(/\s*(?:[,:;(]|\s[–—-]\s)/)[0].trim() || String(title ?? '').trim()
 
 /** Chapitres d'une vidéo déduits du déroulé (comme le podcast) : le déroulé par défaut donne 0:00, 0:30, 2:00, 7:00. */
 export const facelessChapters = (outline = []) => podcastChapters(outline)

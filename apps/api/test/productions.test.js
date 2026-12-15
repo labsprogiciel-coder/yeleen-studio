@@ -197,7 +197,7 @@ test('série courte : saison de 30 épisodes au plus (titre 60, résumé 200 sur
 
 const FACELESS_DEFAULTS = {
   concept: '', format: { episodes: 20, minutes: 8, ratio: '16:9' }, outline: FACELESS_OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'peinture', music: 'kora',
-  subtitles: 'outline', options: {}, exports: {}, season: [],
+  subtitles: 'bold', options: {}, exports: {}, season: [],
 }
 
 test('faceless : défauts, choix du format, constantes', () => {
@@ -221,7 +221,7 @@ test('faceless : défauts, choix du format, constantes', () => {
   for (const v of ['aquarelle', 1, null, 'constructor', '']) {
     assert.equal(normalizeFaceless({ style: v }).style, 'peinture', String(v))
     assert.equal(normalizeFaceless({ music: v }).music, 'kora', String(v))
-    assert.equal(normalizeFaceless({ subtitles: v }).subtitles, 'outline', String(v))
+    assert.equal(normalizeFaceless({ subtitles: v }).subtitles, 'bold', String(v)) // « Jaune gras » par défaut
   }
   // Les défauts rendus sont des copies.
   const a = normalizeFaceless({}); a.outline[0].title = 'changé'

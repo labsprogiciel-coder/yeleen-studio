@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from 'react'
 import Icon from '../../lib/icons.jsx'
 import StepTabs from './StepTabs.jsx'
 import PriceButton from './PriceButton.jsx'
+import YouTubeBadge from './YouTubeBadge.jsx'
 import '../../styles/project-kit.css'
 
 /** Icône de l'outil à gauche du titre : `{ brand: 'youtube' }`, `{ name, bg, ink }` (carré coloré, couleurs de marque de l'outil) ou un nœud React. */
@@ -10,7 +11,7 @@ function ToolIcon({ icon }) {
   if (icon.brand === 'youtube') {
     return (
       <span className="pk-ticon brand">
-        <svg width="26" height="18" viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0000" /><path d="M11 6l7 4-7 4z" fill="#fff" /></svg>
+        <YouTubeBadge />
       </span>
     )
   }
@@ -26,7 +27,11 @@ function ToolIcon({ icon }) {
  * dès que la prop est passée (chaîne vide : rien d'affiché), pour que les lecteurs d'écran l'annoncent quand il change.
  * `id` et `tabIndex` passent à l'élément racine (cible d'un lien d'évitement, focus du panneau à l'ouverture).
  * `aside` : petit élément facultatif en haut à droite de l'en-tête, sur la ligne du retour (état de l'enregistrement).
- * `subtitle` : ligne sous le titre, sur téléphone seulement (le nom du projet, « Feu Ami », que la scène montre au bureau).
+ * `subtitle` : ligne sous le titre, sur téléphone seulement (le nom du projet, « Feu Ami », que la barre du haut et la scène montrent
+ * au bureau). `label` : nom accessible du panneau quand le titre affiché est plus court (« Vidéo faceless » pour « Faceless »).
+ * `phoneTitle`, `phoneTag` (série, comme la maquette SerieMobile) : sur téléphone, le titre devient le nom du projet (« Feu Ami »,
+ * 18 px) et le format s'écrit à droite sur deux lignes (`phoneTag` : ['Épisodes', '16:9']) ; au bureau, rien ne change. Sans
+ * `phoneTitle` (projet sans nom), le titre de l'outil reste.
  * `backName` : nom accessible du bouton retour (par défaut « Retour aux outils Vidéo » : il contient le libellé visible et dit que
  * l'on quitte le projet, à la différence de l'entrée « Vidéo » de la barre latérale).
  *
@@ -36,7 +41,7 @@ function ToolIcon({ icon }) {
  *   …sections de l'étape…
  * </ProjectPanel>
  */
-export default function ProjectPanel({ title, subtitle, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
+export default function ProjectPanel({ title, label, subtitle, phoneTitle, phoneTag, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
   const id = useId()
   const hasTabs = steps.length > 0
   const footRef = useRef(null)
@@ -56,15 +61,17 @@ export default function ProjectPanel({ title, subtitle, icon, tone = 'neutral', 
     else window.scrollBy(0, hidden)
   }, [status])
   return (
-    <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={title} id={rootId} tabIndex={tabIndex}>
-      <header className={`pk-head${tone === 'accent' ? ' accent' : ''}`}>
+    <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={label ?? title} id={rootId} tabIndex={tabIndex}>
+      <header className={`pk-head${tone === 'accent' ? ' accent' : ''}${phoneTitle ? ' has-pt' : ''}${phoneTag?.length ? ' has-tag' : ''}`}>
         {onBack && (
           <button type="button" className="pk-back" aria-label={backName ?? `Retour aux outils ${backLabel}`} onClick={onBack}>
             <Icon name="chevL" size={14} />{backLabel}
           </button>
         )}
-        <h2><ToolIcon icon={icon} /><span>{title}</span></h2>
+        {/* Un seul des deux titres est affiché (et lu) à la fois : celui de l'outil au bureau, le nom du projet sur téléphone. */}
+        <h2><ToolIcon icon={icon} /><span className="pk-head-t">{title}</span>{phoneTitle && <span className="pk-head-pt" title={phoneTitle}>{phoneTitle}</span>}</h2>
         {subtitle && <p className="pk-head-sub" title={subtitle}>{subtitle}</p>}
+        {phoneTag?.length > 0 && <p className="pk-head-tag">{phoneTag.map((t, i) => <span key={i}>{t}</span>)}</p>}
         {aside && <div className="pk-aside">{aside}</div>}
       </header>
       {top && <div className="pk-top">{top}</div>}

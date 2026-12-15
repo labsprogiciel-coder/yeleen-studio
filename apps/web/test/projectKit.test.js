@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { durationLabel, initials, itemLabel, mentionNames, mentionOf, mentionParts, mmss, seasonEpisodes, proChecked, rangeLabel, readySummary, statusLabel, timelineSegments, timelineTail, unitWords, withProDefaults } from '../src/lib/projectKit.js'
+import { durationLabel, initials, itemLabel, mentionNames, mentionOf, mentionParts, mmss, seasonEpisodes, proChecked, projectCrumb, rangeLabel, readySummary, readyText, statusLabel, timelineSegments, timelineTail, unitWords, withProDefaults } from '../src/lib/projectKit.js'
 
 test('les mentions @ sont isolées, lettres accentuées comprises', () => {
   assert.deepEqual(mentionParts('@Inès parle à @Gaïndé.'), [
@@ -217,4 +217,25 @@ test('seasonEpisodes avec une unité au féminin (vidéo faceless) : « Vidéo 2
   assert.equal(seasonEpisodes(7, 6, long, { unit }).more, '+ 2 vidéos écrites')
   assert.equal(seasonEpisodes(10, 6, long, { unit }).more, '+ 4 vidéos')
   assert.equal(seasonEpisodes(10, 9, long, { unit }).more, '+ 1 vidéo à écrire')
+})
+
+test('« N prête(s) sur 20 » : readyText, et seasonEpisodes avec `ready` (sans `ready`, le résumé écrit/à écrire reste le même)', () => {
+  const vid = { noun: 'vidéo', feminine: true }
+  assert.equal(readyText(1, 20, vid), '1 prête sur 20')
+  assert.equal(readyText(2, 20, vid), '2 prêtes sur 20')
+  assert.equal(readyText(0, 20, vid), '0 prête sur 20')
+  assert.equal(readyText(3, 12), '3 prêts sur 12')
+  const season = [{ id: 'ep1', title: 'A', summary: '' }, { id: 'ep2', title: 'B', summary: '' }]
+  assert.equal(seasonEpisodes(20, 6, season, { unit: vid }).meta, '2 écrites · 18 à écrire')
+  assert.equal(seasonEpisodes(20, 6, season, { unit: vid, ready: 1 }).meta, '1 prête sur 20')
+  assert.equal(seasonEpisodes(20, 6, season, { unit: vid, ready: 0 }).meta, '0 prête sur 20')
+  assert.equal(seasonEpisodes(6, 12, season).meta, '2 écrits · 4 à écrire') // podcast et série : inchangé
+  assert.equal(seasonEpisodes(6, 12, season, { ready: null }).meta, '2 écrits · 4 à écrire')
+})
+
+test('fil d’Ariane d’un projet : « nom · format », le format seul sans nom', () => {
+  assert.equal(projectCrumb('Empires d’Afrique', 'Faceless'), 'Empires d’Afrique · Faceless')
+  assert.equal(projectCrumb('  Le Grin ', 'Podcast'), 'Le Grin · Podcast')
+  assert.equal(projectCrumb('   ', 'Faceless'), 'Faceless')
+  assert.equal(projectCrumb(undefined, 'Short drama'), 'Short drama')
 })

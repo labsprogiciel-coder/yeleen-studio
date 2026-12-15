@@ -2,14 +2,15 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { VOICES } from '@studio/catalog/voices'
 import {
   FACELESS_FORMAT, FACELESS_LIMITS as L, RATIO_LABELS, facelessChapters, facelessEpisodes, facelessExports, facelessFinishes, facelessStyle,
-  facelessTodoText, minutesLabel, narratorTile, narratorVoice, seriesName,
+  facelessTodoText, minutesLabel, narratorTile, narratorVoice, seriesName, shortTitle,
 } from '../../lib/facelessData.js'
 import Icon from '../../lib/icons.jsx'
 import { flagFor } from '../../lib/flags.js'
 import { logoFor } from '../../lib/modelLogos.js'
 import useListbox from '../../lib/useListbox.js'
 import {
-  SOON, STILLS, chaptersWithin, durationChoices, episodeTodoText, isReady, notWrittenText, progressText, realExports, soonItems, stageMeta, videoRatio, withRuns,
+  SOON, STILLS, chaptersWithin, durationChoices, episodeTodoText, isReady, notWrittenText, progressText, readyCount, realExports, soonItems, stageMeta, videoRatio,
+  withRuns,
 } from '../../lib/episodeRun.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import { mismatchText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
@@ -36,7 +37,7 @@ import '../../styles/project-kit.css'
 
 /*
  * Série faceless d'une production (`kind: 'faceless'`, lib/useProduction.js, données de lib/facelessData.js) : des vidéos racontées
- * en voix off, sans visage à l'écran. Le panneau à quatre étapes (Prompt, Style, Vidéos, Montage) et sa scène, sur les vraies données
+ * en voix off, sans visage à l'écran. Le panneau à quatre étapes (Chaîne, Style, Vidéos, Montage) et sa scène, sur les vraies données
  * du compte, comme le podcast (PodcastEditor.jsx : déroulé, minutes, cadre) et la série courte (DramaEditor.jsx : montage, sous-titres).
  * La série d'exemple « Empires d’Afrique » (examples.js, FACELESS) fournit les libellés, les styles, les musiques et les exports.
  * Les vidéos se génèrent avec le moteur des épisodes (EpisodeStep.jsx), en « Images + voix off » par défaut (images fixes Nano Banana 2
@@ -98,7 +99,7 @@ function NarratorVoice({ narrator, onChange, onPlay, open, onOpenChange }) {
   )
 }
 
-const EPISODES_SHOWN = 6 // la grille de la scène : six vidéos, le reste en « + 14 vidéos à écrire » (comme la maquette)
+const EPISODES_SHOWN = 6 // la grille de la scène : six vidéos, sans ligne « + 14 vidéos à écrire » (la maquette n'en montre pas)
 
 // Résumé d'une vidéo (zone de texte, une seule ligne côté API) : Entrée n'ajoute pas de retour, un collage est remis à plat.
 const noEnter = (ev) => { if (ev.key === 'Enter') ev.preventDefault() }
@@ -107,18 +108,19 @@ const flat = (v) => v.replace(/[\r\n]+/g, ' ')
 const voiceOf = (name) => (/^[aeiouyhàâäéèêëîïôöûüÿæœ]/i.test(name) ? `voix d’${name}` : `voix de ${name}`)
 
 /**
- * Panneau à quatre étapes (Prompt, Style, Vidéos, Montage) d'une série faceless. Mêmes props que PodcastEditorPanel : `prod` (objet
+ * Panneau à quatre étapes (Chaîne, Style, Vidéos, Montage) d'une série faceless. Mêmes props que PodcastEditorPanel : `prod` (objet
  * de useProduction), `step`/`onStep`, `ep`/`onEp` (vidéo choisie, partagée avec la scène), `notice`/`say` (message au-dessus de
  * l'action), `open`/`onOpen` (liste déroulante ouverte : 'unit', 'model', 'style' ou 'music'), `episodes` (lib/useEpisodes.js, partagé
- * avec la scène), `id`, `tabIndex`, `className` (au panneau).
- * Prompt : nom, concept, format (nombre de vidéos, durée, cadre) et déroulé ; l'écriture des vidéos part du bouton en pointillé et de
- * l'action tangerine (Prompt, et Vidéos tant que rien n'est écrit). Style : la voix ElevenLabs du narrateur (liste des voix, écoute
+ * avec la scène), `id`, `tabIndex`, `className` (au panneau), `backName` (nom accessible du retour, voir ProjectPanel).
+ * Chaîne : nom, concept, format (nombre de vidéos, durée, cadre) et déroulé ; l'écriture des vidéos part du bouton en pointillé et de
+ * l'action tangerine (Chaîne, et Vidéos tant que rien n'est écrit). Style : la voix ElevenLabs du narrateur (liste des voix, écoute
  * bientôt), son prénom et la voix décrite (que suit le modèle vidéo des clips animés), le style visuel et la musique de fond (clips
  * animés seulement pour l'instant), repris dans le prompt de chaque image ou clip. Vidéos : réglages (« Images + voix off » ou un modèle
- * vidéo, la résolution, la durée), script, puis « Générer la vidéo N » à son prix réel (EpisodeStep.jsx). Montage : la vidéo assemblée
+ * vidéo, la résolution, la durée), même pour une vidéo pas encore écrite (comme la maquette), puis son script (ou, pas encore écrite, où
+ * l'écrire), puis « Générer la vidéo N » à son prix réel (EpisodeStep.jsx). Montage : la vidéo assemblée
  * se télécharge et se partage ; sous-titres, habillage et exports en haute définition arrivent bientôt.
  */
-export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', id, tabIndex, className }) {
+export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
   const { doc, update, load } = prod
   const d = doc.data
   const soon = () => say(FACELESS_SOON)
@@ -133,7 +135,7 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
   const refocus = useRef(null)
   const { write, writing, confirming } = useSeasonWriter({
     prod, step, say, kind: 'faceless',
-    // Comme le podcast : partie de l'étape Prompt sans saisie en cours, l'écriture ouvre l'étape Vidéos ; sinon l'annonce seule.
+    // Comme le podcast : partie de l'étape Chaîne sans saisie en cours, l'écriture ouvre l'étape Vidéos ; sinon l'annonce seule.
     onDone: (n, remaining, from) => {
       const at = document.activeElement
       const typing = at?.matches?.('input, textarea, select, [contenteditable="true"]')
@@ -167,7 +169,9 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
   }
   const labels = seasonLabels({ episodes: d.format.episodes, written: season.length, confirming, kind: 'faceless' })
   // Toutes les vidéos (20 au plus), pour le sélecteur ; la vidéo choisie est celle de la scène, la première si elle n'existe plus.
-  const eps = facelessEpisodes(d.format, L.season, season)
+  // « 1 prête sur 20 » à côté du sélecteur (comme la maquette) : les vidéos générées, sur toute la série.
+  const all = facelessEpisodes(d.format, L.season, season).items
+  const eps = facelessEpisodes(d.format, L.season, season, { ready: readyCount(all, episodes.byId) })
   const index = Math.max(0, eps.items.findIndex((it) => it.id === ep))
   const cur = eps.items[index]
   const n = index + 1
@@ -176,7 +180,7 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
   // Génération de la vidéo choisie (réglages, devis, script, action) et sa vidéo prête.
   const gen = useEpisodeStep({ eps: episodes, kind: 'faceless', data: d, ep: cur?.id, n, say, step })
   const video = useEpisodeVideo(gen.e, `${seriesName(doc.title)} · Vidéo ${n}.mp4`)
-  // « Modifier dans Prompt » disparaît avec l'étape : le focus va au corps du panneau, qui reste (voir l'effet sur `step`).
+  // « Modifier dans Chaîne » disparaît avec l'étape : le focus va au corps du panneau, qui reste (voir l'effet sur `step`).
   const toConcept = () => {
     refocus.current = document.activeElement?.closest?.('.pk-body') ?? null
     onStep('concept')
@@ -196,8 +200,8 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
   const resolution = isReady(gen.e) ? gen.e.run?.resolution : gen.choice.resolution
   const ratio = videoRatio(gen.e, d.format.ratio)
   return (
-    <ProjectPanel id={id} tabIndex={tabIndex} className={className} title={FACELESS.title} icon={FACELESS.icon}
-      subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel}
+    <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-faceless${className ? ` ${className}` : ''}`} title={FACELESS.panelTitle} label={FACELESS.title} icon={FACELESS.icon}
+      subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel} backName={backName}
       aside={<SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} loadFailed="Ta série n’a pas pu être chargée." />}
       steps={FACELESS.steps} step={step} onStep={onStep} stepsLabel={FACELESS.stepsLabel} status={notice} cta={cta}>
       {load === 'loading' && <p className="pk-box muted">Chargement de ta série…</p>}
@@ -262,17 +266,18 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
           <ItemPicker title="Vidéo" unit={FACELESS.unit} items={withRuns(eps.items, episodes.byId)} value={cur.id} onChange={onEp} meta={eps.meta}
             footnote={mismatchText(season.length, d.format.episodes, 'faceless') ?? facelessTodoText(season.length, eps.total)} listLabel="Choisir une vidéo"
             open={open === 'unit'} onOpenChange={(v) => onOpen?.(v ? 'unit' : '')} />
+          {/* « Images + voix off » ou le vrai modèle vidéo choisi (voix off et musique en son natif), sa résolution, la durée et le découpage :
+              aussi pour une vidéo pas encore écrite, comme la maquette (le devis vient de la production, rien n'est demandé de plus). */}
+          <EpisodeSettings eps={episodes} kind="faceless" data={d} models={gen.models} choice={gen.choice} quote={gen.quote} voice={gen.voice}
+            onDuration={(v) => setFormat('minutes', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} />
           {written ? (
             <>
-              {/* « Images + voix off » ou le vrai modèle vidéo choisi (voix off et musique en son natif), sa résolution, la durée et le découpage. */}
-              <EpisodeSettings eps={episodes} kind="faceless" data={d} models={gen.models} choice={gen.choice} quote={gen.quote} voice={gen.voice}
-                onDuration={(v) => setFormat('minutes', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} />
               <EpisodeRun e={gen.e} kind="faceless" />
               <EpisodeScript eps={episodes} kind="faceless" ep={cur.id} n={n} model={gen.choice.model?.id} script={gen.script} say={say} step={step} />
             </>
           ) : <p className="pk-box muted">{episodeTodoText('faceless', cur.summary, season.length)}</p>}
-          {/* Titre et résumé de la vidéo (l'IA en part pour écrire le script) ; « Modifier dans Prompt » pour toute la série. */}
-          <Section title={`Vidéo ${n}`} className="pk-ep-sum" action={<button type="button" className="pk-mini" onClick={toConcept}>Modifier dans Prompt</button>}>
+          {/* Titre et résumé de la vidéo (l'IA en part pour écrire le script) ; « Modifier dans Chaîne » pour toute la série. */}
+          <Section title={`Vidéo ${n}`} className="pk-ep-sum" action={<button type="button" className="pk-mini" onClick={toConcept}>Modifier dans Chaîne</button>}>
             {written && cur.summary && <p className="pk-note">{cur.summary}</p>}
             {written && (
               <div className="pk-ep-edit" ref={editRef}>
@@ -317,24 +322,28 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
 function EmptyVideo({ n, summary, written = 0 }) {
   if (summary) return <span className="pk-pl-wait"><span className="pk-pl-sum">{summary}</span></span>
   return written > 0
-    ? <>Vidéo {n} pas encore écrite.<br />Réécris les vidéos dans l’onglet Prompt (toute la série est réécrite), puis génère-la.</>
-    : <>Vidéo {n} pas encore écrite.<br />Écris les vidéos dans l’onglet Prompt, puis génère-la.</>
+    ? <>Vidéo {n} pas encore écrite.<br />Réécris les vidéos dans l’onglet Chaîne (toute la série est réécrite), puis génère-la.</>
+    : <>Vidéo {n} pas encore écrite.<br />Écris les vidéos dans l’onglet Chaîne, puis génère-la.</>
 }
 
 /**
  * Scène d'une série faceless : lecteur (16:9 ou 9:16 selon le format) en attente, sur le décor du style visuel choisi, avec le nom de
- * la série et le titre de la vidéo choisie (résumé au centre si elle est écrite) ; grille des vidéos, « Écrite » ou « À écrire » (six
- * au plus, le reste résumé) ; chapitres YouTube déduits du déroulé, une fois la vidéo prête. `ep`, `onEp` : vidéo choisie. `as` :
- * élément racine. `episodes` (lib/useEpisodes.js) : une vidéo générée se lit dans le lecteur (Télécharger, Partager) ; la grille montre
- * l'état des générations (« En cours », « Prête », « Échec »).
+ * la série et le titre de la vidéo choisie (résumé au centre si elle est écrite) ; grille des vidéos, « Écrite » ou « À écrire » (les six
+ * premières, « 1 prête sur 20 » en tête comme la maquette) ; chapitres YouTube déduits du déroulé, une fois la vidéo prête. `ep`, `onEp` :
+ * vidéo choisie. `as` : élément racine. `episodes` (lib/useEpisodes.js) : une vidéo générée se lit dans le lecteur (Télécharger, Partager,
+ * badge « Voix off ») ; la grille montre l'état des générations (« En cours », « Prête », « Échec ») et, pour une vidéo prête, une
+ * vignette sur le décor du style visuel avec son titre court (« MANSA MUSA ») : les générations n'ont pas encore d'image d'aperçu.
  */
 export function FacelessEditorStage({ prod, episodes = NO_EPISODES, ep, onEp, as: Tag = 'div', className = '', ...rest }) {
   const { doc } = prod
   const d = doc.data
   const name = seriesName(doc.title)
-  const shown = facelessEpisodes(d.format, EPISODES_SHOWN, d.season)
+  const style = facelessStyle(d.style)
   // Le lecteur suit la vidéo choisie, même au-delà des six de la grille (choisie dans le sélecteur du panneau).
   const { items, total } = facelessEpisodes(d.format, L.season, d.season)
+  const shown = facelessEpisodes(d.format, EPISODES_SHOWN, d.season, { ready: readyCount(items, episodes.byId) })
+  // Vignette d'une vidéo prête : le décor du style visuel (pas d'image d'aperçu dans la génération), son titre court par-dessus.
+  const tiles = withRuns(shown.items, episodes.byId).map((it) => (it.status === 'ready' ? { ...it, thumb: style.stage } : it))
   const index = Math.max(0, items.findIndex((it) => it.id === ep))
   const cur = items[index]
   const e = cur ? episodes.byId[cur.id] ?? null : null
@@ -349,13 +358,14 @@ export function FacelessEditorStage({ prod, episodes = NO_EPISODES, ep, onEp, as
   // Chapitres : seulement une vidéo prête, et ceux qui commencent avant sa fin (le déroulé peut être plus long que la vidéo).
   const chapters = ready ? chaptersWithin(facelessChapters(d.outline), e.run?.seconds) : []
   return (
-    <Tag className={`pk-stage${className ? ` ${className}` : ''}`} {...rest}>
-      <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={facelessStyle(d.style).stage} ready={ready} noun={FACELESS.player.noun}
+    <Tag className={`pk-stage pk-faceless${className ? ` ${className}` : ''}`} {...rest}>
+      <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={style.stage} ready={ready} noun={FACELESS.player.noun} badge={FACELESS.player.badge}
         video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
         label={`${name}, vidéo ${index + 1} sur ${total}`} eyebrow={`${name} · Vidéo ${index + 1} sur ${total}`} title={cur?.title}
         meta={`${stageMeta(e, cur?.status === 'written' ? `${minutesLabel(d.format.minutes)} · écrite, pas encore générée${voixDe}` : 'Pas encore écrite', 'faceless')}${ready ? voixDe : ''}`}
         emptyText={running || <EmptyVideo n={index + 1} summary={cur?.summary} written={d.season.length} />} />
-      <EpisodeGrid title="Vidéos" unit={FACELESS.unit} items={withRuns(shown.items, episodes.byId)} value={cur?.id} onChange={onEp} meta={shown.meta} more={shown.more ?? undefined} />
+      <EpisodeGrid title="Vidéos" unit={FACELESS.unit} items={tiles} value={cur?.id} onChange={onEp} meta={shown.meta}
+        renderThumb={(it) => <span className="pk-thumb-t">{shortTitle(it.title)}</span>} />
       {chapters.length > 0 && <ChapterList title="Chapitres YouTube" items={chapters} />}
     </Tag>
   )

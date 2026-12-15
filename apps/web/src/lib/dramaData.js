@@ -62,11 +62,26 @@ export const isTall = (ratio) => dramaFormat(ratio).id === '9:16'
 /** Libellés des choix de format : « 30 épisodes », « ≈ 60 s » (espaces insécables : « ≈ 60 s » ne se coupe pas en fin de ligne). */
 export const secondsLabel = (s) => `≈\u00a0${s}\u00a0s`
 
-/** Épisodes de la saison (voir lib/projectKit.js `seasonEpisodes`) ; ceux qui ne sont pas encore écrits s'appellent « Suite à venir ». */
-export function dramaEpisodes(format, shown = 6, season = []) {
+/**
+ * Épisodes de la saison (voir lib/projectKit.js `seasonEpisodes`) ; ceux qui ne sont pas encore écrits s'appellent « Suite à venir ».
+ * `ready` : nombre d'épisodes générés (lib/episodeRun.js `readyCount`) ; donné, `meta` devient « 1 prêt sur 30 », comme la maquette.
+ */
+export function dramaEpisodes(format, shown = 6, season = [], { ready } = {}) {
   const n = oneOf(format?.episodes, DRAMA_FORMAT.episodes, DRAMA_FORMAT_DEFAULT.episodes)
-  return seasonEpisodes(n, shown, season, { todoTitle: 'Suite à venir' })
+  return seasonEpisodes(n, shown, season, { todoTitle: 'Suite à venir', ready })
 }
+
+/**
+ * Étape ouverte avec le panneau : Épisodes (comme la maquette) dès que la saison est écrite, il y a alors un épisode à montrer ;
+ * la Bible pour une série où rien n'est encore écrit (le pitch et le format d'abord). `data` absent (pas encore chargé) : la Bible.
+ */
+export const dramaStartStep = (data) => (Array.isArray(data?.season) && data.season.length > 0 ? 'units' : 'concept')
+
+/**
+ * Informations du cadre et du son sous le modèle de l'épisode (comme les puces de la maquette, « 9:16 » « Son ON ») ; la résolution et
+ * la durée, elles, se choisissent. `sound` : le modèle génère le son (lib/episodeRun.js `nativeSound`) ; sinon pas de « Son ON ».
+ */
+export const dramaSpecs = (ratio, sound = false) => [dramaFormat(ratio).id, sound ? DRAMA.specs.find((x) => x.startsWith('Son')) : null].filter(Boolean)
 
 // Nom affiché d'un personnage ou d'un décor sans nom : « Personnage 3 », « Décor 2 ».
 const unnamed = (noun, i) => `${noun} ${i + 1}`

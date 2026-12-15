@@ -67,7 +67,7 @@ const flat = (v) => v.replace(/[\r\n]+/g, ' ')
  * Panneau à quatre étapes (Émission, Animateurs, Épisodes, Montage) d'une production podcast. `prod` : l'objet de useProduction
  * (doc, update, sync, load, save…) ; `step`, `onStep` : étape ouverte ; `notice` : message au-dessus de l'action (« arrive bientôt »,
  * écriture de la saison, conflit), `say(texte)` le change. `open`, `onOpen` : liste déroulante ouverte (plateau, épisode). `id`, `tabIndex`,
- * `className` : au panneau.
+ * `className` : au panneau ; `backName` : nom accessible du retour (voir ProjectPanel).
  * `ep`, `onEp` : épisode choisi, partagé avec la scène (le choisir dans le panneau ou dans la grille change les deux).
  * L'écriture de la saison part du bouton en pointillé de l'étape Émission et de l'action tangerine (Émission, et Épisodes tant que la
  * saison n'est pas écrite). L'étape Épisodes : sélecteur d'épisode, réglages (modèle vidéo, résolution, durée), état de la génération,
@@ -76,7 +76,7 @@ const flat = (v) => v.replace(/[\r\n]+/g, ' ')
  * lib/useEpisodes.js, partagé avec la scène). Montage : la vidéo assemblée de l'épisode choisi se télécharge et se partage ;
  * habillage et extraits arrivent bientôt.
  */
-export function PodcastEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', id, tabIndex, className }) {
+export function PodcastEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
   const { doc, update, load } = prod
   const d = doc.data
   const soon = () => say(PRODUCTION_SOON)
@@ -153,7 +153,7 @@ export function PodcastEditorPanel({ prod, episodes = NO_EPISODES, step, onStep,
   // Résolution des exports : celle de la vidéo prête, sinon celle choisie pour la prochaine génération.
   const resolution = isReady(gen.e) ? gen.e.run?.resolution : gen.choice.resolution
   return (
-    <ProjectPanel id={id} tabIndex={tabIndex} className={className} title={PODCAST.title} icon={PODCAST.icon} onBack={onBack} backLabel={backLabel}
+    <ProjectPanel id={id} tabIndex={tabIndex} className={className} title={PODCAST.title} icon={PODCAST.icon} onBack={onBack} backLabel={backLabel} backName={backName}
       aside={<SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} />}
       steps={PODCAST.steps} step={step} onStep={onStep} stepsLabel={PODCAST.stepsLabel} status={notice} cta={cta}>
       {load === 'loading' && <p className="pk-box muted">Chargement de ton émission…</p>}
@@ -234,7 +234,7 @@ export function PodcastEditorPanel({ prod, episodes = NO_EPISODES, step, onStep,
       )}
       {ready && step === 'edit' && cur && (
         <>
-          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={d.format.ratio} video={video} />
+          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={d.format.ratio} video={video} kind="podcast" />
           {/* Pas encore fait (pas de ffmpeg) : visible, marqué « bientôt » ; les choix sont gardés pour plus tard. */}
           <OptionList title="Habillage" items={soonItems(FINISHES.map((f) => ({ ...f, checked: has(d.options, f.id) ? d.options[f.id] : Boolean(f.on) })))} onToggle={(fid, on) => setFlag('options', fid, on)} proPrice={PODCAST.price} />
           <ExportList items={realExports(exportItems(d), { resolution, ratio: d.format.ratio })} onToggle={(fid, on) => setFlag('exports', fid, on)} proPrice={PODCAST.price} />

@@ -7,7 +7,8 @@ import { VOICES } from '@studio/catalog/voices'
 import {
   FACELESS_FORMAT, FACELESS_FORMAT_DEFAULT, FACELESS_LIMITS, FACELESS_MUSIC, FACELESS_OUTLINE, FACELESS_STYLES, FACELESS_SUBTITLES, FACELESS_VOICES,
   FACELESS_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, dataBytes, facelessChapters, facelessEpisodes, facelessExports, facelessFinishes, facelessMusic,
-  facelessStyle, facelessTodoText, minutesLabel, narratorTile, narratorVoice, normalizeFaceless, normalizeTitle, seriesName, voiceLine,
+  facelessStyle, facelessTodoText, minutesLabel, narratorTile, narratorVoice, normalizeFaceless, normalizeTitle, seriesName, shortTitle, voiceLine,
+  FACELESS_SUBTITLES_DEFAULT,
 } from '../src/lib/facelessData.js'
 import { PRODUCTION_KINDS, normalizeProductionData } from '../src/lib/productions.js'
 
@@ -19,7 +20,7 @@ const OUTLINE = [
 ]
 const EMPTY = {
   concept: '', format: { episodes: 20, minutes: 8, ratio: '16:9' }, outline: OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'peinture', music: 'kora',
-  subtitles: 'outline', options: {}, exports: {}, season: [],
+  subtitles: 'bold', options: {}, exports: {}, season: [],
 }
 
 /* Normalisation ------------------------------------------------------------------------------------------------------------- */
@@ -48,7 +49,9 @@ test('format, style, musique, sous-titres : choix connus seulement (nombres en t
   const d = normalizeFaceless({ style: 'gravure', music: 'none', subtitles: 'bold' })
   assert.deepEqual([d.style, d.music, d.subtitles], ['gravure', 'none', 'bold'])
   const x = normalizeFaceless({ style: 'constructor', music: 'afrobeat', subtitles: '' })
-  assert.deepEqual([x.style, x.music, x.subtitles], ['peinture', 'kora', 'outline'])
+  assert.deepEqual([x.style, x.music, x.subtitles], ['peinture', 'kora', 'bold']) // « Jaune gras » par défaut, comme la maquette
+  // Une série enregistrée garde ses sous-titres.
+  assert.equal(normalizeFaceless({ subtitles: 'outline' }).subtitles, 'outline')
 })
 
 test('bornes : concept 600, déroulé 8 (60, 12), narrateur (40, 60, une ligne), cases 20 et 10, 20 vidéos (70, 220), identifiants uniques', () => {
@@ -137,8 +140,8 @@ test('vidéos : « Sujet à venir », compte au féminin, case finale « + 14 vi
   const all = facelessEpisodes({ episodes: 10 }, 6, Array.from({ length: 10 }, () => ({ title: 'x', summary: '' })))
   assert.deepEqual([all.meta, all.more], ['10 écrites', '+ 4 vidéos écrites'])
   assert.equal(facelessEpisodes({ episodes: 7 }).total, 20) // format inconnu : le défaut
-  assert.equal(facelessTodoText(6, 20), 'Vidéos 7 à 20 : à écrire dans l’onglet Prompt')
-  assert.equal(facelessTodoText(19, 20), 'Vidéo 20 : à écrire dans l’onglet Prompt')
+  assert.equal(facelessTodoText(6, 20), 'Vidéos 7 à 20 : à écrire dans l’onglet Chaîne')
+  assert.equal(facelessTodoText(19, 20), 'Vidéo 20 : à écrire dans l’onglet Chaîne')
   assert.equal(facelessTodoText(20, 20), null)
   assert.equal(FACELESS.unitsFootnote, facelessTodoText(6, 20))
   assert.equal(FACELESS.more, none.more)
@@ -232,4 +235,33 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   assert.equal(server.MAX_DATA_BYTES, MAX_DATA_BYTES)
   assert.deepEqual(server.KINDS, PRODUCTION_KINDS)
   assert.deepEqual(server.normalizeProduction('faceless', 'Empires\nd’Afrique', { concept: 'x' }), { title: normalizeTitle('Empires\nd’Afrique'), data: normalizeProductionData('faceless', { concept: 'x' }) })
+})
+
+test('vidéos prêtes : « 1 prête sur 20 » à côté du sélecteur et de la grille (comme la maquette), pluriel, zéro', () => {
+  const season = [{ id: 'ep1', title: 'Mansa Musa', summary: '' }]
+  assert.equal(facelessEpisodes(EMPTY.format, 6, season, { ready: 1 }).meta, '1 prête sur 20')
+  assert.equal(facelessEpisodes(EMPTY.format, 6, season, { ready: 2 }).meta, '2 prêtes sur 20')
+  assert.equal(facelessEpisodes(EMPTY.format, 20, [], { ready: 0 }).meta, '0 prête sur 20')
+  assert.equal(facelessEpisodes({ episodes: 6 }, 6, season, { ready: 0 }).meta, '0 prête sur 6')
+  assert.equal(facelessEpisodes(EMPTY.format, 6, season).meta, '1 écrite · 19 à écrire') // sans `ready` : inchangé
+})
+
+test('titre court de la vignette d’une vidéo prête (« MANSA MUSA » en capitales par la feuille de style)', () => {
+  assert.equal(shortTitle('Mansa Musa, l’homme le plus riche de l’histoire'), 'Mansa Musa')
+  assert.equal(shortTitle('Soundiata Keïta, le roi lion du Mandé'), 'Soundiata Keïta')
+  assert.equal(shortTitle('Tombouctou\u00a0: la ville du savoir'), 'Tombouctou')
+  assert.equal(shortTitle('Kong – la ville des marchands'), 'Kong')
+  assert.equal(shortTitle('Le Mogho Naba et le royaume mossi'), 'Le Mogho Naba et le royaume mossi')
+  assert.equal(shortTitle(', rien avant'), ', rien avant')
+  assert.equal(shortTitle(undefined), '')
+})
+
+test('libellés du panneau : onglet « Chaîne », titre « Faceless », sous-titres « Jaune gras » par défaut', () => {
+  assert.deepEqual(FACELESS.steps.map((s) => [s.key, s.label]), [['concept', 'Chaîne'], ['cast', 'Style'], ['units', 'Vidéos'], ['edit', 'Montage']])
+  assert.equal(FACELESS.stepsLabel, 'Étapes de la chaîne')
+  assert.equal(FACELESS.panelTitle, 'Faceless')
+  assert.equal(FACELESS.title, 'Vidéo faceless') // nom accessible du panneau, comme la liste des formats
+  assert.equal(FACELESS_SUBTITLES_DEFAULT, 'bold')
+  assert.equal(FACELESS.subtitles.options.find((o) => o.id === FACELESS_SUBTITLES_DEFAULT).label, 'Jaune gras')
+  assert.ok(!/Prompt/.test(FACELESS.unitsFootnote))
 })

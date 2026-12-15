@@ -17,6 +17,7 @@ const TABS = [
   { id: 'image', icon: 'img', label: 'Image' },
   { id: 'video', icon: 'vid', label: 'Vidéo' },
   { id: 'audio', icon: 'mic', label: 'Audio' },
+  { id: 'outils', icon: 'tools', label: 'Outils' },
   { id: 'recipe', icon: 'layers', label: 'Modèles' },
 ]
 // Chaque entrée ouvre la fenêtre de la bibliothèque sur la bonne vue.

@@ -37,6 +37,11 @@
   --raised: #22152f;      /* menus et feuilles au-dessus du reste */
   --fill: #2e1e3d;        /* pastilles, puces, vignettes */
   --fill-hover: #352446;  /* fond d'un contrôle sombre au survol */
+  --thumb-bg: var(--fill); /* vignette d'une vidéo pas encore prête (grille des projets) : sombre dans les deux thèmes */
+  --thumb-ink: var(--ink-3); /* son numéro */
+  --player-bg: #160d20;    /* lecteur de la série sans vidéo (maquettes) : sombre dans les deux thèmes */
+  --player-ink: #e3e7ef;   /* texte d'attente posé sur le lecteur (15:1 sur --player-bg) */
+  --player-ring: var(--plum); /* cadre de téléphone du lecteur 9:16 : visible sur le fond sombre */
 
   --line-soft: #241732;   /* séparateurs discrets */
   --line: #36264a;        /* bordures de champs */
@@ -58,6 +63,7 @@
   --tint-video-bg: #2a1838;
   --tint-video: #c9a2ee;
   --tint-recipe-bg: #33170f;
+  --tint-format: #ff9466;  /* icône d'un format de l'onglet Vidéo, sur --tint-recipe-bg (7,6:1) */
   --tint-muted: rgba(255, 255, 255, 0.62); /* texte secondaire sur un fond teinté */
 
   --danger-ink: #ffb4a8;  /* texte d'erreur */
@@ -110,6 +116,9 @@
   --raised: #ffffff;
   --fill: #e3e7ef;
   --fill-hover: #d9dee9;
+  --thumb-bg: #2a1d38;    /* comme les maquettes des projets (#bcc3d1 dessus : 9:1) */
+  --thumb-ink: #bcc3d1;
+  --player-ring: #1f0a30; /* cadre de téléphone du lecteur 9:16, comme la maquette */
 
   --line-soft: #e6e9f0;
   --line: #d6dbe5;
@@ -138,5 +147,6 @@
   --tint-video-bg: #f1e8f8;
   --tint-video: #5b2a85;
   --tint-recipe-bg: #ffe9df;
+  --tint-format: #b33a0c;  /* 5,1:1 sur --tint-recipe-bg */
   --tint-muted: rgba(58, 20, 86, 0.62);
 }
