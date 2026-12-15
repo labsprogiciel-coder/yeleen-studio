@@ -10,7 +10,7 @@ import { Amount } from '../Cauri.jsx'
 import {
   SCRIPT_REWRITE_TEXT, SOON, STILLS, confirmText, durationChoices, engineOf, episodeChoice, episodeCta, episodeDefaultModel, episodeErrorText,
   episodeModels, episodeQuote, episodeWords, failureText, isReady, isRunning, isStillsRun, launchModelId, launchedText, modelDetail, montageCta,
-  montageText, narratorVoiceId, progressText, replacedText, resolutionLabel, runDuration, runVoice, scriptErrorText, scriptMax, scriptStateText, scriptWritingText,
+  narratorVoiceId, progressText, replacedText, resolutionLabel, runDuration, scriptErrorText, scriptMax, scriptStateText, scriptWritingText,
   scriptWrittenText, settledText, splitText, staleText, stillsRows, videoAsset, videoSize, voicesNote,
 } from '../../lib/episodeRun.js'
 import { downloadAsset } from '../SendToMenu.jsx'
@@ -261,16 +261,14 @@ export function useEpisodeVideo(e, name) {
 }
 
 /**
- * Étape Montage d'un épisode : l'assemblage des clips est fait à la génération ; la vidéo prête se télécharge et se partage ici. Le
- * reste (sous-titres, habillage, exports en haute définition) arrive bientôt (voir `montageAction` pour l'action tangerine).
+ * Étape Montage d'un épisode : l'assemblage des clips est fait à la génération ; la vidéo prête se télécharge et se partage ici (voir
+ * `montageAction` pour l'action tangerine). Pas de note sous la ligne : les options à venir sont marquées « bientôt » dans leur section.
  * La ligne « Épisode 1 · L’Ordre » donne à droite la durée de la vidéo prête, comme les maquettes (« 48 s », « 8 min 04 » : voir
  * `runDuration`, selon `kind`) ; sa taille est dans la liste des exports. Simple information : il n'y a rien à y choisir.
  */
-export function EpisodeMontage({ e, n, title, ratio, video, kind, engine = 'clips', voice = null }) {
+export function EpisodeMontage({ e, n, title, ratio, video, kind }) {
   const run = e?.run
   const w = episodeWords(kind)
-  // Moteur et voix : ceux de la génération affichée, sinon ceux choisis pour la prochaine.
-  const eng = e?.run ? (isStillsRun(e) ? STILLS : 'clips') : engine
   // Vidéo prête sans durée connue (ancienne génération) : sa résolution et sa taille, comme avant.
   const size = () => [run?.resolution, videoSize(run?.resolution, run?.ratio ?? ratio)].filter(Boolean).join(' · ')
   // Accordé à l'unité de la ligne (« Épisode 1 … pas encore généré », « Vidéo 1 … pas encore générée »).
@@ -285,8 +283,6 @@ export function EpisodeMontage({ e, n, title, ratio, video, kind, engine = 'clip
         </div>
       )}
       {e?.stale && isReady(e) && <p className="pk-note">{staleText(kind)}</p>}
-      <p className="pk-note">{montageText(kind, eng)}</p>
-      <p className="pk-note">{voicesNote(kind, eng, eng === STILLS ? runVoice(e?.run) ?? voice : null)}</p>
     </Section>
   )
 }

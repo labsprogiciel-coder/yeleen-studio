@@ -85,7 +85,7 @@ export const PODCAST = {
     { id: 'intro', label: 'Générique « Le Grin » (5 s)', checked: true },
     { id: 'names', label: 'Noms des animateurs à l’écran', checked: true },
     { id: 'chapters', label: 'Chapitres YouTube dans la description', checked: true },
-    { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
+    { id: 'logo', label: 'Retirer le Filigrane', pro: true },
   ],
   exports: [
     { id: 'youtube', label: 'YouTube', meta: '1920 × 1080' },
@@ -205,7 +205,7 @@ export const DRAMA = {
     { id: 'title', label: 'Titre « Feu Ami » en ouverture', checked: true },
     { id: 'recap', label: 'Rappel de l’épisode précédent', hint: 'Dès l’épisode 2', disabled: true, checked: false },
     { id: 'end', label: 'Carton « À suivre » à la fin', checked: true },
-    { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
+    { id: 'logo', label: 'Retirer le Filigrane', pro: true },
   ],
   exportsTitle: 'Exporter pour',
   exports: TALL_EXPORTS,
@@ -288,7 +288,7 @@ export const FACELESS = {
     { id: 'title', label: 'Titre animé en ouverture', on: true },
     { id: 'maps', label: 'Dates et cartes à l’écran', on: true },
     { id: 'chapters', label: 'Chapitres YouTube dans la description', on: true },
-    { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
+    { id: 'logo', label: 'Retirer le Filigrane', pro: true },
   ],
   exportsTitle: 'Exporter',
   // `still` : une image, pas la vidéo (sa taille ne suit pas la résolution de la vidéo).
@@ -353,7 +353,7 @@ export const PUB = {
     { id: 'price', label: 'Prix et offre à l’écran', checked: true },
     { id: 'order', label: 'Bouton « Commander » animé à la fin', checked: true },
     { id: 'number', label: 'Numéro WhatsApp à l’écran', checked: true },
-    { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
+    { id: 'logo', label: 'Retirer le Filigrane', pro: true },
   ],
   exports: [
     { id: 'tiktok', label: 'TikTok et Reels', meta: '9:16 · 1080 × 1920' },
@@ -422,7 +422,7 @@ export const CLIP = {
     { id: 'title', label: 'Titre et nom de l’artiste au début', checked: true },
     { id: 'flash', label: 'Flash de lumière sur les basses', checked: true },
     { id: 'slow', label: 'Ralenti sur les pas de danse', checked: true },
-    { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
+    { id: 'logo', label: 'Retirer le Filigrane', pro: true },
   ],
   exports: [
     { id: 'youtube', label: 'YouTube', meta: '1920 × 1080' },

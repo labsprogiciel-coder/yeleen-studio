@@ -302,7 +302,7 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
       )}
       {ready && step === 'edit' && cur && (
         <>
-          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={d.format.ratio} video={video} kind="faceless" engine={engine} voice={gen.voice} />
+          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={d.format.ratio} video={video} kind="faceless" />
           {/* Pas encore fait (pas de ffmpeg) : visible, marqué « bientôt » ; les choix sont gardés pour plus tard. */}
           <Section title="Sous-titres incrustés" meta={SOON}>
             <ChipRow label="Sous-titres incrustés (bientôt)" items={FACELESS.subtitles.options} value={d.subtitles} onChange={(v) => setData((x) => ({ ...x, subtitles: v }))} />

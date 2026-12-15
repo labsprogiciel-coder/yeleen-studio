@@ -56,7 +56,7 @@ const FINISHES = [
   { id: 'intro', on: true },
   { id: 'names', label: 'Noms des animateurs à l’écran', on: true },
   { id: 'chapters', label: 'Chapitres YouTube dans la description', on: true },
-  { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
+  { id: 'logo', label: 'Retirer le Filigrane', pro: true },
 ]
 const CTA = { cast: 'Créer les 2 animateurs' }
 const EPISODES_SHOWN = 12 // la grille de la scène : deux rangées de six, le reste en « + n épisodes à écrire »

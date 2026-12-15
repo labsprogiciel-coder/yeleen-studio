@@ -9,7 +9,7 @@ import {
   EMPTY_SCRIPT_TEXT, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, allowedText, byId, caurisWord, chaptersWithin, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
   episodeModels, episodeQuote, episodeTodoText, episodeWords, failureText, isReady, isRunning, launchedText, montageCta, partsWord, pollEvery, progressShort, progressText, refusedText,
   randomRequestId, realExports, rechargeLabel, requestIds, scriptErrorText, scriptFields, scriptStateText, scriptWrittenText, secsText, settledText,
-  soonItems, splitText, stageMeta, videoAsset, videoRatio, videoSize, withRuns, MONTAGE_TEXT, NOT_WRITTEN_TEXT, STALE_TEXT, VOICES_NOTE, montageText,
+  soonItems, splitText, stageMeta, videoAsset, videoRatio, videoSize, withRuns, NOT_WRITTEN_TEXT, STALE_TEXT, VOICES_NOTE,
   notWrittenText, quoteErrorText, staleText, unitOf, voicesNote,
   STILLS, allowedFor, assemblingLabel, engineOf, episodeDefaultModel, isStillsRun, launchModelId, modelDetail, narratorVoiceId, replacedText,
   resolutionLabel, runModelId, runVoice, scriptMax, scriptWritingText, SCRIPT_WRITING_TEXT, noApiText, readyCount, stillsRows,
@@ -428,8 +428,6 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   // Textes à l'écran : nouveaux selon le `kind`, anciens gardés.
   assert.equal(staleText('faceless'), 'Le titre ou le résumé a changé depuis la génération\u00a0: régénère la vidéo pour suivre la nouvelle version.')
   assert.equal(staleText('drama'), STALE_TEXT)
-  assert.match(montageText('faceless'), /^Les clips de la vidéo sont assemblés automatiquement/)
-  assert.equal(montageText('podcast'), MONTAGE_TEXT)
   assert.equal(notWrittenText('faceless'), 'Vidéo pas encore écrite\u00a0: écris les vidéos, puis son script.')
   // Série écrite en partie : l'écriture refait toute la série, il n'y a pas de « suite » seule.
   assert.equal(notWrittenText('faceless', 6), 'Vidéo pas encore écrite\u00a0: réécris les vidéos (toute la série est réécrite), puis son script.')
@@ -456,7 +454,7 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.equal(episodeWords('drama').where, 'la Bible')
   assert.equal(episodeWords('podcast').where, 'l’onglet Émission')
   assert.equal(episodeWords('faceless').step, 'Étape Vidéos')
-  for (const t of [staleText('faceless'), montageText('faceless'), notWrittenText('faceless'), voicesNote('faceless'), episodeTodoText('faceless', 'x'), episodeTodoText('podcast', 'x', 6), notWrittenText('podcast', 6)]) typo(t)
+  for (const t of [staleText('faceless'), notWrittenText('faceless'), voicesNote('faceless'), episodeTodoText('faceless', 'x'), episodeTodoText('podcast', 'x', 6), notWrittenText('podcast', 6)]) typo(t)
 })
 
 test('exports : une image (`still`, la miniature YouTube) garde sa taille et passe « bientôt »', () => {
@@ -614,8 +612,6 @@ test('stills : refus du lancement (partie trop longue, sans voix off, voix incon
   assert.equal(episodeErrorText(new ApiError(400, { error: 'unknown_voice' }), { kind: 'faceless' }), 'Cette voix n’est plus proposée : choisis-en une autre à l’étape Style. Rien n’a été facturé.')
   for (const c of ['part_too_long', 'part_empty', 'unknown_voice']) typo(episodeErrorText(new ApiError(400, { error: c, part: 1, max: 1000 }), { kind: 'faceless' }))
   assert.equal(launchedText({ mode: 'fresh', cost: 173.2, n: 1, kind: 'faceless', engine: 'stills' }), 'Génération de la vidéo 1 lancée. 173,2 cauris débités. Compte quelques minutes ; la vidéo arrivera ici et dans Mes générations.')
-  assert.match(montageText('faceless', 'stills'), /^Les images et la voix off de la vidéo sont assemblées automatiquement à la génération : /)
-  assert.equal(montageText('faceless'), montageText('faceless', 'clips'))
   assert.equal(scriptWritingText('stills'), 'Écriture du script… une à deux minutes.')
   assert.equal(scriptWritingText(), SCRIPT_WRITING_TEXT)
   // Script : 15 000 caractères pour la vidéo faceless (10 min d'« Images + voix off »), 6 000 pour le podcast et la série.
@@ -624,7 +620,7 @@ test('stills : refus du lancement (partie trop longue, sans voix off, voix incon
   assert.equal(videoSize('1K', '16:9'), '')
   assert.equal(videoSize('2K', '9:16'), '')
   assert.deepEqual(realExports([{ id: 'youtube', meta: '1920 × 1080' }], { resolution: '1K', ratio: '16:9' }).map((x) => x.meta), ['1K'])
-  for (const t of [launchedText({ mode: 'resume', cost: 8.8, n: 1, kind: 'faceless', engine: 'stills' }), montageText('faceless', 'stills'), voicesNote('faceless', 'stills', 'Aria')]) typo(t)
+  for (const t of [launchedText({ mode: 'resume', cost: 8.8, n: 1, kind: 'faceless', engine: 'stills' }), voicesNote('faceless', 'stills', 'Aria')]) typo(t)
 })
 
 test('sans API : « La génération des vidéos… » pour une série faceless, « des épisodes » pour le podcast et la série', () => {

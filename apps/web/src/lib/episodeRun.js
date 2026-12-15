@@ -625,11 +625,6 @@ export function realExports(items, { resolution, ratio }) {
   return (items ?? []).map((x) => (!x.still && /\d\s*×\s*\d/.test(x.meta ?? '') ? { ...x, meta: size || x.meta } : { ...x, hint: x.hint ?? SOON }))
 }
 
-/** Ce que fait le montage aujourd'hui, et ce qui arrive. */
-export const MONTAGE_TEXT = 'Les clips de l’épisode sont assemblés automatiquement à la génération\u00a0: la vidéo prête se télécharge et se partage ici. Sous-titres incrustés, habillage et exports en haute définition arrivent bientôt.'
-/** Le même selon le `kind` (« Les clips de la vidéo… » d'une série faceless) et le moteur (« Les images et la voix off… »). */
-export const montageText = (kind, engine = 'clips') => `${engine === STILLS ? `Les images et la voix off de ${episodeWords(kind).the} sont assemblées` : `Les clips de ${episodeWords(kind).the} sont assemblés`} automatiquement à la génération\u00a0: la vidéo prête se télécharge et se partage ici. Sous-titres incrustés, habillage et exports en haute définition arrivent bientôt.`
-
 /**
  * Mise en garde du premier clic d'une génération qui refait tout l'épisode (toute la vidéo d'une série faceless). `stills` : l'essai
  * précédent était « Images + voix off » (ce qui reste payé : ses images et ses voix, pas des clips).
