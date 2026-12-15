@@ -1,7 +1,7 @@
 /**
- * « Générer l'épisode » (podcast, série courte et vidéo faceless) : les modèles vidéo capables de faire un épisode, le découpage de sa durée en clips
- * bornés par les capacités du modèle, l'assemblage des clips par fusions enchaînées et le devis (clips + fusions). Pur, sans
- * dépendance : l'API s'en sert pour le prix facturé (apps/api/src/episodes.js), le site pour l'afficher avant le clic.
+ * « Générer l'épisode » (podcast, série courte, vidéo faceless et conte animé) : les modèles vidéo capables de faire un épisode, le
+ * découpage de sa durée en clips bornés par les capacités du modèle, l'assemblage des clips par fusions enchaînées et le devis
+ * (clips + fusions). Pur, sans dépendance : l'API s'en sert pour le prix facturé (apps/api/src/episodes.js), le site pour l'afficher avant le clic.
  *
  * Un épisode = N clips texte → vidéo avec son natif (dialogue synchronisé aux lèvres), chacun facturé comme une génération ordinaire,
  * puis 0 à k fusions `video-project-editor` (fal-ai/ffmpeg-api/merge-videos, 2 à 6 vidéos par appel). Chaque clip et chaque fusion
@@ -9,9 +9,9 @@
  */
 import { VIDEO_MODELS, videoCost } from './models.js'
 import { findTool, toolCost } from './tools.js'
-import { STILLS_ENGINE, STILLS_SECONDS } from './stills.js'
+import { NARRATED_KINDS, STILLS_ENGINE, STILLS_SECONDS, isNarrated, stillsSecondsFor } from './stills.js'
 
-export { STILLS_SECONDS }
+export { NARRATED_KINDS, STILLS_SECONDS, isNarrated, stillsSecondsFor }
 
 export const MERGE_TOOL = 'video-project-editor'
 const merger = findTool(MERGE_TOOL)
@@ -23,11 +23,12 @@ export const EPISODE_DEFAULT_MODEL = 'happy-wan'
 /**
  * Durées d'épisode autorisées par le serveur, en secondes, par `kind` : celles de la Bible de la série (DRAMA_FORMAT.seconds) ;
  * pour le podcast, 3 et 5 min (au-delà, le script dépasse EPISODE_LIMITS.script et le devis le plafond) ; pour la vidéo faceless,
- * 3, 5 et 8 min (narration plus lente : 10 min dépasserait EPISODE_LIMITS.script). Une autre durée : 400.
- * Ce sont les durées du moteur `clips` (clips vidéo animés) ; le moteur `stills` (images + voix off, faceless seulement) a les
- * siennes, STILLS_SECONDS (jusqu'à 10 min) : voir allowedSeconds.
+ * 3, 5 et 8 min (narration plus lente : 10 min dépasserait EPISODE_LIMITS.script) ; pour le conte animé, 3 et 5 min.
+ * Une autre durée : 400.
+ * Ce sont les durées du moteur `clips` (clips vidéo animés) ; le moteur `stills` (images + voix off, faceless et conte seulement)
+ * a les siennes, stillsSecondsFor(kind) (jusqu'à 10 min pour la vidéo faceless) : voir allowedSeconds.
  */
-export const EPISODE_SECONDS = { drama: [30, 45, 60, 90], podcast: [180, 300], faceless: [180, 300, 480] }
+export const EPISODE_SECONDS = { drama: [30, 45, 60, 90], podcast: [180, 300], faceless: [180, 300, 480], conte: [180, 300] }
 
 /**
  * Bornes par défaut (l'API les lit dans son environnement : MAX_EPISODE_COST, MAX_EPISODE_PARTS) : `cost`, devis maximal d'un
@@ -40,9 +41,10 @@ export const EPISODE_LIMITS = { cost: 2000, parts: 30, script: 6000, stills: 80 
 
 /**
  * Caractères d'un script d'épisode, par `kind`, quand ils diffèrent de EPISODE_LIMITS.script : 15 000 pour la vidéo faceless (un
- * script « Images + voix off » de 10 min fait environ 12 000 caractères, lignes d'images et marqueurs compris).
+ * script « Images + voix off » de 10 min fait environ 12 000 caractères, lignes d'images et marqueurs compris) et pour le conte
+ * animé (5 min font déjà environ 6 000 caractères, au-delà de EPISODE_LIMITS.script).
  */
-export const SCRIPT_MAX_BY_KIND = { faceless: 15000 }
+export const SCRIPT_MAX_BY_KIND = { faceless: 15000, conte: 15000 }
 /** Longueur maximale du script d'un épisode de ce `kind`. */
 export const scriptMax = (kind) => (Object.hasOwn(SCRIPT_MAX_BY_KIND, kind) ? SCRIPT_MAX_BY_KIND[kind] : EPISODE_LIMITS.script)
 
@@ -84,28 +86,32 @@ export const episodeModelView = (m) => ({
 export const promptLimit = (m) => m.caps.promptMax ?? EPISODE_PROMPT_MAX
 
 /**
- * Résolution par défaut : 720p pour la série (verticale, vue sur téléphone), 480p pour le podcast et la vidéo faceless (plus longs,
- * donc plus chers) ; à défaut, la plus basse du modèle.
+ * Résolution par défaut : 720p pour la série (verticale, vue sur téléphone), 480p pour le podcast, la vidéo faceless et le conte
+ * (plus longs, donc plus chers) ; à défaut, la plus basse du modèle.
  */
 export function defaultResolution(kind, m) {
   const want = kind === 'drama' ? '720p' : '480p'
   return m.caps.resolutions.includes(want) ? want : m.caps.resolutions[0]
 }
 
-/** Durée d'un épisode, en secondes : celle de la Bible pour la série, les minutes du format pour le podcast et la vidéo faceless. */
+/**
+ * Durée d'un épisode, en secondes : celle de la Bible pour la série, les minutes du format pour le podcast, la vidéo faceless et le
+ * conte animé.
+ */
 export function episodeSeconds(kind, data) {
   const f = data?.format ?? {}
   if (kind === 'drama') return Number(f.seconds) || null
-  if (kind === 'podcast' || kind === 'faceless') return Number(f.minutes) > 0 ? Math.round(Number(f.minutes) * 60) : null
+  if (kind === 'podcast' || isNarrated(kind)) return Number(f.minutes) > 0 ? Math.round(Number(f.minutes) * 60) : null
   return null
 }
 
 /**
  * Durée autorisée pour ce `kind` et ce moteur : `'clips'` (par défaut, ou toute autre valeur) suit EPISODE_SECONDS ; `'stills'`
- * (images + voix off), réservé à la vidéo faceless, suit STILLS_SECONDS (10 min comprises).
+ * (images + voix off), réservé à la vidéo faceless et au conte animé, suit stillsSecondsFor(kind) (10 min comprises pour la vidéo
+ * faceless, 3 et 5 min pour le conte).
  */
 export function allowedSeconds(kind, secs, engine = 'clips') {
-  if (engine === STILLS_ENGINE.id) return kind === 'faceless' && STILLS_SECONDS.includes(secs)
+  if (engine === STILLS_ENGINE.id) return stillsSecondsFor(kind).includes(secs)
   return Object.hasOwn(EPISODE_SECONDS, kind) && EPISODE_SECONDS[kind].includes(secs)
 }
 

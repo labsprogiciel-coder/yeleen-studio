@@ -3,10 +3,13 @@ import assert from 'node:assert/strict'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
 import { ENHANCE_MODEL } from '../src/enhance.js'
-import { DRAMA_SEASON_LIMITS, FACELESS_SEASON_LIMITS, SEASON_LIMITS, createProduction, getProduction, normalizeDrama, normalizeFaceless, normalizePodcast } from '../src/productions.js'
 import {
-  SEASON_TIMEOUT, SEASON_WRITERS, SYSTEM_DRAMA_SEASON, SYSTEM_FACELESS_SEASON, SYSTEM_SEASON, dramaSeasonInput, facelessSeasonInput, narratorLine, parseSeason,
-  seasonInput,
+  CONTE_SEASON_LIMITS, DRAMA_SEASON_LIMITS, FACELESS_SEASON_LIMITS, SEASON_LIMITS, createProduction, getProduction, normalizeConte, normalizeDrama, normalizeFaceless,
+  normalizePodcast,
+} from '../src/productions.js'
+import {
+  SEASON_TIMEOUT, SEASON_WRITERS, SYSTEM_CONTE_SEASON, SYSTEM_DRAMA_SEASON, SYSTEM_FACELESS_SEASON, SYSTEM_SEASON, conteSeasonInput, dramaSeasonInput,
+  facelessSeasonInput, narratorLine, parseSeason, seasonInput,
 } from '../src/season.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
@@ -16,6 +19,7 @@ beforeEach(() => resetUserCache())
 const CONCEPT = 'Deux amis commentent la vie quotidienne à Abidjan autour d’un thé, avec humour.'
 const PITCH = 'Le jour de son mariage, Awa découvre que son fiancé cache un secret qui peut tout faire tomber.'
 const EMPIRES = 'L’histoire des grands empires d’Afrique racontée comme un film : une voix off, des images d’époque, aucun visage à l’écran.'
+const SAVANE = 'Des contes de la savane racontés à la veillée : Leuk le lièvre, Bouki l’hyène et les animaux du village, chacun avec sa morale.'
 const episodes = (n, f = (i) => ({ title: `Sujet ${i + 1}`, summary: `Awa et Koffi parlent du sujet ${i + 1}.` })) => ({ episodes: Array.from({ length: n }, (_, i) => f(i)) })
 const answer = (data) => () => ({ body: { output: typeof data === 'string' ? data : JSON.stringify(data) } })
 
@@ -52,7 +56,9 @@ function setup(fal, vars = {}) {
     const res = await app.fetch(new Request(`http://api/productions/${id}/season`, { method: 'POST' }), env)
     return { status: res.status, body: await res.json() }
   }
-  return { db, env, calls, timeouts, create, createDrama, createFaceless, write, restore: () => { globalThis.fetch = real; AbortSignal.timeout = realTimeout } }
+  const createConte = async (data = {}, { title = 'Contes de la savane', owner = 'demo' } = {}) =>
+    (await createProduction(db, owner, { kind: 'conte', title, data: { concept: SAVANE, format: { episodes: 6, minutes: 5 }, ...data } })).production.id
+  return { db, env, calls, timeouts, create, createDrama, createFaceless, createConte, write, restore: () => { globalThis.fetch = real; AbortSignal.timeout = realTimeout } }
 }
 
 /* Entrée du modèle de texte ------------------------------------------------------------------------------------------------- */
@@ -340,7 +346,7 @@ test('dramaSeasonInput : nom, épisodes, secondes et cadre, personnages « nom (
 })
 
 test('SEASON_WRITERS : un rédacteur par kind écrit, bornes de chacun ; parseSeason suit les bornes données', () => {
-  assert.deepEqual(Object.keys(SEASON_WRITERS).sort(), ['drama', 'faceless', 'podcast'])
+  assert.deepEqual(Object.keys(SEASON_WRITERS).sort(), ['conte', 'drama', 'faceless', 'podcast'])
   assert.equal(SEASON_WRITERS.podcast.limits, SEASON_LIMITS)
   assert.equal(SEASON_WRITERS.drama.limits, DRAMA_SEASON_LIMITS)
   assert.equal(SEASON_WRITERS.drama.input, dramaSeasonInput)
@@ -498,5 +504,93 @@ test('route : série faceless, concept trop court → 400 ; nom, concept, dérou
     for (const id of await Promise.all(blocked)) assert.deepEqual(await t.write(id), { status: 422, body: { error: 'moderation' } })
     assert.equal(t.calls.length, 0)
     assert.equal((await t.write(await t.createFaceless())).status, 200) // le quota était intact
+  } finally { t.restore() }
+})
+
+/* Conte animé (kind 'conte') ------------------------------------------------------------------------------------------------ */
+
+test('conteSeasonInput : nom du recueil, contes, minutes et cadre, conteur, style des illustrations, déroulé « titre (durée) », concept', () => {
+  const data = normalizeConte({ concept: `  ${SAVANE}\n`, narrator: { name: ' Vieux Moussa ', voice: 'chaleureuse de conteur' }, style: 'ombres' })
+  const i = conteSeasonInput({ title: ' Contes de la savane ', data }, 'modele/test')
+  assert.equal(i.model, 'modele/test')
+  assert.equal(i.system_prompt, SYSTEM_CONTE_SEASON)
+  assert.equal(i.temperature, 0.8)
+  assert.equal(i.max_tokens, 4000)
+  assert.equal(i.prompt, [
+    'Recueil : Contes de la savane.',
+    '10 contes d\'environ 5 minutes chacun, en 16:9, pour YouTube.',
+    'Conteur : Vieux Moussa, voix chaleureuse de conteur.',
+    'Style des illustrations : Théâtre d’ombres (silhouettes devant un ciel orangé).',
+    'Déroulé de chaque conte : Il était une fois (20 s) ; Les personnages (1 min) ; L’épreuve (≈ 2 min) ; Le dénouement (1 min) ; La morale (20 s).',
+    `Concept :\n${SAVANE}`,
+    'Écris les 10 contes du recueil.',
+  ].join('\n'))
+  const bare = conteSeasonInput({ title: '', data: normalizeConte({ concept: SAVANE, format: { ratio: '9:16', episodes: 6, minutes: 3 }, outline: [], style: 'inconnu' }) }, 'm').prompt
+  assert.match(bare, /^Recueil : sans nom pour l’instant\./)
+  assert.match(bare, /\n6 contes d'environ 3 minutes chacun, en vertical 9:16, pour le téléphone\.\n/)
+  assert.match(bare, /Conteur : une voix de conteur\./)
+  assert.match(bare, /Style des illustrations : Aquarelle \(livre d’images, couleurs chaudes et douces\)\./)
+  assert.match(bare, /Déroulé de chaque conte : libre\./)
+  // Ses propres règles : contes originaux pour enfants, une morale, rien d'effrayant ; ni celles du documentaire ni du podcast.
+  for (const re of [/Afrique de l'Ouest francophone/, /enfants/, /tradition orale/, /originaux/, /morale/, /effrayant/, /personne réelle/, /mot pour mot/, /uniquement par un objet JSON/, /emoji/, /"episodes"/, /70 caractères/, /220 caractères/]) assert.match(SYSTEM_CONTE_SEASON, re)
+  for (const re of [/aucun visage/, /Personnages historiques/, /documentaire/]) assert.doesNotMatch(SYSTEM_CONTE_SEASON, re)
+  for (const other of [SYSTEM_SEASON, SYSTEM_DRAMA_SEASON, SYSTEM_FACELESS_SEASON]) assert.notEqual(SYSTEM_CONTE_SEASON, other)
+})
+
+test('SEASON_WRITERS.conte : bornes de 20 contes (titre 70, résumé 220), modération du conteur et du déroulé, « Conte N : » retiré', () => {
+  const w = SEASON_WRITERS.conte
+  assert.equal(w.input, conteSeasonInput)
+  assert.equal(w.limits, CONTE_SEASON_LIMITS)
+  assert.equal(w.screened, SEASON_WRITERS.faceless.screened) // mêmes champs relus que la série faceless
+  const screened = w.screened({ title: 'Contes', data: normalizeConte({ concept: SAVANE, narrator: { name: 'Vieux Moussa', voice: 'chaleureuse' }, outline: [{ title: 'La morale', duration: '20 s' }] }) }).join('\n')
+  for (const x of ['Contes', SAVANE, 'Vieux Moussa', 'chaleureuse', 'La morale', '20 s']) assert.ok(screened.includes(x), x)
+  const long = { episodes: Array.from({ length: 30 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })) }
+  const season = parseSeason(JSON.stringify(long), { n: 20, limits: CONTE_SEASON_LIMITS })
+  assert.deepEqual([season.length, [...season[0].title].length, [...season[0].summary].length, season[19].id], [20, 70, 220, 'ep20'])
+  assert.deepEqual(normalizeConte({ season }).season, season) // passe la normalisation sans changer
+  const numbered = { episodes: [
+    { title: 'Conte 3 : Leuk et le puits magique', summary: 'Leuk apprend à partager.' },
+    { title: 'Histoire 4 - Bouki et les mangues', summary: 'La gourmandise punie.' },
+    { title: 'Le conteur du village', summary: 'Un titre sans numéro reste entier.' },
+  ] }
+  assert.deepEqual(parseSeason(JSON.stringify(numbered), { n: 3, limits: CONTE_SEASON_LIMITS, numbered: w.numbered }).map((e) => e.title), ['Leuk et le puits magique', 'Bouki et les mangues', 'Le conteur du village'])
+  // Les autres formats gardent « Histoire 4 - » ou « Conte 3 : » en tête d'un titre (ce n'est un numéro que dans un recueil).
+  for (const k of ['podcast', 'drama', 'faceless']) assert.equal(SEASON_WRITERS[k].numbered, undefined, k)
+  assert.deepEqual(parseSeason(JSON.stringify(numbered), { n: 3, limits: CONTE_SEASON_LIMITS }).map((e) => e.title), ['Conte 3 : Leuk et le puits magique', 'Histoire 4 - Bouki et les mangues', 'Le conteur du village'])
+})
+
+test('route : recueil de contes écrit avec son propre prompt (conteur, style), saison rendue mais pas enregistrée', async () => {
+  const t = setup(answer(episodes(6, (i) => ({ title: `Conte ${i + 1} : Leuk et l’épreuve ${i + 1}`, summary: `Leuk apprend la patience ${i + 1}.` }))))
+  try {
+    const id = await t.createConte({ narrator: { name: 'Vieux Moussa', voice: 'chaleureuse de conteur' }, style: 'album' })
+    const res = await t.write(id)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.season.length, 6)
+    assert.deepEqual(res.body.season[0], { id: 'ep1', title: 'Leuk et l’épreuve 1', summary: 'Leuk apprend la patience 1.' })
+    assert.equal(res.body.remaining, 4)
+    assert.equal(t.calls.length, 1)
+    assert.equal(t.calls[0].url, 'https://fal.run/openrouter/router')
+    assert.equal(t.calls[0].body.system_prompt, SYSTEM_CONTE_SEASON)
+    assert.match(t.calls[0].body.prompt, /^Recueil : Contes de la savane\.\n6 contes d'environ 5 minutes chacun, en 16:9, pour YouTube\.\nConteur : Vieux Moussa, voix chaleureuse de conteur\.\nStyle des illustrations : Album illustré/)
+    assert.deepEqual(t.timeouts, [SEASON_TIMEOUT])
+    const stored = await getProduction(t.db, 'demo', id)
+    assert.deepEqual([stored.rev, stored.data.season], [1, []])
+  } finally { t.restore() }
+})
+
+test('route : recueil de contes, concept trop court → 400 ; nom, concept, déroulé ou conteur bloqué → 422 moderation, sans appel', async () => {
+  const t = setup(answer(episodes(6)), { MAX_SEASON_PER_DAY: '1', MAX_SEASON_FAILURES_PER_DAY: '1' })
+  try {
+    assert.deepEqual(await t.write(await t.createConte({ concept: 'Des contes' })), { status: 400, body: { error: 'concept_too_short', min: 20 } })
+    const blocked = [
+      t.createConte({}, { title: 'Contes nsfw' }),
+      t.createConte({ concept: `${SAVANE} nsfw` }),
+      t.createConte({ outline: [{ title: 'nsfw', duration: '1 min' }] }),
+      t.createConte({ narrator: { name: 'nsfw', voice: '' } }),
+      t.createConte({ narrator: { name: 'Vieux Moussa', voice: 'nsfw' } }),
+    ]
+    for (const id of await Promise.all(blocked)) assert.deepEqual(await t.write(id), { status: 422, body: { error: 'moderation' } })
+    assert.equal(t.calls.length, 0)
+    assert.equal((await t.write(await t.createConte())).status, 200) // le quota était intact
   } finally { t.restore() }
 })

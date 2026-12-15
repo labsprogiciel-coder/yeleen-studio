@@ -34,7 +34,7 @@ test('série faceless vide : défauts de la maquette (20 vidéos de 8 min en 16:
   assert.deepEqual(FACELESS_MUSIC, ['kora', 'orchestre', 'balafon', 'none'])
   assert.deepEqual(FACELESS_SUBTITLES, ['outline', 'bold', 'none'])
   assert.deepEqual(FACELESS_OUTLINE, OUTLINE)
-  assert.deepEqual(PRODUCTION_KINDS, ['podcast', 'drama', 'faceless'])
+  assert.deepEqual(PRODUCTION_KINDS, ['podcast', 'drama', 'faceless', 'conte'])
   assert.deepEqual(normalizeProductionData('faceless', { concept: 'Empires', hosts: [] }), { ...EMPTY, concept: 'Empires' })
   // Une copie du déroulé par défaut à chaque fois (modifier l'un ne touche pas l'autre).
   const a = normalizeFaceless()

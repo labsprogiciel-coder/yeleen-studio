@@ -4,6 +4,7 @@ import { ApiError } from '../src/lib/api.js'
 import { normalizeDrama } from '../src/lib/dramaData.js'
 import { normalizePodcast } from '../src/lib/podcastData.js'
 import { normalizeFaceless } from '../src/lib/facelessData.js'
+import { normalizeConte } from '../src/lib/conteData.js'
 import { writeSeason } from '../src/lib/productions.js'
 import {
   CONFIRM_DELAY, REWRITE_CONFIRM_TEXT, SEASON_MIN_CONCEPT, WRITING_TEXT, applySeason, confirmable, lateSeasons, mismatchText, seasonBlocker,
@@ -195,6 +196,36 @@ test('faceless : messages qui nomment les vidéos, libellés « Écrire les 20 v
 test('faceless : applySeason garde 20 vidéos (titre 70, résumé 220), le reste de la série ne bouge pas', () => {
   const data = normalizeFaceless({ concept: 'L’histoire des grands empires d’Afrique.', narrator: { name: 'Ibrahim' }, style: 'gravure' })
   const out = applySeason(data, Array.from({ length: 30 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })), 'faceless')
+  assert.equal(out.season.length, 20)
+  assert.deepEqual([out.season[19].id, [...out.season[0].title].length, [...out.season[0].summary].length], ['ep20', 70, 220])
+  assert.deepEqual({ ...out, season: [] }, data)
+})
+
+test('conte : messages qui nomment le recueil et les contes, libellés « Écrire les 10 contes », annonces au masculin', () => {
+  assert.equal(seasonErrorText(new ApiError(400, { error: 'concept_too_short', min: 20 }), 'conte'),
+    'Décris ton recueil en quelques phrases dans le concept (20 caractères au moins) avant d’écrire les contes.')
+  assert.equal(seasonErrorText('moderation', 'conte'), 'L’IA ne peut pas écrire ces contes. Reformule le nom, le concept, le déroulé ou le conteur, puis réessaie.')
+  assert.equal(seasonErrorText('not_saved', 'conte'), 'Ton recueil n’est pas encore enregistré. Vérifie ta connexion, puis réessaie.')
+  assert.equal(seasonErrorText('not_found', 'conte'), seasonErrorText('not_saved', 'conte'))
+  for (const code of ['daily_limit', 'daily_failures', 'busy', 'provider', 'unreachable', 'unavailable', 'account_blocked']) {
+    assert.equal(seasonErrorText(code, 'conte'), seasonErrorText(code), code)
+  }
+  assert.deepEqual(seasonLabels({ episodes: 10, kind: 'conte' }), { button: 'Écrire les 10 contes avec l’IA', cta: 'Écrire les 10 contes' })
+  assert.deepEqual(seasonLabels({ episodes: 10, written: 10, kind: 'conte' }), { button: 'Réécrire les contes avec l’IA', cta: 'Réécrire les contes' })
+  assert.deepEqual(seasonLabels({ episodes: 10, written: 10, confirming: true, kind: 'conte' }), { button: 'Confirmer\u00a0: réécrire les contes', cta: 'Confirmer\u00a0: réécrire les contes' })
+  assert.equal(writtenText(10, 4, 'conte'), '10 contes écrits. Encore 4 écritures aujourd’hui.')
+  assert.equal(writtenText(1, 0, 'conte'), '1 conte écrit. Plus d’écriture possible aujourd’hui.')
+  assert.equal(writtenText(3, undefined, 'conte'), '3 contes écrits.')
+  assert.equal(mismatchText(6, 10, 'conte'), 'Le recueil écrit compte 6 contes\u00a0; réécris-le pour passer à 10.')
+  assert.equal(mismatchText(1, 10, 'conte'), 'Le recueil écrit compte 1 conte\u00a0; réécris-le pour passer à 10.')
+  assert.equal(mismatchText(10, 10, 'conte'), null)
+  assert.equal(writingText('conte'), 'Écriture des contes… une trentaine de secondes.')
+  for (const t of ['concept_too_short', 'moderation', 'not_saved'].map((c) => seasonErrorText(c, 'conte'))) { assert.doesNotMatch(t, /'/, t); assert.doesNotMatch(t, / [:;?!]/, t) }
+})
+
+test('conte : applySeason garde 20 contes (titre 70, résumé 220), le reste du recueil ne bouge pas', () => {
+  const data = normalizeConte({ concept: 'Les contes de la savane racontés aux enfants.', narrator: { name: 'Moussa' }, style: 'ombres' })
+  const out = applySeason(data, Array.from({ length: 30 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })), 'conte')
   assert.equal(out.season.length, 20)
   assert.deepEqual([out.season[19].id, [...out.season[0].title].length, [...out.season[0].summary].length], ['ep20', 70, 220])
   assert.deepEqual({ ...out, season: [] }, data)

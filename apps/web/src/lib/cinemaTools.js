@@ -1,7 +1,7 @@
 /**
  * Logique pure de la liste des outils de Cinéma (components/cinema/tools.js) : quelles entrées chaque onglet du panneau montre selon
- * les drapeaux. L'onglet Vidéo porte les formats de projet (Série et short drama, Vidéo faceless, Podcast YouTube), l'onglet Outils les
- * outils vidéo. Sans React ni import d'asset : testé par `node --test` (test/cinemaTools.test.js).
+ * les drapeaux. L'onglet Vidéo porte les formats de projet (Série et short drama, Vidéo faceless, Podcast YouTube, Conte animé),
+ * l'onglet Outils les outils vidéo. Sans React ni import d'asset : testé par `node --test` (test/cinemaTools.test.js).
  */
 import { VIDEO_FORMATS, isLive } from './videoFormats.js'
 

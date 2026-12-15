@@ -234,7 +234,8 @@ export const proChecked = (items) => (Array.isArray(items) ? items : []).filter(
  * réécrite) ; ceux à écrire prennent `ep` et leur rang (`ep7`), sans reprendre un identifiant déjà pris. Rend aussi `written` (épisodes écrits), `meta` (« 12 écrits », « 12 à écrire », « 6 écrits · 6 à écrire ») et `more` (la
  * case finale de la grille : « + 12 épisodes à écrire », « + 12 épisodes écrits », null s'il n'en reste pas).
  * `unit` (voir `unitWords`) : l'unité affichée, l'épisode par défaut ; une vidéo faceless donne « Vidéo 3 », « 6 écrites · 14 à écrire »,
- * « + 14 vidéos à écrire ». `ready` (nombre d'unités générées, facultatif) : `meta` dit alors « 1 prête sur 20 » (série faceless).
+ * « + 14 vidéos à écrire » (un conte, au masculin : « Conte 3 », « 6 écrits · 4 à écrire »). `ready` (nombre d'unités générées,
+ * facultatif) : `meta` dit alors « 1 prête sur 20 » (série faceless), « 1 prêt sur 10 » (conte animé).
  */
 export function seasonEpisodes(n, shown = 12, season = [], { todoTitle = 'À venir', unit = {}, ready } = {}) {
   const written = Array.isArray(season) ? season : []

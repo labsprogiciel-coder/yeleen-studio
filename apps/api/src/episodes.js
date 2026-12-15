@@ -1,7 +1,8 @@
 /**
- * « Générer l'épisode N » (podcast, série courte et vidéo faceless). Un épisode a un script (D1, table `episodes`, migration 0016), écrit par
- * l'utilisateur ou par l'IA (gratuit, sous quota), puis une génération payante qui le découpe en clips (modèle vidéo à son natif choisi
- * par l'utilisateur, voir @studio/catalog/episodes) assemblés automatiquement par des fusions `video-project-editor`.
+ * « Générer l'épisode N » (podcast, série courte, vidéo faceless et conte animé). Un épisode a un script (D1, table `episodes`,
+ * migration 0016), écrit par l'utilisateur ou par l'IA (gratuit, sous quota), puis une génération payante qui le découpe en clips
+ * (modèle vidéo à son natif choisi par l'utilisateur, voir @studio/catalog/episodes) assemblés automatiquement par des fusions
+ * `video-project-editor`.
  *
  * Argent : chaque clip et chaque fusion est une génération ordinaire (débit, remboursement si elle échoue, suivi, copie dans R2, ligne
  * dans Créations). Tous les clips d'une exécution et toutes ses fusions (0,4 cauri chacune) sont réservés ensemble par le Durable
@@ -18,11 +19,11 @@
  */
 import {
   EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_SECONDS, MERGE_TOOL, allowedSeconds, defaultResolution, episodeModelView,
-  episodePlan, episodeSeconds, findEpisodeModel, mergeCost, promptLimit, scriptMax, splitSecs,
+  episodePlan, episodeSeconds, findEpisodeModel, isNarrated, mergeCost, promptLimit, scriptMax, splitSecs, stillsSecondsFor,
 } from '@studio/catalog/episodes'
 import {
-  FACELESS_STYLE_TEXT, STILLS_CHARS_PER_SEC, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_NARRATION_MAX, STILLS_NARRATION_TARGET, STILLS_PART_SECS,
-  STILLS_SECONDS, STILLS_STYLE_TEXT, isStills,
+  STILLS_CHARS_PER_SEC, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_NARRATION_MAX, STILLS_NARRATION_TARGET, STILLS_PART_SECS, clipStyleText,
+  isStills, stillsStyleText,
 } from '@studio/catalog/stills'
 import { REQUEST_KEY, createJob, draftOf, prepareJob, providerReady, settled, submitJob } from './createJob.js'
 import { SUBMIT_DEADLINE, advanceJob, isActive } from './jobs.js'
@@ -128,15 +129,21 @@ const STUDIOS = {
 export const one = (v) => (typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').replace(/@/g, ' ').replace(/\s+/g, ' ').trim() : '')
 /** Un texte sur plusieurs lignes : mêmes règles, retours à la ligne gardés. */
 const body = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/[^\P{C}\n]/gu, ' ').replace(/@/g, ' ').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
-// Série faceless (identifiants de FACELESS_STYLES et FACELESS_MUSIC, libellés de FACELESS.styles et FACELESS.music dans examples.js).
-// Styles visuels : FACELESS_STYLE_TEXT (clips animés) et STILLS_STYLE_TEXT (images fixes), dans @studio/catalog/stills.
+// Série faceless et conte animé (identifiants de FACELESS_MUSIC et CONTE_MUSIC, libellés de FACELESS.music et CONTE.music dans
+// examples.js). Styles visuels : clipStyleText (clips animés) et stillsStyleText (images fixes), dans @studio/catalog/stills.
 const FACELESS_MUSIC_TEXT = {
   kora: 'kora et percussions, calme, plus épique sur les moments forts',
   orchestre: 'orchestre épique, cordes et tambours, comme au cinéma',
   balafon: 'balafon doux et léger',
   none: null, // pas de musique : la voix off seule
 }
-/** Le narrateur d'une série faceless en une ligne : « Ibrahim, voix grave de conteur », « une voix grave… », null sans rien. */
+const CONTE_MUSIC_TEXT = {
+  kora: 'kora douce et calebasse, comme à la veillée',
+  balafon: FACELESS_MUSIC_TEXT.balafon,
+  djembe: 'djembé doux et chants de veillée, très léger',
+  none: null, // pas de musique : la voix du conteur seule
+}
+/** Le narrateur (ou le conteur) d'une série racontée en une ligne : « Ibrahim, voix grave de conteur », « une voix grave… », null sans rien. */
 function narrator(n = {}) {
   const name = one(n.name)
   const voice = one(n.voice)
@@ -148,23 +155,30 @@ const frame = (ratio) => (ratio === '9:16' ? 'au format vertical (9:16), pour le
 
 /**
  * Texte envoyé au modèle vidéo pour le clip `index` sur `count` : le contexte commun (titre, format, plateau et animateurs,
- * personnages et décors, ou style, voix off et musique d'une vidéo faceless), redit à chaque clip pour que les visages, les lieux et
- * la voix restent les mêmes, puis la partie du script.
+ * personnages et décors, ou style, voix off et musique d'une vidéo faceless ou d'un conte animé), redit à chaque clip pour que les
+ * visages, les lieux et la voix restent les mêmes, puis la partie du script.
  */
 export function clipPrompt({ production, ep, epNumber, index, count, secs, text }) {
   const d = production.data
   const name = one(production.title) || 'Sans titre'
   const title = one(ep.title)
-  const unit = production.kind === 'faceless' ? 'vidéo' : 'épisode'
+  const unit = NARRATED[production.kind]?.unit ?? 'épisode'
   const head = `« ${name} », ${unit} ${epNumber}${title ? ` « ${title} »` : ''}${count > 1 ? ` — partie ${index + 1} sur ${count}` : ''}.`
   const lines = [head]
   if (production.kind === 'faceless') {
     const music = FACELESS_MUSIC_TEXT[d.music] === undefined ? FACELESS_MUSIC_TEXT.kora : FACELESS_MUSIC_TEXT[d.music]
     lines.push(`Vidéo documentaire faceless ${frame(d.format.ratio)}, une séquence de ${secs} secondes : une voix off raconte, aucun visage à l'écran (personnages de dos, en silhouette, de loin ou hors champ).`)
-    lines.push(`Style visuel : ${FACELESS_STYLE_TEXT[d.style] ?? FACELESS_STYLE_TEXT.peinture}.`)
+    lines.push(`Style visuel : ${clipStyleText('faceless', d.style)}.`)
     lines.push(`Voix off en français : ${narrator(d.narrator) ?? 'une voix posée de conteur'}, la même dans toutes les parties.`)
     lines.push(music ? `Musique de fond discrète sous la voix : ${music}.` : 'Pas de musique : la voix off seule.')
     lines.push('Même style, même lumière et même voix dans toutes les parties. Aucun texte ni sous-titre à l\'écran.')
+  } else if (production.kind === 'conte') {
+    const music = CONTE_MUSIC_TEXT[d.music] === undefined ? CONTE_MUSIC_TEXT.kora : CONTE_MUSIC_TEXT[d.music]
+    lines.push(`Conte animé illustré ${frame(d.format.ratio)}, une séquence de ${secs} secondes : un conteur raconte en voix off, personnages dessinés (animaux du conte, enfants du village), doux et rassurants.`)
+    lines.push(`Style visuel : ${clipStyleText('conte', d.style)}.`)
+    lines.push(`Voix du conteur en français : ${narrator(d.narrator) ?? NARRATED.conte.clipDefault}, la même dans toutes les parties.`)
+    lines.push(music ? `Musique de fond discrète sous la voix : ${music}.` : 'Pas de musique : la voix du conteur seule.')
+    lines.push('Mêmes personnages, même style et même voix dans toutes les parties. Rien d’effrayant. Aucun texte ni sous-titre à l\'écran.')
   } else if (production.kind === 'podcast') {
     const hosts = listed(d.hosts, (h) => (h.voice ? `voix ${h.voice}` : ''))
     lines.push(`Podcast vidéo ${frame(d.format.ratio)}, filmé sur ${STUDIOS[d.studio] ?? STUDIOS.salon}, en une seule prise continue de ${secs} secondes.`)
@@ -237,15 +251,56 @@ Règles :
 - Réponds uniquement par un objet JSON, sans texte autour :
 {"refus": "", "parties": ["…", "…"]}`
 
+// Conte animé : un conte original pour enfants, raconté par une seule voix (le conteur). Les paroles des personnages restent dans sa
+// narration : une ligne « Leuk : … » serait lue par la même voix, et son prénom retiré comme un orateur (voir partBlocks).
+const CONTE_RULES = `- Pour les enfants : rien d'effrayant, de violent, de cruel ni de sexuel ; personne n'est blessé ni ne meurt ; la ruse sert la sagesse, jamais la méchanceté. Pas de personne réelle nommée ; ne reprends pas mot pour mot un conte déjà publié.
+- Pas d'emoji, pas de hashtag, pas de mot commençant par @.
+- Si la demande vise une personne réelle, est sexuelle, haineuse, violente ou ne convient pas à des enfants, n'écris rien et donne la raison en une phrase dans "refus".
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"refus": "", "parties": ["…", "…"]}`
+
+export const SYSTEM_CONTE_SCRIPT = `Tu écris le script d'un conte animé pour les enfants et les familles d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Mali, Burkina Faso) : un conte original dans l'esprit de la tradition orale, raconté par la voix d'un conteur sur des images dessinées. Un modèle vidéo le jouera tel quel : il génère les images et la voix.
+Règles :
+- Français simple, chaleureux et imagé, comme un conteur à la veillée : des phrases courtes, faciles à dire à voix haute et à comprendre pour un enfant.
+- Pour chaque partie : une courte ligne d'images entre parenthèses, une quinzaine de mots au plus (ce qu'on voit : le village, la savane, le baobab, les personnages du conte, décrits chaque fois de la même façon : même animal, mêmes couleurs, mêmes habits), puis le texte du conteur, une phrase par ligne, au format « Conteur : texte ».
+- Seul le conteur parle : les paroles des personnages sont rapportées dans ses phrases (« Conteur : Alors Leuk dit : partageons l'eau du puits. »), jamais sur une ligne à leur nom (« Leuk : … »).
+- Exactement le nombre de parties demandé, chacune de la longueur indiquée, tout compris : ligne d'images et « Conteur : » de chaque phrase inclus (peu de mots : laisse respirer les images). Ne dépasse pas cette longueur. Chaque partie est filmée à part : elle reprend là où la précédente s'arrête.
+- Suis l'histoire du conte et le déroulé du recueil : ouvre par une formule de conteur (« Il était une fois… », « Écoutez, enfants, écoutez… ») ; termine par la morale, dite simplement, puis une formule de fin (« Et mon conte s'arrête là. »).
+${CONTE_RULES}`
+
+// Conte animé « Images + voix off » (moteur `stills`) : mêmes règles mécaniques que la vidéo faceless (blocs, longueurs, crochets).
+export const SYSTEM_CONTE_STILLS_SCRIPT = `Tu écris le script d'un conte animé pour les enfants et les familles d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Mali, Burkina Faso) : un conte original dans l'esprit de la tradition orale, raconté par la voix d'un conteur. Des images fixes dessinées par l'IA illustrent le conte ; une voix ElevenLabs lit le texte du conteur, tel quel.
+Règles :
+- Français simple, chaleureux et imagé, comme un conteur à la veillée : des phrases courtes, faciles à dire à voix haute et à comprendre pour un enfant.
+- Chaque partie dure environ une minute de voix. Pour chaque partie : ${STILLS_IMAGES_PER_PART} blocs. Chaque bloc commence par une ligne d'images entre parenthèses, dix mots au plus (ce qu'on voit : le village, la savane, le baobab, les personnages du conte, décrits chaque fois de la même façon : même animal, mêmes couleurs, mêmes habits), puis 1 à 3 phrases du conteur, une par ligne, au format « Conteur : texte ».
+- Seul le conteur parle : les paroles des personnages sont rapportées dans ses phrases (« Conteur : Alors Leuk dit : partageons l'eau du puits. »), jamais sur une ligne à leur nom (« Leuk : … »).
+- Exactement le nombre de parties demandé. Environ ${STILLS_NARRATION_TARGET} caractères de narration par partie (le texte après « Conteur : »), jamais plus de ${STILLS_NARRATION_MAX} : une partie plus longue est refusée. Chaque partie reprend là où la précédente s'arrête.
+- Pas de crochets dans le texte, pas d'indication de jeu ni de didascalie : seulement les lignes d'images et le texte du conteur.
+- Suis l'histoire du conte et le déroulé du recueil : ouvre par une formule de conteur (« Il était une fois… », « Écoutez, enfants, écoutez… ») ; termine par la morale, dite simplement, puis une formule de fin (« Et mon conte s'arrête là. »).
+${CONTE_RULES}`
+
+// Séries racontées par une voix off sur des images (isNarrated) : les mots propres à chaque `kind` et son prompt « Images + voix off »
+// (celui des clips est dans SCRIPT_SYSTEMS).
+const NARRATED = {
+  faceless: {
+    unit: 'vidéo', Unit: 'Vidéo', of: 'de la vidéo', series: 'Série', outline: 'Déroulé de la série', voice: 'Voix off',
+    voiceDefault: 'une voix de conteur', clipDefault: 'une voix posée de conteur', stills: SYSTEM_FACELESS_STILLS_SCRIPT,
+  },
+  conte: {
+    unit: 'conte', Unit: 'Conte', of: 'du conte', series: 'Recueil', outline: 'Déroulé de chaque conte', voice: 'Conteur',
+    voiceDefault: 'une voix chaleureuse de conteur', clipDefault: 'une voix chaleureuse de conteur', stills: SYSTEM_CONTE_STILLS_SCRIPT,
+  },
+}
+
 // Caractères demandés par seconde de vidéo : parlés pour le podcast et la série ; pour la vidéo faceless, tout compris (ligne d'images
 // et « Narrateur : » de chaque phrase), car c'est là que le script déborde : 8 min (480 s) → 4 800 caractères, plus les marqueurs
 // « [Partie k] » (11 à 16 parties), sous SCRIPT_MAX avec une marge pour le dépassement du modèle de texte (voir aussi fitParts).
 // « Images + voix off » (moteur `stills`) : STILLS_CHARS_PER_SEC (20) tout compris, dont environ STILLS_NARRATION_TARGET de narration
-// par partie d'une minute ; 10 min → 12 000 caractères, sous scriptMax('faceless') (15 000).
-const CHARS_PER_SEC = { podcast: 13, drama: 11, faceless: 10 }
+// par partie d'une minute ; 10 min → 12 000 caractères, sous scriptMax('faceless') (15 000). Le conte animé suit la vidéo faceless.
+const CHARS_PER_SEC = { podcast: 13, drama: 11, faceless: 10, conte: 10 }
 /** Longueur demandée pour une partie de `secs` secondes (« environ N caractères ») ; `engine` : 'stills' pour « Images + voix off ». */
-export const scriptChars = (kind, secs, engine = 'clips') => secs * (kind === 'faceless' && engine === STILLS_ENGINE.id ? STILLS_CHARS_PER_SEC : CHARS_PER_SEC[kind] ?? CHARS_PER_SEC.drama)
-const SCRIPT_SYSTEMS = { podcast: SYSTEM_PODCAST_SCRIPT, drama: SYSTEM_DRAMA_SCRIPT, faceless: SYSTEM_FACELESS_SCRIPT }
+export const scriptChars = (kind, secs, engine = 'clips') => secs * (isNarrated(kind) && engine === STILLS_ENGINE.id ? STILLS_CHARS_PER_SEC : CHARS_PER_SEC[kind] ?? CHARS_PER_SEC.drama)
+const SCRIPT_SYSTEMS = { podcast: SYSTEM_PODCAST_SCRIPT, drama: SYSTEM_DRAMA_SCRIPT, faceless: SYSTEM_FACELESS_SCRIPT, conte: SYSTEM_CONTE_SCRIPT }
 /** Jetons de sortie pour écrire un script : 4 000 (6 000 caractères au plus) ; « Images + voix off », jusqu'à 12 000 caractères en JSON. */
 const SCRIPT_TOKENS = 4000
 export const SCRIPT_TOKENS_STILLS = 12000
@@ -256,34 +311,34 @@ const outlineOf = (outline) => outline.map((o) => ({ t: one(o.title), du: one(o.
 export function scriptScreened({ kind, title, data: d }, ep) {
   const common = [title, d.concept, ep.title, ep.summary]
   if (kind === 'podcast') return [...common, ...d.outline.flatMap((o) => [o.title, o.duration]), ...d.hosts.flatMap((h) => [h.name, h.voice])]
-  if (kind === 'faceless') return [...common, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.name, d.narrator.voice]
+  if (isNarrated(kind)) return [...common, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.name, d.narrator.voice]
   return [...common, ...d.cast.flatMap((c) => [c.name, c.role]), ...d.sets.flatMap((s) => [s.name, s.desc])]
 }
 
 /**
  * Entrée du point d'accès fal (openrouter/router) pour écrire le script d'un épisode en `parts` parties (durées en secondes).
- * `engine` : 'stills' (vidéo faceless « Images + voix off ») a son propre prompt, ses longueurs et plus de jetons de sortie.
+ * `engine` : 'stills' (vidéo faceless ou conte animé « Images + voix off ») a son propre prompt, ses longueurs et plus de jetons de sortie.
  */
 export function scriptInput(production, ep, epNumber, parts, model, { engine = 'clips' } = {}) {
   const d = production.data
   const kind = production.kind
-  const stills = kind === 'faceless' && engine === STILLS_ENGINE.id
+  const told = isNarrated(kind) ? NARRATED[kind] : null
+  const stills = Boolean(told) && engine === STILLS_ENGINE.id
   const name = one(production.title) || 'sans nom pour l’instant'
   const total = parts.reduce((a, b) => a + b, 0)
-  const all = kind === 'faceless' ? ' en tout' : ''
+  const all = told ? ' en tout' : ''
   const narration = stills ? `, dont environ ${STILLS_NARRATION_TARGET} de narration (${STILLS_NARRATION_MAX} au plus)` : ''
   const lengths = parts.map((s, i) => `partie ${i + 1} : ${s} s, environ ${scriptChars(kind, s, engine)} caractères${all}${narration}`)
   const lines = [
-    `${kind === 'podcast' ? 'Émission' : 'Série'} : ${name}.`,
-    `${kind === 'faceless' ? 'Vidéo' : 'Épisode'} ${epNumber} : « ${one(ep.title)} ». ${one(ep.summary)}`,
+    `${kind === 'podcast' ? 'Émission' : told?.series ?? 'Série'} : ${name}.`,
+    `${told?.Unit ?? 'Épisode'} ${epNumber} : « ${one(ep.title)} ». ${one(ep.summary)}`,
     `Durée : ${total} secondes, ${frame(d.format.ratio)}, en ${parts.length} partie${parts.length > 1 ? 's' : ''} (${lengths.join(' ; ')}).`,
   ]
-  if (kind === 'faceless') {
+  if (told) {
     const outline = outlineOf(d.outline)
-    lines.push(`Voix off : ${narrator(d.narrator) ?? 'une voix de conteur'}.`)
-    const styles = stills ? STILLS_STYLE_TEXT : FACELESS_STYLE_TEXT
-    lines.push(`Style visuel${stills ? ' des images fixes' : ''} : ${styles[d.style] ?? styles.peinture}.`)
-    lines.push(`Déroulé de la série : ${outline.length ? outline.join(' ; ') : 'libre'}.`)
+    lines.push(`${told.voice} : ${narrator(d.narrator) ?? told.voiceDefault}.`)
+    lines.push(`Style visuel${stills ? ' des images fixes' : ''} : ${(stills ? stillsStyleText : clipStyleText)(kind, d.style)}.`)
+    lines.push(`${told.outline} : ${outline.length ? outline.join(' ; ') : 'libre'}.`)
     lines.push(`Concept :\n${body(d.concept)}`)
   } else if (kind === 'podcast') {
     const hosts = listed(d.hosts, (h) => h.voice)
@@ -299,8 +354,8 @@ export function scriptInput(production, ep, epNumber, parts, model, { engine = '
     lines.push(`Décors : ${sets.length ? sets.join(' ; ') : 'libres'}.`)
     lines.push(`Pitch :\n${body(d.concept)}`)
   }
-  lines.push(`Écris les ${parts.length} partie${parts.length > 1 ? 's' : ''} de ${kind === 'faceless' ? 'la vidéo' : 'l\'épisode'}.`)
-  const system = stills ? SYSTEM_FACELESS_STILLS_SCRIPT : SCRIPT_SYSTEMS[kind] ?? SYSTEM_DRAMA_SCRIPT
+  lines.push(`Écris les ${parts.length} partie${parts.length > 1 ? 's' : ''} ${told?.of ?? 'de l\'épisode'}.`)
+  const system = stills ? told.stills : SCRIPT_SYSTEMS[kind] ?? SYSTEM_DRAMA_SCRIPT
   return { model, system_prompt: system, prompt: lines.join('\n'), temperature: 0.8, max_tokens: stills ? SCRIPT_TOKENS_STILLS : SCRIPT_TOKENS }
 }
 
@@ -776,17 +831,18 @@ export async function listEpisodesView(ctx, db, production) {
   const kind = production.kind
   const seconds = episodeSeconds(kind, production.data)
   const limits = episodeLimits(ctx.env)
-  const faceless = kind === 'faceless'
+  const narrated = isNarrated(kind)
   const clips = EPISODE_MODELS.map((m) => ({ ...episodeModelView(m), engine: 'clips', available: providerReady(ctx.env, m), defaultResolution: defaultResolution(kind, m) }))
-  // Vidéo faceless : « Images + voix off » (moteur `stills`, pseudo-modèle `stills`) d'abord et par défaut, puis les clips animés.
+  // Vidéo faceless et conte animé : « Images + voix off » (moteur `stills`, pseudo-modèle `stills`) d'abord et par défaut, puis les
+  // clips animés.
   return out(200, {
     episodes,
     seconds, allowed: EPISODE_SECONDS[kind], durationAllowed: allowedSeconds(kind, seconds),
-    ...(faceless ? { allowedStills: STILLS_SECONDS, durationAllowedStills: allowedSeconds(kind, seconds, STILLS_ENGINE.id) } : {}),
-    defaultModel: faceless ? STILLS_ENGINE.id : EPISODE_DEFAULT_MODEL,
-    models: faceless ? [...stillsModels(ctx.env), ...clips] : clips,
-    quotes: { ...(faceless ? { [STILLS_ENGINE.id]: stillsQuotesFor(ctx.env, kind, seconds) } : {}), ...quotes(ctx.env, kind, seconds) },
-    limits: { cost: limits.cost, parts: limits.parts, clip: limits.job, script: scriptMax(kind), ...(faceless ? { stills: limits.stills } : {}) },
+    ...(narrated ? { allowedStills: stillsSecondsFor(kind), durationAllowedStills: allowedSeconds(kind, seconds, STILLS_ENGINE.id) } : {}),
+    defaultModel: narrated ? STILLS_ENGINE.id : EPISODE_DEFAULT_MODEL,
+    models: narrated ? [...stillsModels(ctx.env, kind), ...clips] : clips,
+    quotes: { ...(narrated ? { [STILLS_ENGINE.id]: stillsQuotesFor(ctx.env, kind, seconds) } : {}), ...quotes(ctx.env, kind, seconds) },
+    limits: { cost: limits.cost, parts: limits.parts, clip: limits.job, script: scriptMax(kind), ...(narrated ? { stills: limits.stills } : {}) },
     storage: Boolean(ctx.env.FILES),
   })
 }
@@ -806,7 +862,7 @@ export async function putScript(ctx, db, production, epId, body) {
   if (error) return error
   if (typeof body?.script !== 'string') return out(400, { error: 'bad_request' })
   const script = cleanScript(body.script)
-  const max = scriptMax(production.kind) // 15 000 pour la vidéo faceless (« Images + voix off » de 10 min), 6 000 sinon
+  const max = scriptMax(production.kind) // 15 000 pour la vidéo faceless (« Images + voix off » de 10 min) et le conte animé, 6 000 sinon
   if (scriptLength(script) > max) return out(400, { error: 'script_too_long', max })
   const row = await saveScript(db, ctx.uid, production.id, epId, script)
   return out(200, { episode: viewOf(row, { ep, hash: await sourceHash(ep) }) })
@@ -814,12 +870,12 @@ export async function putScript(ctx, db, production, epId, body) {
 
 /**
  * Durées des clips pour lesquelles l'IA écrit (modèle demandé, ou celui par défaut) et le moteur : { parts, engine } ; { error } si
- * la durée n'est pas autorisée. Vidéo faceless « Images + voix off » (`stills`, seul ou `stills:<voix>`) : une partie par minute.
+ * la durée n'est pas autorisée. Vidéo faceless ou conte animé « Images + voix off » (`stills`, seul ou `stills:<voix>`) : une partie par minute.
  */
 export function scriptParts(production, modelId) {
   const seconds = episodeSeconds(production.kind, production.data)
-  if (production.kind === 'faceless' && isStills(modelId)) {
-    if (!allowedSeconds(production.kind, seconds, STILLS_ENGINE.id)) return { error: out(400, { error: 'duration_not_allowed', allowed: STILLS_SECONDS }) }
+  if (isNarrated(production.kind) && isStills(modelId)) {
+    if (!allowedSeconds(production.kind, seconds, STILLS_ENGINE.id)) return { error: out(400, { error: 'duration_not_allowed', allowed: stillsSecondsFor(production.kind) }) }
     return { parts: Array.from({ length: seconds / STILLS_PART_SECS }, () => STILLS_PART_SECS), engine: STILLS_ENGINE.id }
   }
   if (!allowedSeconds(production.kind, seconds)) return { error: out(400, { error: 'duration_not_allowed', allowed: EPISODE_SECONDS[production.kind] }) }
@@ -852,8 +908,8 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // Même demande (double clic, nouvel essai après une coupure) : l'exécution qu'elle a lancée, sans rien relancer ni débiter.
   if (row?.request_id === requestId) return replay(row)
   if (row && ACTIVE.includes(row.status)) return out(409, { error: 'running', episode: await show(row) })
-  // Vidéo faceless « Images + voix off » : son propre moteur (stills.js), mêmes règles de demande, de reprise et de réservation.
-  if (production.kind === 'faceless' && isStills(body?.model)) return generateStills(ctx, db, production, ep, row, body, { requestId, hash, show, replay })
+  // Vidéo faceless ou conte animé « Images + voix off » : son propre moteur (stills.js), mêmes règles de demande, de reprise et de réservation.
+  if (isNarrated(production.kind) && isStills(body?.model)) return generateStills(ctx, db, production, ep, row, body, { requestId, hash, show, replay })
 
   const model = findEpisodeModel(body.model ?? EPISODE_DEFAULT_MODEL)
   if (!model) return out(400, { error: 'unknown_model' })

@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { findTool, toolCost, toolInput, toolCheck } from '../src/tools.js'
-import { VOICES, FACELESS_VOICE_DEFAULT } from '../src/voices.js'
+import { VOICES, CONTE_VOICE_DEFAULT, FACELESS_VOICE_DEFAULT, voiceDefaultFor } from '../src/voices.js'
 import {
+  CONTE_STILLS_STYLE_TEXT, CONTE_STYLE_TEXT, clipStyleText, stillsStyleText,
   FACELESS_STYLE_TEXT, STILLS_ENGINE, STILLS_GAP_MS, STILLS_IMAGES_PER_PART, STILLS_MIN_IMAGE_MS, STILLS_NARRATION_MAX, STILLS_SECONDS,
   STILLS_SHOTS, STILLS_STYLE_TEXT, STILLS_TAIL_MS, composeCost, composeInputs, composePayload, imagePrompt, imageSlots, imageSubstitutes,
   isStills, narrationLength, narrationOf, parseStillsModel, partBlocks, stillsImageCost, stillsImageJob, stillsModelId, stillsModelView,
@@ -76,6 +77,19 @@ test('identifiant de modèle : « stills » seul ou « stills:<voix> », voix co
   assert.equal(stillsVoice(undefined), 'Brian')
 })
 
+test('voix par défaut du conte animé : George ; la vidéo faceless garde Brian', () => {
+  assert.equal(CONTE_VOICE_DEFAULT, 'George')
+  assert.ok(VOICES.some((v) => v.id === CONTE_VOICE_DEFAULT))
+  assert.equal(voiceDefaultFor('conte'), 'George')
+  for (const kind of ['faceless', 'podcast', undefined]) assert.equal(voiceDefaultFor(kind), 'Brian', String(kind))
+  assert.equal(stillsVoice('', 'conte'), 'George')
+  assert.equal(stillsVoice('Inconnu', 'conte'), 'George')
+  assert.equal(stillsVoice('Sarah', 'conte'), 'Sarah') // voix connue : celle de la production
+  assert.equal(stillsVoice('', 'faceless'), 'Brian')
+  assert.equal(stillsModelId('', 'conte'), 'stills:George')
+  assert.equal(stillsModelId('Rachel', 'conte'), 'stills:Rachel')
+})
+
 test('vue du choix « Images + voix off »', () => {
   const v = stillsModelView()
   assert.deepEqual(v, {
@@ -85,6 +99,15 @@ test('vue du choix « Images + voix off »', () => {
   })
   v.resolutions.push('4K')
   assert.deepEqual(stillsModelView().resolutions, ['1K', '2K']) // une copie à chaque appel
+  assert.deepEqual(stillsModelView('faceless'), stillsModelView())
+})
+
+test('vue du choix « Images + voix off » pour un conte animé : 3 et 5 min, George par défaut', () => {
+  const v = stillsModelView('conte')
+  assert.deepEqual(v, { ...stillsModelView(), seconds: [180, 300], voiceDefault: 'George' })
+  v.seconds.push(600)
+  assert.deepEqual(stillsModelView('conte').seconds, [180, 300]) // une copie à chaque appel
+  assert.deepEqual(stillsModelView('podcast').seconds, [])
 })
 
 test('graine : entier signé 32 bits positif, stable pour une exécution', () => {
@@ -205,6 +228,31 @@ test('texte d’une image : scène, cadrage, style d’image fixe, aucun visage 
   assert.ok(imagePrompt({ production, ep: {}, line: '', shot: null }).startsWith('Style : '))
 })
 
+const conte = { title: 'Contes de la savane', kind: 'conte', data: { style: 'album', format: { ratio: '16:9' }, concept: 'Leuk le lièvre' } }
+
+test('texte d’une image d’un conte animé : illustration pour enfants, personnages dessinés, aucun texte', () => {
+  const p = imagePrompt({ production: conte, ep: { title: 'Leuk et le puits magique' }, line: 'le lièvre au bord du puits', shot: 'plan large' })
+  assert.equal(p, [
+    'Le lièvre au bord du puits. Plan large.',
+    `Style : ${CONTE_STILLS_STYLE_TEXT.album}.`,
+    'Illustration fixe pour un conte raconté aux enfants « Contes de la savane » : Leuk et le puits magique.',
+    'Personnages dessinés (animaux du conte ou personnages illustrés), jamais photoréalistes, doux et rassurants ; rien d’effrayant ni de violent. Aucun texte, aucune lettre, aucun logo, aucun filigrane.',
+    'Cadre horizontal 16:9.',
+  ].join('\n'))
+  assert.match(p, /Illustration fixe pour un conte/)
+  assert.match(p, /Aucun texte/)
+  assert.doesNotMatch(p, /Aucun visage/)
+  assert.doesNotMatch(p, /documentaire/)
+  // Style inconnu ou d'un autre format : repli aquarelle, jamais un texte faceless.
+  for (const style of ['inconnu', 'peinture', 'anim2d', 'toString', undefined]) {
+    const h = imagePrompt({ production: { ...conte, data: { style, format: { ratio: '9:16' } } }, ep: {}, line: 'Bouki', shot: null })
+    assert.match(h, new RegExp(`Style : ${CONTE_STILLS_STYLE_TEXT.aquarelle}\\.`), String(style))
+    assert.match(h, /« Contes de la savane »\.\n/)
+    assert.match(h, /Cadre vertical 9:16\.$/)
+  }
+  assert.ok(!imagePrompt({ production: conte, ep: {}, line: 'a@b' }).includes('@'))
+})
+
 test('styles : textes des clips inchangés, textes d’images fixes sans animation', () => {
   // Les textes du moteur clips partent dans les prompts des clips : à l'octet près ceux de la v1.
   assert.deepEqual(FACELESS_STYLE_TEXT, {
@@ -216,6 +264,28 @@ test('styles : textes des clips inchangés, textes d’images fixes sans animati
   })
   assert.deepEqual(Object.keys(STILLS_STYLE_TEXT), Object.keys(FACELESS_STYLE_TEXT))
   for (const t of Object.values(STILLS_STYLE_TEXT)) assert.doesNotMatch(t, /anim|prennent vie|mouvement/i, t)
+})
+
+test('styles du conte animé : mêmes identifiants en clips et en images fixes, images fixes sans animation, repli aquarelle', () => {
+  const ids = ['aquarelle', 'album', 'decoupage', 'pastel', 'ombres']
+  assert.deepEqual(Object.keys(CONTE_STYLE_TEXT), ids)
+  assert.deepEqual(Object.keys(CONTE_STILLS_STYLE_TEXT), ids)
+  for (const t of Object.values(CONTE_STILLS_STYLE_TEXT)) assert.doesNotMatch(t, /anim|prennent vie|mouvement/i, t)
+  for (const id of ids) {
+    assert.equal(clipStyleText('conte', id), CONTE_STYLE_TEXT[id])
+    assert.equal(stillsStyleText('conte', id), CONTE_STILLS_STYLE_TEXT[id])
+  }
+  for (const id of ['peinture', 'inconnu', 'constructor', undefined]) {
+    assert.equal(clipStyleText('conte', id), CONTE_STYLE_TEXT.aquarelle, String(id))
+    assert.equal(stillsStyleText('conte', id), CONTE_STILLS_STYLE_TEXT.aquarelle, String(id))
+  }
+  // Vidéo faceless : les textes et le repli peinture d'avant.
+  for (const id of Object.keys(FACELESS_STYLE_TEXT)) {
+    assert.equal(clipStyleText('faceless', id), FACELESS_STYLE_TEXT[id])
+    assert.equal(stillsStyleText('faceless', id), STILLS_STYLE_TEXT[id])
+  }
+  assert.equal(clipStyleText('faceless', 'aquarelle'), FACELESS_STYLE_TEXT.peinture)
+  assert.equal(stillsStyleText('faceless', 'inconnu'), STILLS_STYLE_TEXT.peinture)
 })
 
 test('demandes de génération : une image Nano Banana 2 en jpeg, une voix ElevenLabs v3 en français', () => {

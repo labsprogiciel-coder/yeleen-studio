@@ -7,11 +7,11 @@ import { createJob } from '../src/createJob.js'
 import { sealWebhook } from '../src/jobs.js'
 import { createProduction } from '../src/productions.js'
 import {
-  SCRIPT_MAX, SYSTEM_DRAMA_SCRIPT, SYSTEM_FACELESS_SCRIPT, SYSTEM_PODCAST_SCRIPT, cleanScript, clipPrompt, parseScript, scriptChars, scriptInput, scriptScreened,
-  splitScript,
+  SCRIPT_MAX, SYSTEM_CONTE_SCRIPT, SYSTEM_CONTE_STILLS_SCRIPT, SYSTEM_DRAMA_SCRIPT, SYSTEM_FACELESS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT, SYSTEM_PODCAST_SCRIPT,
+  cleanScript, clipPrompt, parseScript, scriptChars, scriptInput, scriptParts, scriptScreened, splitScript,
 } from '../src/episodes.js'
 import { EPISODE_SECONDS, episodePlan } from '@studio/catalog/episodes'
-import { normalizeDrama, normalizeFaceless, normalizePodcast } from '../src/productions.js'
+import { normalizeConte, normalizeDrama, normalizeFaceless, normalizePodcast } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
 
@@ -243,6 +243,7 @@ function setup(vars = {}, { files = true, alarm = false } = {}) {
   const getJob = (id) => acc.fetch(new Request(`https://account/job/get?id=${id}`, { headers: { 'x-account': 'demo' } })).then((r) => r.json())
   const drama = async (data = {}, owner = 'demo') => (await createProduction(db, owner, { kind: 'drama', title: 'Feu Ami', data: { concept: 'Un mariage qui tourne mal à Abidjan, entre secrets et trahisons.', format: { episodes: 6, seconds: 60 }, cast: [{ name: 'Awa', role: 'la mariée' }], sets: [{ name: 'Mairie', desc: 'salle des mariages' }], season: SEASON, ...data } })).production.id
   const faceless = async (data = {}) => (await createProduction(db, 'demo', { kind: 'faceless', title: 'Empires d’Afrique', data: { concept: 'L’histoire des grands empires d’Afrique racontée comme un film.', narrator: { name: 'Ibrahim', voice: 'grave de conteur' }, format: { episodes: 6, minutes: 8 }, season: SEASON, ...data } })).production.id
+  const conte = async (data = {}) => (await createProduction(db, 'demo', { kind: 'conte', title: 'Contes de la savane', data: { concept: 'Des contes de la savane racontés à la veillée, chacun avec sa morale.', narrator: { name: 'Vieux Moussa', voice: 'chaleureuse de conteur' }, format: { episodes: 6, minutes: 5 }, season: SEASON, ...data } })).production.id
   const podcast = async (data = {}) => (await createProduction(db, 'demo', { kind: 'podcast', title: 'Le Grin', data: { concept: 'Deux amis commentent la vie à Abidjan.', format: { episodes: 6, minutes: 3 }, season: SEASON, ...data } })).production.id
   const hook = async (jobId) => {
     const k = await sealWebhook('whsec', 'demo', jobId)
@@ -265,7 +266,7 @@ function setup(vars = {}, { files = true, alarm = false } = {}) {
   const stalePoll = () => db.raw.prepare('UPDATE episodes SET polled_at = 0').run()
   const merges = () => [...fal.reqs.values()].filter((r) => r.endpoint === 'fal-ai/ffmpeg-api/merge-videos')
   const clips = () => [...fal.reqs.values()].filter((r) => r.endpoint.startsWith('alibaba/happy-wan'))
-  return { db, env, account, fal, objects, bucket, store, req, json, acct, getJob, drama, podcast, faceless, hook, finish, episodes, episode, generate, setScript, balance, stalePoll, merges, clips, restore: () => { globalThis.fetch = real } }
+  return { db, env, account, fal, objects, bucket, store, req, json, acct, getJob, drama, podcast, faceless, conte, hook, finish, episodes, episode, generate, setScript, balance, stalePoll, merges, clips, restore: () => { globalThis.fetch = real } }
 }
 const GO = { requestId: 'go-000001', model: 'happy-wan', resolution: '480p', expectedCost: 108.4 }
 
@@ -1770,5 +1771,154 @@ test('« Images + voix off » réservé à la vidéo faceless : série courte in
     const f = (await t.episodes(await t.faceless())).body
     assert.deepEqual(f.models.slice(0, 2).map((m) => [m.id, m.engine]), [['stills', 'stills'], ['happy-wan', 'clips']])
     assert.equal(f.quotes['happy-wan']['480p'].cost, 863.7)
+  } finally { t.restore() }
+})
+
+/* Conte animé (kind 'conte') ------------------------------------------------------------------------------------------------ */
+
+const CONTE = {
+  kind: 'conte', title: 'Contes de la savane',
+  data: normalizeConte({ concept: 'Des contes de la savane, chacun avec sa morale.', narrator: { name: 'Vieux Moussa', voice: 'chaleureuse de conteur' }, style: 'album', music: 'djembe', season: [{ title: 'Leuk et le puits', summary: 'Leuk apprend à partager l’eau.' }] }),
+}
+
+test('clipPrompt conte : « conte N », conteur, style illustré, musique, rien d’effrayant ; ni « aucun visage » ni lèvres', () => {
+  const p = clipPrompt({ production: CONTE, ep: CONTE.data.season[0], epNumber: 1, index: 1, count: 7, secs: 43, text: '(Leuk au bord du puits.)\nConteur : Il était une fois un lièvre malin.' })
+  assert.match(p, /^« Contes de la savane », conte 1 « Leuk et le puits » — partie 2 sur 7\.\n/)
+  assert.match(p, /\nConte animé illustré au format horizontal \(16:9\), une séquence de 43 secondes : un conteur raconte en voix off, personnages dessinés/)
+  assert.match(p, /\nStyle visuel : album illustré animé : personnages dessinés aux traits ronds/)
+  assert.match(p, /\nVoix du conteur en français : Vieux Moussa, voix chaleureuse de conteur, la même dans toutes les parties\./)
+  assert.match(p, /\nMusique de fond discrète sous la voix : djembé doux et chants de veillée, très léger\./)
+  assert.match(p, /Rien d’effrayant\. Aucun texte ni sous-titre à l'écran\./)
+  assert.match(p, /Suite directe de la partie précédente/)
+  assert.match(p, /Script :\n\(Leuk au bord du puits\.\)\nConteur : Il était une fois/)
+  assert.doesNotMatch(p, /lèvres|épisode|vidéo|aucun visage|documentaire/)
+  // Sans conteur ni musique, style inconnu : défauts du conte (jamais ceux de la vidéo faceless).
+  const quiet = { ...CONTE, data: { ...normalizeConte({ ...CONTE.data, music: 'none', narrator: {}, format: { ratio: '9:16' } }), style: 'peinture' } }
+  const q = clipPrompt({ production: quiet, ep: { title: '' }, epNumber: 3, index: 0, count: 1, secs: 30, text: 'Conteur : Écoutez.' })
+  assert.match(q, /^« Contes de la savane », conte 3\.\n/)
+  assert.match(q, /vertical \(9:16\)/)
+  assert.match(q, /Style visuel : aquarelle animée pour enfants/)
+  assert.match(q, /Voix du conteur en français : une voix chaleureuse de conteur/)
+  assert.match(q, /Pas de musique : la voix du conteur seule\./)
+  assert.ok(!q.includes('Suite directe'))
+  const odd = { ...CONTE, data: { ...CONTE.data, music: 'orchestre' } } // musique inconnue : la kora du conte
+  assert.match(clipPrompt({ production: odd, ep: { title: '' }, epNumber: 1, index: 0, count: 1, secs: 30, text: 'x' }), /kora douce et calebasse/)
+})
+
+test('scriptInput conte : son propre prompt, « Recueil », « Conte N », conteur, style, déroulé du conte ; modération', () => {
+  const parts = [43, 43, 43, 43, 43, 43, 42]
+  const i = scriptInput(CONTE, CONTE.data.season[0], 1, parts, 'modele/test')
+  assert.equal(i.system_prompt, SYSTEM_CONTE_SCRIPT)
+  assert.equal(i.max_tokens, 4000)
+  assert.match(i.prompt, /^Recueil : Contes de la savane\.\nConte 1 : « Leuk et le puits »\. Leuk apprend à partager l’eau\.\n/)
+  assert.match(i.prompt, /Durée : 300 secondes, au format horizontal \(16:9\), en 7 parties \(partie 1 : 43 s, environ 430 caractères en tout ;/)
+  assert.match(i.prompt, /\nConteur : Vieux Moussa, voix chaleureuse de conteur\.\n/)
+  assert.match(i.prompt, /\nStyle visuel : album illustré animé/)
+  assert.match(i.prompt, /\nDéroulé de chaque conte : Il était une fois \(20 s\) ; Les personnages \(1 min\) ; L’épreuve \(≈ 2 min\) ; Le dénouement \(1 min\) ; La morale \(20 s\)\.\n/)
+  assert.match(i.prompt, /\nConcept :\nDes contes de la savane, chacun avec sa morale\.\nÉcris les 7 parties du conte\.$/)
+  const bare = scriptInput({ ...CONTE, title: '', data: normalizeConte({ concept: 'x' }) }, { title: 'T', summary: '' }, 2, [60], 'm').prompt
+  assert.match(bare, /^Recueil : sans nom pour l’instant\.\nConte 2 : « T »\./)
+  assert.match(bare, /\nConteur : une voix chaleureuse de conteur\.\n/)
+  assert.match(bare, /\nStyle visuel : aquarelle animée pour enfants/)
+  // Ses règles : conte pour enfants, morale, une seule voix « Conteur : », dialogues rapportés ; ni documentaire ni « Narrateur : ».
+  for (const sys of [SYSTEM_CONTE_SCRIPT, SYSTEM_CONTE_STILLS_SCRIPT]) {
+    for (const re of [/enfants/, /tradition orale/, /original/, /« Conteur : texte »/, /jamais sur une ligne à leur nom/, /Il était une fois/, /morale/, /effrayant/, /personne réelle/, /mot pour mot/, /"refus"/, /"parties"/]) assert.match(sys, re)
+    for (const re of [/aucun visage/, /Narrateur :/, /documentaire/, /Personnages historiques/]) assert.doesNotMatch(sys, re)
+  }
+  assert.match(SYSTEM_CONTE_SCRIPT, /tout compris : ligne d'images et « Conteur : »/)
+  for (const sys of [SYSTEM_FACELESS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT]) assert.ok(![SYSTEM_CONTE_SCRIPT, SYSTEM_CONTE_STILLS_SCRIPT].includes(sys))
+  const screened = scriptScreened(CONTE, CONTE.data.season[0]).join('\n')
+  for (const w of ['Contes de la savane', 'Leuk et le puits', 'Leuk apprend à partager l’eau.', 'Vieux Moussa', 'chaleureuse de conteur', 'L’épreuve', '≈ 2 min']) assert.ok(screened.includes(w), w)
+})
+
+test('scriptParts conte : 3 ou 5 min pour les deux moteurs ; au-delà, duration_not_allowed avec les durées du conte', () => {
+  const at = (minutes) => ({ kind: 'conte', data: { format: { minutes } } })
+  assert.deepEqual(scriptParts(at(5), 'stills'), { parts: [60, 60, 60, 60, 60], engine: 'stills' })
+  assert.deepEqual(scriptParts(at(3), 'stills:George'), { parts: [60, 60, 60], engine: 'stills' })
+  assert.equal(scriptParts(at(5), 'happy-wan').engine, 'clips')
+  assert.equal(scriptParts(at(5), 'happy-wan').parts.reduce((a, b) => a + b, 0), 300)
+  for (const model of ['stills', 'happy-wan']) {
+    assert.deepEqual(scriptParts(at(8), model).error.body, { error: 'duration_not_allowed', allowed: [180, 300] }, model)
+  }
+  // La vidéo faceless garde ses durées.
+  assert.deepEqual(scriptParts({ kind: 'faceless', data: { format: { minutes: 10 } } }, 'stills').parts.length, 10)
+})
+
+test('GET épisodes conte : « Images + voix off » d’abord et par défaut (3 ou 5 min, George), clips en 480p, script de 15 000', async () => {
+  const t = setup()
+  try {
+    const id = await t.conte()
+    const b = (await t.episodes(id)).body
+    assert.equal(b.seconds, 300)
+    assert.deepEqual([b.allowed, b.allowedStills], [[180, 300], [180, 300]])
+    assert.deepEqual([b.durationAllowed, b.durationAllowedStills], [true, true])
+    assert.equal(b.defaultModel, 'stills')
+    assert.deepEqual(b.models.slice(0, 2).map((m) => [m.id, m.engine]), [['stills', 'stills'], ['happy-wan', 'clips']])
+    assert.deepEqual([b.models[0].seconds, b.models[0].voiceDefault], [[180, 300], 'George'])
+    assert.equal(b.models.find((m) => m.id === 'happy-wan').defaultResolution, '480p')
+    assert.equal(b.quotes.stills['1K'].parts, 5)
+    assert.equal(b.quotes.stills['1K'].ok, true)
+    assert.deepEqual(b.quotes['happy-wan']['480p'], { cost: 540.1, parts: 7, merges: 2, ok: true })
+    assert.deepEqual(b.limits, { cost: 2000, parts: 30, clip: 600, script: 15000, stills: 80 })
+    assert.equal((await t.setScript(id, 'é'.repeat(15000))).status, 200)
+    assert.deepEqual((await t.setScript(id, 'x'.repeat(15001))).body, { error: 'script_too_long', max: 15000 })
+    // La vidéo faceless garde Brian et ses quatre durées.
+    const f = (await t.episodes(await t.faceless())).body
+    assert.deepEqual([f.models[0].seconds, f.models[0].voiceDefault, f.allowedStills], [[180, 300, 480, 600], 'Brian', [180, 300, 480, 600]])
+  } finally { t.restore() }
+})
+
+test('POST script (IA) et épisode conte en clips : prompt du conte, 5 min en 480p → 7 clips réservés, 540,1 débités', async () => {
+  const t = setup()
+  try {
+    await t.acct('/credit', { paymentId: 'pay-conte', amount: 400 })
+    const id = await t.conte()
+    t.fal.script = () => ({ output: JSON.stringify({ refus: '', parties: Array.from({ length: 7 }, (_, i) => `(Leuk sous le baobab.)\nConteur : partie ${i + 1}.`) }) })
+    const s = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', {}))
+    assert.equal(s.status, 200, JSON.stringify(s.body))
+    assert.equal(t.fal.runs[0].system_prompt, SYSTEM_CONTE_SCRIPT)
+    assert.match(t.fal.runs[0].prompt, /^Recueil : Contes de la savane\.\nConte 1 : « Le secret »/)
+    assert.match(t.fal.runs[0].prompt, /en 7 parties/)
+    assert.match(s.body.script, /^\[Partie 1\]\n\(Leuk sous le baobab\.\)\nConteur : partie 1\./)
+    // Avec `stills` : le prompt « Images + voix off » du conte, une partie par minute.
+    t.fal.script = () => ({ output: JSON.stringify({ refus: '', parties: Array.from({ length: 5 }, (_, i) => `(Leuk.)\nConteur : partie ${i + 1}.`) }) })
+    const st = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', { model: 'stills' }))
+    assert.equal(st.status, 200, JSON.stringify(st.body))
+    assert.equal(t.fal.runs[1].system_prompt, SYSTEM_CONTE_STILLS_SCRIPT)
+    assert.match(t.fal.runs[1].prompt, /en 5 parties/)
+    // Lancement en clips animés.
+    await t.setScript(id, Array.from({ length: 14 }, (_, i) => `(Image ${i + 1}.)\nConteur : phrase ${i + 1}.`).join('\n\n'))
+    const r = await t.generate(id, { ...GO, requestId: 'conte-480p-1', expectedCost: 540.1 })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(r.body.episode.parts.length, 7)
+    assert.equal(r.body.cost, 540.1)
+    const prompt = t.clips().map((c) => c.input.prompt).find((p) => p.includes('— partie 1 sur 7.'))
+    assert.match(prompt, /^« Contes de la savane », conte 1 « Le secret » — partie 1 sur 7\./)
+    assert.match(prompt, /Conte animé illustré/)
+    assert.match(prompt, /Voix du conteur en français : Vieux Moussa, voix chaleureuse de conteur/)
+    assert.doesNotMatch(prompt, /lèvres|aucun visage/)
+    // Conteur bloqué par la modération : script refusé avant fal.
+    const runs = t.fal.runs.length
+    const bad = await t.conte({ narrator: { name: 'nsfw', voice: '' } })
+    assert.deepEqual((await t.req(`/productions/${bad}/episodes/ep1/script`, t.json('POST', {}))).body, { error: 'moderation' })
+    assert.equal(t.fal.runs.length, runs)
+  } finally { t.restore() }
+})
+
+test('« Images + voix off » réservé à la vidéo faceless et au conte animé : podcast et série courte le refusent', async () => {
+  const t = setup()
+  try {
+    for (const make of [t.podcast, t.drama]) {
+      const id = await make()
+      await t.setScript(id, SCRIPT)
+      const b = (await t.episodes(id)).body
+      assert.equal(b.defaultModel, 'happy-wan')
+      assert.ok(b.models.every((m) => m.engine === 'clips'))
+      assert.equal(b.allowedStills, undefined)
+      assert.equal(b.quotes.stills, undefined)
+      for (const model of ['stills', 'stills:George']) assert.deepEqual((await t.generate(id, { ...GO, model })).body, { error: 'unknown_model' })
+    }
+    assert.equal(t.fal.reqs.size, 0)
+    assert.equal((await t.episodes(await t.conte())).body.defaultModel, 'stills')
   } finally { t.restore() }
 })

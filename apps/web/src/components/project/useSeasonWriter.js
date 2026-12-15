@@ -10,7 +10,7 @@ import { REWRITE_CONFIRM_TEXT, applySeason, confirmable, lateSeasons, seasonBloc
  * Rend { write, writing, confirming }.
  * `onDone(n, remaining, from)` : saison reçue, `from` étant l'étape d'où l'écriture est partie (null : saison arrivée après le départ
  * d'un panneau précédent) ; `say(texte)` : messages (attente, confirmation, échec).
- * `kind` : celui de la production ('podcast' par défaut, 'drama' ou 'faceless') : normalisation de la saison reçue, textes de
+ * `kind` : celui de la production ('podcast' par défaut, 'drama', 'faceless' ou 'conte') : normalisation de la saison reçue, textes de
  * l'attente et des échecs.
  * Panneau démonté pendant l'écriture : sa sauvegarde est arrêtée et une autre a pu enregistrer depuis ; la saison n'y est donc pas
  * appliquée mais confiée à `lateSeasons`, que le prochain panneau ouvert sur la même production intègre à son propre document.

@@ -20,7 +20,7 @@ test('série vide : défauts (9:16, 30 épisodes d’une minute), rien d’inven
   assert.deepEqual(DRAMA_FORMAT_DEFAULT, EMPTY.format)
   assert.deepEqual(normalizeProductionData('drama', { concept: 'Awa', hosts: [] }), { ...EMPTY, concept: 'Awa' })
   assert.equal(normalizeProductionData('clip', {}), null)
-  assert.deepEqual(PRODUCTION_KINDS, ['podcast', 'drama', 'faceless'])
+  assert.deepEqual(PRODUCTION_KINDS, ['podcast', 'drama', 'faceless', 'conte'])
   // Les choix de format sont ceux de la maquette ; les sous-titres, ceux de la série d'exemple.
   assert.deepEqual(DRAMA_FORMAT, { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: [30, 45, 60, 90] })
   assert.deepEqual(DRAMA_SUBTITLES, ['outline', 'bold', 'none'])
@@ -207,7 +207,7 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   assert.deepEqual(server.DRAMA_CAST, { cast: DRAMA_LIMITS.cast, sets: DRAMA_LIMITS.sets, name: DRAMA_LIMITS.name, role: DRAMA_LIMITS.role, setDesc: DRAMA_LIMITS.setDesc })
   assert.deepEqual(server.DRAMA_SEASON_LIMITS, { episodes: DRAMA_LIMITS.season, title: DRAMA_LIMITS.episodeTitle, summary: DRAMA_LIMITS.episodeSummary })
   assert.equal(server.MAX_DATA_BYTES, MAX_DATA_BYTES)
-  assert.deepEqual(server.KINDS, ['podcast', 'drama', 'faceless'])
+  assert.deepEqual(server.KINDS, ['podcast', 'drama', 'faceless', 'conte'])
   assert.deepEqual(server.KINDS, PRODUCTION_KINDS)
   assert.deepEqual(server.normalizeProduction('drama', 'Feu\nAmi', { concept: 'x' }), { title: normalizeTitle('Feu\nAmi'), data: normalizeProductionData('drama', { concept: 'x' }) })
   assert.equal(normalizeTitle('Feu\nAmi'), 'FeuAmi')

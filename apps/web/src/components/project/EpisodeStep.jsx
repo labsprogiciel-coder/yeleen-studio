@@ -4,7 +4,7 @@ import { useAssets } from '../../lib/assets.jsx'
 import { useShare } from '../../lib/shareDialog.jsx'
 import { useToast } from '../../lib/toasts.jsx'
 import { logoFor } from '../../lib/modelLogos.js'
-import { STILLS_ENGINE } from '@studio/catalog/stills'
+import { STILLS_ENGINE, isNarrated } from '@studio/catalog/stills'
 import { confirmable } from '../../lib/seasonWriter.js'
 import { Amount } from '../Cauri.jsx'
 import {
@@ -27,12 +27,14 @@ import '../../styles/menu.css' // .ml (ModelLogo)
 import '../../styles/project-kit.css'
 
 /*
- * « Générer l'épisode N » dans le panneau d'une production (podcast, série courte, série faceless) : réglages (modèle, résolution,
- * durée), script de l'épisode, état de la génération, et l'action tangerine avec son prix réel. L'état vient de lib/useEpisodes.js
- * (`eps`), les règles et les textes de lib/episodeRun.js. Le podcast, la série et la faceless s'en servent de la même façon
- * (PodcastEditor.jsx, DramaEditor.jsx, FacelessEditor.jsx) ; `kind` choisit l'unité des textes (« la vidéo N » d'une faceless).
- * Vidéo faceless : « Images + voix off » (moteur `stills`, images fixes et voix ElevenLabs du narrateur) est proposé en premier et par
- * défaut, puis les modèles vidéo (clips animés) ; le lancement envoie `stills:<voix>` (la voix de `narrator.voiceId`, Brian par défaut).
+ * « Générer l'épisode N » dans le panneau d'une production (podcast, série courte, série faceless, conte animé) : réglages (modèle,
+ * résolution, durée), script de l'épisode, état de la génération, et l'action tangerine avec son prix réel. L'état vient de
+ * lib/useEpisodes.js (`eps`), les règles et les textes de lib/episodeRun.js. Le podcast, la série, la faceless et le conte s'en servent
+ * de la même façon (PodcastEditor.jsx, DramaEditor.jsx, NarratedEditor.jsx) ; `kind` choisit l'unité des textes (« la vidéo N » d'une
+ * faceless, « le conte N » d'un conte).
+ * Vidéo faceless et conte animé (`isNarrated`) : « Images + voix off » (moteur `stills`, images fixes et voix ElevenLabs du narrateur)
+ * est proposé en premier et par défaut, puis les modèles vidéo (clips animés) ; le lancement envoie `stills:<voix>` (la voix de
+ * `narrator.voiceId`, sinon celle du format : Brian pour la faceless, George pour le conte).
  */
 
 /**
@@ -89,9 +91,9 @@ const resolutionChip = (m, r, ratio) => {
  * pour cette durée, aligné à droite et jamais coupé), résolution (celles du modèle), durée de l'épisode (celles du format, « bientôt »
  * écrit sous celles qui ne se génèrent pas encore ; `onDuration` change le format de la production) — deux réglages compacts
  * (Segmented : l'intitulé à gauche, le choix à droite), sans note en dessous. Un modèle choisi, ou Échap, referme la liste et rend le focus à la ligne du modèle.
- * « Images + voix off » (vidéo faceless) : résolutions 1K « Standard » et 2K « HD », jusqu'à 10 min, `voice` : la voix du narrateur ;
- * présenté en deux lignes comme la maquette (`stillsRows`) : « Nano Banana · images », qui ouvre la liste des modèles, puis
- * « ElevenLabs · voix off · Brian », simple information.
+ * « Images + voix off » (vidéo faceless, conte animé) : résolutions 1K « Standard » et 2K « HD », jusqu'à 10 min (5 min pour un
+ * conte), `voice` : la voix du narrateur ; présenté en deux lignes comme la maquette (`stillsRows`) : « Nano Banana · images », qui
+ * ouvre la liste des modèles, puis « ElevenLabs · voix off · Brian » (« George » d'un conte), simple information.
  * `specs` (série) : petites pastilles d'information sous le modèle, avec leur icône (« 9:16 », « Son ON », voir lib/dramaData.js
  * `dramaSpecs`, et SpecPills).
  */
@@ -117,7 +119,7 @@ export function EpisodeSettings({ eps, kind, data, models, choice, voice = null,
   const duration = kind === 'drama' ? data.format.seconds : data.format.minutes
   const w = episodeWords(kind)
   if (!m) return null
-  const rows = kind === 'faceless' && engine === STILLS ? stillsRows(voice) : null
+  const rows = isNarrated(kind) && engine === STILLS ? stillsRows(voice) : null
   return (
     <Section label="Réglages" className="pk-settings">
       {rows
@@ -150,7 +152,7 @@ export function EpisodeSettings({ eps, kind, data, models, choice, voice = null,
       {specs?.length > 0 && <SpecPills label="Cadre et son" items={specs.map(specPill)} />}
       <Segmented label="Résolution" items={m.resolutions.map((r) => resolutionChip(m, r, data.format.ratio))} value={choice.resolution}
         onChange={(r) => eps.setPicked({ model: m.id, resolution: r })} />
-      <Segmented label={`Durée de ${w.the}`} items={durations.map((x) => ({ id: x.id, label: x.label, aria: x.aria, soon: x.allowed ? null : SOON }))}
+      <Segmented label={`Durée ${w.of}`} items={durations.map((x) => ({ id: x.id, label: x.label, aria: x.aria, soon: x.allowed ? null : SOON }))}
         value={duration} onChange={onDuration} />
     </Section>
   )
@@ -185,7 +187,7 @@ export function EpisodeScript({ eps, kind, ep, n, model, script, say, step }) {
   const label = writing ? 'Écriture du script…' : confirming ? 'Confirmer\u00a0: réécrire le script' : script.trim() ? 'Réécrire le script avec l’IA' : 'Écrire le script avec l’IA'
   return (
     <Section className="pk-script">
-      <Field label={`Script de ${episodeWords(kind).the} ${n}`} multiline rows={9} counter value={script} maxLength={max} readOnly={writing || !eps.available || undefined}
+      <Field label={`Script ${episodeWords(kind).of} ${n}`} multiline rows={9} counter value={script} maxLength={max} readOnly={writing || !eps.available || undefined}
         disabled={!eps.available || undefined} aria-busy={writing || undefined}
         placeholder={SCRIPT_PLACEHOLDERS[kind] ?? SCRIPT_PLACEHOLDERS.drama}
         hint={stills ? STILLS_SCRIPT_HINT : 'Découpé en une partie par clip («\u00a0[Partie 1]\u00a0», «\u00a0[Partie 2]\u00a0»…), sinon au fil des paragraphes.'}
@@ -209,6 +211,7 @@ const SCRIPT_PLACEHOLDERS = {
   podcast: 'Les répliques des deux animateurs, une par ligne («\u00a0Prénom\u00a0: réplique\u00a0»).',
   drama: 'Mise en scène entre parenthèses, puis les répliques («\u00a0Prénom\u00a0: réplique\u00a0»).',
   faceless: 'Une ligne d’images entre parenthèses, puis la voix off («\u00a0Narrateur\u00a0: texte\u00a0»).',
+  conte: 'Une ligne d’images entre parenthèses, puis la voix du conteur («\u00a0Conteur\u00a0: texte\u00a0»).',
 }
 
 /**

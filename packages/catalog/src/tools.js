@@ -546,13 +546,14 @@ export const TOOLS = [
 
 /**
  * Outils internes : lancés par le serveur seulement (`serverOnly`), jamais affichés par le site, jamais acceptés d'un client (le
- * serveur les refuse si un seul de leurs fichiers ne vient pas de lui). `faceless-compose` assemble une vidéo faceless « Images +
- * voix off » (voir stills.js) : les images bout à bout sur une piste, les voix sur une autre.
+ * serveur les refuse si un seul de leurs fichiers ne vient pas de lui). `faceless-compose` assemble une vidéo faceless ou un conte
+ * animé « Images + voix off » (voir stills.js) : les images bout à bout sur une piste, les voix sur une autre. L'identifiant reste
+ * `faceless-compose` pour les deux (il est enregistré dans les tâches et les parties d'épisode).
  */
 export const INTERNAL_TOOLS = [
   {
     id: STILLS_ENGINE.compose,
-    name: 'Assemblage faceless',
+    name: 'Assemblage images + voix off',
     output: 'video',
     serverOnly: true,
     endpoint: 'fal-ai/ffmpeg-api/compose', // 0,0002 $ par « seconde » (de sortie ou de calcul ?) : PROVISOIRE

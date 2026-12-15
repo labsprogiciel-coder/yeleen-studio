@@ -19,9 +19,9 @@ test('les onglets, dans l’ordre : Image, Vidéo, Audio, Outils, Modèles', () 
   assert.deepEqual(Object.keys(visibleTools(ALL, parseFeatures('all'), SHOWN)), ['image', 'video', 'audio', 'outils', 'recipe'])
 })
 
-test('sans drapeau : Vidéo porte les trois formats de projet, Outils les outils vidéo de SHOWN, description longue intacte', () => {
+test('sans drapeau : Vidéo porte les quatre formats de projet, Outils les outils vidéo de SHOWN, description longue intacte', () => {
   const lists = visibleTools(ALL, parseFeatures(''), SHOWN)
-  assert.deepEqual(ids(lists.video), ['drama', 'faceless', 'podcast'])
+  assert.deepEqual(ids(lists.video), ['drama', 'faceless', 'podcast', 'conte'])
   assert.deepEqual(ids(lists.outils), ['video-refs', 'video-gen'])
   // `brief` ne remplace pas `desc` : la visite (Showcase) garde la description longue, la liste lit `brief ?? desc`
   assert.equal(toolIn(lists, 'video-refs').desc, 'Longue description')
@@ -53,7 +53,12 @@ test('les formats de projet : titres de la liste, icône, logo YouTube et onglet
   assert.equal(p.desc, 'Une émission à deux voix')
   assert.equal(p.icon, 'mic')
   assert.equal(p.yt, true)
-  for (const id of ['drama', 'faceless', 'podcast']) {
+  const c = toolIn(lists, 'conte')
+  assert.equal(c.title, 'Conte animé')
+  assert.equal(c.desc, 'Contes d’Afrique en voix off')
+  assert.equal(c.icon, 'book')
+  assert.equal(c.yt, false)
+  for (const id of ['drama', 'faceless', 'podcast', 'conte']) {
     assert.ok(isProject(toolIn(lists, id)), id)
     assert.equal(tabIn(lists, id), 'video', id)
   }
@@ -61,7 +66,7 @@ test('les formats de projet : titres de la liste, icône, logo YouTube et onglet
 
 test('« all » : tous les outils vidéo dans Outils, les mêmes formats dans Vidéo ; les outils ne sont pas des projets', () => {
   const lists = visibleTools(ALL, parseFeatures('all'), SHOWN)
-  assert.deepEqual(ids(lists.video), ['drama', 'faceless', 'podcast'])
+  assert.deepEqual(ids(lists.video), ['drama', 'faceless', 'podcast', 'conte'])
   assert.deepEqual(ids(lists.outils), ['video-refs', 'video-gen', 'clip-editor'])
   assert.deepEqual(ids(lists.image), ['image', 'relight'])
   assert.equal(isProject(toolIn(lists, 'video-gen')), false)

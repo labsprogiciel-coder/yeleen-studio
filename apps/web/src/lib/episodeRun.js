@@ -1,13 +1,14 @@
 /**
- * « Générer l'épisode N » (podcast, série courte et série faceless d'une production ; « la vidéo N » d'une faceless) : règles et
- * textes du parcours, sans React ni DOM (testés sous
+ * « Générer l'épisode N » (podcast, série courte, série faceless et conte animé d'une production ; « la vidéo N » d'une faceless, « le
+ * conte N » d'un conte animé) : règles et textes du parcours, sans React ni DOM (testés sous
  * Node, test/episodeRun.test.js). L'API (routes /productions/:id/episodes, apps/api/src/episodes.js) garde le script de chaque épisode,
  * découpe sa durée en clips d'un modèle vidéo à son natif, les assemble et facture ; le site choisit le modèle, la résolution et la
  * durée, affiche le prix réel avant le clic, suit la génération et montre la vidéo prête.
  * Le devis vient du serveur (GET : `quotes`) ; tant qu'il ne correspond pas aux réglages affichés (durée changée, pas encore relu),
  * le même calcul est fait ici avec le catalogue partagé (@studio/catalog/episodes), que le serveur refait au lancement (`expectedCost`).
- * Deux moteurs pour la vidéo faceless : `clips` (clips vidéo animés à son natif, comme le podcast et la série) et `stills` (« Images +
- * voix off » : images fixes Nano Banana 2 et voix off ElevenLabs, assemblées ; @studio/catalog/stills), le choix par défaut. Le site
+ * Deux moteurs pour la vidéo faceless et le conte animé (les `kind` racontés, `isNarrated`) : `clips` (clips vidéo animés à son natif,
+ * comme le podcast et la série) et `stills` (« Images + voix off » : images fixes Nano Banana 2 et voix off ElevenLabs, assemblées ;
+ * @studio/catalog/stills), le choix par défaut. Le site
  * propose le pseudo-modèle `stills` ; une génération lancée est figée en `stills:<voix>` (`episodes.model`), ramenée ici à
  * { id: 'stills', voice } pour reconnaître une relance (même moteur, même voix que `narrator.voiceId`).
  * Textes : espace insécable (\u00a0) avant « : » et « ; ».
@@ -17,10 +18,11 @@ import {
   episodeSeconds, findEpisodeModel, scriptMax,
 } from '@studio/catalog/episodes'
 import {
-  STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_RESOLUTION_LABELS, STILLS_SECONDS, isStills, parseStillsModel, stillsModelId,
-  stillsModelView, stillsQuote, stillsVoice,
+  STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_RESOLUTION_LABELS, isNarrated, isStills, parseStillsModel, stillsModelId,
+  stillsModelView, stillsQuote, stillsSecondsFor, stillsVoice,
 } from '@studio/catalog/stills'
 import { VOICES } from '@studio/catalog/voices'
+import { CONTE_FORMAT } from './conteData.js'
 import { DRAMA_FORMAT } from './dramaData.js'
 import { FACELESS_FORMAT } from './facelessData.js'
 import { PODCAST_FORMAT } from './podcastData.js'
@@ -28,7 +30,7 @@ import { fcfa, shortfall } from './topups.js'
 
 export { EPISODE_LIMITS, episodeSeconds, scriptMax }
 
-/* Moteurs de la vidéo faceless ---------------------------------------------------------------------------------------------- */
+/* Moteurs de la vidéo faceless et du conte animé ----------------------------------------------------------------------------- */
 
 /** Le moteur « Images + voix off » (images fixes et voix ElevenLabs) ; tout autre modèle d'épisode est du moteur `clips`. */
 export const STILLS = STILLS_ENGINE.id
@@ -49,8 +51,8 @@ export const narratorVoiceId = (data, model = null) => stillsVoice(data?.narrato
 export const voiceLabel = (id) => VOICES.find((v) => v.id === id)?.label ?? id
 /** Modèle envoyé au lancement : `stills:<voix>` pour « Images + voix off » (la voix fait partie de la génération), l'identifiant sinon. */
 export const launchModelId = (model, voice) => (engineOf(model) === STILLS ? stillsModelId(voice) : model?.id)
-/** Modèle proposé par défaut : celui du serveur, sinon « Images + voix off » pour la vidéo faceless, Happy Wan pour le reste. */
-export const episodeDefaultModel = (view, kind) => view?.defaultModel ?? (kind === 'faceless' ? STILLS : EPISODE_DEFAULT_MODEL)
+/** Modèle proposé par défaut : celui du serveur, sinon « Images + voix off » pour la vidéo faceless et le conte, Happy Wan pour le reste. */
+export const episodeDefaultModel = (view, kind) => view?.defaultModel ?? (isNarrated(kind) ? STILLS : EPISODE_DEFAULT_MODEL)
 /** Libellé d'une résolution : « Standard » (1K) et « HD » (2K) pour « Images + voix off », rien pour un modèle vidéo (« 480p » suffit). */
 export const resolutionLabel = (m, r) => (engineOf(m) === STILLS ? m?.resolutionLabels?.[r] ?? STILLS_RESOLUTION_LABELS[r] ?? '' : '')
 
@@ -68,8 +70,9 @@ export const pollEvery = (hidden = false) => (hidden ? 60_000 : 15_000)
 
 /** Sans API (moteur simulé, repli local) : rien n'est simulé ni facturé. */
 export const NO_API_TEXT = 'La génération des épisodes demande d’être connecté au studio\u00a0: rien n’est lancé ni facturé ici.'
-/** Le même selon le `kind` : « La génération des vidéos… » d'une série faceless, NO_API_TEXT sinon. */
-export const noApiText = (kind) => (kind === 'faceless' ? NO_API_TEXT.replace('des épisodes', 'des vidéos') : NO_API_TEXT)
+/** Le même selon le `kind` : « La génération des vidéos… » d'une série faceless, « … des contes » d'un recueil, NO_API_TEXT sinon. */
+export const noApiText = (kind) => (kind === 'faceless' ? NO_API_TEXT.replace('des épisodes', 'des vidéos')
+  : kind === 'conte' ? NO_API_TEXT.replace('des épisodes', 'des contes') : NO_API_TEXT)
 export const EMPTY_SCRIPT_TEXT = 'Écris le script ou fais-le écrire par l’IA.'
 /** Génération éteinte pendant que l'IA écrit le script : la vidéo suivra le nouveau script, pas l'ancien. */
 export const SCRIPT_BUSY_TEXT = 'Script en cours d’écriture\u00a0: attends qu’il soit prêt pour générer.'
@@ -83,24 +86,32 @@ export const caurisWord = (n) => `${cauris(n)} cauri${n >= 2 ? 's' : ''}`
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 const list = (xs, last = 'ou') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs.at(-1)}`)
 
-/** L'unité générée d'un `kind` (voir lib/projectKit.js `unitWords`) : la vidéo d'une série faceless, l'épisode sinon. */
-export const unitOf = (kind) => (kind === 'faceless' ? { noun: 'vidéo', feminine: true } : { noun: 'épisode', feminine: false })
+/** L'unité générée d'un `kind` (voir lib/projectKit.js `unitWords`) : la vidéo d'une série faceless, le conte d'un recueil, l'épisode sinon. */
+export const unitOf = (kind) => (kind === 'faceless' ? { noun: 'vidéo', feminine: true }
+  : kind === 'conte' ? { noun: 'conte', feminine: false } : { noun: 'épisode', feminine: false })
 
 /**
- * Mots des textes du parcours selon le `kind`, accordés : « l’épisode » / « la vidéo » (`the`), « Cet épisode » / « Cette vidéo »
- * (`This`), « prêt » / « prête », « il » / « elle »… `where` : où s'écrit la suite (l’onglet Émission, la Bible, l’onglet Chaîne) ;
+ * Mots des textes du parcours selon le `kind`, accordés : « l’épisode » / « la vidéo » / « le conte » (`the`), « Cet épisode » /
+ * « Cette vidéo » / « Ce conte » (`This`), « de la vidéo » / « du conte » (`of`), « prêt » / « prête », « il » / « elle »… `where` : où s'écrit la suite (l’onglet Émission,
+ * la Bible, l’onglet Chaîne, l’onglet Recueil) ;
  * `suite` : ce qui s'y écrit (le podcast écrit toute la saison d'un coup, pas une suite) ; `step` : l'étape de la génération (note de
  * l'action du montage).
  */
 export function episodeWords(kind) {
   if (kind === 'faceless') {
     return {
-      the: 'la vidéo', The: 'La vidéo', this: 'cette vidéo', This: 'Cette vidéo', a: 'une vidéo', all: 'toute la vidéo', noun: 'vidéo', Cap: 'Vidéo',
+      the: 'la vidéo', of: 'de la vidéo', The: 'La vidéo', this: 'cette vidéo', This: 'Cette vidéo', a: 'une vidéo', all: 'toute la vidéo', noun: 'vidéo', Cap: 'Vidéo',
       e: 'e', ready: 'prête', written: 'écrite', he: 'elle', suite: 'les vidéos', where: 'l’onglet Chaîne', step: 'Étape Vidéos',
     }
   }
+  if (kind === 'conte') {
+    return {
+      the: 'le conte', of: 'du conte', The: 'Le conte', this: 'ce conte', This: 'Ce conte', a: 'un conte', all: 'tout le conte', noun: 'conte', Cap: 'Conte',
+      e: '', ready: 'prêt', written: 'écrit', he: 'il', suite: 'les contes', where: 'l’onglet Recueil', step: 'Étape Contes',
+    }
+  }
   return {
-    the: 'l’épisode', The: 'L’épisode', this: 'cet épisode', This: 'Cet épisode', a: 'un épisode', all: 'tout l’épisode', noun: 'épisode', Cap: 'Épisode',
+    the: 'l’épisode', of: 'de l’épisode', The: 'L’épisode', this: 'cet épisode', This: 'Cet épisode', a: 'un épisode', all: 'tout l’épisode', noun: 'épisode', Cap: 'Épisode',
     e: '', ready: 'prêt', written: 'écrit', he: 'il', suite: kind === 'podcast' ? 'la saison' : 'la suite de la saison', where: kind === 'podcast' ? 'l’onglet Émission' : 'la Bible',
     step: 'Étape Épisodes',
   }
@@ -115,8 +126,9 @@ export function episodeWords(kind) {
 export function episodeModels(view, kind) {
   if (Array.isArray(view?.models) && view.models.length) return view.models
   const clips = EPISODE_MODELS.map((m) => ({ ...episodeModelView(m), engine: 'clips', available: true, defaultResolution: defaultResolution(kind, m) }))
-  // Vidéo faceless : « Images + voix off » en premier (le choix par défaut), puis les clips vidéo animés, plus chers.
-  return kind === 'faceless' ? [{ ...stillsModelView(), available: true }, ...clips] : clips
+  // Vidéo faceless et conte : « Images + voix off » en premier (le choix par défaut, avec la voix par défaut du `kind`), puis les clips
+  // vidéo animés, plus chers.
+  return isNarrated(kind) ? [{ ...stillsModelView(kind), available: true }, ...clips] : clips
 }
 
 /**
@@ -226,23 +238,25 @@ export const stillsRows = (voice = null) => [
 /**
  * Durées d'un épisode proposées à l'étape Épisodes (les mêmes que dans la Bible ou l'Émission) : { id (valeur du format), seconds,
  * label, aria, allowed } ; `allowed` faux : le serveur ne génère pas encore cette durée (podcast de 10 min et plus, vidéo faceless de
- * 10 min en clips animés). `engine` : le moteur choisi pour la vidéo faceless (« Images + voix off » va jusqu'à 10 min).
+ * 10 min en clips animés). `engine` : le moteur choisi pour la vidéo faceless ou le conte (« Images + voix off » va jusqu'à 10 min
+ * pour la faceless ; un conte fait 3 ou 5 min avec les deux moteurs).
  */
+const NARRATED_MINUTES = { faceless: FACELESS_FORMAT.minutes, conte: CONTE_FORMAT.minutes }
 export function durationChoices(kind, engine = 'clips') {
   if (kind === 'drama') return DRAMA_FORMAT.seconds.map((s) => ({ id: s, seconds: s, label: `${s}\u00a0s`, aria: `${s} secondes`, allowed: allowedSeconds('drama', s) }))
-  const k = kind === 'faceless' ? 'faceless' : 'podcast'
-  const minutes = k === 'faceless' ? FACELESS_FORMAT.minutes : PODCAST_FORMAT.minutes
-  const eng = k === 'faceless' ? engine : 'clips'
+  const k = isNarrated(kind) ? kind : 'podcast'
+  const minutes = NARRATED_MINUTES[k] ?? PODCAST_FORMAT.minutes
+  const eng = isNarrated(k) ? engine : 'clips'
   return minutes.map((m) => ({ id: m, seconds: m * 60, label: `${m}\u00a0min`, aria: `${m} minutes`, allowed: allowedSeconds(k, m * 60, eng) }))
 }
 
-/** Les durées générées, en toutes lettres : « 3 ou 5 min », « 3, 5 ou 8 min » (faceless), « 30, 45, 60 ou 90 s ». */
+/** Les durées générées, en toutes lettres : « 3 ou 5 min » (podcast, conte), « 3, 5 ou 8 min » (faceless), « 30, 45, 60 ou 90 s ». */
 export function allowedText(kind, allowed = EPISODE_SECONDS[kind] ?? []) {
-  if (kind === 'podcast' || kind === 'faceless') return `${list(allowed.map((s) => String(Math.round(s / 60))))}\u00a0min`
+  if (kind === 'podcast' || isNarrated(kind)) return `${list(allowed.map((s) => String(Math.round(s / 60))))}\u00a0min`
   return `${list(allowed.map(String))}\u00a0s`
 }
-/** Les durées générées pour ce `kind` et ce moteur : « 3, 5, 8 ou 10 min » pour « Images + voix off ». */
-export const allowedFor = (kind, engine = 'clips') => (kind === 'faceless' && engine === STILLS ? STILLS_SECONDS : EPISODE_SECONDS[kind] ?? [])
+/** Les durées générées pour ce `kind` et ce moteur : « 3, 5, 8 ou 10 min » pour « Images + voix off » d'une faceless, « 3 ou 5 min » d'un conte. */
+export const allowedFor = (kind, engine = 'clips') => (isNarrated(kind) && engine === STILLS ? stillsSecondsFor(kind) : EPISODE_SECONDS[kind] ?? [])
 
 /**
  * Taille réelle de la vidéo pour une résolution et un cadre : « 720 × 1280 » (720p en 9:16), « 854 × 480 » (480p en 16:9) ; rien pour
@@ -456,7 +470,7 @@ export function episodeCta({ n, kind = 'drama', limits = null, available = true,
   const gen = `Générer ${w.the} ${n}`
   if (!available) return { action: 'none', label: gen, price: null, note: SOON, disabled: true, why: noApiText(kind) }
   if (isRunning(episode)) {
-    return { action: 'none', label: episode.status === 'assembling' ? assemblingLabel(episode) : `Génération de ${w.the} ${n}…`, price: null, note: progressShort(episode), busy: true }
+    return { action: 'none', label: episode.status === 'assembling' ? assemblingLabel(episode) : `Génération ${w.of} ${n}…`, price: null, note: progressShort(episode), busy: true }
   }
   if (!quote || !choice?.model) return { action: 'none', label: gen, price: null, disabled: true, why: 'Calcul du prix…' }
   const run = episode?.run
@@ -500,15 +514,16 @@ export function montageCta({ n, available = true, episode = null, kind = 'drama'
   const w = episodeWords(kind)
   if (!available) return { action: 'none', label: `Monter ${w.the} ${n}`, price: null, note: SOON, disabled: true, why: noApiText(kind) }
   if (isReady(episode)) return { action: 'download', label: `Télécharger ${w.the} ${n}`, price: null, note: 'Assemblé' }
-  if (isRunning(episode)) return { action: 'none', label: episode.status === 'assembling' ? assemblingLabel(episode) : `Génération de ${w.the} ${n}…`, price: null, note: progressShort(episode), busy: true }
+  if (isRunning(episode)) return { action: 'none', label: episode.status === 'assembling' ? assemblingLabel(episode) : `Génération ${w.of} ${n}…`, price: null, note: progressShort(episode), busy: true }
   return { action: 'units', label: `Générer ${w.the} ${n} d’abord`, price: null, note: w.step }
 }
 
 /** Épisode du sélecteur pas encore écrit (au-delà de la saison) : ni script ni génération. */
 export const NOT_WRITTEN_TEXT = 'Épisode pas encore écrit\u00a0: écris la suite de la saison, puis son script.'
-// Ce qu'il faut faire pour écrire un épisode manquant. Série faceless et podcast : l'écriture refait toute la série (la saison), pas
-// une « suite » seule, donc « réécris les vidéos » (« la saison ») dès qu'une partie est écrite (`written` : épisodes déjà écrits).
-const WHOLE = { faceless: ' (toute la série est réécrite)', podcast: ' (toute la saison est réécrite)' }
+// Ce qu'il faut faire pour écrire un épisode manquant. Série faceless, conte et podcast : l'écriture refait toute la série (le recueil,
+// la saison), pas une « suite » seule, donc « réécris les vidéos » (« les contes », « la saison ») dès qu'une partie est écrite
+// (`written` : épisodes déjà écrits).
+const WHOLE = { faceless: ' (toute la série est réécrite)', conte: ' (tout le recueil est réécrit)', podcast: ' (toute la saison est réécrite)' }
 const todoAction = (kind, w, written) => (Object.hasOwn(WHOLE, kind) && written > 0 ? `réécris ${w.suite}` : `écris ${w.suite}`)
 const todoNote = (kind, written) => (Object.hasOwn(WHOLE, kind) && written > 0 ? WHOLE[kind] : '')
 
@@ -524,7 +539,7 @@ export const notWrittenText = (kind, written = 0) => {
 
 /**
  * À l'étape Épisodes (Vidéos), un épisode pas encore écrit : où l'écrire (`summary` : l'idée, s'il y en a une ; `written` : épisodes
- * déjà écrits, pour la série faceless et le podcast qui se réécrivent en entier). Podcast, en phrases comme la maquette :
+ * déjà écrits, pour la série faceless, le conte et le podcast qui se réécrivent en entier). Podcast, en phrases comme la maquette :
  * « Épisode pas encore écrit. Écris la saison dans l’onglet Émission, puis son script ici. » (le script s'écrit ici, pas avec la saison).
  */
 export function episodeTodoText(kind, summary = '', written = 0) {
@@ -615,7 +630,7 @@ export const rechargeLabel = (short) => `Recharger · dès ${fcfa(short.pack.fcf
 export function launchedText({ mode, cost, n, kind = 'drama', engine = 'clips' }) {
   const paid = Number.isFinite(cost) && cost > 0 ? ` ${cap(caurisWord(cost))} débités${mode === 'resume' ? ' (seulement ce qui manquait)' : ''}.` : ''
   const wait = engine === STILLS ? 'Compte quelques minutes' : 'Compte plusieurs minutes par clip'
-  return `${mode === 'resume' ? 'Relance' : 'Génération'} de ${episodeWords(kind).the} ${n} lancée.${paid} ${wait}\u00a0; la vidéo arrivera ici et dans Mes générations.`
+  return `${mode === 'resume' ? 'Relance' : 'Génération'} ${episodeWords(kind).of} ${n} lancée.${paid} ${wait}\u00a0; la vidéo arrivera ici et dans Mes générations.`
 }
 
 /** Annonce de la fin d'une génération suivie (prête, ou en échec). */
@@ -710,11 +725,13 @@ export function scriptErrorText(err, { kind = 'drama' } = {}) {
     case 'episode_not_found': return `${w.This} n’est pas encore enregistré${w.e}. Attends un instant, puis réessaie.`
     case 'episode_empty': return kind === 'faceless'
       ? 'Cette vidéo n’a ni titre ni résumé. Réécris les vidéos dans l’onglet Chaîne, puis réessaie.'
-      : `Donne d’abord un titre ou un résumé à ${w.this} (« Modifier le titre et le résumé »).`
+      : kind === 'conte' ? 'Ce conte n’a ni titre ni résumé. Réécris les contes dans l’onglet Recueil, puis réessaie.'
+        : `Donne d’abord un titre ou un résumé à ${w.this} (« Modifier le titre et le résumé »).`
     case 'duration_not_allowed': return quoteErrorText('duration_not_allowed', { kind })
     case 'moderation': return kind === 'faceless'
       ? 'L’IA ne peut pas écrire ce script. Reformule le titre, le résumé, le concept, le déroulé ou la voix off, puis réessaie.'
-      : `L’IA ne peut pas écrire ce script. Reformule le titre, le résumé ou ${kind === 'podcast' ? 'le concept de l’émission' : 'la Bible'}, puis réessaie.`
+      : kind === 'conte' ? 'L’IA ne peut pas écrire ce script. Reformule le titre, le résumé, le concept, le déroulé ou le conteur, puis réessaie.'
+        : `L’IA ne peut pas écrire ce script. Reformule le titre, le résumé ou ${kind === 'podcast' ? 'le concept de l’émission' : 'la Bible'}, puis réessaie.`
     case 'refused': return b.reason ? `L’IA refuse d’écrire ce script\u00a0: ${b.reason}` : `L’IA refuse d’écrire ce script. Reformule ${w.the}, puis réessaie.`
     case 'daily_limit': return Number.isFinite(b.max)
       ? `Limite du jour atteinte\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA. Reviens demain, ou écris-le toi-même.`
