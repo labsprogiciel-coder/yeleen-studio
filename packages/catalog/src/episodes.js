@@ -9,6 +9,9 @@
  */
 import { VIDEO_MODELS, videoCost } from './models.js'
 import { findTool, toolCost } from './tools.js'
+import { STILLS_ENGINE, STILLS_SECONDS } from './stills.js'
+
+export { STILLS_SECONDS }
 
 export const MERGE_TOOL = 'video-project-editor'
 const merger = findTool(MERGE_TOOL)
@@ -21,15 +24,27 @@ export const EPISODE_DEFAULT_MODEL = 'happy-wan'
  * Durées d'épisode autorisées par le serveur, en secondes, par `kind` : celles de la Bible de la série (DRAMA_FORMAT.seconds) ;
  * pour le podcast, 3 et 5 min (au-delà, le script dépasse EPISODE_LIMITS.script et le devis le plafond) ; pour la vidéo faceless,
  * 3, 5 et 8 min (narration plus lente : 10 min dépasserait EPISODE_LIMITS.script). Une autre durée : 400.
+ * Ce sont les durées du moteur `clips` (clips vidéo animés) ; le moteur `stills` (images + voix off, faceless seulement) a les
+ * siennes, STILLS_SECONDS (jusqu'à 10 min) : voir allowedSeconds.
  */
 export const EPISODE_SECONDS = { drama: [30, 45, 60, 90], podcast: [180, 300], faceless: [180, 300, 480] }
 
 /**
  * Bornes par défaut (l'API les lit dans son environnement : MAX_EPISODE_COST, MAX_EPISODE_PARTS) : `cost`, devis maximal d'un
  * épisode en cauris (le podcast de 5 min en 720p passe, celui de 10 min non ; la vidéo faceless de 8 min en 480p passe, en 720p non) ;
- * `parts`, clips d'épisode actifs à la fois par compte (et clips d'un même épisode) ; `script`, caractères d'un script d'épisode.
+ * `parts`, clips d'épisode actifs à la fois par compte (et clips d'un même épisode) ; `script`, caractères d'un script d'épisode
+ * (podcast et série ; voir scriptMax) ; `stills` (MAX_EPISODE_SLOTS), générations d'épisode actives à la fois par compte pour une
+ * vidéo « Images + voix off » (10 min : 60 images et 10 voix, 70 générations).
  */
-export const EPISODE_LIMITS = { cost: 2000, parts: 30, script: 6000 }
+export const EPISODE_LIMITS = { cost: 2000, parts: 30, script: 6000, stills: 80 }
+
+/**
+ * Caractères d'un script d'épisode, par `kind`, quand ils diffèrent de EPISODE_LIMITS.script : 15 000 pour la vidéo faceless (un
+ * script « Images + voix off » de 10 min fait environ 12 000 caractères, lignes d'images et marqueurs compris).
+ */
+export const SCRIPT_MAX_BY_KIND = { faceless: 15000 }
+/** Longueur maximale du script d'un épisode de ce `kind`. */
+export const scriptMax = (kind) => (Object.hasOwn(SCRIPT_MAX_BY_KIND, kind) ? SCRIPT_MAX_BY_KIND[kind] : EPISODE_LIMITS.script)
 
 /**
  * Longueur maximale du texte envoyé pour un clip quand le modèle n'annonce pas la sienne (`caps.promptMax`, Happy Wan : 25 000) :
@@ -85,8 +100,14 @@ export function episodeSeconds(kind, data) {
   return null
 }
 
-/** Durée autorisée pour ce `kind` (voir EPISODE_SECONDS). */
-export const allowedSeconds = (kind, secs) => Object.hasOwn(EPISODE_SECONDS, kind) && EPISODE_SECONDS[kind].includes(secs)
+/**
+ * Durée autorisée pour ce `kind` et ce moteur : `'clips'` (par défaut, ou toute autre valeur) suit EPISODE_SECONDS ; `'stills'`
+ * (images + voix off), réservé à la vidéo faceless, suit STILLS_SECONDS (10 min comprises).
+ */
+export function allowedSeconds(kind, secs, engine = 'clips') {
+  if (engine === STILLS_ENGINE.id) return kind === 'faceless' && STILLS_SECONDS.includes(secs)
+  return Object.hasOwn(EPISODE_SECONDS, kind) && EPISODE_SECONDS[kind].includes(secs)
+}
 
 /**
  * Découpe `total` secondes en clips entiers, aussi égaux que possible, chacun dans [min, max] : le moins de clips possible

@@ -42,7 +42,7 @@ export function requestOf(req, texts) {
  */
 const measured = (ctx, url) => ctx.read(`/media/get?url=${encodeURIComponent(url)}`)
 /** Durée d'un fichier fixe d'un modèle (clé R2), lue dans son en-tête ; null s'il manque ou si son format n'est pas mesuré. */
-async function fixedSecs(bucket, key) {
+export async function fixedSecs(bucket, key) {
   try {
     const obj = await bucket?.get(key)
     return obj ? mediaInfo(await new Response(obj.body).arrayBuffer(), obj.httpMetadata?.contentType ?? '')?.secs ?? null : null
@@ -51,6 +51,67 @@ async function fixedSecs(bucket, key) {
     return null
   }
 }
+/** Marge (ms) ajoutée à une durée mesurée : mediaInfo arrondit au dixième de seconde, et l'assemblage ne doit jamais couper une voix. */
+export const MEASURE_PAD_MS = 100
+const CBR_KBPS = 128 // voix ElevenLabs : mp3_44100_128 par défaut (inputs.js), débit constant
+const MP3 = /^audio\/(mpeg|mp3)$/
+const METADATA = 'fal-ai/ffmpeg-api/metadata' // réponse { media: { duration (s), … } } : PROVISOIRE, à confirmer par un appel réel
+const METADATA_TIMEOUT = 20_000
+const toMs = (secs) => (Number.isFinite(secs) && secs > 0 ? Math.ceil(secs * 1000) + MEASURE_PAD_MS : null)
+
+/**
+ * Durée d'une voix produite (une sortie de génération : { url, key?, contentType? }), en millisecondes entières, pour placer les
+ * images d'un épisode « Images + voix off ». Essais dans l'ordre :
+ * 1. l'en-tête du fichier copié dans R2 (`key`), lu par mediaInfo ;
+ * 2. sans copie dans R2 (`stored: false`, pas de `key`), l'en-tête du fichier lu à son adresse (fal) ;
+ * 3. sa taille (dans R2, ou celle du fichier lu) au débit constant de la voix (mp3 seulement) ;
+ * 4. les métadonnées de fal (ffmpeg-api/metadata, à partir de son adresse, publique).
+ * La durée est arrondie à la milliseconde au-dessus, plus MEASURE_PAD_MS. Rend { ms }, ou { ms: null, bad: 1 } si tout échoue :
+ * à garder tel quel (la voix compte alors comme manquante, la reprise la refait). Ne lève jamais.
+ */
+export async function measureAudio(env, output, { fetch: f = fetch } = {}) {
+  const url = typeof output?.url === 'string' && /^https:\/\//.test(output.url) ? output.url : null
+  const key = typeof output?.key === 'string' && output.key ? output.key : null
+  const typeOf = (t) => (output?.contentType ?? t ?? 'audio/mpeg').split(';')[0].trim().toLowerCase()
+  let size = null
+  if (key && env.FILES) {
+    try {
+      const obj = await env.FILES.get(key)
+      if (obj) {
+        const buf = await new Response(obj.body).arrayBuffer()
+        size = buf.byteLength
+        const ms = toMs(mediaInfo(buf, typeOf(obj.httpMetadata?.contentType))?.secs)
+        if (ms) return { ms }
+      }
+    } catch (e) { console.error('mesure de la voix (R2)', e.message) }
+  }
+  if (!key && url) {
+    try {
+      const res = await f(url)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const buf = await res.arrayBuffer()
+      size = buf.byteLength
+      const ms = toMs(mediaInfo(buf, typeOf(res.headers.get('content-type')))?.secs)
+      if (ms) return { ms }
+    } catch (e) { console.error('mesure de la voix (adresse)', e.message) }
+  }
+  if (MP3.test(typeOf())) {
+    if (size == null && key && env.FILES) {
+      try { size = (await env.FILES.head(key))?.size ?? null } catch (e) { console.error('mesure de la voix (taille)', e.message) }
+    }
+    const ms = toMs(size > 0 ? (size * 8) / (CBR_KBPS * 1000) : null)
+    if (ms) return { ms }
+  }
+  if (url && env.FAL_KEY) {
+    try {
+      const r = await falClient({ key: env.FAL_KEY, fetch: f }).run(METADATA, { media_url: url, extract_frames: false }, { timeout: METADATA_TIMEOUT })
+      const ms = toMs(Number(r?.media?.duration ?? r?.duration))
+      if (ms) return { ms }
+    } catch (e) { console.error('mesure de la voix (fal)', e.message) }
+  }
+  return { ms: null, bad: 1 }
+}
+
 async function mediaIssue(ctx, tool, inputs) {
   if (!tool.maxSecs && !tool.maxP) return null
   for (const f of tool.inputs.filter((x) => x.type === 'video' || x.type === 'audio')) {

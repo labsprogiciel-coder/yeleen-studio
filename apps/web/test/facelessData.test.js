@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { FACELESS } from '../src/components/project/examples.js'
+import { VOICES } from '@studio/catalog/voices'
 import {
-  FACELESS_FORMAT, FACELESS_FORMAT_DEFAULT, FACELESS_LIMITS, FACELESS_MUSIC, FACELESS_OUTLINE, FACELESS_STYLES, FACELESS_SUBTITLES, MAX_DATA_BYTES,
-  RATIO_LABELS, dataBytes, facelessChapters, facelessEpisodes, facelessExports, facelessFinishes, facelessMusic, facelessStyle, facelessTodoText,
-  minutesLabel, narratorTile, normalizeFaceless, normalizeTitle, seriesName,
+  FACELESS_FORMAT, FACELESS_FORMAT_DEFAULT, FACELESS_LIMITS, FACELESS_MUSIC, FACELESS_OUTLINE, FACELESS_STYLES, FACELESS_SUBTITLES, FACELESS_VOICES,
+  FACELESS_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, dataBytes, facelessChapters, facelessEpisodes, facelessExports, facelessFinishes, facelessMusic,
+  facelessStyle, facelessTodoText, minutesLabel, narratorTile, narratorVoice, normalizeFaceless, normalizeTitle, seriesName, voiceLine,
 } from '../src/lib/facelessData.js'
 import { PRODUCTION_KINDS, normalizeProductionData } from '../src/lib/productions.js'
 
@@ -17,7 +18,7 @@ const OUTLINE = [
   { id: 'lecon', title: 'La leçon et la suite', duration: '1 min' },
 ]
 const EMPTY = {
-  concept: '', format: { episodes: 20, minutes: 8, ratio: '16:9' }, outline: OUTLINE, narrator: { name: '', voice: '' }, style: 'peinture', music: 'kora',
+  concept: '', format: { episodes: 20, minutes: 8, ratio: '16:9' }, outline: OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'peinture', music: 'kora',
   subtitles: 'outline', options: {}, exports: {}, season: [],
 }
 
@@ -65,7 +66,7 @@ test('bornes : concept 600, déroulé 8 (60, 12), narrateur (40, 60, une ligne),
   assert.deepEqual(d.outline[0], { id: 't', title: 'é'.repeat(60), duration: 'x'.repeat(12) })
   assert.equal(d.outline[1].id, 'o2')
   assert.equal(new Set(d.outline.map((o) => o.id)).size, 8)
-  assert.deepEqual(Object.keys(d.narrator), ['name', 'voice'])
+  assert.deepEqual(Object.keys(d.narrator), ['name', 'voice', 'voiceId'])
   assert.equal([...d.narrator.name].length, 40)
   assert.ok(!d.narrator.name.includes('\n'))
   assert.equal([...d.narrator.voice].length, 60)
@@ -79,7 +80,7 @@ test('bornes : concept 600, déroulé 8 (60, 12), narrateur (40, 60, une ligne),
   assert.equal(new Set(d.season.map((e) => e.id)).size, 20)
   // Déroulé vide gardé vide ; narrateur pas un objet → vide ; saison pas une liste → [].
   const e = normalizeFaceless({ outline: [], narrator: 'Ibrahim', season: 'x' })
-  assert.deepEqual([e.outline, e.narrator, e.season], [[], { name: '', voice: '' }, []])
+  assert.deepEqual([e.outline, e.narrator, e.season], [[], { name: '', voice: '', voiceId: '' }, []])
   assert.deepEqual(FACELESS_LIMITS, {
     title: 80, concept: 600, outline: 8, segmentTitle: 60, segmentDuration: 12, narratorName: 40, narratorVoice: 60, options: 20, exports: 10,
     season: 20, episodeTitle: 70, episodeSummary: 220,
@@ -92,13 +93,29 @@ test('taille : une série pleine (accents, puis emoji), 20 vidéos comprises, re
     const full = normalizeFaceless({
       concept: c.repeat(600),
       outline: Array.from({ length: 8 }, (_, i) => ({ id: `o${i}`.padEnd(24, 'x'), title: c.repeat(60), duration: c.repeat(12) })),
-      narrator: { name: c.repeat(40), voice: c.repeat(60) },
+      narrator: { name: c.repeat(40), voice: c.repeat(60), voiceId: 'Charlie' },
       options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${i}`.padEnd(40, 'o'), true])),
       exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${i}`.padEnd(40, 'x'), true])),
       season: Array.from({ length: 20 }, (_, i) => ({ id: `ep${i + 1}`, title: c.repeat(70), summary: c.repeat(220) })),
     })
     assert.ok(dataBytes(full) < MAX_DATA_BYTES, `${c} : ${dataBytes(full)}`)
   }
+})
+
+test('voix ElevenLabs du narrateur : une voix du catalogue, sinon vide (Brian, la voix par défaut)', () => {
+  assert.deepEqual(FACELESS_VOICES, VOICES.map((v) => v.id))
+  assert.equal(FACELESS_VOICES.length, 8)
+  assert.equal(FACELESS_VOICE_DEFAULT, 'Brian')
+  for (const id of FACELESS_VOICES) assert.equal(normalizeFaceless({ narrator: { voiceId: id } }).narrator.voiceId, id)
+  // Voix inconnue, casse différente, autre type : vide (la voix par défaut au lancement) ; les autres champs du narrateur, inchangés.
+  for (const v of ['brian', 'Bob', ' Brian', 3, null, ['Brian'], { id: 'Brian' }]) assert.equal(normalizeFaceless({ narrator: { voiceId: v } }).narrator.voiceId, '', String(v))
+  assert.deepEqual(normalizeFaceless({ narrator: { name: 'Awa', voice: 'douce', voiceId: 'Sarah' } }).narrator, { name: 'Awa', voice: 'douce', voiceId: 'Sarah' })
+  // Une production enregistrée avant le choix de la voix (sans `voiceId`) : vide, donc Brian.
+  assert.equal(normalizeFaceless({ narrator: { name: 'Ibrahim', voice: 'grave' } }).narrator.voiceId, '')
+  assert.equal(narratorVoice('').id, 'Brian')
+  assert.equal(narratorVoice('inconnue').id, 'Brian')
+  assert.equal(narratorVoice('Aria').trait, 'Expressive, vive')
+  assert.equal(voiceLine(narratorVoice('Laura')), 'Laura · pétillante, jeune')
 })
 
 /* Affichage ----------------------------------------------------------------------------------------------------------------- */
@@ -142,9 +159,12 @@ test('vidéos : une vidéo écrite garde l’identifiant enregistré (celui de l
 test('chapitres du déroulé par défaut : 0:00, 0:30, 2:00, 7:00 ; narrateur, style, musique, nom de la série', () => {
   assert.deepEqual(facelessChapters(FACELESS_OUTLINE).map((c) => c.t), [0, 30, 120, 420])
   assert.deepEqual(facelessChapters(FACELESS_OUTLINE).map((c) => c.label), OUTLINE.map((o) => o.title))
-  assert.deepEqual(narratorTile({ name: ' Ibrahim ', voice: 'grave de conteur' }), { id: 'narrator', name: 'Narrateur', role: 'Ibrahim', voice: 'grave de conteur', whose: 'd’Ibrahim' })
-  assert.deepEqual(narratorTile({ name: '', voice: ' ' }), { id: 'narrator', name: 'Narrateur', role: undefined, voice: 'à décrire', whose: 'du narrateur' })
-  assert.deepEqual(narratorTile(undefined), { id: 'narrator', name: 'Narrateur', role: undefined, voice: 'à décrire', whose: 'du narrateur' })
+  // « Images + voix off » (par défaut) : la voix ElevenLabs choisie, Brian sans choix ; clips animés : la voix décrite.
+  assert.deepEqual(narratorTile({ name: ' Ibrahim ', voice: 'grave de conteur', voiceId: 'George' }), { id: 'narrator', name: 'Narrateur', role: 'Ibrahim', whose: 'd’Ibrahim', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
+  assert.deepEqual(narratorTile({ name: '', voice: ' ', voiceId: '' }), { id: 'narrator', name: 'Narrateur', role: undefined, whose: 'du narrateur', voice: 'Brian · grave, profond', voiceId: 'Brian' })
+  assert.deepEqual(narratorTile(undefined), { id: 'narrator', name: 'Narrateur', role: undefined, whose: 'du narrateur', voice: 'Brian · grave, profond', voiceId: 'Brian' })
+  assert.deepEqual(narratorTile({ name: ' Ibrahim ', voice: 'grave de conteur', voiceId: 'George' }, { engine: 'clips' }), { id: 'narrator', name: 'Narrateur', role: 'Ibrahim', whose: 'd’Ibrahim', voice: 'grave de conteur' })
+  assert.deepEqual(narratorTile({ name: '', voice: ' ' }, { engine: 'clips' }), { id: 'narrator', name: 'Narrateur', role: undefined, whose: 'du narrateur', voice: 'à décrire' })
   assert.equal(narratorTile({ name: 'Moussa' }).whose, 'de Moussa') // libellés « Écouter la voix de Moussa »
   assert.equal(facelessStyle('gravure').name, 'Gravure ancienne')
   assert.equal(facelessStyle('x').id, 'peinture')
@@ -191,6 +211,7 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
     { outline: [{ id: 'é t', title: 1, duration: null }, { id: 'é t' }, 'x', ...Array.from({ length: 12 }, () => ({ id: 'x', title: '😀'.repeat(70), duration: '😀'.repeat(20) }))] },
     { outline: [], narrator: { name: 'Ibra\nhim', voice: 'é'.repeat(80), x: 1 } },
     { narrator: 'Ibrahim' }, { narrator: [] }, { narrator: { name: 3, voice: null } },
+    { narrator: { voiceId: 'George' } }, { narrator: { name: 'Awa', voiceId: 'brian' } }, { narrator: { voiceId: 7 } }, { narrator: { voiceId: ['Brian'] } },
     { options: { a: true, b: 'oui', ['c'.repeat(41)]: true }, exports: { youtube: false, thumb: true }, extra: { x: 1 } },
     { concept: '😀'.repeat(700) },
     { season: [{ id: 'ep1', title: 'a\nb', summary: 'é'.repeat(300), x: 1 }, null, { id: 'ep1', title: 3 }, ...Array.from({ length: 30 }, () => ({ title: '😀'.repeat(90), summary: 's' }))] },
@@ -206,6 +227,7 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   assert.deepEqual(server.FACELESS_SUBTITLES, FACELESS_SUBTITLES)
   assert.deepEqual(server.FACELESS_OUTLINE, FACELESS_OUTLINE)
   assert.deepEqual(server.FACELESS_NARRATOR, { name: FACELESS_LIMITS.narratorName, voice: FACELESS_LIMITS.narratorVoice })
+  assert.deepEqual(server.FACELESS_VOICES, FACELESS_VOICES)
   assert.deepEqual(server.FACELESS_SEASON_LIMITS, { episodes: FACELESS_LIMITS.season, title: FACELESS_LIMITS.episodeTitle, summary: FACELESS_LIMITS.episodeSummary })
   assert.equal(server.MAX_DATA_BYTES, MAX_DATA_BYTES)
   assert.deepEqual(server.KINDS, PRODUCTION_KINDS)

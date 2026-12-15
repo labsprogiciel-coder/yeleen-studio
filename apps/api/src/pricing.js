@@ -5,6 +5,14 @@ import { sentVideoText } from '@studio/catalog/text'
 import { findTool, isFileField, toolCheck, toolCost, toolEndpoint, toolInputIssue } from '@studio/catalog/tools'
 
 const LANGS = ['auto', 'fr', 'en', 'es', 'pt', 'de', 'ar']
+const IMAGE_FORMATS = ['png', 'jpeg', 'webp'] // `outputFormat` d'une image (output_format chez fal)
+const SEED_MAX = 0x7fffffff // graine d'une image : entier sur 31 bits
+
+/** Fichiers d'un outil interne : tous fournis par le serveur (`ok` : ses adresses), et au moins un. */
+function serverFiles(t, inputs, ok) {
+  const files = t.inputs.filter(isFileField).flatMap((f) => [inputs[f.key]].flat())
+  return files.length > 0 && files.every((v) => typeof v === 'string' && ok.includes(v))
+}
 
 /**
  * Le prix d'une génération, calculé ici à partir du catalogue : le prix envoyé par l'application n'est qu'un aperçu.
@@ -27,7 +35,10 @@ export function priceJob(req, { secs, trusted } = {}) {
     const t = findTool(req.modelId)
     if (!t) return { ok: false, error: 'unknown_model' }
     const inputs = req.inputs ?? {}
-    const issue = toolInputIssue(t, inputs, isFile)
+    // Outil interne (`serverOnly`, ex. l'assemblage faceless) : chacun de ses fichiers doit venir du serveur (`trusted`), une adresse
+    // fal n'y suffit pas. Un client (POST /jobs) ne peut donc jamais le lancer : il est refusé comme un outil inconnu.
+    if (t.serverOnly && !serverFiles(t, inputs, ok)) return { ok: false, error: 'unknown_model' }
+    const issue = toolInputIssue(t, inputs, t.serverOnly ? (v) => typeof v === 'string' && ok.includes(v) : isFile)
     if (issue) {
       const f = t.inputs.find((x) => issue.endsWith(`_${x.key}`))
       return { ok: false, error: isFileField(f) ? 'invalid_file_url' : f.type === 'text' ? 'invalid_text' : 'invalid_option' }
@@ -50,6 +61,9 @@ export function priceJob(req, { secs, trusted } = {}) {
     const res = req.resolution ?? model.caps.resolutions[0]
     if (!model.caps.resolutions.includes(res)) return { ok: false, error: 'unsupported_resolution' }
     if (req.ratio && !model.caps.ratios.includes(req.ratio)) return { ok: false, error: 'unsupported_ratio' }
+    // Graine et format du fichier (moteur « Images + voix off ») : envoyés tels quels au fournisseur, donc vérifiés ici.
+    if (req.seed != null && !(Number.isInteger(req.seed) && req.seed >= 0 && req.seed <= SEED_MAX)) return { ok: false, error: 'invalid_option' }
+    if (req.outputFormat != null && !IMAGE_FORMATS.includes(req.outputFormat)) return { ok: false, error: 'invalid_option' }
     const count = Math.min(Math.max(1, req.count ?? 1), model.caps.maxImages)
     return { ok: true, model, count, cost: imageCost(model, res, count) }
   }

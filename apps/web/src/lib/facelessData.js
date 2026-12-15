@@ -8,11 +8,12 @@
  * frappe sans déplacer le curseur.
  *
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
- *   narrator: { name ≤ 40, voice ≤ 60 }, style, music, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen }
+ *   narrator: { name ≤ 40, voice ≤ 60, voiceId (FACELESS_VOICES ou '' : Brian, la voix par défaut) }, style, music, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen }
  *   (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus ; vide : série pas encore écrite) } ;
  *   le nom de la série est le `title` de la production (80 au plus). Mêmes noms de champs que le podcast : l'unité s'appelle « vidéo »
  *   à l'écran, mais `format.episodes` et `season` dans les données.
  */
+import { FACELESS_VOICE_DEFAULT, VOICES } from '@studio/catalog/voices'
 import { FACELESS } from '../components/project/examples.js'
 import { seasonEpisodes } from './projectKit.js'
 import { podcastChapters } from './podcastData.js'
@@ -36,6 +37,12 @@ export const FACELESS_SUBTITLES = FACELESS.subtitles.options.map((o) => o.id)
 // Déroulé par défaut : les libellés de la série d'exemple, sous des identifiants fixes (les mêmes que l'API).
 const OUTLINE_IDS = ['accroche', 'contexte', 'recit', 'lecon']
 export const FACELESS_OUTLINE = FACELESS.concept.outline.map((o, i) => ({ id: OUTLINE_IDS[i] ?? `o${i + 1}`, title: o.title, duration: o.meta ?? '' }))
+/**
+ * Voix ElevenLabs du narrateur (vidéos « Images + voix off ») : les voix prêtes à l'emploi du catalogue (@studio/catalog/voices) ;
+ * `narrator.voiceId` vide : FACELESS_VOICE_DEFAULT (Brian). Les mêmes que l'API.
+ */
+export const FACELESS_VOICES = VOICES.map((v) => v.id)
+export { FACELESS_VOICE_DEFAULT }
 
 /**
  * Données d'une série faceless, normalisées comme par l'API : types forcés, longueurs bornées, champs inconnus retirés, défauts remplis.
@@ -59,7 +66,7 @@ export function normalizeFaceless(v) {
       ratio: oneOf(f.ratio, FACELESS_FORMAT.ratio, FACELESS_FORMAT_DEFAULT.ratio),
     },
     outline,
-    narrator: { name: text(n.name, L.narratorName), voice: text(n.voice, L.narratorVoice) },
+    narrator: { name: text(n.name, L.narratorName), voice: text(n.voice, L.narratorVoice), voiceId: oneOf(n.voiceId, FACELESS_VOICES, '') },
     style: oneOf(d.style, FACELESS_STYLES, FACELESS_STYLES[0]),
     music: oneOf(d.music, FACELESS_MUSIC, FACELESS_MUSIC[0]),
     subtitles: oneOf(d.subtitles, FACELESS_SUBTITLES, FACELESS_SUBTITLES[0]),
@@ -100,15 +107,27 @@ export function facelessTodoText(written, total) {
 /** Chapitres d'une vidéo déduits du déroulé (comme le podcast) : le déroulé par défaut donne 0:00, 0:30, 2:00, 7:00. */
 export const facelessChapters = (outline = []) => podcastChapters(outline)
 
+/** La voix ElevenLabs du narrateur (entrée de VOICES) : celle choisie si elle est connue, sinon Brian (FACELESS_VOICE_DEFAULT). */
+export const narratorVoice = (voiceId) => VOICES.find((v) => v.id === voiceId) ?? VOICES.find((v) => v.id === FACELESS_VOICE_DEFAULT)
+/** « Brian · grave, profond » : nom et caractère d'une voix ElevenLabs (VoiceList ajoute « Voix » devant). */
+export const voiceLine = (v) => `${v.label} · ${v.trait.charAt(0).toLowerCase()}${v.trait.slice(1)}`
+
 /**
- * Tuile du narrateur (VoiceList) : « @Narrateur », son prénom en second, sa voix décrite (« à décrire » tant qu'elle est vide) ;
+ * Tuile du narrateur (VoiceList) : « @Narrateur », son prénom en second, et sa voix : celle d'ElevenLabs choisie (« Brian · grave,
+ * profond », Brian par défaut, `voiceId` : son identifiant) pour les vidéos « Images + voix off » (`engine` 'stills', par défaut) ;
+ * pour les clips vidéo animés (`engine` 'clips'), la voix décrite (« à décrire » tant qu'elle est vide), que suit le modèle vidéo.
  * `whose` pour les libellés des boutons : « Écouter la voix d’Ibrahim », « … du narrateur » sans prénom.
  */
-export function narratorTile(narrator) {
+export function narratorTile(narrator, { engine = 'stills' } = {}) {
   const name = String(narrator?.name ?? '').trim()
-  const voice = String(narrator?.voice ?? '').trim()
   const whose = !name ? 'du narrateur' : /^[aeiouyhàâäéèêëîïôöûüÿæœ]/i.test(name) ? `d’${name}` : `de ${name}`
-  return { id: 'narrator', name: 'Narrateur', role: name || undefined, voice: voice || 'à décrire', whose }
+  const tile = { id: 'narrator', name: 'Narrateur', role: name || undefined, whose }
+  if (engine === 'clips') {
+    const voice = String(narrator?.voice ?? '').trim()
+    return { ...tile, voice: voice || 'à décrire' }
+  }
+  const v = narratorVoice(narrator?.voiceId)
+  return { ...tile, voice: voiceLine(v), voiceId: v.id }
 }
 
 const has = (o, k) => o != null && Object.hasOwn(o, k)

@@ -11,15 +11,17 @@ import '../../styles/project-kit.css'
  * ligne. `onChange` ajoute un bouton « Changer de voix ». `playing` : id de la voix en cours d'écoute (bouton « Écouter la voix
  * de … » enfoncé, aria-pressed, icône pause ; libellé fixe pour ne pas contredire l'état annoncé). `whose` (facultatif, par voix) :
  * la fin de ces libellés quand `name` n'est pas un prénom (« du narrateur », « d’Ibrahim ») ; avec `solo`, la voix décrite tient sur
- * deux lignes au lieu d'une. `soon` (« bientôt ») : écoute et choix pas encore branchés, ajouté au nom et à l'infobulle des boutons.
+ * deux lignes au lieu d'une. `soon` (« bientôt ») : écoute et choix pas encore branchés, ajouté au nom et à l'infobulle des boutons ;
+ * `playSoon` : le même pour le seul bouton d'écoute (le choix de la voix, lui, marche). `changeRef` et `changeProps` vont au bouton
+ * « Changer la voix » quand il ouvre une liste (useListbox : référence, aria-haspopup, aria-expanded, clavier).
  *
  * <VoiceList title="Rôles et voix" logo={logoFor('eleven')} items={[{ id, name: 'Awa', role: 'animatrice', voice: 'chaleureuse, rieuse' }]} onPlay={play} />
  */
 // « de » élidé devant une voyelle : « Écouter la voix d’Aminata », « de Koffi ».
 const of = (name) => (/^[aeiouyàâäéèêëîïôöûüÿæœ]/i.test(name) ? `d’${name}` : `de ${name}`)
 
-export default function VoiceList({ title, meta, logo, items = [], onPlay, playing = null, onChange, solo = false, soon = '' }) {
-  const named = (s) => (soon ? { 'aria-label': `${s}, ${soon}`, title: `${s} · ${soon}` } : { 'aria-label': s })
+export default function VoiceList({ title, meta, logo, items = [], onPlay, playing = null, onChange, solo = false, soon = '', playSoon = '', changeRef, changeProps }) {
+  const named = (s, later = soon) => (later ? { 'aria-label': `${s}, ${later}`, title: `${s} · ${later}` } : { 'aria-label': s })
   return (
     <Section title={title} meta={meta} logo={solo ? null : logo} tight>
       <ul className="pk-voices">
@@ -34,12 +36,12 @@ export default function VoiceList({ title, meta, logo, items = [], onPlay, playi
                 {v.voice && <small title={`Voix ${v.voice}`}>Voix {v.voice}</small>}
               </span>
               {onPlay && (
-                <button type="button" className="pk-round" aria-pressed={on} {...named(`Écouter la voix ${whose}`)} onClick={() => onPlay(on ? null : v.id)}>
+                <button type="button" className="pk-round" aria-pressed={on} {...named(`Écouter la voix ${whose}`, soon || playSoon)} onClick={() => onPlay(on ? null : v.id)}>
                   <Icon name={on ? 'pause' : 'play'} size={14} fill={on ? 'none' : 'currentColor'} />
                 </button>
               )}
               {onChange && (
-                <button type="button" className="pk-round bare" {...named(`Changer la voix ${whose}`)} onClick={() => onChange(v.id)}>
+                <button ref={changeRef} type="button" className="pk-round bare" {...named(`Changer la voix ${whose}`)} {...changeProps} onClick={() => onChange(v.id)}>
                   <Icon name="chevD" size={16} />
                 </button>
               )}

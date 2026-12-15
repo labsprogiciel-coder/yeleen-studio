@@ -14,6 +14,8 @@
  *   pas la limite.
  * Toutes les lectures et écritures sont bornées au compte : la production d'un autre compte est « introuvable », jamais « interdite ».
  */
+import { VOICES } from '@studio/catalog/voices'
+
 export const MAX_PRODUCTIONS = 50
 export const MAX_DATA_BYTES = 32 * 1024 // JSON de `data` après normalisation, en octets (saison pleine écrite, accents compris : 24 épisodes du podcast, 30 de la série courte, 20 vidéos faceless)
 export const PRODUCTION_ID = /^[\w-]{1,80}$/
@@ -144,14 +146,17 @@ export const FACELESS_OUTLINE = [
 ]
 // Le narrateur (la voix off) : prénom de 40 caractères et description de la voix de 60 au plus, sur une ligne.
 export const FACELESS_NARRATOR = { name: 40, voice: 60 }
+// Voix ElevenLabs du narrateur (vidéos « Images + voix off ») : l'identifiant d'une voix de @studio/catalog/voices, '' pour celle par
+// défaut (FACELESS_VOICE_DEFAULT, Brian). Une voix inconnue redevient ''.
+export const FACELESS_VOICES = VOICES.map((v) => v.id)
 // Saison écrite : 20 vidéos au plus, titre de 70 caractères et résumé de 220 au plus (ceux du podcast), sur une ligne.
 export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: 220 }
 
 /**
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
- * narrator: { name ≤ 40, voice ≤ 60 }, style, music, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen }
- * (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus) }. Un déroulé absent (pas une liste) prend celui par défaut ;
- * une liste vide reste vide. Un narrateur absent est vide. Une saison absente est vide : pas encore écrite. Mêmes noms de champs que
+ * narrator: { name ≤ 40, voice ≤ 60, voiceId (FACELESS_VOICES ou '') }, style, music, subtitles, options: { id: booléen } (20 au plus),
+ * exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus) }. Un déroulé absent (pas une liste)
+ * prend celui par défaut ; une liste vide reste vide. Un narrateur absent est vide. Une saison absente est vide : pas encore écrite. Mêmes noms de champs que
  * le podcast pour ce qui est commun (l'unité s'appelle « vidéo » à l'écran, `season` et `format.episodes` ici).
  */
 export function normalizeFaceless(v) {
@@ -168,7 +173,7 @@ export function normalizeFaceless(v) {
     concept: text(d.concept, 600, { lines: true }),
     format: { episodes: oneOf(f.episodes, FACELESS_FORMAT.episodes, 20), minutes: oneOf(f.minutes, FACELESS_FORMAT.minutes, 8), ratio: oneOf(f.ratio, FACELESS_FORMAT.ratio, '16:9') },
     outline,
-    narrator: { name: text(n.name, N.name), voice: text(n.voice, N.voice) },
+    narrator: { name: text(n.name, N.name), voice: text(n.voice, N.voice), voiceId: oneOf(n.voiceId, FACELESS_VOICES, '') },
     style: oneOf(d.style, FACELESS_STYLES, FACELESS_STYLES[0]),
     music: oneOf(d.music, FACELESS_MUSIC, FACELESS_MUSIC[0]),
     subtitles: oneOf(d.subtitles, FACELESS_SUBTITLES, FACELESS_SUBTITLES[0]),

@@ -290,3 +290,69 @@ test('références créées par l’IA : Nano Banana 2 en 1K à 2,9 cauris, 6 au
   assert.equal(cat.REFS_CHARS, text.REFS_CHARS) // le même objet, par les deux chemins d'import
   assert.equal(cat.REF_IMAGE_RULES, 'Personnes fictives. Aucun texte, lettre, logo, drapeau ni insigne dans l’image.')
 })
+
+// Prix 2K de Nano Banana 2 (changement à part : il touche aussi le studio image) : fal facture 0,12 $ l'image en 2K.
+test('Nano Banana 2 : 2,9 cauris en 1K, 4,3 en 2K (×1,5, comme l’outil d’édition)', async () => {
+  const { EDIT_MODELS } = await import('../src/editModels.js')
+  const nano = IMAGE_MODELS.find((m) => m.id === 'nano-banana-2')
+  assert.equal(imageCost(nano, '1K', 1), 2.9)
+  assert.equal(imageCost(nano, '2K', 1), 4.3)
+  assert.equal(imageCost(nano, '2K', 1), toJetons(0.12))
+  assert.equal(imageCost(nano, '2K', 2), 8.6)
+  const edit = EDIT_MODELS.find((m) => m.id === 'nano-banana-2')
+  assert.equal(toJetons(edit.usd({ size: '2K', count: 1 })), imageCost(nano, '2K', 1)) // même prix dans les deux studios
+})
+
+test('outils internes : faceless-compose trouvé par findTool, absent de TOOLS, prix sur la durée nominale', async () => {
+  const { TOOLS, INTERNAL_TOOLS, findTool, isFileField, toolCost, toolEndpoint, toolInput, toolInputIssue, toolCheck } = await import('../src/tools.js')
+  const t = findTool('faceless-compose')
+  assert.ok(t && t.serverOnly)
+  assert.equal(INTERNAL_TOOLS.includes(t), true)
+  assert.equal(TOOLS.some((x) => x.id === 'faceless-compose' || x.serverOnly), false) // le site ne liste que TOOLS
+  assert.equal(new Set([...TOOLS, ...INTERNAL_TOOLS].map((x) => x.id)).size, TOOLS.length + INTERNAL_TOOLS.length)
+  assert.equal(findTool('editor').serverOnly, undefined)
+  assert.equal(findTool('nope'), undefined)
+  assert.equal(toolEndpoint(t, {}), 'fal-ai/ffmpeg-api/compose')
+  assert.equal(t.output, 'video')
+  assert.deepEqual([180, 300, 480, 600].map((s) => toolCost(t, { seconds: s })), [1.9, 3.2, 5.2, 6.5])
+  // Liste `audios` : un fichier vérifié comme les images et vidéos.
+  assert.equal(isFileField(t.inputs.find((f) => f.key === 'audios')), true)
+  const ok = { images: ['i1', 'i2'], audios: ['v1'], timeline: { image: [5000, 6000], audio: [[0, 10000]] }, seconds: 180 }
+  assert.equal(toolInputIssue(t, ok), null)
+  assert.equal(toolInputIssue(t, { ...ok, audios: [] }), 'missing_audios')
+  assert.equal(toolInputIssue(t, { ...ok, audios: [''] }), 'missing_audios')
+  assert.equal(toolInputIssue(t, { ...ok, audios: Array(21).fill('v') }), 'missing_audios')
+  assert.equal(toolInputIssue(t, ok, (v) => v.startsWith('i')), 'missing_audios') // `isFile` du serveur : adresses de confiance seulement
+  assert.equal(toolInputIssue(t, { ...ok, seconds: 30 }), 'invalid_seconds')
+  assert.equal(toolCheck(t, ok), null)
+  assert.equal(toolCheck(t, { ...ok, timeline: { image: [5000], audio: [[0, 10000]] } }), 'invalid_timeline')
+  assert.deepEqual(toolInput(t, ok), { tracks: [
+    { id: 'images', type: 'image', keyframes: [{ timestamp: 0, duration: 5000, url: 'i1' }, { timestamp: 5000, duration: 6000, url: 'i2' }] },
+    { id: 'voice', type: 'audio', keyframes: [{ timestamp: 0, duration: 10000, url: 'v1' }] },
+  ] })
+})
+
+test('timelineIssue : longueurs, entiers, chevauchements des voix, durée maximale 2 × nominal + 5 s', async () => {
+  const { timelineIssue, timelineMax } = await import('../src/stills.js')
+  const v = (timeline, more = {}) => ({ images: ['a', 'b', 'c'], audios: ['x', 'y'], timeline, seconds: 120, ...more })
+  const good = { image: [20000, 20000, 21200], audio: [[0, 30000], [30400, 30000]] }
+  assert.equal(timelineIssue(v(good)), null)
+  assert.equal(timelineMax(120), 245000)
+  assert.equal(timelineIssue(v({ ...good, audio: [[0, 30000], [29999, 30000]] })), 'invalid_timeline') // chevauchement
+  assert.equal(timelineIssue(v({ ...good, audio: [[0, 30000], [30000, 30000]] })), null) // bout à bout : accepté
+  assert.equal(timelineIssue(v({ ...good, audio: [[0, 30000], [31200, 30001]] })), 'invalid_timeline') // dépasse la fin des images
+  assert.equal(timelineIssue(v({ ...good, image: [20000, 20000.5, 21200] })), 'invalid_timeline') // non entier
+  assert.equal(timelineIssue(v({ ...good, image: [20000, 0, 41200] })), 'invalid_timeline') // durée nulle
+  assert.equal(timelineIssue(v({ ...good, audio: [[-1, 30000], [30400, 30000]] })), 'invalid_timeline')
+  assert.equal(timelineIssue(v({ ...good, audio: [[0, 30000]] })), 'invalid_timeline') // une voix de moins que d'adresses
+  assert.equal(timelineIssue(v({ ...good, image: [20000, 41200] })), 'invalid_timeline') // une image de moins que d'adresses
+  assert.equal(timelineIssue(v({ ...good, audio: [[0, 30000], [30400]] })), 'invalid_timeline')
+  assert.equal(timelineIssue(v(null)), 'invalid_timeline')
+  assert.equal(timelineIssue(v(good, { audios: 'x' })), 'invalid_timeline')
+  assert.equal(timelineIssue(v({ image: [], audio: [] }, { images: [], audios: [] })), 'invalid_timeline')
+  // 2 min nominales : 245 s au plus ; au-delà, refusé avant le débit.
+  const long = { image: [100000, 100000, 45000], audio: [[0, 30000], [30400, 30000]] }
+  assert.equal(timelineIssue(v(long)), null)
+  assert.equal(timelineIssue(v({ ...long, image: [100000, 100000, 45001] })), 'timeline_too_long')
+  assert.equal(timelineIssue(v(good, { seconds: 0 })), 'timeline_too_long')
+})

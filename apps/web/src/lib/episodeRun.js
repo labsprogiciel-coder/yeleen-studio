@@ -6,18 +6,53 @@
  * durée, affiche le prix réel avant le clic, suit la génération et montre la vidéo prête.
  * Le devis vient du serveur (GET : `quotes`) ; tant qu'il ne correspond pas aux réglages affichés (durée changée, pas encore relu),
  * le même calcul est fait ici avec le catalogue partagé (@studio/catalog/episodes), que le serveur refait au lancement (`expectedCost`).
+ * Deux moteurs pour la vidéo faceless : `clips` (clips vidéo animés à son natif, comme le podcast et la série) et `stills` (« Images +
+ * voix off » : images fixes Nano Banana 2 et voix off ElevenLabs, assemblées ; @studio/catalog/stills), le choix par défaut. Le site
+ * propose le pseudo-modèle `stills` ; une génération lancée est figée en `stills:<voix>` (`episodes.model`), ramenée ici à
+ * { id: 'stills', voice } pour reconnaître une relance (même moteur, même voix que `narrator.voiceId`).
  * Textes : espace insécable (\u00a0) avant « : » et « ; ».
  */
 import {
   EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_SECONDS, allowedSeconds, defaultResolution, episodeModelView, episodePlan,
-  episodeSeconds,
+  episodeSeconds, scriptMax,
 } from '@studio/catalog/episodes'
+import {
+  STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_RESOLUTION_LABELS, STILLS_SECONDS, isStills, parseStillsModel, stillsModelId,
+  stillsModelView, stillsQuote, stillsVoice,
+} from '@studio/catalog/stills'
+import { VOICES } from '@studio/catalog/voices'
 import { DRAMA_FORMAT } from './dramaData.js'
 import { FACELESS_FORMAT } from './facelessData.js'
 import { PODCAST_FORMAT } from './podcastData.js'
 import { fcfa, shortfall } from './topups.js'
 
-export { EPISODE_LIMITS, episodeSeconds }
+export { EPISODE_LIMITS, episodeSeconds, scriptMax }
+
+/* Moteurs de la vidéo faceless ---------------------------------------------------------------------------------------------- */
+
+/** Le moteur « Images + voix off » (images fixes et voix ElevenLabs) ; tout autre modèle d'épisode est du moteur `clips`. */
+export const STILLS = STILLS_ENGINE.id
+/** Moteur d'un modèle proposé (vue du serveur ou du catalogue) : 'stills' ou 'clips'. */
+export const engineOf = (m) => (m?.engine === STILLS || isStills(m?.id) ? STILLS : 'clips')
+/** Modèle d'une génération ramené au choix du site : 'stills:Brian' → 'stills' ; un modèle vidéo reste tel quel. */
+export const runModelId = (id) => (isStills(id) ? STILLS : id ?? null)
+/** Voix d'une génération « Images + voix off » (`run.model` 'stills:Brian', ou `run.voice`) ; null sinon. */
+export const runVoice = (run) => parseStillsModel(run?.model)?.voice ?? (isStills(run?.model) && typeof run?.voice === 'string' ? run.voice : null)
+/** Génération « Images + voix off » (son `run`, ou l'avancement des images que rend le serveur). */
+export const isStillsRun = (e) => e?.run?.engine === STILLS || isStills(e?.run?.model) || (e?.images != null && typeof e.images === 'object' && e?.voices != null)
+/**
+ * Voix ElevenLabs du narrateur pour un lancement : `narrator.voiceId` de la production, sinon la voix par défaut du serveur
+ * (`model.voiceDefault`), sinon celle du catalogue (Brian). Toujours une voix connue.
+ */
+export const narratorVoiceId = (data, model = null) => stillsVoice(data?.narrator?.voiceId || model?.voiceDefault)
+/** Nom affiché d'une voix (« Brian »). */
+export const voiceLabel = (id) => VOICES.find((v) => v.id === id)?.label ?? id
+/** Modèle envoyé au lancement : `stills:<voix>` pour « Images + voix off » (la voix fait partie de la génération), l'identifiant sinon. */
+export const launchModelId = (model, voice) => (engineOf(model) === STILLS ? stillsModelId(voice) : model?.id)
+/** Modèle proposé par défaut : celui du serveur, sinon « Images + voix off » pour la vidéo faceless, Happy Wan pour le reste. */
+export const episodeDefaultModel = (view, kind) => view?.defaultModel ?? (kind === 'faceless' ? STILLS : EPISODE_DEFAULT_MODEL)
+/** Libellé d'une résolution : « Standard » (1K) et « HD » (2K) pour « Images + voix off », rien pour un modèle vidéo (« 480p » suffit). */
+export const resolutionLabel = (m, r) => (engineOf(m) === STILLS ? m?.resolutionLabels?.[r] ?? STILLS_RESOLUTION_LABELS[r] ?? '' : '')
 
 /** Une génération en cours (clips, puis assemblage) : pas de second lancement, la liste est relue régulièrement. */
 export const RUNNING = ['busy', 'assembling']
@@ -38,10 +73,15 @@ export const EMPTY_SCRIPT_TEXT = 'Écris le script ou fais-le écrire par l’IA
 export const SCRIPT_BUSY_TEXT = 'Script en cours d’écriture\u00a0: attends qu’il soit prêt pour générer.'
 /** Note des voix : le son vient du modèle vidéo, pas d'ElevenLabs (le choix des voix par animateur arrive plus tard). */
 export const VOICES_NOTE = 'Voix générées par le modèle vidéo (son natif), synchronisées aux lèvres.'
-/** Note des voix selon le `kind` : la voix off d'une série faceless (personne à l'écran), celle de VOICES_NOTE sinon. */
-export const voicesNote = (kind) => (kind === 'faceless'
-  ? 'Voix off générée par le modèle vidéo (son natif)\u00a0; le choix d’une voix ElevenLabs pour le narrateur arrive bientôt.'
-  : VOICES_NOTE)
+/**
+ * Note des voix selon le `kind` et le moteur : la voix off ElevenLabs choisie (`voice`, Brian par défaut) d'une vidéo « Images + voix
+ * off » ; celle du modèle vidéo pour les clips animés d'une série faceless (personne à l'écran) ; celle de VOICES_NOTE sinon.
+ */
+export function voicesNote(kind, engine = 'clips', voice = null) {
+  if (kind !== 'faceless') return VOICES_NOTE
+  if (engine === STILLS) return `Voix off ElevenLabs (${voiceLabel(stillsVoice(voice))}), en français.`
+  return 'Voix off générée par le modèle vidéo (son natif), d’après la voix décrite\u00a0; la voix ElevenLabs choisie sert aux vidéos «\u00a0Images + voix off\u00a0».'
+}
 /** Ce qui ne se fait pas encore au montage (pas de ffmpeg) : visible, marqué « bientôt ». */
 export const SOON = 'bientôt'
 
@@ -81,19 +121,23 @@ export function episodeWords(kind) {
  */
 export function episodeModels(view, kind) {
   if (Array.isArray(view?.models) && view.models.length) return view.models
-  return EPISODE_MODELS.map((m) => ({ ...episodeModelView(m), available: true, defaultResolution: defaultResolution(kind, m) }))
+  const clips = EPISODE_MODELS.map((m) => ({ ...episodeModelView(m), engine: 'clips', available: true, defaultResolution: defaultResolution(kind, m) }))
+  // Vidéo faceless : « Images + voix off » en premier (le choix par défaut), puis les clips vidéo animés, plus chers.
+  return kind === 'faceless' ? [{ ...stillsModelView(), available: true }, ...clips] : clips
 }
 
 /**
  * Modèle et résolution retenus : le choix de l'utilisateur (`picked` : { model, resolution }), sinon ceux de la génération précédente
- * de l'épisode (`run`, pour qu'une relance reprenne là où elle s'est arrêtée), sinon le modèle par défaut et sa résolution par défaut.
- * Une résolution que le modèle n'a pas est ignorée. Rend { model (vue du modèle), resolution } ; `model` null sans aucun modèle.
+ * de l'épisode (`run`, pour qu'une relance reprenne là où elle s'est arrêtée ; `stills:Brian` est le choix `stills`), sinon le modèle
+ * par défaut et sa résolution par défaut. Une résolution que le modèle n'a pas est ignorée. Rend { model (vue du modèle), resolution } ;
+ * `model` null sans aucun modèle.
  */
 export function episodeChoice({ models, defaultModel = EPISODE_DEFAULT_MODEL, picked = null, run = null }) {
   const find = (id) => (id ? models.find((m) => m.id === id) ?? null : null)
-  const model = find(picked?.model) ?? find(run?.model) ?? find(defaultModel) ?? models[0] ?? null
+  const ran = runModelId(run?.model)
+  const model = find(picked?.model) ?? find(ran) ?? find(defaultModel) ?? models[0] ?? null
   if (!model) return { model: null, resolution: null }
-  const wanted = [picked?.model === model.id ? picked.resolution : null, run?.model === model.id ? run.resolution : null, model.defaultResolution]
+  const wanted = [picked?.model === model.id ? picked.resolution : null, ran === model.id ? run.resolution : null, model.defaultResolution]
   return { model, resolution: wanted.find((r) => r && model.resolutions.includes(r)) ?? model.resolutions[0] }
 }
 
@@ -102,9 +146,12 @@ export function episodeChoice({ models, defaultModel = EPISODE_DEFAULT_MODEL, pi
  * Celui du serveur quand il a été calculé pour la même durée (`view.seconds`), sinon le même calcul avec le catalogue et les plafonds
  * connus (`local: true`). `error` : `duration_not_allowed`, `provider_unavailable`, `too_many_parts`, `clip_too_expensive`,
  * `too_expensive`, `invalid_duration`, `unknown_model` (null si le devis est bon).
+ * « Images + voix off » : le devis du catalogue (`stillsQuote`, une voix d'un bloc de 1 000 caractères par partie : il ne dépend pas du
+ * script), avec en plus `engine: 'stills'`, `images` et `voices` ; `secs` : une entrée de 60 s par partie, `merges` : l'assemblage.
  */
 export function episodeQuote({ view = null, kind, data, model, resolution }) {
   const seconds = episodeSeconds(kind, data)
+  if (model && engineOf(model) === STILLS) return stillsEpisodeQuote({ view, kind, model, resolution, seconds })
   const plan = model ? episodePlan({ modelId: model.id, resolution, seconds }) : { ok: false, error: 'unknown_model' }
   const secs = plan.ok ? plan.parts.map((p) => p.secs) : []
   const server = view && view.seconds === seconds ? view.quotes?.[model?.id]?.[resolution] : null
@@ -120,29 +167,69 @@ export function episodeQuote({ view = null, kind, data, model, resolution }) {
   return { cost: plan.cost, parts: plan.parts.length, merges: plan.merges.length, ok: !error, error, secs, seconds, local: true }
 }
 
-/** Découpage annoncé : « 1 clip de 45 s », « 2 clips de 30 s, assemblés automatiquement », « 7 clips de 42 à 43 s, … ». */
-export function splitText(quote) {
+// Devis « Images + voix off » (voir episodeQuote) : celui du serveur pour la même durée, sinon celui du catalogue et les plafonds
+// connus (`limits.stills` : générations actives à la fois, `limits.cost` : devis maximal).
+function stillsEpisodeQuote({ view, kind, model, resolution, seconds }) {
+  const plan = stillsQuote({ seconds, resolution })
+  const secs = Array.from({ length: plan.parts }, () => STILLS_PART_SECS)
+  const base = { engine: STILLS, secs, seconds, images: plan.images, voices: plan.voices }
+  const server = view && view.seconds === seconds ? view.quotes?.[model.id]?.[resolution] : null
+  if (server) {
+    return {
+      ...base, cost: server.cost ?? null, parts: server.parts ?? plan.parts, merges: 1, images: server.images ?? plan.images, voices: server.voices ?? plan.voices,
+      ok: Boolean(server.ok), error: server.ok ? null : server.error ?? 'unknown_model', local: false,
+    }
+  }
+  const allowed = allowedSeconds(kind, seconds, STILLS)
+  if (!plan.ok) return { ...base, cost: null, parts: 0, merges: 0, ok: false, error: allowed ? plan.error : 'duration_not_allowed', local: true }
+  const limits = { cost: EPISODE_LIMITS.cost, stills: EPISODE_LIMITS.stills, ...(view?.limits ?? {}) }
+  const error = !allowed ? 'duration_not_allowed'
+    : model.available === false ? 'provider_unavailable'
+      : plan.items > limits.stills ? 'too_many_parts'
+        : plan.cost > limits.cost ? 'too_expensive' : null
+  return { ...base, cost: plan.cost, parts: plan.parts, merges: 1, ok: !error, error, local: true }
+}
+
+/**
+ * Découpage annoncé : « 1 clip de 45 s », « 2 clips de 30 s, assemblés automatiquement », « 7 clips de 42 à 43 s, … » ; « Images + voix
+ * off » : « 8 parties d’environ 1 min · 48 images · voix Brian, assemblées automatiquement » (`voice` : la voix du narrateur).
+ */
+export function splitText(quote, { voice = null } = {}) {
   const secs = quote?.secs ?? []
   if (!secs.length) return ''
+  if (quote.engine === STILLS) {
+    const n = secs.length
+    const images = quote.images ?? n * STILLS_IMAGES_PER_PART
+    const who = voice ? ` · voix ${voiceLabel(voice)}` : ''
+    return `${n} partie${n > 1 ? 's' : ''} d’environ 1\u00a0min · ${images} image${images > 1 ? 's' : ''}${who}, assemblées automatiquement`
+  }
   if (secs.length === 1) return `1 clip de ${secs[0]}\u00a0s`
   const lo = Math.min(...secs)
   const hi = Math.max(...secs)
   return `${secs.length} clips de ${lo === hi ? lo : `${lo} à ${hi}`}\u00a0s, assemblés automatiquement`
 }
 
-/** Détail d'un modèle dans la ligne de réglage et la liste : « son natif · 2 à 45 s par clip » (« indisponible » si son fournisseur l'est). */
-export const modelDetail = (m) => (m.available === false ? 'indisponible' : `son natif · ${m.clip.min} à ${m.clip.max}\u00a0s par clip`)
+/**
+ * Détail d'un modèle dans la ligne de réglage et la liste : « son natif · 2 à 45 s par clip », « 6 images par minute · voix ElevenLabs »
+ * (« Images + voix off ») ; « indisponible » si son fournisseur l'est.
+ */
+export function modelDetail(m) {
+  if (m.available === false) return 'indisponible'
+  if (engineOf(m) === STILLS) return `${m.perPart?.images ?? STILLS_IMAGES_PER_PART} images par minute · voix ElevenLabs`
+  return `son natif · ${m.clip.min} à ${m.clip.max}\u00a0s par clip`
+}
 
 /**
  * Durées d'un épisode proposées à l'étape Épisodes (les mêmes que dans la Bible ou l'Émission) : { id (valeur du format), seconds,
  * label, aria, allowed } ; `allowed` faux : le serveur ne génère pas encore cette durée (podcast de 10 min et plus, vidéo faceless de
- * 10 min).
+ * 10 min en clips animés). `engine` : le moteur choisi pour la vidéo faceless (« Images + voix off » va jusqu'à 10 min).
  */
-export function durationChoices(kind) {
+export function durationChoices(kind, engine = 'clips') {
   if (kind === 'drama') return DRAMA_FORMAT.seconds.map((s) => ({ id: s, seconds: s, label: `${s}\u00a0s`, aria: `${s} secondes`, allowed: allowedSeconds('drama', s) }))
   const k = kind === 'faceless' ? 'faceless' : 'podcast'
   const minutes = k === 'faceless' ? FACELESS_FORMAT.minutes : PODCAST_FORMAT.minutes
-  return minutes.map((m) => ({ id: m, seconds: m * 60, label: `${m}\u00a0min`, aria: `${m} minutes`, allowed: allowedSeconds(k, m * 60) }))
+  const eng = k === 'faceless' ? engine : 'clips'
+  return minutes.map((m) => ({ id: m, seconds: m * 60, label: `${m}\u00a0min`, aria: `${m} minutes`, allowed: allowedSeconds(k, m * 60, eng) }))
 }
 
 /** Les durées générées, en toutes lettres : « 3 ou 5 min », « 3, 5 ou 8 min » (faceless), « 30, 45, 60 ou 90 s ». */
@@ -150,10 +237,16 @@ export function allowedText(kind, allowed = EPISODE_SECONDS[kind] ?? []) {
   if (kind === 'podcast' || kind === 'faceless') return `${list(allowed.map((s) => String(Math.round(s / 60))))}\u00a0min`
   return `${list(allowed.map(String))}\u00a0s`
 }
+/** Les durées générées pour ce `kind` et ce moteur : « 3, 5, 8 ou 10 min » pour « Images + voix off ». */
+export const allowedFor = (kind, engine = 'clips') => (kind === 'faceless' && engine === STILLS ? STILLS_SECONDS : EPISODE_SECONDS[kind] ?? [])
 
-/** Taille réelle de la vidéo pour une résolution et un cadre : « 720 × 1280 » (720p en 9:16), « 854 × 480 » (480p en 16:9). */
+/**
+ * Taille réelle de la vidéo pour une résolution et un cadre : « 720 × 1280 » (720p en 9:16), « 854 × 480 » (480p en 16:9) ; rien pour
+ * une résolution d'images (« 1K », « 2K » : la taille exacte dépend du modèle d'images).
+ */
 export function videoSize(resolution, ratio) {
-  const short = Number.parseInt(String(resolution), 10)
+  const m = /^(\d+)p$/i.exec(String(resolution ?? ''))
+  const short = m ? Number(m[1]) : NaN
   if (!Number.isFinite(short) || short <= 0) return ''
   const long = Math.round((short * 16) / 9 / 2) * 2
   return ratio === '9:16' ? `${short} × ${long}` : `${long} × ${short}`
@@ -162,13 +255,19 @@ export function videoSize(resolution, ratio) {
 /** Cadre d'une vidéo : celui de la génération une fois prête (le format a pu changer depuis), sinon `ratio`, celui choisi. */
 export const videoRatio = (e, ratio) => (isReady(e) && e.run?.ratio ? e.run.ratio : ratio)
 
-/** Pourquoi le devis empêche de générer (puces, message sous le bouton). `limits` : ceux du serveur (plafond d'un épisode). */
-export function quoteErrorText(error, { kind = 'drama', quote = null, limits = null } = {}) {
+/**
+ * Pourquoi le devis empêche de générer (puces, message sous le bouton). `limits` : ceux du serveur (plafond d'un épisode). `engine` :
+ * le moteur (celui du devis par défaut), pour les durées permises et les mots (« images et voix » plutôt que « clips »).
+ */
+export function quoteErrorText(error, { kind = 'drama', quote = null, limits = null, engine = quote?.engine ?? 'clips' } = {}) {
   const w = episodeWords(kind)
+  const stills = engine === STILLS
   switch (error) {
-    case 'duration_not_allowed': return `Pour l’instant, ${w.a} se génère en ${allowedText(kind)}\u00a0: choisis l’une de ces durées.`
+    case 'duration_not_allowed': return `Pour l’instant, ${w.a} se génère en ${allowedText(kind, allowedFor(kind, engine))}\u00a0: choisis l’une de ces durées.`
     case 'provider_unavailable': return 'Ce modèle n’est pas disponible pour l’instant\u00a0: choisis-en un autre.'
-    case 'too_many_parts': return 'Trop de clips pour ce modèle\u00a0: choisis une durée plus courte ou un autre modèle.'
+    case 'too_many_parts': return stills
+      ? 'Trop d’images et de voix à générer à la fois\u00a0: choisis une durée plus courte.'
+      : 'Trop de clips pour ce modèle\u00a0: choisis une durée plus courte ou un autre modèle.'
     case 'clip_too_expensive': return 'Un clip dépasserait le plafond d’une génération\u00a0: choisis une résolution plus basse ou un autre modèle.'
     case 'too_expensive': {
       const max = limits?.cost ?? EPISODE_LIMITS.cost
@@ -185,21 +284,38 @@ export function quoteErrorText(error, { kind = 'drama', quote = null, limits = n
 
 const count = (xs, status) => (xs ?? []).filter((x) => x.status === status).length
 
+// Images et voix d'une génération « Images + voix off » (`images`, `voices` : { done, total } rendus par le serveur), sinon null.
+const tally = (x) => (x && Number.isFinite(x.done) && Number.isFinite(x.total) ? x : null)
+
+/** Libellé du bouton pendant l'assemblage : « Assemblage des clips… », « Assemblage de la vidéo… » (« Images + voix off »). */
+export const assemblingLabel = (e) => (isStillsRun(e) ? 'Assemblage de la vidéo…' : 'Assemblage des clips…')
+
 /**
- * Avancement court pour le bouton : « 2/7 clips » ; pendant l'assemblage, l'étape « 1/2 » s'il y en a plusieurs, rien sinon (le libellé
- * du bouton dit déjà « Assemblage des clips… »).
+ * Avancement court pour le bouton : « 2/7 clips », « 34/60 images » (« Images + voix off ») ; pendant l'assemblage, l'étape « 1/2 »
+ * s'il y en a plusieurs, rien sinon (le libellé du bouton dit déjà « Assemblage des clips… »).
  */
 export function progressShort(e) {
   if (e?.status === 'assembling') {
     const m = e.merges ?? []
     return m.length > 1 ? `${Math.min(count(m, 'done') + 1, m.length)}/${m.length}` : ''
   }
+  const stills = isStillsRun(e)
+  const images = stills ? tally(e.images) : null
+  if (images) return `${images.done}/${images.total} image${images.total > 1 ? 's' : ''}`
   const p = e?.parts ?? []
-  return p.length ? `${count(p, 'done')}/${p.length} clip${p.length > 1 ? 's' : ''}` : ''
+  const unit = stills ? 'partie' : 'clip'
+  return p.length ? `${count(p, 'done')}/${p.length} ${unit}${p.length > 1 ? 's' : ''}` : ''
 }
 
-/** Avancement en phrase (panneau, lecteur) ; vide hors génération. */
+/** Avancement en phrase (panneau, lecteur) ; vide hors génération. « Images 34/60 · voix 8/10. … » pour « Images + voix off ». */
 export function progressText(e) {
+  if (isStillsRun(e) && RUNNING.includes(e.status)) {
+    if (e.status === 'assembling') return 'Assemblage des images et de la voix off…'
+    const images = tally(e.images)
+    const voices = tally(e.voices)
+    const head = images && voices ? `Images ${images.done}/${images.total} · voix ${voices.done}/${voices.total}.` : 'Génération des images et de la voix off.'
+    return `${head} Compte quelques minutes\u00a0; tu peux quitter la page, la génération continue.`
+  }
   if (e?.status === 'busy') {
     const p = e.parts ?? []
     const done = count(p, 'done')
@@ -229,6 +345,7 @@ const PART_FAILURE = { moderation: (part) => `\u00a0: refusé par le modèle pou
  * coûterait la relance (seulement ce qui manque) ; un clip refusé pour son contenu : la partie du script à modifier d'abord.
  */
 export function failureText(e) {
+  if (isStillsRun(e)) return stillsFailureText(e)
   const part = Number.isInteger(e?.failedPart) ? e.failedPart : null
   const clip = part != null ? `le clip ${part + 1}` : 'un clip'
   const why = part != null ? e.parts?.find((p) => p.index === part)?.failure : null
@@ -241,14 +358,53 @@ export function failureText(e) {
     unavailable: 'Ce modèle n’est plus disponible.',
     store_failed: 'La vidéo assemblée n’a pas pu être enregistrée dans ta bibliothèque.',
   }[e?.failure] ?? 'La génération n’a pas abouti.'
+  return [what, ...moneyAndResume(e, 'les clips réussis (gardés dans Créations)')].filter(Boolean).join(' ')
+}
+
+// Ce qui reste payé (`paid`, pour `what`) et remboursé, puis ce que coûterait la relance (seulement ce qui manque).
+function moneyAndResume(e, what) {
   const money = []
-  if (e?.paid > 0) money.push(`${caurisWord(e.paid)} payés pour les clips réussis (gardés dans Créations)`)
+  if (e?.paid > 0) money.push(`${caurisWord(e.paid)} payés pour ${what}`)
   if (e?.refunded > 0) money.push(`${caurisWord(e.refunded)} remboursés`)
   const refused = refusedOf(e)
   const resume = !Number.isFinite(e?.resume?.cost) ? ''
     : refused.length ? `${refusedText(refused)} Ensuite, relancer ne facturera que ce qui manque\u00a0: ${caurisWord(e.resume.cost)}.`
       : `Relancer ne facture que ce qui manque\u00a0: ${caurisWord(e.resume.cost)}.`
-  return [what, money.length ? `${cap(money.join(', '))}.` : '', resume].filter(Boolean).join(' ')
+  return [money.length ? `${cap(money.join(', '))}.` : '', resume]
+}
+
+/**
+ * Échec d'une vidéo « Images + voix off » : la voix d'une partie (`failedItem: 'voice'`), trop d'images d'une partie (`'images'` :
+ * au-delà des images remplacées sans bruit par leur voisine), l'assemblage ; puis ce qui reste payé, remboursé, et la relance.
+ */
+function stillsFailureText(e) {
+  const part = Number.isInteger(e?.failedPart) ? e.failedPart + 1 : null
+  const of = part != null ? ` de la partie ${part}` : ''
+  const why = part != null ? e.parts?.find((p) => p.index === part - 1)?.failure : null
+  const item = e?.failedItem
+  const failed = item === 'images' ? `Trop d’images${of} ont échoué.`
+    : item === 'voice' ? (why === 'moderation' ? `La voix${of} a été refusée par le modèle pour son contenu.` : `La voix${of} n’a pas abouti.`)
+      : `Une image ou la voix${of} n’a pas abouti.`
+  const what = {
+    part_failed: failed,
+    merge_failed: 'L’assemblage des images et de la voix off n’a pas abouti.',
+    // Sans partie : un fichier de l'assemblage (vidéo assemblée absente de R2, chronologie impossible).
+    missing: part != null ? `La voix${of} est introuvable ou illisible.` : 'Un fichier de la vidéo est introuvable ou illisible.',
+    lost: `Une image ou la voix${of} n’a pas pu partir.`,
+    insufficient: 'Solde insuffisant pour assembler la vidéo.',
+    unavailable: 'Ce modèle n’est plus disponible.',
+    store_failed: 'La vidéo assemblée n’a pas pu être enregistrée dans ta bibliothèque.',
+  }[e?.failure] ?? 'La génération n’a pas abouti.'
+  return [what, ...moneyAndResume(e, 'les images et les voix réussies (gardées dans Créations)')].filter(Boolean).join(' ')
+}
+
+/** Images d'une vidéo prête remplacées par leur voisine (échouées, remboursées) : « 2 images remplacées… », null sinon. */
+export function replacedText(e) {
+  const n = isStillsRun(e) ? e.images?.replaced : 0
+  if (!(Number.isInteger(n) && n > 0)) return null
+  return n > 1
+    ? `${n} images n’ont pas abouti\u00a0: remplacées par leur voisine et remboursées.`
+    : '1 image n’a pas abouti\u00a0: remplacée par sa voisine et remboursée.'
 }
 
 /** Vidéo faite avant un changement du titre ou du résumé de l'épisode. */
@@ -288,16 +444,19 @@ export function withRuns(items, byId) {
  * pour que le message d'un devis refusé cite les bonnes durées et le bon plafond, et l'unité des libellés (« Générer la vidéo N »
  * d'une série faceless). Une durée qui ne se génère pas encore n'affiche pas de prix.
  */
-export function episodeCta({ n, kind = 'drama', limits = null, available = true, episode = null, quote = null, choice = null, ratio = null, script = '', balance = null, confirming = false, writing = false }) {
+export function episodeCta({ n, kind = 'drama', limits = null, available = true, episode = null, quote = null, choice = null, ratio = null, script = '', balance = null, confirming = false, writing = false, voice = null }) {
   const w = episodeWords(kind)
   const gen = `Générer ${w.the} ${n}`
   if (!available) return { action: 'none', label: gen, price: null, note: SOON, disabled: true, why: NO_API_TEXT }
   if (isRunning(episode)) {
-    return { action: 'none', label: episode.status === 'assembling' ? 'Assemblage des clips…' : `Génération de ${w.the} ${n}…`, price: null, note: progressShort(episode), busy: true }
+    return { action: 'none', label: episode.status === 'assembling' ? assemblingLabel(episode) : `Génération de ${w.the} ${n}…`, price: null, note: progressShort(episode), busy: true }
   }
   if (!quote || !choice?.model) return { action: 'none', label: gen, price: null, disabled: true, why: 'Calcul du prix…' }
   const run = episode?.run
-  const same = Boolean(run) && run.model === choice.model.id && run.resolution === choice.resolution && run.seconds === quote.seconds && (!ratio || run.ratio === ratio)
+  // Mêmes réglages : même modèle (`stills:Brian` est le choix `stills`), et pour « Images + voix off », même voix (`voice` : celle du
+  // narrateur, Brian par défaut) ; une autre voix refait toute la vidéo.
+  const sameModel = Boolean(run) && runModelId(run.model) === choice.model.id && (engineOf(choice.model) !== STILLS || runVoice(run) === stillsVoice(voice))
+  const same = sameModel && run.resolution === choice.resolution && run.seconds === quote.seconds && (!ratio || run.ratio === ratio)
   let action = 'generate'
   let label = gen
   let price = quote.cost
@@ -334,7 +493,7 @@ export function montageCta({ n, available = true, episode = null, kind = 'drama'
   const w = episodeWords(kind)
   if (!available) return { action: 'none', label: `Monter ${w.the} ${n}`, price: null, note: SOON, disabled: true, why: NO_API_TEXT }
   if (isReady(episode)) return { action: 'download', label: `Télécharger ${w.the} ${n}`, price: null, note: 'Assemblé' }
-  if (isRunning(episode)) return { action: 'none', label: episode.status === 'assembling' ? 'Assemblage des clips…' : `Génération de ${w.the} ${n}…`, price: null, note: progressShort(episode), busy: true }
+  if (isRunning(episode)) return { action: 'none', label: episode.status === 'assembling' ? assemblingLabel(episode) : `Génération de ${w.the} ${n}…`, price: null, note: progressShort(episode), busy: true }
   return { action: 'units', label: `Générer ${w.the} ${n} d’abord`, price: null, note: w.step }
 }
 
@@ -373,7 +532,7 @@ export const secsText = (s) => (s >= 120 ? `${Math.round(s / 60)}\u00a0min` : `$
  */
 export function stageMeta(e, fallback = '', kind = 'drama') {
   if (isReady(e)) return [e.run?.resolution, e.run?.seconds ? secsText(e.run.seconds) : null, e.stale ? 'ancienne version' : episodeWords(kind).ready].filter(Boolean).join(' · ')
-  if (isRunning(e)) return e.status === 'assembling' ? 'Assemblage des clips' : ['Génération', progressShort(e)].filter(Boolean).join(' · ')
+  if (isRunning(e)) return e.status === 'assembling' ? assemblingLabel(e).replace(/…$/, '') : ['Génération', progressShort(e)].filter(Boolean).join(' · ')
   if (e?.status === 'failed') return 'Génération en échec'
   return fallback
 }
@@ -396,31 +555,37 @@ export const soonItems = (items) => (items ?? []).map((x) => ({ ...x, hint: x.hi
  * la vidéo elle-même (extraits, audio seul, une image `still` comme la miniature, qui garde sa taille) sont « bientôt ».
  */
 export function realExports(items, { resolution, ratio }) {
-  const size = videoSize(resolution, ratio)
+  // Résolution d'images (« 1K », « 2K », vidéo « Images + voix off ») : la taille exacte n'est pas connue d'avance, la résolution seule.
+  const size = videoSize(resolution, ratio) || (/^\d+K$/i.test(String(resolution ?? '')) ? String(resolution) : '')
   return (items ?? []).map((x) => (!x.still && /\d\s*×\s*\d/.test(x.meta ?? '') ? { ...x, meta: size || x.meta } : { ...x, hint: x.hint ?? SOON }))
 }
 
 /** Ce que fait le montage aujourd'hui, et ce qui arrive. */
 export const MONTAGE_TEXT = 'Les clips de l’épisode sont assemblés automatiquement à la génération\u00a0: la vidéo prête se télécharge et se partage ici. Sous-titres incrustés, habillage et exports en haute définition arrivent bientôt.'
-/** Le même selon le `kind` (« Les clips de la vidéo… » d'une série faceless). */
-export const montageText = (kind) => `Les clips de ${episodeWords(kind).the} sont assemblés automatiquement à la génération\u00a0: la vidéo prête se télécharge et se partage ici. Sous-titres incrustés, habillage et exports en haute définition arrivent bientôt.`
+/** Le même selon le `kind` (« Les clips de la vidéo… » d'une série faceless) et le moteur (« Les images et la voix off… »). */
+export const montageText = (kind, engine = 'clips') => `${engine === STILLS ? `Les images et la voix off de ${episodeWords(kind).the} sont assemblées` : `Les clips de ${episodeWords(kind).the} sont assemblés`} automatiquement à la génération\u00a0: la vidéo prête se télécharge et se partage ici. Sous-titres incrustés, habillage et exports en haute définition arrivent bientôt.`
 
-/** Mise en garde du premier clic d'une génération qui refait tout l'épisode (toute la vidéo d'une série faceless). */
-export function confirmText(cta, n, kind = 'drama') {
+/**
+ * Mise en garde du premier clic d'une génération qui refait tout l'épisode (toute la vidéo d'une série faceless). `stills` : l'essai
+ * précédent était « Images + voix off » (ce qui reste payé : ses images et ses voix, pas des clips).
+ */
+export function confirmText(cta, n, kind = 'drama', { stills = false } = {}) {
   const w = episodeWords(kind)
   const price = caurisWord(cta.price)
+  const kept = stills ? 'les images et les voix déjà payées restent' : 'les clips déjà payés restent'
   return cta.action === 'regenerate'
     ? `La vidéo actuelle reste dans Créations. Clique encore pour régénérer ${w.the} ${n} (${price}).`
-    : `Réglages différents de l’essai précédent\u00a0: ${w.all} ${n} sera refait${w.e} (${price})\u00a0; les clips déjà payés restent dans Créations. Clique encore pour confirmer.`
+    : `Réglages différents de l’essai précédent\u00a0: ${w.all} ${n} sera refait${w.e} (${price})\u00a0; ${kept} dans Créations. Clique encore pour confirmer.`
 }
 
 /** « Recharger · dès 5 000 FCFA » : le lien du solde trop court (pack conseillé). */
 export const rechargeLabel = (short) => `Recharger · dès ${fcfa(short.pack.fcfa)}`
 
-/** Annonce du lancement : ce qui a été débité, où arrivera la vidéo. */
-export function launchedText({ mode, cost, n, kind = 'drama' }) {
+/** Annonce du lancement : ce qui a été débité, où arrivera la vidéo (`engine` : « quelques minutes » pour « Images + voix off »). */
+export function launchedText({ mode, cost, n, kind = 'drama', engine = 'clips' }) {
   const paid = Number.isFinite(cost) && cost > 0 ? ` ${cap(caurisWord(cost))} débités${mode === 'resume' ? ' (seulement ce qui manquait)' : ''}.` : ''
-  return `${mode === 'resume' ? 'Relance' : 'Génération'} de ${episodeWords(kind).the} ${n} lancée.${paid} Compte plusieurs minutes par clip\u00a0; la vidéo arrivera ici et dans Mes générations.`
+  const wait = engine === STILLS ? 'Compte quelques minutes' : 'Compte plusieurs minutes par clip'
+  return `${mode === 'resume' ? 'Relance' : 'Génération'} de ${episodeWords(kind).the} ${n} lancée.${paid} ${wait}\u00a0; la vidéo arrivera ici et dans Mes générations.`
 }
 
 /** Annonce de la fin d'une génération suivie (prête, ou en échec). */
@@ -493,6 +658,14 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
     case 'insufficient': return Number.isFinite(b.missing) ? `Solde insuffisant\u00a0: il manque ${caurisWord(b.missing)}.${none}` : `Solde insuffisant.${none}`
     case 'too_many_active': return `Trop de clips d’épisode en cours sur ton compte${Number.isFinite(b.max) ? ` (${b.max} au plus)` : ''}\u00a0: attends la fin d’une génération, puis réessaie.${none}`
     case 'invalid_request_id': return 'La demande n’a pas pu partir. Réessaie.'
+    // « Images + voix off » : la narration de chaque partie est lue en un seul appel, et le prix compte un bloc de 1 000 caractères.
+    case 'part_too_long': return Number.isInteger(b.part)
+      ? `La voix off de la partie ${b.part + 1} est trop longue${Number.isFinite(b.max) ? ` (${b.max} caractères au plus, lignes d’images non comprises)` : ''}\u00a0: raccourcis-la, environ 800 caractères par partie.${none}`
+      : `Une partie du script a une voix off trop longue\u00a0: raccourcis-la, environ 800 caractères par partie.${none}`
+    case 'part_empty': return Number.isInteger(b.part)
+      ? `La partie ${b.part + 1} du script n’a pas de voix off\u00a0: écris au moins une phrase («\u00a0Narrateur\u00a0: …\u00a0»).${none}`
+      : `Une partie du script n’a pas de voix off\u00a0: écris au moins une phrase par partie.${none}`
+    case 'unknown_voice': return `Cette voix n’est plus proposée\u00a0: choisis-en une autre à l’étape Style.${none}`
     default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? `La génération n’a pas pu partir. Réessaie dans un instant.${none}`
   }
 }
@@ -531,6 +704,8 @@ export function scriptWrittenText(remaining) {
 }
 export const SCRIPT_REWRITE_TEXT = 'Le script actuel sera remplacé. Clique encore pour confirmer.'
 export const SCRIPT_WRITING_TEXT = 'Écriture du script… une trentaine de secondes.'
+/** Le même selon le moteur : un script « Images + voix off » est plus long (jusqu'à 10 min de voix off). */
+export const scriptWritingText = (engine = 'clips') => (engine === STILLS ? 'Écriture du script… une à deux minutes.' : SCRIPT_WRITING_TEXT)
 
 /** État de l'enregistrement du script, en mots (à côté du champ). */
 export function scriptStateText(state) {

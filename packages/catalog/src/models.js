@@ -598,7 +598,8 @@ export const IMAGE_MODELS = [
     tags: ['Rapide', 'Économique'],
     price: { usd: 0.08, per: 'image' },
     verified: false,
-    caps: { ratios: RATIOS_IMG, resolutions: ['1K', '2K'], resUnits: { '1K': 1, '2K': 1 }, maxImages: 4 },
+    // 2K facturé ×1,5 par fal (0,12 $ l'image), comme dans editModels.js : à 1, chaque image 2K était vendue à perte.
+    caps: { ratios: RATIOS_IMG, resolutions: ['1K', '2K'], resUnits: { '1K': 1, '2K': 1.5 }, maxImages: 4 },
   },
   {
     id: 'flux-3',

@@ -1753,3 +1753,22 @@ test('POST script (IA) faceless : prompt faceless, 11 parties pour 8 min, enregi
     assert.equal(t.fal.runs.length, runs)
   } finally { t.restore() }
 })
+
+test('« Images + voix off » réservé à la vidéo faceless : série courte inchangée (modèles, devis, `stills` refusé)', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    await t.setScript(id, SCRIPT)
+    const b = (await t.episodes(id)).body
+    assert.equal(b.defaultModel, 'happy-wan')
+    assert.ok(b.models.every((m) => m.engine === 'clips'))
+    assert.equal(b.quotes.stills, undefined)
+    assert.equal(b.allowedStills, undefined)
+    for (const model of ['stills', 'stills:Brian']) assert.deepEqual((await t.generate(id, { ...GO, model })).body, { error: 'unknown_model' })
+    assert.equal(t.fal.reqs.size, 0)
+    // Vidéo faceless : les clips restent proposés après « Images + voix off », avec leurs devis.
+    const f = (await t.episodes(await t.faceless())).body
+    assert.deepEqual(f.models.slice(0, 2).map((m) => [m.id, m.engine]), [['stills', 'stills'], ['happy-wan', 'clips']])
+    assert.equal(f.quotes['happy-wan']['480p'].cost, 863.7)
+  } finally { t.restore() }
+})
