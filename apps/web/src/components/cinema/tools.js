@@ -1,6 +1,6 @@
 import { RECIPES } from '@studio/catalog/recipes'
 import { features } from '../../lib/features.js'
-import { tabIn, toolIn, visibleTools } from '../../lib/cinemaTools.js'
+import { listedTools, tabIn, toolIn, visibleTools } from '../../lib/cinemaTools.js'
 import { PREVIEW } from '../../lib/templatePreviews.js'
 import montage from '../../assets/hero/montage.jpg'
 import portrait from '../../assets/hero/influenceur.jpg'
@@ -11,12 +11,13 @@ import pubs from '../../assets/hero/pubs.jpg'
 export const THUMBS = Object.fromEntries(Object.entries(PREVIEW).map(([id, p]) => [id, p.poster]))
 
 /**
- * Les outils proposés tant que le drapeau `tools` est éteint : cinq par onglet (six en Image, sept en Outils, les outils vidéo), pour
- * tester avant d'ouvrir les autres. Pour en ajouter un, ajoutez son id ici ; `VITE_FEATURES=tools` les montre tous.
+ * Les outils proposés tant que le drapeau `tools` est éteint : cinq par onglet (six en Image), pour tester avant d'ouvrir les autres.
+ * Pour en ajouter un, ajoutez son id ici ; `VITE_FEATURES=tools` les montre tous. Les outils vidéo d'ici s'ouvrent tous par leur
+ * identifiant, mais la liste de l'onglet Outils n'en montre que deux (OUTILS_LIST).
  */
 export const SHOWN = new Set([
   'image', 'editor', 'product-photo', 'remove-background', 'upscaler', 'photo-restore',
-  'video-gen', 'video-refs', 'speak', 'video-extend', 'video-reframe', 'motion-transfer', 'object-swap',
+  'video-gen', 'video-refs', 'modify-video', 'speak', 'video-extend', 'video-reframe', 'motion-transfer', 'object-swap',
   'voice-generator', 'music-generator', 'sound-effect-generator', 'audio-isolation', 'voice-changer',
 ])
 
@@ -46,14 +47,14 @@ export const ALL_TOOLS = {
     { id: 'video-gen', icon: 'video', title: 'Générateur de vidéos', desc: 'Créez des vidéos à partir de descriptions textuelles', brief: 'Une vidéo à partir d’un texte' },
     { id: 'clip-editor', icon: 'edit', title: 'Éditeur de clips', desc: 'Réglez, coupez et éditez des clips vidéo' },
     { id: 'video-upscaler', icon: 'upscale', title: 'Améliorateur de vidéos', desc: 'Améliorez la résolution vidéo' },
-    { id: 'modify-video', icon: 'sparkles', title: 'Modifier la vidéo', desc: 'Modifiez votre vidéo avec l’IA' },
+    { id: 'modify-video', icon: 'sparkles', title: 'Modifier la vidéo', desc: 'Modifiez votre vidéo avec l’IA', brief: 'Décrivez le changement à faire' },
     { id: 'video-project-editor', icon: 'project', title: 'Éditeur de projet vidéo', desc: 'Éditez des projets vidéo multi-clips' },
     { id: 'speak', icon: 'speak', title: 'Parler', desc: 'Générez des vidéos de discussion réalistes', brief: 'Des personnages qui parlent' },
     { id: 'video-relight', icon: 'sun', title: 'Rééclairage vidéo', desc: 'Modifiez l’éclairage et l’atmosphère' },
     { id: 'video-extend', icon: 'extend', title: 'Prolonger la vidéo', desc: 'Ajoutez quelques secondes avant ou après le clip', brief: 'Quelques secondes avant ou après' },
     { id: 'video-reframe', icon: 'crop', title: 'Recadrer la vidéo', desc: 'Passez une vidéo en story, en carré ou en paysage', brief: 'Story, carré ou paysage' },
     { id: 'video-reframe-2-5', icon: 'crop', title: 'Recadrer la vidéo · LTX 2.5', desc: 'Le recadrage avec LTX 2.5, au même prix' },
-    { id: 'motion-transfer', icon: 'user', title: 'Transfert de mouvement', desc: 'Votre personnage refait exactement les gestes d’une vidéo', brief: 'Reproduit les gestes d’une vidéo' },
+    { id: 'motion-transfer', icon: 'user', title: 'Remplacer un personnage', desc: 'Votre personnage prend la place de celui de la vidéo, avec exactement ses gestes', brief: 'Votre personnage à sa place' },
     { id: 'object-swap', icon: 'shapes', title: 'Remplacer un objet', desc: 'Remplacez un objet de la vidéo par votre produit', brief: 'Mettez votre produit dans la vidéo' },
     { id: 'video-remove-bg', icon: 'cutout', title: 'Supprimer l’arrière-plan vidéo', desc: 'Isolez la personne ou l’objet de la vidéo' },
     { id: 'video-fps', icon: 'gauge', title: 'Fluidifier la vidéo', desc: 'Passez à 60 ou 120 images par seconde' },
@@ -75,6 +76,10 @@ export const ALL_TOOLS = {
  * tous) ; l'onglet Vidéo porte les formats de projet (`kind: 'project'`, lib/videoFormats.js), l'onglet Outils les outils vidéo.
  */
 export const TOOLS = visibleTools(ALL_TOOLS, features, SHOWN)
+/** L'onglet Outils se limite à ces deux outils, pour tous (même avec `tools`) : modifier une vidéo, remplacer un personnage. */
+export const OUTILS_LIST = ['modify-video', 'motion-transfer']
+/** Les listes du panneau (ToolPanel) : TOOLS, l'onglet Outils réduit à OUTILS_LIST. La recherche par identifiant garde TOOLS. */
+export const LISTED = listedTools(TOOLS, OUTILS_LIST)
 export const TAB_LABEL = { image: 'Image', video: 'Vidéo', audio: 'Audio', outils: 'Outils', recipe: 'Modèles' }
 export const toolById = (id) => toolIn(TOOLS, id)
 export const tabOf = (id) => tabIn(TOOLS, id)

@@ -1,12 +1,13 @@
 import Icon from '../../lib/icons.jsx'
 import useTabKeys from '../../lib/useTabKeys.js'
-import { TAB_LABEL, TOOLS, toolById } from './tools.js'
+import { LISTED, TAB_LABEL, TOOLS, toolById } from './tools.js'
 import FormatList from './FormatList.jsx'
 
 /**
  * Panneau gauche : les onglets (Image, Vidéo, Audio, Outils), puis la liste de l'onglet, ou l'outil ouvert avec son en-tête (retour à
  * la liste) et son formulaire (`children`). Les modèles se choisissent dans la zone principale (onglet Modèles) : l'onglet « Modèles »
- * ne paraît ici que lorsqu'un modèle y est ouvert, pour son formulaire.
+ * ne paraît ici que lorsqu'un modèle y est ouvert, pour son formulaire. L'onglet Outils ne liste que deux outils (OUTILS_LIST) ; un
+ * autre outil vidéo ouvert par son identifiant (vidéo à refaire, idée de l'accueil) garde son en-tête et son formulaire.
  * L'onglet Vidéo liste les formats de projet (FormatList) : `goal` est le format choisi, `onGoal(id)` le choisit ; sur téléphone
  * (`phone`), `guide` (le parcours guidé du format choisi) remplace la liste. Un format ouvert remplace ce panneau (pages/Cinema.jsx).
  */
@@ -40,7 +41,7 @@ export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, goal,
           guide ?? <FormatList goal={goal} phone={phone} onPick={onGoal} />
         ) : (
           <ul className="cx-list" aria-label={`Liste : ${TAB_LABEL[tab]}`}>
-            {TOOLS[tab].map((t) => (
+            {LISTED[tab].map((t) => (
               <li key={t.id}>
                 <button type="button" data-tool={t.id} onClick={() => onTool(t.id)}>
                   {t.thumb ? <img className="cx-li-ic img" src={t.thumb} alt="" /> : <span className={`cx-li-ic ${tab}`}><Icon name={t.icon} size={20} /></span>}

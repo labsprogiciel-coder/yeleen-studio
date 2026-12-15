@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { PROJECTS, isProject, tabIn, toolIn, visibleTools } from '../src/lib/cinemaTools.js'
+import { PROJECTS, isProject, listedTools, tabIn, toolIn, visibleTools } from '../src/lib/cinemaTools.js'
 import { parseFeatures } from '../src/lib/features.js'
 
 // Listes réduites, à la forme d'ALL_TOOLS (components/cinema/tools.js, qui importe des images et ne se charge pas sous node --test).
@@ -87,4 +87,32 @@ test('chaque format de projet a sa vue dans pages/Cinema.jsx', () => {
   for (const p of Object.values(PROJECTS).flat()) {
     assert.match(src, new RegExp(`\\n  ${p.id}: lazy\\(`), p.id)
   }
+})
+
+test('listedTools : l’onglet Outils ne liste que les outils demandés, dans leur ordre ; la recherche par identifiant reste complète', () => {
+  for (const flags of [parseFeatures(''), parseFeatures('all')]) {
+    const lists = visibleTools(ALL, flags, SHOWN)
+    const listed = listedTools(lists, ['video-gen', 'absent', 'video-refs'])
+    assert.deepEqual(ids(listed.outils), ['video-gen', 'video-refs'])
+    // les autres onglets sont ceux de visibleTools
+    for (const k of ['image', 'video', 'audio', 'recipe']) assert.equal(listed[k], lists[k], k)
+    // un outil retiré de la liste s'ouvre toujours par son identifiant (vidéo à refaire, idée de l'accueil)
+    assert.equal(tabIn(lists, 'video-refs'), 'outils')
+  }
+  assert.deepEqual(ids(listedTools(visibleTools(ALL, {}, SHOWN), []).outils), [])
+  const before = JSON.stringify(visibleTools(ALL, {}, SHOWN))
+  const lists = visibleTools(ALL, {}, SHOWN)
+  listedTools(lists, ['video-gen'])
+  assert.equal(JSON.stringify(lists), before)
+})
+
+test('l’onglet Outils de Cinéma : « Modifier la vidéo » et « Remplacer un personnage », et rien d’autre', () => {
+  const src = readFileSync(new URL('../src/components/cinema/tools.js', import.meta.url), 'utf8')
+  assert.match(src, /export const OUTILS_LIST = \['modify-video', 'motion-transfer'\]/)
+  assert.match(src, /id: 'motion-transfer', icon: 'user', title: 'Remplacer un personnage'/)
+  // les deux outils listés s'ouvrent sans le drapeau `tools`
+  const shown = src.match(/export const SHOWN = new Set\(\[([\s\S]*?)\]\)/)[1]
+  for (const id of ['modify-video', 'motion-transfer']) assert.ok(shown.includes(`'${id}'`), id)
+  const panel = readFileSync(new URL('../src/components/cinema/ToolPanel.jsx', import.meta.url), 'utf8')
+  assert.match(panel, /LISTED\[tab\]\.map/)
 })
