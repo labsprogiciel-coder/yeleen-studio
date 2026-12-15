@@ -37,6 +37,7 @@
   --raised: #22152f;      /* menus et feuilles au-dessus du reste */
   --fill: #2e1e3d;        /* pastilles, puces, vignettes */
   --fill-hover: #352446;  /* fond d'un contrôle sombre au survol */
+  --opt-on: var(--fill-hover); /* option choisie d'une liste déroulante (panneau projet) */
   --thumb-bg: var(--fill); /* vignette d'une vidéo pas encore prête (grille des projets) : sombre dans les deux thèmes */
   --thumb-ink: var(--ink-3); /* son numéro */
   --player-bg: #160d20;    /* lecteur de la série sans vidéo (maquettes) : sombre dans les deux thèmes */
@@ -116,6 +117,7 @@
   --raised: #ffffff;
   --fill: #e3e7ef;
   --fill-hover: #d9dee9;
+  --opt-on: var(--fog);   /* #eef1f6, comme les maquettes des projets */
   --thumb-bg: #2a1d38;    /* comme les maquettes des projets (#bcc3d1 dessus : 9:1) */
   --thumb-ink: #bcc3d1;
   --player-ring: #1f0a30; /* cadre de téléphone du lecteur 9:16, comme la maquette */

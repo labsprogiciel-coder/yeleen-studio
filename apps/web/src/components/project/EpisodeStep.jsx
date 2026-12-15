@@ -10,8 +10,8 @@ import { Amount } from '../Cauri.jsx'
 import {
   SCRIPT_REWRITE_TEXT, SOON, STILLS, confirmText, durationChoices, engineOf, episodeChoice, episodeCta, episodeDefaultModel, episodeErrorText,
   episodeModels, episodeQuote, episodeWords, failureText, isReady, isRunning, isStillsRun, launchModelId, launchedText, modelDetail, montageCta,
-  montageText, narratorVoiceId, progressText, replacedText, resolutionLabel, runDuration, runVoice, scriptErrorText, scriptMax, scriptStateText, scriptWritingText,
-  scriptWrittenText, settledText, splitText, staleText, stillsRows, videoAsset, videoSize, voicesNote,
+  narratorVoiceId, progressText, replacedText, resolutionLabel, runDuration, scriptErrorText, scriptMax, scriptStateText, scriptWritingText,
+  scriptWrittenText, settledText, staleText, stillsRows, videoAsset, videoSize,
 } from '../../lib/episodeRun.js'
 import { downloadAsset } from '../SendToMenu.jsx'
 import ModelLogo from '../ModelLogo.jsx'
@@ -85,15 +85,14 @@ const resolutionChip = (m, r, ratio) => {
 /**
  * Réglages de l'épisode : modèle vidéo (la ligne s'ouvre sur la liste des modèles capables de faire un épisode, chacun avec son prix
  * pour cette durée, aligné à droite et jamais coupé), résolution (celles du modèle), durée de l'épisode (celles du format, « bientôt »
- * écrit sous celles qui ne se génèrent pas encore ; `onDuration` change le format de la production) et le découpage annoncé
- * (« 2 clips de 30 s, assemblés automatiquement »). Un modèle choisi, ou Échap, referme la liste et rend le focus à la ligne du modèle.
+ * écrit sous celles qui ne se génèrent pas encore ; `onDuration` change le format de la production), sans note en dessous. Un modèle choisi, ou Échap, referme la liste et rend le focus à la ligne du modèle.
  * « Images + voix off » (vidéo faceless) : résolutions 1K « Standard » et 2K « HD », jusqu'à 10 min, `voice` : la voix du narrateur ;
  * présenté en deux lignes comme la maquette (`stillsRows`) : « Nano Banana · images », qui ouvre la liste des modèles, puis
  * « ElevenLabs · voix off · Brian », simple information.
  * `specs` (série) : informations sous le modèle, comme les puces de la maquette (« 9:16 », « Son ON », voir lib/dramaData.js
- * `dramaSpecs`) ; le cadre n'est alors plus répété dans la note du découpage.
+ * `dramaSpecs`).
  */
-export function EpisodeSettings({ eps, kind, data, models, choice, quote, voice = null, specs = null, onDuration, open, onOpen }) {
+export function EpisodeSettings({ eps, kind, data, models, choice, voice = null, specs = null, onDuration, open, onOpen }) {
   const m = choice.model
   const engine = engineOf(m)
   const row = useRef(null)
@@ -160,7 +159,6 @@ export function EpisodeSettings({ eps, kind, data, models, choice, quote, voice 
         aria: x.allowed ? x.aria : `${x.aria}, ${SOON}`,
         title: x.allowed ? x.label : `${x.label} · ${SOON}`,
       }))} value={duration} onChange={onDuration} />
-      <p className="pk-note">{[splitText(quote, { voice }), specs?.length ? null : data.format.ratio, voicesNote(kind, engine, voice)].filter(Boolean).join(' · ')}</p>
     </Section>
   )
 }
@@ -261,19 +259,18 @@ export function useEpisodeVideo(e, name) {
 }
 
 /**
- * Étape Montage d'un épisode : l'assemblage des clips est fait à la génération ; la vidéo prête se télécharge et se partage ici. Le
- * reste (sous-titres, habillage, exports en haute définition) arrive bientôt (voir `montageAction` pour l'action tangerine).
+ * Étape Montage d'un épisode : l'assemblage des clips est fait à la génération ; la vidéo prête se télécharge et se partage ici (voir
+ * `montageAction` pour l'action tangerine). Pas de note sous la ligne : les options à venir sont marquées « bientôt » dans leur section.
  * La ligne « Épisode 1 · L’Ordre » donne à droite la durée de la vidéo prête, comme les maquettes (« 48 s », « 8 min 04 » : voir
  * `runDuration`, selon `kind`) ; sa taille est dans la liste des exports. Simple information : il n'y a rien à y choisir.
  */
-export function EpisodeMontage({ e, n, title, ratio, video, kind, engine = 'clips', voice = null }) {
+export function EpisodeMontage({ e, n, title, ratio, video, kind }) {
   const run = e?.run
   const w = episodeWords(kind)
-  // Moteur et voix : ceux de la génération affichée, sinon ceux choisis pour la prochaine.
-  const eng = e?.run ? (isStillsRun(e) ? STILLS : 'clips') : engine
   // Vidéo prête sans durée connue (ancienne génération) : sa résolution et sa taille, comme avant.
   const size = () => [run?.resolution, videoSize(run?.resolution, run?.ratio ?? ratio)].filter(Boolean).join(' · ')
-  const detail = isReady(e) ? runDuration(run?.seconds, kind) || size() : isRunning(e) ? 'en cours' : 'pas encore générée'
+  // Accordé à l'unité de la ligne (« Épisode 1 … pas encore généré », « Vidéo 1 … pas encore générée »).
+  const detail = isReady(e) ? runDuration(run?.seconds, kind) || size() : isRunning(e) ? 'en cours' : `pas encore généré${w.e}`
   return (
     <Section title={`${w.Cap} à monter`}>
       <ModelSetting name={`${w.Cap} ${n} · ${title}`} detail={detail} />
@@ -284,8 +281,6 @@ export function EpisodeMontage({ e, n, title, ratio, video, kind, engine = 'clip
         </div>
       )}
       {e?.stale && isReady(e) && <p className="pk-note">{staleText(kind)}</p>}
-      <p className="pk-note">{montageText(kind, eng)}</p>
-      <p className="pk-note">{voicesNote(kind, eng, eng === STILLS ? runVoice(e?.run) ?? voice : null)}</p>
     </Section>
   )
 }

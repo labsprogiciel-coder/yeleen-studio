@@ -15,7 +15,7 @@ import { testD1 } from './d1.js'
 beforeEach(() => resetUserCache())
 
 const DEFAULTS = {
-  concept: '', format: { episodes: 12, minutes: 5, ratio: '16:9' }, outline: PODCAST_OUTLINE, hosts: PODCAST_HOSTS, studio: 'salon', options: {}, exports: {}, season: [],
+  concept: '', format: { episodes: 12, minutes: 5, ratio: '16:9' }, outline: PODCAST_OUTLINE, hosts: PODCAST_HOSTS, studio: 'salon', subtitles: 'none', options: {}, exports: {}, season: [],
 }
 
 const sqlOf = (f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8')
@@ -49,6 +49,7 @@ test('normalisation : bornes, types forcés, champs inconnus retirés', () => {
     ],
     hosts: [{ id: 'aminata', name: 'Aminata', voice: 'posée, rire facile', color: '#ff5a1f' }, { id: 'aminata', name: ['K'], voice: 3 }, { id: 'trop', name: 'Trois' }],
     studio: 'lune',
+    subtitles: 'word',
     options: { intro: true, names: 'oui', 'clé invalide': true, ['k'.repeat(41)]: true, ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`o${i}`, true])) },
     exports: { youtube: true, mp3: false, ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`e${i}`, 1])) },
     secret: 'retiré',
@@ -56,7 +57,7 @@ test('normalisation : bornes, types forcés, champs inconnus retirés', () => {
   })
   assert.equal(out.title, `Le Grin${'x'.repeat(73)}`) // contrôles retirés (retour à la ligne compris), 80 caractères
   const d = out.data
-  assert.deepEqual(Object.keys(d), ['concept', 'format', 'outline', 'hosts', 'studio', 'options', 'exports', 'season'])
+  assert.deepEqual(Object.keys(d), ['concept', 'format', 'outline', 'hosts', 'studio', 'subtitles', 'options', 'exports', 'season'])
   assert.ok(d.concept.startsWith('Deux amis,\nun thé\t😀')) // retour à la ligne et tabulation gardés dans le concept, \u0007 retiré
   assert.equal([...d.concept].length, 600)
   assert.ok(!/[\ud800-\udbff]$/.test(d.concept)) // jamais une moitié d'emoji
@@ -68,6 +69,7 @@ test('normalisation : bornes, types forcés, champs inconnus retirés', () => {
   assert.equal(new Set(d.outline.map((o) => o.id)).size, 8)
   assert.deepEqual(d.hosts, [{ id: 'aminata', name: 'Aminata', voice: 'posée, rire facile' }, { id: 'host-2', name: '', voice: '3' }])
   assert.equal(d.studio, 'salon')
+  assert.equal(d.subtitles, 'none') // sous-titres inconnus : « Aucun », le défaut
   assert.equal(Object.keys(d.options).length, 20)
   assert.equal(d.options.intro, true)
   assert.equal(d.options.names, false) // `true` strict
@@ -79,7 +81,7 @@ test('normalisation : bornes, types forcés, champs inconnus retirés', () => {
 })
 
 test('normalisation : liste vide gardée, animateurs complétés, valeurs valides intactes', () => {
-  const good = { concept: 'x', format: { episodes: 24, minutes: 20, ratio: '9:16' }, outline: [], hosts: [{ id: 'k', name: 'Koffi', voice: 'grave' }], studio: 'maquis', options: { a: true }, exports: { b: false }, season: [{ id: 'ep1', title: 'Le prix du riz', summary: 'Awa et Koffi parlent du marché.' }] }
+  const good = { concept: 'x', format: { episodes: 24, minutes: 20, ratio: '9:16' }, outline: [], hosts: [{ id: 'k', name: 'Koffi', voice: 'grave' }], studio: 'maquis', subtitles: 'bold', options: { a: true }, exports: { b: false }, season: [{ id: 'ep1', title: 'Le prix du riz', summary: 'Awa et Koffi parlent du marché.' }] }
   const d = normalizePodcast(good)
   assert.deepEqual(d.outline, [])
   assert.deepEqual(d.hosts, [{ id: 'k', name: 'Koffi', voice: 'grave' }, PODCAST_HOSTS[1]])

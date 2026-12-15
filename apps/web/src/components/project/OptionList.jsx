@@ -9,7 +9,7 @@ import '../../styles/project-kit.css'
  * l'option est désactivée : « Dès l’épisode 2 »). Composant contrôlé : `onToggle(id, coché)`.
  * `proPrice` : affiche la note de prix des options PRO sous la liste.
  *
- * <OptionList title="Habillage" items={[{ id: 'gen', label: 'Générique (5 s)', checked: true }, { id: 'logo', label: 'Mon logo…', pro: true }]} onToggle={toggle} />
+ * <OptionList title="Habillage" items={[{ id: 'gen', label: 'Générique (5 s)', checked: true }, { id: 'logo', label: 'Retirer le Filigrane', pro: true }]} onToggle={toggle} />
  */
 export default function OptionList({ title, items = [], onToggle, proPrice }) {
   return (

@@ -73,17 +73,6 @@ export const noApiText = (kind) => (kind === 'faceless' ? NO_API_TEXT.replace('d
 export const EMPTY_SCRIPT_TEXT = 'Écris le script ou fais-le écrire par l’IA.'
 /** Génération éteinte pendant que l'IA écrit le script : la vidéo suivra le nouveau script, pas l'ancien. */
 export const SCRIPT_BUSY_TEXT = 'Script en cours d’écriture\u00a0: attends qu’il soit prêt pour générer.'
-/** Note des voix : le son vient du modèle vidéo, pas d'ElevenLabs (le choix des voix par animateur arrive plus tard). */
-export const VOICES_NOTE = 'Voix générées par le modèle vidéo (son natif), synchronisées aux lèvres.'
-/**
- * Note des voix selon le `kind` et le moteur : la voix off ElevenLabs choisie (`voice`, Brian par défaut) d'une vidéo « Images + voix
- * off » ; celle du modèle vidéo pour les clips animés d'une série faceless (personne à l'écran) ; celle de VOICES_NOTE sinon.
- */
-export function voicesNote(kind, engine = 'clips', voice = null) {
-  if (kind !== 'faceless') return VOICES_NOTE
-  if (engine === STILLS) return `Voix off ElevenLabs (${voiceLabel(stillsVoice(voice))}), en français.`
-  return 'Voix off générée par le modèle vidéo (son natif), d’après la voix décrite\u00a0; la voix ElevenLabs choisie sert aux vidéos «\u00a0Images + voix off\u00a0».'
-}
 /** Ce qui ne se fait pas encore au montage (pas de ffmpeg) : visible, marqué « bientôt ». */
 export const SOON = 'bientôt'
 
@@ -100,7 +89,8 @@ export const unitOf = (kind) => (kind === 'faceless' ? { noun: 'vidéo', feminin
 /**
  * Mots des textes du parcours selon le `kind`, accordés : « l’épisode » / « la vidéo » (`the`), « Cet épisode » / « Cette vidéo »
  * (`This`), « prêt » / « prête », « il » / « elle »… `where` : où s'écrit la suite (l’onglet Émission, la Bible, l’onglet Chaîne) ;
- * `step` : l'étape de la génération (note de l'action du montage).
+ * `suite` : ce qui s'y écrit (le podcast écrit toute la saison d'un coup, pas une suite) ; `step` : l'étape de la génération (note de
+ * l'action du montage).
  */
 export function episodeWords(kind) {
   if (kind === 'faceless') {
@@ -111,7 +101,8 @@ export function episodeWords(kind) {
   }
   return {
     the: 'l’épisode', The: 'L’épisode', this: 'cet épisode', This: 'Cet épisode', a: 'un épisode', all: 'tout l’épisode', noun: 'épisode', Cap: 'Épisode',
-    e: '', ready: 'prêt', written: 'écrit', he: 'il', suite: 'la suite de la saison', where: kind === 'podcast' ? 'l’onglet Émission' : 'la Bible', step: 'Étape Épisodes',
+    e: '', ready: 'prêt', written: 'écrit', he: 'il', suite: kind === 'podcast' ? 'la saison' : 'la suite de la saison', where: kind === 'podcast' ? 'l’onglet Émission' : 'la Bible',
+    step: 'Étape Épisodes',
   }
 }
 
@@ -193,25 +184,6 @@ function stillsEpisodeQuote({ view, kind, model, resolution, seconds }) {
 }
 
 /**
- * Découpage annoncé : « 1 clip de 45 s », « 2 clips de 30 s, assemblés automatiquement », « 7 clips de 42 à 43 s, … » ; « Images + voix
- * off » : « 8 parties d’environ 1 min · 48 images · voix Brian, assemblées automatiquement » (`voice` : la voix du narrateur).
- */
-export function splitText(quote, { voice = null } = {}) {
-  const secs = quote?.secs ?? []
-  if (!secs.length) return ''
-  if (quote.engine === STILLS) {
-    const n = secs.length
-    const images = quote.images ?? n * STILLS_IMAGES_PER_PART
-    const who = voice ? ` · voix ${voiceLabel(voice)}` : ''
-    return `${n} partie${n > 1 ? 's' : ''} d’environ 1\u00a0min · ${images} image${images > 1 ? 's' : ''}${who}, assemblées automatiquement`
-  }
-  if (secs.length === 1) return `1 clip de ${secs[0]}\u00a0s`
-  const lo = Math.min(...secs)
-  const hi = Math.max(...secs)
-  return `${secs.length} clips de ${lo === hi ? lo : `${lo} à ${hi}`}\u00a0s, assemblés automatiquement`
-}
-
-/**
  * Détail d'un modèle dans la ligne de réglage et la liste : « son natif · 2 à 45 s par clip », « 6 images par minute · voix ElevenLabs »
  * (« Images + voix off ») ; « indisponible » si son fournisseur l'est.
  */
@@ -227,6 +199,9 @@ export function modelDetail(m) {
  * voix off » (la voix vient d'ElevenLabs) et pour un modèle que le catalogue ne connaît pas : rien plutôt qu'un « Son ON » faux.
  */
 export const nativeSound = (m) => Boolean(m) && engineOf(m) !== STILLS && ['toggle', 'always'].includes(findEpisodeModel(m.id)?.caps?.audio)
+
+/** Le même pour une génération faite (`run.model`) : son modèle avait-il le son natif ? Faux s'il est inconnu. */
+export const runSound = (run) => nativeSound(run?.model ? { id: runModelId(run.model) } : null)
 
 /**
  * Nom du modèle qui a généré l'épisode (« Happy Wan »), d'après `run.model` et les modèles proposés (`models`, voir `episodeModels`),
@@ -531,14 +506,16 @@ export function montageCta({ n, available = true, episode = null, kind = 'drama'
 
 /** Épisode du sélecteur pas encore écrit (au-delà de la saison) : ni script ni génération. */
 export const NOT_WRITTEN_TEXT = 'Épisode pas encore écrit\u00a0: écris la suite de la saison, puis son script.'
-// Ce qu'il faut faire pour écrire un épisode manquant. Série faceless : l'écriture refait toute la série (pas de « suite » seule),
-// donc « réécris les vidéos » dès qu'une partie est écrite (`written` : vidéos déjà écrites).
-const todoAction = (kind, w, written) => (kind === 'faceless' && written > 0 ? `réécris ${w.suite}` : `écris ${w.suite}`)
-const todoNote = (kind, written) => (kind === 'faceless' && written > 0 ? ' (toute la série est réécrite)' : '')
+// Ce qu'il faut faire pour écrire un épisode manquant. Série faceless et podcast : l'écriture refait toute la série (la saison), pas
+// une « suite » seule, donc « réécris les vidéos » (« la saison ») dès qu'une partie est écrite (`written` : épisodes déjà écrits).
+const WHOLE = { faceless: ' (toute la série est réécrite)', podcast: ' (toute la saison est réécrite)' }
+const todoAction = (kind, w, written) => (Object.hasOwn(WHOLE, kind) && written > 0 ? `réécris ${w.suite}` : `écris ${w.suite}`)
+const todoNote = (kind, written) => (Object.hasOwn(WHOLE, kind) && written > 0 ? WHOLE[kind] : '')
 
 /**
  * Le même selon le `kind` : « Vidéo pas encore écrite : écris les vidéos, puis son script. » d'une série faceless vide ;
- * « … : réécris les vidéos (toute la série est réécrite), puis son script. » si `written` vidéos le sont déjà.
+ * « … : réécris les vidéos (toute la série est réécrite), puis son script. » si `written` vidéos le sont déjà. Podcast : « écris la
+ * saison », « réécris la saison (toute la saison est réécrite) ».
  */
 export const notWrittenText = (kind, written = 0) => {
   const w = episodeWords(kind)
@@ -547,11 +524,16 @@ export const notWrittenText = (kind, written = 0) => {
 
 /**
  * À l'étape Épisodes (Vidéos), un épisode pas encore écrit : où l'écrire (`summary` : l'idée, s'il y en a une ; `written` : épisodes
- * déjà écrits, pour la série faceless qui se réécrit en entier).
+ * déjà écrits, pour la série faceless et le podcast qui se réécrivent en entier). Podcast, en phrases comme la maquette :
+ * « Épisode pas encore écrit. Écris la saison dans l’onglet Émission, puis son script ici. » (le script s'écrit ici, pas avec la saison).
  */
 export function episodeTodoText(kind, summary = '', written = 0) {
   const w = episodeWords(kind)
   const idea = String(summary ?? '').trim()
+  if (kind === 'podcast') {
+    const act = todoAction(kind, w, written)
+    return `${w.Cap} pas encore ${w.written}.${idea ? ` Idée\u00a0: ${/[.!?…»]$/.test(idea) ? idea : `${idea}.`}` : ''} ${act[0].toUpperCase()}${act.slice(1)} dans ${w.where}${todoNote(kind, written)}, puis son script ici.`
+  }
   return `${w.Cap} pas encore ${w.written}${idea ? ` (idée\u00a0: ${idea})` : ''}\u00a0: ${todoAction(kind, w, written)} dans ${w.where}${todoNote(kind, written)}, puis son script ici.`
 }
 
@@ -574,11 +556,13 @@ export function runDuration(seconds, kind = 'drama') {
  * Méta du lecteur pour un épisode généré : « 720p · 60 s · prêt », « Génération · 1/2 clips », « Génération en échec » ; `fallback`
  * (texte de l'épisode écrit, pas encore généré) sinon. `kind` : l'accord (« 480p · 8 min · prête » d'une vidéo faceless).
  * `by` : le nom du modèle qui l'a généré (voir `runModelName`) ; donné, la méta suit la maquette de la série, sans la résolution :
- * « 48 s · prêt · généré avec Happy Wan ».
+ * « 48 s · prêt · généré avec Happy Wan ». Podcast, comme sa maquette : la durée réelle (`runDuration`) puis l'état, et `voices` (le
+ * nombre d'animateurs, à ne donner que si le modèle a fait le son, voir `runSound`) : « 5 min 12 · prêt · 2 voix ».
  */
-export function stageMeta(e, fallback = '', kind = 'drama', { by = null } = {}) {
+export function stageMeta(e, fallback = '', kind = 'drama', { by = null, voices = null } = {}) {
   if (isReady(e)) {
     const state = e.stale ? 'ancienne version' : episodeWords(kind).ready
+    if (kind === 'podcast') return [runDuration(e.run?.seconds, kind) || e.run?.resolution, state, voices > 0 ? `${voices}\u00a0voix` : null].filter(Boolean).join(' · ')
     const secs = e.run?.seconds ? secsText(e.run.seconds) : null
     if (by) return [secs, state, `généré${episodeWords(kind).e} avec ${by}`].filter(Boolean).join(' · ')
     return [e.run?.resolution, secs, state].filter(Boolean).join(' · ')
@@ -610,11 +594,6 @@ export function realExports(items, { resolution, ratio }) {
   const size = videoSize(resolution, ratio) || (/^\d+K$/i.test(String(resolution ?? '')) ? String(resolution) : '')
   return (items ?? []).map((x) => (!x.still && /\d\s*×\s*\d/.test(x.meta ?? '') ? { ...x, meta: size || x.meta } : { ...x, hint: x.hint ?? SOON }))
 }
-
-/** Ce que fait le montage aujourd'hui, et ce qui arrive. */
-export const MONTAGE_TEXT = 'Les clips de l’épisode sont assemblés automatiquement à la génération\u00a0: la vidéo prête se télécharge et se partage ici. Sous-titres incrustés, habillage et exports en haute définition arrivent bientôt.'
-/** Le même selon le `kind` (« Les clips de la vidéo… » d'une série faceless) et le moteur (« Les images et la voix off… »). */
-export const montageText = (kind, engine = 'clips') => `${engine === STILLS ? `Les images et la voix off de ${episodeWords(kind).the} sont assemblées` : `Les clips de ${episodeWords(kind).the} sont assemblés`} automatiquement à la génération\u00a0: la vidéo prête se télécharge et se partage ici. Sous-titres incrustés, habillage et exports en haute définition arrivent bientôt.`
 
 /**
  * Mise en garde du premier clic d'une génération qui refait tout l'épisode (toute la vidéo d'une série faceless). `stills` : l'essai

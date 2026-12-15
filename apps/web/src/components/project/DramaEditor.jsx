@@ -18,7 +18,6 @@ import { DRAMA } from './examples.js'
 import ProjectPanel from './ProjectPanel.jsx'
 import FormatSwitch from './FormatSwitch.jsx'
 import CastGrid from './CastGrid.jsx'
-import CheckList from './CheckList.jsx'
 import Section from './Section.jsx'
 import ChipRow from './ChipRow.jsx'
 import Field from './Field.jsx'
@@ -104,7 +103,6 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
   const setEpisode = (eid, patch) => setData((x) => ({ ...x, season: x.season.map((e) => (e.id === eid ? { ...e, ...patch } : e)) }))
   const ready = load === 'ready'
   const fmt = dramaFormat(d.format.ratio)
-  const tall = fmt.id === '9:16'
   const stepNow = useRef(step)
   stepNow.current = step
   const refocus = useRef(null)
@@ -239,7 +237,6 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
             <ChipRow label="Durée d’un épisode" items={DRAMA_FORMAT.seconds.map((s) => ({ id: s, label: <>{s}<span className="pk-unit">{' '}s</span></>, title: `${s} s`, aria: `${s} secondes` }))}
               value={d.format.seconds} onChange={(v) => setFormat('seconds', v)} />
           </Section>
-          {tall && <CheckList title={DRAMA.concept.rulesTitle} items={DRAMA.concept.rules} />}
           {/* Pendant l'écriture : désactivé sans perdre le focus (aria-disabled, clic ignoré). */}
           <DashedButton onClick={writing ? undefined : write} aria-disabled={writing || undefined} aria-busy={writing || undefined}>{labels.button}</DashedButton>
         </>
@@ -252,7 +249,7 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
           <CastGrid title="Décors" items={setTiles(d.sets)} addLabel={d.sets.length < L.sets ? DRAMA.setAdd : undefined}
             onAdd={() => addItem('sets')} onOpen={(sid) => setSheet({ list: 'sets', id: sid })} />
           {sheetFor('sets')}
-          <p className="pk-note">{fmt.castNote}</p>
+          {fmt.castNote && <p className="pk-note">{fmt.castNote}</p>}
           <DashedButton onClick={soon}>{DRAMA.castAiLabel}</DashedButton>
         </>
       )}
@@ -264,7 +261,7 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
           {phone && <PanelPlayer e={gen.e} n={n} total={eps.total} name={seriesName(doc.title)} cur={cur} ratio={fmt.id} video={video} />}
           {/* Modèle, cadre et son, résolution, durée et découpage : aussi pour un épisode pas encore écrit, comme la maquette (le devis
               vient de la production, rien n'est demandé de plus). */}
-          <EpisodeSettings eps={episodes} kind="drama" data={d} models={gen.models} choice={gen.choice} quote={gen.quote}
+          <EpisodeSettings eps={episodes} kind="drama" data={d} models={gen.models} choice={gen.choice}
             specs={dramaSpecs(d.format.ratio, nativeSound(gen.choice.model))}
             onDuration={(v) => setFormat('seconds', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} />
           {written ? (
@@ -274,7 +271,7 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
             </>
           ) : <p className="pk-box muted">{episodeTodoText('drama', cur.summary)}</p>}
           {/* Titre et résumé de l'épisode (l'IA en part pour écrire le script) ; « Modifier dans la Bible » pour la saison entière. */}
-          <Section title={`Épisode ${n}`} className="pk-ep-sum" action={<button type="button" className="pk-mini" onClick={toConcept}>Modifier dans la Bible</button>}>
+          <Section title={`Épisode ${n}`} className="pk-ep-sum" action={<button type="button" className="pk-tlink" onClick={toConcept}>Modifier dans la Bible</button>}>
             {written && cur.summary && <p className="pk-note">{insecables(cur.summary)}</p>}
             {written && (
               <div className="pk-ep-edit" ref={editRef}>
