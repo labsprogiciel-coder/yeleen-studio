@@ -1655,6 +1655,23 @@ test('Script faceless au format réel : à chaque durée permise et pour Happy W
   }
 })
 
+test('parseScript : une partie très courte à côté d\'une très longue n\'est jamais raccourcie à rien (sections toutes non vides)', () => {
+  // 11 parties : dix « A » et une de 5 848 caractères, 1 caractère de trop marqueurs compris : le prorata seul donnait 0 aux « A ».
+  const parts = [...Array(10).fill('A'), 'B'.repeat(5848)]
+  const { script } = parseScript(JSON.stringify({ parties: parts }), { n: 11 })
+  assert.ok([...script].length <= SCRIPT_MAX, `${[...script].length}`)
+  assert.equal((script.match(/^\[Partie \d+\]$/gm) ?? []).length, 11)
+  const sections = splitScript(script, Array(11).fill(30))
+  assert.ok(sections, 'script découpable en 11 parties')
+  assert.deepEqual(sections.slice(0, 10), Array(10).fill('A'))
+  assert.ok(sections[10].length > 5800 && parts[10].startsWith(sections[10]))
+  // Plusieurs lignes : la partie courte garde sa première ligne au moins.
+  const lines = ['Narrateur : Oui.\nNarrateur : Non.', ...Array.from({ length: 10 }, (_, k) => Array.from({ length: 9 }, () => `Narrateur : ${'phrase '.repeat(9)}${k}.`).join('\n'))]
+  const cut = parseScript(JSON.stringify({ parties: lines }), { n: 11 }).script
+  assert.ok([...cut].length <= SCRIPT_MAX)
+  splitScript(cut, Array(11).fill(30)).forEach((t, k) => assert.ok(t && lines[k].startsWith(t), `partie ${k + 1}`))
+})
+
 test('GET épisodes faceless : 3, 5 et 8 min ; à 8 min, Happy Wan passe en 480p (863,7) et 720p (1 727,7), Kling 720p trop cher, Seedance 1080p refusé ; 480p par défaut', async () => {
   const t = setup({ RUNWARE_KEY: 'test' })
   try {

@@ -111,6 +111,41 @@ test('saison arrivée après le départ du panneau : gardée par production, ren
   assert.equal(typeof lateSeasons.take, 'function') // celle de la page
 })
 
+test('saison en retard d’une demande plus ancienne : n’écrase pas une saison plus récente déjà intégrée', () => {
+  const inbox = seasonInbox()
+  const older = [{ id: 'ep1', title: 'Ancienne', summary: 'X' }]
+  const newer = [{ id: 'ep1', title: 'Récente', summary: 'Y' }]
+  // X demandée, panneau quitté ; panneau rouvert, Y demandée et intégrée directement ; X arrive ensuite : ignorée.
+  const x = inbox.ticket()
+  const y = inbox.ticket()
+  assert.ok(y > x)
+  assert.equal(inbox.claim('p1', y), true)
+  inbox.put('p1', { season: older, remaining: 3, token: x })
+  assert.equal(inbox.take('p1'), null)
+  // Même ordre, mais X déjà en attente quand Y est intégrée : rendue nulle à la prise.
+  const x2 = inbox.ticket()
+  const y2 = inbox.ticket()
+  inbox.put('p1', { season: older, remaining: 2, token: x2 })
+  assert.equal(inbox.claim('p1', y2), true)
+  assert.equal(inbox.take('p1'), null)
+  assert.equal(inbox.claim('p1', x2), false) // chemin direct : une plus ancienne n'est pas intégrée non plus
+  // Toutes deux en retard (Y arrivée d'abord) : la plus récente reste en attente.
+  const x3 = inbox.ticket()
+  const y3 = inbox.ticket()
+  inbox.put('p1', { season: newer, remaining: 1, token: y3 })
+  inbox.put('p1', { season: older, remaining: 0, token: x3 })
+  assert.deepEqual(inbox.take('p1'), { season: newer, remaining: 1, token: y3 })
+  // Sans demande plus récente, la livraison en retard marche toujours (X arrivée avant Y : intégrée, puis Y l'emporte).
+  const x4 = inbox.ticket()
+  const y4 = inbox.ticket()
+  inbox.put('p2', { season: older, remaining: 4, token: x4 })
+  assert.deepEqual(inbox.take('p2'), { season: older, remaining: 4, token: x4 })
+  assert.equal(inbox.claim('p2', y4), true)
+  // Une autre production n'est pas concernée.
+  inbox.put('p3', { season: older, remaining: 4, token: x })
+  assert.deepEqual(inbox.take('p3')?.season, older)
+})
+
 test('série courte : messages qui nomment la série, le reste commun au podcast ; typographie', () => {
   assert.equal(seasonErrorText(new ApiError(400, { error: 'concept_too_short', min: 20 }), 'drama'),
     'Raconte ta série en quelques phrases dans le pitch (20 caractères au moins) avant de l’écrire.')

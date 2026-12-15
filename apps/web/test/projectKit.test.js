@@ -184,9 +184,10 @@ test('mentionOf : un nom devient une mention (espaces et apostrophes en traits d
 test('seasonEpisodes : épisodes écrits puis à venir, total, méta et case finale (partagé par le podcast et la série courte)', () => {
   const season = [{ id: 'a', title: ' Le verre ', summary: ' Karim boit. ' }, { id: 'b', title: '', summary: '' }]
   const r = seasonEpisodes(10, 4, season, { todoTitle: 'Suite à venir' })
+  // Les épisodes écrits gardent l'identifiant de la saison (celui de l'API) ; ceux à venir prennent leur rang.
   assert.deepEqual(r.items, [
-    { id: 'ep1', title: 'Le verre', summary: 'Karim boit.', status: 'written' },
-    { id: 'ep2', title: 'Épisode 2', summary: '', status: 'written' },
+    { id: 'a', title: 'Le verre', summary: 'Karim boit.', status: 'written' },
+    { id: 'b', title: 'Épisode 2', summary: '', status: 'written' },
     { id: 'ep3', title: 'Suite à venir', status: 'todo' },
     { id: 'ep4', title: 'Suite à venir', status: 'todo' },
   ])

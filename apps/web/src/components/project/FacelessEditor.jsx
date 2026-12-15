@@ -5,7 +5,7 @@ import {
 } from '../../lib/facelessData.js'
 import Icon from '../../lib/icons.jsx'
 import {
-  SOON, chaptersWithin, durationChoices, episodeTodoText, isReady, notWrittenText, progressText, realExports, soonItems, stageMeta, withRuns,
+  SOON, chaptersWithin, durationChoices, episodeTodoText, isReady, notWrittenText, progressText, realExports, soonItems, stageMeta, videoRatio, withRuns,
 } from '../../lib/episodeRun.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import { mismatchText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
@@ -140,8 +140,9 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
       : !ready ? { label: step === 'units' ? `Générer la vidéo ${n}` : `Monter la vidéo ${n}`, disabled: true }
         : step === 'units' ? (written ? gen.cta : { label: `Générer la vidéo ${n}`, disabled: true, title: notWrittenText('faceless', season.length) }) // le corps dit déjà où l'écrire
           : montageAction({ eps: episodes, e: gen.e, n, video, onStep, kind: 'faceless' })
-  // Résolution des exports : celle de la vidéo prête, sinon celle choisie pour la prochaine génération.
+  // Résolution et cadre des exports : ceux de la vidéo prête, sinon ceux choisis pour la prochaine génération.
   const resolution = isReady(gen.e) ? gen.e.run?.resolution : gen.choice.resolution
+  const ratio = videoRatio(gen.e, d.format.ratio)
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={className} title={FACELESS.title} icon={FACELESS.icon}
       subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel}
@@ -248,7 +249,7 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
             <ChipRow label="Sous-titres incrustés (bientôt)" items={FACELESS.subtitles.options} value={d.subtitles} onChange={(v) => setData((x) => ({ ...x, subtitles: v }))} />
           </Section>
           <OptionList title={FACELESS.finishTitle} items={soonItems(facelessFinishes(d))} onToggle={(fid, on) => setFlag('options', fid, on)} proPrice={FACELESS.price} />
-          <ExportList title={FACELESS.exportsTitle} items={realExports(facelessExports(d), { resolution, ratio: d.format.ratio })} onToggle={(fid, on) => setFlag('exports', fid, on)} proPrice={FACELESS.price} />
+          <ExportList title={FACELESS.exportsTitle} items={realExports(facelessExports(d), { resolution, ratio })} onToggle={(fid, on) => setFlag('exports', fid, on)} proPrice={FACELESS.price} />
         </>
       )}
     </ProjectPanel>
@@ -281,9 +282,11 @@ export function FacelessEditorStage({ prod, episodes = NO_EPISODES, ep, onEp, as
   // Le lecteur suit la vidéo choisie, même au-delà des six de la grille (choisie dans le sélecteur du panneau).
   const { items, total } = facelessEpisodes(d.format, L.season, d.season)
   const index = Math.max(0, items.findIndex((it) => it.id === ep))
-  const tall = d.format.ratio === '9:16'
   const cur = items[index]
   const e = cur ? episodes.byId[cur.id] ?? null : null
+  // Cadre du lecteur : celui de la vidéo prête (le format a pu changer depuis), sinon celui choisi.
+  const aspect = videoRatio(e, d.format.ratio)
+  const tall = aspect === '9:16'
   const video = useEpisodeVideo(e, `${name} · Vidéo ${index + 1}.mp4`)
   const running = progressText(e)
   const narrator = d.narrator.name.trim()
@@ -293,7 +296,7 @@ export function FacelessEditorStage({ prod, episodes = NO_EPISODES, ep, onEp, as
   const chapters = ready ? chaptersWithin(facelessChapters(d.outline), e.run?.seconds) : []
   return (
     <Tag className={`pk-stage${className ? ` ${className}` : ''}`} {...rest}>
-      <PlayerFrame aspect={d.format.ratio} width={tall ? 300 : undefined} background={facelessStyle(d.style).stage} ready={ready} noun={FACELESS.player.noun}
+      <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={facelessStyle(d.style).stage} ready={ready} noun={FACELESS.player.noun}
         video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
         label={`${name}, vidéo ${index + 1} sur ${total}`} eyebrow={`${name} · Vidéo ${index + 1} sur ${total}`} title={cur?.title}
         meta={`${stageMeta(e, cur?.status === 'written' ? `${minutesLabel(d.format.minutes)} · écrite, pas encore générée${voixDe}` : 'Pas encore écrite', 'faceless')}${ready ? voixDe : ''}`}

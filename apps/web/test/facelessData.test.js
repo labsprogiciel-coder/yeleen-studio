@@ -127,6 +127,18 @@ test('vidéos : « Sujet à venir », compte au féminin, case finale « + 14 vi
   assert.equal(FACELESS.more, none.more)
 })
 
+test('vidéos : une vidéo écrite garde l’identifiant enregistré (celui de l’API), seules celles à écrire prennent leur rang', () => {
+  // Saison enregistrée avec d'autres identifiants que les rangs (normalisée comme par l'API) : le script et la génération de la
+  // vidéo 1 visent `mansa`, pas `ep1` ; une vidéo à écrire ne reprend pas un identifiant déjà pris (`ep3` est la vidéo 2).
+  const d = normalizeFaceless({ format: { episodes: 6 }, season: [{ id: 'mansa', title: 'Mansa Musa', summary: '1324' }, { id: 'ep3', title: 'Soundiata', summary: '' }] })
+  const r = facelessEpisodes(d.format, 6, d.season)
+  assert.deepEqual(r.items.map((it) => [it.id, it.status]), [['mansa', 'written'], ['ep3', 'written'], ['ep3-2', 'todo'], ['ep4', 'todo'], ['ep5', 'todo'], ['ep6', 'todo']])
+  assert.equal(new Set(r.items.map((it) => it.id)).size, r.items.length)
+  // Saison écrite par l'IA (ep1, ep2…) : les identifiants ne changent pas.
+  const w = normalizeFaceless({ format: { episodes: 6 }, season: [{ id: 'ep1', title: 'A', summary: '' }, { id: 'ep2', title: 'B', summary: '' }] })
+  assert.deepEqual(facelessEpisodes(w.format, 6, w.season).items.map((it) => it.id), ['ep1', 'ep2', 'ep3', 'ep4', 'ep5', 'ep6'])
+})
+
 test('chapitres du déroulé par défaut : 0:00, 0:30, 2:00, 7:00 ; narrateur, style, musique, nom de la série', () => {
   assert.deepEqual(facelessChapters(FACELESS_OUTLINE).map((c) => c.t), [0, 30, 120, 420])
   assert.deepEqual(facelessChapters(FACELESS_OUTLINE).map((c) => c.label), OUTLINE.map((o) => o.title))

@@ -6,10 +6,10 @@ import { normalizeDrama } from '../src/lib/dramaData.js'
 import { normalizePodcast } from '../src/lib/podcastData.js'
 import { normalizeFaceless } from '../src/lib/facelessData.js'
 import {
-  EMPTY_SCRIPT_TEXT, NO_API_TEXT, SOON, allowedText, byId, caurisWord, chaptersWithin, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
+  EMPTY_SCRIPT_TEXT, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, allowedText, byId, caurisWord, chaptersWithin, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
   episodeModels, episodeQuote, episodeTodoText, episodeWords, failureText, isReady, isRunning, launchedText, montageCta, partsWord, pollEvery, progressShort, progressText, refusedText,
   randomRequestId, realExports, rechargeLabel, requestIds, scriptErrorText, scriptFields, scriptStateText, scriptWrittenText, secsText, settledText,
-  soonItems, splitText, stageMeta, videoAsset, videoSize, withRuns, MONTAGE_TEXT, NOT_WRITTEN_TEXT, STALE_TEXT, VOICES_NOTE, montageText,
+  soonItems, splitText, stageMeta, videoAsset, videoRatio, videoSize, withRuns, MONTAGE_TEXT, NOT_WRITTEN_TEXT, STALE_TEXT, VOICES_NOTE, montageText,
   notWrittenText, quoteErrorText, staleText, unitOf, voicesNote,
 } from '../src/lib/episodeRun.js'
 
@@ -82,6 +82,13 @@ test('découpage, durées, tailles réelles', () => {
   assert.equal(videoSize('480p', '16:9'), '854 × 480')
   assert.equal(videoSize('1080p', '16:9'), '1920 × 1080')
   assert.equal(videoSize(undefined, '16:9'), '')
+  // Cadre d'une vidéo prête : celui de sa génération (9:16), même si le format choisi est passé en 16:9 depuis ; sinon celui choisi.
+  const done = { status: 'ready', video: { url: 'https://x/v.mp4' }, run }
+  assert.equal(videoRatio(done, '16:9'), '9:16')
+  assert.equal(realExports([{ id: 'youtube', meta: '1920 × 1080' }], { resolution: run.resolution, ratio: videoRatio(done, '16:9') })[0].meta, '720 × 1280')
+  assert.equal(videoRatio({ status: 'busy', run }, '16:9'), '16:9')
+  assert.equal(videoRatio({ status: 'ready', video: { url: 'https://x/v.mp4' }, run: { ...run, ratio: undefined } }, '16:9'), '16:9')
+  assert.equal(videoRatio(null, '9:16'), '9:16')
   assert.deepEqual([secsText(45), secsText(60), secsText(300)], ['45 s', '60 s', '5 min'])
   assert.equal(caurisWord(216.2), '216,2 cauris')
   assert.equal(caurisWord(1), '1 cauri')
@@ -144,6 +151,13 @@ test('action « Générer l’épisode N » : prix réel, script vide, solde cou
   // Script vide (ou blanc) : éteinte, avec le prix.
   const empty = episodeCta({ ...base, script: '  \n' })
   assert.deepEqual([empty.disabled, empty.why, empty.price, empty.action], [true, EMPTY_SCRIPT_TEXT, 216.2, 'none'])
+  // Script en cours de réécriture par l'IA : éteinte (on paierait l'ancien script), avec le prix ; aussi pour une régénération.
+  const writing = episodeCta({ ...base, writing: true })
+  assert.deepEqual([writing.disabled, writing.why, writing.price, writing.action], [true, SCRIPT_BUSY_TEXT, 216.2, 'none'])
+  typo(SCRIPT_BUSY_TEXT)
+  const rewriting = episodeCta({ ...base, kind: 'faceless', writing: true, episode: { status: 'ready', video: { url: 'https://x/v.mp4' }, run } })
+  assert.deepEqual([rewriting.disabled, rewriting.why, rewriting.label], [true, SCRIPT_BUSY_TEXT, 'Régénérer la vidéo 2'])
+  assert.equal(episodeCta({ ...base, writing: false }).disabled, false)
   // Solde trop court : ce qui manque, et le pack conseillé pour « Recharger ».
   const short = episodeCta({ ...base, balance: 10 })
   assert.equal(short.disabled, true)

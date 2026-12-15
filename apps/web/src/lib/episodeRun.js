@@ -34,6 +34,8 @@ export const pollEvery = (hidden = false) => (hidden ? 60_000 : 15_000)
 /** Sans API (moteur simulé, repli local) : rien n'est simulé ni facturé. */
 export const NO_API_TEXT = 'La génération des épisodes demande d’être connecté au studio\u00a0: rien n’est lancé ni facturé ici.'
 export const EMPTY_SCRIPT_TEXT = 'Écris le script ou fais-le écrire par l’IA.'
+/** Génération éteinte pendant que l'IA écrit le script : la vidéo suivra le nouveau script, pas l'ancien. */
+export const SCRIPT_BUSY_TEXT = 'Script en cours d’écriture\u00a0: attends qu’il soit prêt pour générer.'
 /** Note des voix : le son vient du modèle vidéo, pas d'ElevenLabs (le choix des voix par animateur arrive plus tard). */
 export const VOICES_NOTE = 'Voix générées par le modèle vidéo (son natif), synchronisées aux lèvres.'
 /** Note des voix selon le `kind` : la voix off d'une série faceless (personne à l'écran), celle de VOICES_NOTE sinon. */
@@ -157,6 +159,9 @@ export function videoSize(resolution, ratio) {
   return ratio === '9:16' ? `${short} × ${long}` : `${long} × ${short}`
 }
 
+/** Cadre d'une vidéo : celui de la génération une fois prête (le format a pu changer depuis), sinon `ratio`, celui choisi. */
+export const videoRatio = (e, ratio) => (isReady(e) && e.run?.ratio ? e.run.ratio : ratio)
+
 /** Pourquoi le devis empêche de générer (puces, message sous le bouton). `limits` : ceux du serveur (plafond d'un épisode). */
 export function quoteErrorText(error, { kind = 'drama', quote = null, limits = null } = {}) {
   const w = episodeWords(kind)
@@ -278,11 +283,12 @@ export function withRuns(items, byId) {
  *   s'affiche ;
  * - relance après un clip refusé pour son contenu (`resume.refused`) : éteinte, `why` pointe la partie du script à modifier, tant que
  *   le script du champ est celui que le serveur a relu (`episode.script`).
+ * - `writing` : l'IA réécrit le script de cet épisode (lib/useEpisodes.js `writing`) : éteinte, pour ne pas payer l'ancien script.
  * `ratio` : le cadre de la production ; `confirming` : premier clic fait ; `kind` et `limits` (plafonds du serveur, `view.limits`) :
  * pour que le message d'un devis refusé cite les bonnes durées et le bon plafond, et l'unité des libellés (« Générer la vidéo N »
  * d'une série faceless). Une durée qui ne se génère pas encore n'affiche pas de prix.
  */
-export function episodeCta({ n, kind = 'drama', limits = null, available = true, episode = null, quote = null, choice = null, ratio = null, script = '', balance = null, confirming = false }) {
+export function episodeCta({ n, kind = 'drama', limits = null, available = true, episode = null, quote = null, choice = null, ratio = null, script = '', balance = null, confirming = false, writing = false }) {
   const w = episodeWords(kind)
   const gen = `Générer ${w.the} ${n}`
   if (!available) return { action: 'none', label: gen, price: null, note: SOON, disabled: true, why: NO_API_TEXT }
@@ -308,6 +314,7 @@ export function episodeCta({ n, kind = 'drama', limits = null, available = true,
     fresh = true // échec avec d'autres réglages (ou prête sans vidéo lisible) : tout est refait
   }
   const off = (why, extra = {}) => ({ action: 'none', label, price: Number.isFinite(price) ? price : null, disabled: true, why, ...extra })
+  if (writing) return off(SCRIPT_BUSY_TEXT)
   if (!quote.ok) return off(quoteErrorText(quote.error, { kind, quote, limits }), quote.error === 'duration_not_allowed' ? { price: null } : {})
   if (!String(script ?? '').trim()) return off(EMPTY_SCRIPT_TEXT)
   // Relance après un clip refusé pour son contenu : éteinte tant que le script est celui que le serveur a relu (le serveur refuserait).

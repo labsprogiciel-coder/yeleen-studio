@@ -280,15 +280,18 @@ function cutLines(s, max) {
 /**
  * Parties marquées trop longues pour `max` (marqueurs et séparateurs compris) : chacune est raccourcie au prorata de sa longueur, à
  * une fin de ligne si possible. Couper la fin du script ferait disparaître les dernières parties et leurs marqueurs : le découpage
- * par clip (splitScript) retomberait sur le prorata, et la fin de la narration serait perdue.
+ * par clip (splitScript) retomberait sur le prorata, et la fin de la narration serait perdue. Chaque partie garde au moins un
+ * caractère (une très courte à côté d'une très longue tomberait sinon à zéro : section vide, script inutilisable) ; le reste de la
+ * place est réparti au prorata.
  */
 function fitParts(parts, max) {
-  const fixed = parts.reduce((a, _, i) => a + `[Partie ${i + 1}]\n`.length, 0) + 2 * (parts.length - 1)
+  const n = parts.length
+  const fixed = parts.reduce((a, _, i) => a + `[Partie ${i + 1}]\n`.length, 0) + 2 * (n - 1)
   const lens = parts.map((p) => [...p].length)
   const total = lens.reduce((a, b) => a + b, 0)
   if (fixed + total <= max) return parts
-  const room = Math.max(0, max - fixed)
-  return parts.map((p, i) => cutLines(p, Math.floor((lens[i] * room) / total)))
+  const room = Math.max(n, max - fixed) // n ≤ 16 et SCRIPT_MAX = 6 000 : toujours max - fixed en pratique
+  return parts.map((p, i) => cutLines(p, 1 + Math.floor(((lens[i] - 1) * (room - n)) / Math.max(1, total - n))))
 }
 
 /**

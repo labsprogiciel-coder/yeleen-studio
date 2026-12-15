@@ -44,11 +44,12 @@ export function useEpisodeStep({ eps, kind, data, ep, n, say, step }) {
   const [confirming, setConfirming] = useState(false)
   const armed = useRef(0)
   useEffect(() => { setConfirming(false) }, [step, ep, choice.model?.id, choice.resolution, quote.cost, e?.status])
-  const raw = episodeCta({ n, kind, limits: eps.view?.limits ?? null, available: eps.available, episode: e, quote, choice, ratio: data.format.ratio, script, balance, confirming })
+  const raw = episodeCta({ n, kind, limits: eps.view?.limits ?? null, available: eps.available, episode: e, quote, choice, ratio: data.format.ratio, script, balance, confirming, writing: eps.writing === ep })
   const launching = eps.launching === ep
 
   async function launch() {
-    if (raw.disabled || raw.busy || raw.action === 'none' || launching) return
+    // Le script de cet épisode en cours de réécriture par l'IA : rien n'est lancé (on paierait l'ancien script).
+    if (raw.disabled || raw.busy || raw.action === 'none' || launching || eps.writing === ep) return
     if (raw.confirm) {
       if (!confirming) { armed.current = Date.now(); setConfirming(true); say(confirmText(raw, n, kind)); return }
       if (!confirmable(armed.current, Date.now())) return // second clic d'un double clic : la mise en garde reste affichée

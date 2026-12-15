@@ -219,8 +219,9 @@ export const proChecked = (items) => (Array.isArray(items) ? items : []).filter(
  * Épisodes d'une saison pour le sélecteur, la grille et le lecteur (productions podcast et série) : ceux de la saison écrite (`season`,
  * statut 'written', leur titre et leur résumé), puis, si le format en demande plus (`n`), les suivants (`todoTitle`, statut 'todo').
  * Total : `n`, ou la saison écrite si elle en compte plus (rien d'écrit n'est caché). Les `shown` premiers seulement ; `rest` : le
- * nombre de ceux qui ne sont pas montrés. Identifiants `ep1`, `ep2`… dans l'ordre (l'épisode choisi reste le même quand la saison est
- * réécrite). Rend aussi `written` (épisodes écrits), `meta` (« 12 écrits », « 12 à écrire », « 6 écrits · 6 à écrire ») et `more` (la
+ * nombre de ceux qui ne sont pas montrés. Un épisode écrit garde l'identifiant de la saison (celui que l'API connaît pour son script et
+ * sa génération ; l'écriture de la saison les numérote `ep1`, `ep2`…, donc l'épisode choisi reste le même quand la saison est
+ * réécrite) ; ceux à écrire prennent `ep` et leur rang (`ep7`), sans reprendre un identifiant déjà pris. Rend aussi `written` (épisodes écrits), `meta` (« 12 écrits », « 12 à écrire », « 6 écrits · 6 à écrire ») et `more` (la
  * case finale de la grille : « + 12 épisodes à écrire », « + 12 épisodes écrits », null s'il n'en reste pas).
  * `unit` (voir `unitWords`) : l'unité affichée, l'épisode par défaut ; une vidéo faceless donne « Vidéo 3 », « 6 écrites · 14 à écrire »,
  * « + 14 vidéos à écrire ».
@@ -230,11 +231,13 @@ export function seasonEpisodes(n, shown = 12, season = [], { todoTitle = 'À ven
   const total = Math.max(Number.isInteger(n) && n > 0 ? n : 0, written.length)
   const w = unitWords(unit)
   const e = unit.feminine ? 'e' : ''
+  const taken = new Set(written.map((ep) => ep.id))
+  const free = (id) => { let x = id; for (let k = 2; taken.has(x); k++) x = `${id}-${k}`; taken.add(x); return x }
   const items = Array.from({ length: Math.min(total, shown) }, (_, i) => {
     const ep = written[i]
     return ep
-      ? { id: `ep${i + 1}`, title: ep.title.trim() || `${cap(w.noun)} ${i + 1}`, summary: ep.summary.trim(), status: 'written' }
-      : { id: `ep${i + 1}`, title: todoTitle, status: 'todo' }
+      ? { id: ep.id || `ep${i + 1}`, title: ep.title.trim() || `${cap(w.noun)} ${i + 1}`, summary: ep.summary.trim(), status: 'written' }
+      : { id: free(`ep${i + 1}`), title: todoTitle, status: 'todo' }
   })
   const todo = total - written.length
   const rest = total - items.length
