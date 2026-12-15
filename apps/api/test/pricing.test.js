@@ -117,3 +117,40 @@ test('fichier déposé chez fal : seulement fal.media et ses sous-domaines', () 
   const tryon = (u) => priceJob({ kind: 'tryon', modelId: 'fashn-tryon-v1-6', modelImageUrl: u, garmentImageUrl: 'https://v3.fal.media/files/g.png' })
   assert.equal(tryon('https://evilfal.media/p.png').error, 'invalid_file_url')
 })
+
+test('outil interne (serverOnly) : refusé à un client, accepté seulement avec des fichiers fournis par le serveur', async () => {
+  const { findTool, toolCost } = await import('@studio/catalog/tools')
+  const compose = findTool('faceless-compose')
+  assert.equal(compose.serverOnly, true)
+  const own = (k) => `https://api.example/files/outputs/u/${k}`
+  const inputs = { images: [own('i0.jpg'), own('i1.jpg')], audios: [own('v0.mp3')], timeline: { image: [30000, 30800], audio: [[0, 60000]] }, seconds: 180 }
+  const trusted = [...inputs.images, ...inputs.audios]
+  const r = priceJob({ kind: 'tool', modelId: 'faceless-compose', inputs }, { trusted })
+  assert.equal(r.ok, true)
+  assert.equal(r.cost, toolCost(compose, inputs))
+  // Un client (POST /jobs) : sans `trusted`, même avec des fichiers déposés chez fal, l'outil n'existe pas pour lui.
+  const fal = { ...inputs, images: ['https://v3.fal.media/files/a.jpg'], audios: ['https://v3.fal.media/files/a.mp3'] }
+  assert.equal(priceJob({ kind: 'tool', modelId: 'faceless-compose', inputs: fal }).error, 'unknown_model')
+  assert.equal(priceJob({ kind: 'tool', modelId: 'faceless-compose', inputs }).error, 'unknown_model')
+  // Un seul fichier qui ne vient pas du serveur suffit à refuser ; sans fichier non plus.
+  assert.equal(priceJob({ kind: 'tool', modelId: 'faceless-compose', inputs: { ...inputs, audios: ['https://v3.fal.media/files/a.mp3'] } }, { trusted }).error, 'unknown_model')
+  assert.equal(priceJob({ kind: 'tool', modelId: 'faceless-compose', inputs: { ...inputs, images: [], audios: [] } }, { trusted }).error, 'unknown_model')
+  // Fichiers du serveur mais chronologie fausse : refusée par la règle de l'outil.
+  assert.equal(priceJob({ kind: 'tool', modelId: 'faceless-compose', inputs: { ...inputs, timeline: { image: [30000], audio: [[0, 60000]] } } }, { trusted }).error, 'invalid_option')
+  // Les outils du studio acceptent toujours les fichiers déposés chez fal.
+  assert.equal(priceJob({ kind: 'tool', modelId: 'relight', inputs: { image: 'https://v3.fal.media/files/a.png' } }).ok, true)
+})
+
+test('image : graine (entier sur 31 bits) et format du fichier (png, jpeg, webp) vérifiés', () => {
+  const base = { kind: 'image', modelId: 'nano-banana-2', prompt: 'une carte ancienne du Sahel', resolution: '1K', ratio: '16:9', count: 1 }
+  assert.equal(priceJob({ ...base, seed: 0, outputFormat: 'jpeg' }).ok, true)
+  assert.equal(priceJob({ ...base, seed: 0x7fffffff, outputFormat: 'webp' }).ok, true)
+  for (const seed of [-1, 0x80000000, 1.5, '12']) assert.equal(priceJob({ ...base, seed }).error, 'invalid_option', String(seed))
+  for (const outputFormat of ['gif', 'JPEG', '']) assert.equal(priceJob({ ...base, outputFormat }).error, 'invalid_option', outputFormat)
+})
+
+test('Nano Banana 2 en 2K : 1,5 fois le prix du 1K (4,3 cauris)', () => {
+  const nb2 = IMAGE_MODELS.find((m) => m.id === 'nano-banana-2')
+  assert.equal(priceJob({ kind: 'image', modelId: 'nano-banana-2', prompt: 'a', resolution: '2K', count: 1 }).cost, 4.3)
+  assert.equal(priceJob({ kind: 'image', modelId: 'nano-banana-2', prompt: 'a', resolution: '1K', count: 1 }).cost, imageCost(nb2, '1K', 1))
+})

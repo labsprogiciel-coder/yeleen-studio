@@ -4,12 +4,14 @@ import { useAssets } from '../../lib/assets.jsx'
 import { useShare } from '../../lib/shareDialog.jsx'
 import { useToast } from '../../lib/toasts.jsx'
 import { logoFor } from '../../lib/modelLogos.js'
+import { STILLS_ENGINE } from '@studio/catalog/stills'
 import { confirmable } from '../../lib/seasonWriter.js'
 import { Amount } from '../Cauri.jsx'
 import {
-  EPISODE_LIMITS, SCRIPT_REWRITE_TEXT, SCRIPT_WRITING_TEXT, SOON, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
-  episodeModels, episodeQuote, episodeWords, failureText, isReady, isRunning, launchedText, modelDetail, montageCta, montageText, progressText,
-  scriptErrorText, scriptStateText, scriptWrittenText, settledText, splitText, staleText, videoAsset, videoSize, voicesNote,
+  SCRIPT_REWRITE_TEXT, SOON, STILLS, confirmText, durationChoices, engineOf, episodeChoice, episodeCta, episodeDefaultModel, episodeErrorText,
+  episodeModels, episodeQuote, episodeWords, failureText, isReady, isRunning, isStillsRun, launchModelId, launchedText, modelDetail, montageCta,
+  montageText, narratorVoiceId, progressText, replacedText, resolutionLabel, runVoice, scriptErrorText, scriptMax, scriptStateText, scriptWritingText,
+  scriptWrittenText, settledText, splitText, staleText, videoAsset, videoSize, voicesNote,
 } from '../../lib/episodeRun.js'
 import { downloadAsset } from '../SendToMenu.jsx'
 import ModelLogo from '../ModelLogo.jsx'
@@ -27,6 +29,8 @@ import '../../styles/project-kit.css'
  * durée), script de l'épisode, état de la génération, et l'action tangerine avec son prix réel. L'état vient de lib/useEpisodes.js
  * (`eps`), les règles et les textes de lib/episodeRun.js. Le podcast, la série et la faceless s'en servent de la même façon
  * (PodcastEditor.jsx, DramaEditor.jsx, FacelessEditor.jsx) ; `kind` choisit l'unité des textes (« la vidéo N » d'une faceless).
+ * Vidéo faceless : « Images + voix off » (moteur `stills`, images fixes et voix ElevenLabs du narrateur) est proposé en premier et par
+ * défaut, puis les modèles vidéo (clips animés) ; le lancement envoie `stills:<voix>` (la voix de `narrator.voiceId`, Brian par défaut).
  */
 
 /**
@@ -37,31 +41,45 @@ import '../../styles/project-kit.css'
 export function useEpisodeStep({ eps, kind, data, ep, n, say, step }) {
   const e = eps.byId[ep] ?? null
   const models = episodeModels(eps.view, kind)
-  const choice = episodeChoice({ models, defaultModel: eps.view?.defaultModel, picked: eps.picked, run: e?.run })
+  const choice = episodeChoice({ models, defaultModel: episodeDefaultModel(eps.view, kind), picked: eps.picked, run: e?.run })
+  const engine = engineOf(choice.model)
+  // Voix du narrateur (« Images + voix off ») : celle de la production, sinon la voix par défaut ; une autre voix refait toute la vidéo.
+  const voice = engine === STILLS ? narratorVoiceId(data, choice.model) : null
   const quote = episodeQuote({ view: eps.view, kind, data, model: choice.model, resolution: choice.resolution })
   const script = eps.scripts[ep]?.text ?? e?.script ?? ''
   const { balance = null } = useJobs() ?? {}
   const [confirming, setConfirming] = useState(false)
   const armed = useRef(0)
-  useEffect(() => { setConfirming(false) }, [step, ep, choice.model?.id, choice.resolution, quote.cost, e?.status])
-  const raw = episodeCta({ n, kind, limits: eps.view?.limits ?? null, available: eps.available, episode: e, quote, choice, ratio: data.format.ratio, script, balance, confirming, writing: eps.writing === ep })
+  useEffect(() => { setConfirming(false) }, [step, ep, choice.model?.id, choice.resolution, quote.cost, e?.status, voice])
+  const raw = episodeCta({ n, kind, limits: eps.view?.limits ?? null, available: eps.available, episode: e, quote, choice, ratio: data.format.ratio, script, balance, confirming, writing: eps.writing === ep, voice })
   const launching = eps.launching === ep
 
   async function launch() {
     // Le script de cet épisode en cours de réécriture par l'IA : rien n'est lancé (on paierait l'ancien script).
     if (raw.disabled || raw.busy || raw.action === 'none' || launching || eps.writing === ep) return
     if (raw.confirm) {
-      if (!confirming) { armed.current = Date.now(); setConfirming(true); say(confirmText(raw, n, kind)); return }
+      if (!confirming) { armed.current = Date.now(); setConfirming(true); say(confirmText(raw, n, kind, { stills: isStillsRun(e) })); return }
       if (!confirmable(armed.current, Date.now())) return // second clic d'un double clic : la mise en garde reste affichée
     }
     setConfirming(false)
     say('')
-    const r = await eps.generate(ep, { model: choice.model.id, resolution: choice.resolution, expectedCost: raw.expectedCost, fresh: raw.fresh })
-    if (r.ok) say(r.episode?.status === 'failed' ? settledText(r.episode, n, kind) : launchedText({ mode: r.mode, cost: r.cost, n, kind }))
+    const model = launchModelId(choice.model, voice)
+    const r = await eps.generate(ep, { model, resolution: choice.resolution, expectedCost: raw.expectedCost, fresh: raw.fresh })
+    if (r.ok) say(r.episode?.status === 'failed' ? settledText(r.episode, n, kind) : launchedText({ mode: r.mode, cost: r.cost, n, kind, engine }))
     else if (r.error !== 'busy_local') say(episodeErrorText(r.error, { kind }))
   }
   const cta = { ...raw, ...(launching ? { label: 'Envoi…', busy: true } : {}), onClick: launch }
-  return { e, models, choice, quote, script, cta }
+  return { e, models, choice, engine, voice, quote, script, cta }
+}
+
+// Logo d'un modèle proposé : « Images + voix off » prend celui de son modèle d'images (Nano Banana 2).
+const STILLS_IMAGE_MODEL = STILLS_ENGINE.image
+const logoOf = (m) => logoFor(engineOf(m) === STILLS ? STILLS_IMAGE_MODEL : m.id)
+// Puce de résolution : « 480p » (taille réelle en infobulle) ; « 1K » et « Standard » dessous pour « Images + voix off ».
+const resolutionChip = (m, r, ratio) => {
+  const sub = resolutionLabel(m, r)
+  if (sub) return { id: r, label: <>{r}<small className="pk-chip-soon">{sub}</small></>, title: `${r} · ${sub}`, aria: `${r}, ${sub}` }
+  return { id: r, label: r, title: `${r} · ${videoSize(r, ratio)}` }
 }
 
 /**
@@ -69,9 +87,11 @@ export function useEpisodeStep({ eps, kind, data, ep, n, say, step }) {
  * pour cette durée, aligné à droite et jamais coupé), résolution (celles du modèle), durée de l'épisode (celles du format, « bientôt »
  * écrit sous celles qui ne se génèrent pas encore ; `onDuration` change le format de la production) et le découpage annoncé
  * (« 2 clips de 30 s, assemblés automatiquement »). Un modèle choisi, ou Échap, referme la liste et rend le focus à la ligne du modèle.
+ * « Images + voix off » (vidéo faceless) : résolutions 1K « Standard » et 2K « HD », jusqu'à 10 min, `voice` : la voix du narrateur.
  */
-export function EpisodeSettings({ eps, kind, data, models, choice, quote, onDuration, open, onOpen }) {
+export function EpisodeSettings({ eps, kind, data, models, choice, quote, voice = null, onDuration, open, onOpen }) {
   const m = choice.model
+  const engine = engineOf(m)
   const row = useRef(null)
   const close = () => {
     onOpen?.(false)
@@ -87,13 +107,13 @@ export function EpisodeSettings({ eps, kind, data, models, choice, quote, onDura
     ev.stopPropagation()
     close()
   }
-  const durations = durationChoices(kind)
+  const durations = durationChoices(kind, engine)
   const duration = kind === 'drama' ? data.format.seconds : data.format.minutes
   const w = episodeWords(kind)
   if (!m) return null
   return (
     <Section label="Réglages" className="pk-settings">
-      <ModelSetting ref={row} logo={logoFor(m.id)} name={m.name} detail={modelDetail(m)} onClick={() => onOpen?.(!open)} expanded={open}
+      <ModelSetting ref={row} logo={logoOf(m)} name={m.name} detail={modelDetail(m)} onClick={() => onOpen?.(!open)} expanded={open}
         label={`Modèle vidéo : ${m.name}. Changer de modèle`} onKeyDown={onKeyDown} />
       {open && (
         <ul className="pk-models" aria-label={`Modèles vidéo capables de faire ${w.a}`} onKeyDown={onKeyDown}>
@@ -103,11 +123,11 @@ export function EpisodeSettings({ eps, kind, data, models, choice, quote, onDura
             const off = x.available === false
             return (
               <li key={x.id}>
-                <button type="button" className="pk-row pk-model" aria-pressed={x.id === m.id} disabled={off} onClick={() => pick(x.id)}>
-                  <ModelLogo logo={logoFor(x.id)} size={22} />
+                <button type="button" className="pk-row pk-model" aria-pressed={x.id === m.id} disabled={off} onClick={() => pick(x.id)} title={x.tagline ? `${x.name} · ${x.tagline}` : undefined}>
+                  <ModelLogo logo={logoOf(x)} size={22} />
                   <span className="pk-model-txt">
                     <b>{x.name}</b>
-                    <small>{off ? 'indisponible' : `${modelDetail(x)} · ${res}`}</small>
+                    <small>{off ? 'indisponible' : [x.tagline, modelDetail(x), [res, resolutionLabel(x, res)].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</small>
                   </span>
                   {!off && Number.isFinite(q.cost) && <span className="pk-model-price"><Amount n={q.cost} size={14} /></span>}
                 </button>
@@ -117,7 +137,7 @@ export function EpisodeSettings({ eps, kind, data, models, choice, quote, onDura
         </ul>
       )}
       <p className="pk-sublabel" aria-hidden="true">Résolution</p>
-      <ChipRow label="Résolution" items={m.resolutions.map((r) => ({ id: r, label: r, title: `${r} · ${videoSize(r, data.format.ratio)}` }))} value={choice.resolution}
+      <ChipRow label="Résolution" items={m.resolutions.map((r) => resolutionChip(m, r, data.format.ratio))} value={choice.resolution}
         onChange={(r) => eps.setPicked({ model: m.id, resolution: r })} />
       <p className="pk-sublabel" aria-hidden="true">{`Durée de ${w.the}`}</p>
       <ChipRow label={`Durée de ${w.the}`} items={durations.map((x) => ({
@@ -126,7 +146,7 @@ export function EpisodeSettings({ eps, kind, data, models, choice, quote, onDura
         aria: x.allowed ? x.aria : `${x.aria}, ${SOON}`,
         title: x.allowed ? x.label : `${x.label} · ${SOON}`,
       }))} value={duration} onChange={onDuration} />
-      <p className="pk-note">{[splitText(quote), data.format.ratio, voicesNote(kind)].filter(Boolean).join(' · ')}</p>
+      <p className="pk-note">{[splitText(quote, { voice }), data.format.ratio, voicesNote(kind, engine, voice)].filter(Boolean).join(' · ')}</p>
     </Section>
   )
 }
@@ -138,7 +158,8 @@ export function EpisodeSettings({ eps, kind, data, models, choice, quote, onDura
 export function EpisodeScript({ eps, kind, ep, n, model, script, say, step }) {
   const s = eps.scripts[ep]
   const writing = eps.writing === ep
-  const max = eps.view?.limits?.script ?? EPISODE_LIMITS.script
+  const max = eps.view?.limits?.script ?? scriptMax(kind)
+  const stills = engineOf({ id: model }) === STILLS
   const [confirming, setConfirming] = useState(false)
   const armed = useRef(0)
   useEffect(() => { setConfirming(false) }, [ep, step])
@@ -149,7 +170,7 @@ export function EpisodeScript({ eps, kind, ep, n, model, script, say, step }) {
       if (!confirmable(armed.current, Date.now())) return
     }
     setConfirming(false)
-    say(SCRIPT_WRITING_TEXT)
+    say(scriptWritingText(stills ? STILLS : 'clips'))
     const r = await eps.writeScript(ep, { model })
     if (r.ok) say(scriptWrittenText(r.remaining))
     else if (r.error !== 'busy_local') say(scriptErrorText(r.error, { kind }))
@@ -162,7 +183,7 @@ export function EpisodeScript({ eps, kind, ep, n, model, script, say, step }) {
       <Field label={`Script de ${episodeWords(kind).the} ${n}`} multiline rows={9} counter value={script} maxLength={max} readOnly={writing || !eps.available || undefined}
         disabled={!eps.available || undefined} aria-busy={writing || undefined}
         placeholder={SCRIPT_PLACEHOLDERS[kind] ?? SCRIPT_PLACEHOLDERS.drama}
-        hint={'Découpé en une partie par clip («\u00a0[Partie 1]\u00a0», «\u00a0[Partie 2]\u00a0»…), sinon au fil des paragraphes.'}
+        hint={stills ? STILLS_SCRIPT_HINT : 'Découpé en une partie par clip («\u00a0[Partie 1]\u00a0», «\u00a0[Partie 2]\u00a0»…), sinon au fil des paragraphes.'}
         onChange={(v) => eps.setScript(ep, v)} />
       {eps.available && state && (
         <p className={`pk-script-state${state === 'error' ? ' err' : ''}`} data-state={state} role={state === 'error' ? 'alert' : undefined}>
@@ -175,6 +196,9 @@ export function EpisodeScript({ eps, kind, ep, n, model, script, say, step }) {
   )
 }
 
+// « Images + voix off » : une partie par minute, ses lignes d'images et sa voix off (1 000 caractères au plus, lue en un seul appel).
+const STILLS_SCRIPT_HINT = 'Une partie par minute («\u00a0[Partie 1]\u00a0», «\u00a0[Partie 2]\u00a0»…)\u00a0: des lignes d’images entre parenthèses et environ 800 caractères de voix off (1\u00a0000 au plus).'
+
 // Ce que le script attend, selon le `kind`.
 const SCRIPT_PLACEHOLDERS = {
   podcast: 'Les répliques des deux animateurs, une par ligne («\u00a0Prénom\u00a0: réplique\u00a0»).',
@@ -182,21 +206,29 @@ const SCRIPT_PLACEHOLDERS = {
   faceless: 'Une ligne d’images entre parenthèses, puis la voix off («\u00a0Narrateur\u00a0: texte\u00a0»).',
 }
 
-/** État de la génération de l'épisode : en cours (avancement des clips), en échec (payé, remboursé, relance), prête (périmée ?). */
+/**
+ * État de la génération de l'épisode : en cours (avancement des clips, ou des parties d'une vidéo « Images + voix off »), en échec
+ * (payé, remboursé, relance), prête (périmée ? images remplacées par leur voisine ?).
+ */
 export function EpisodeRun({ e, kind }) {
   if (isRunning(e)) {
     const parts = e.parts ?? []
     const done = parts.filter((p) => p.status === 'done').length
+    const unit = isStillsRun(e) ? ['partie', 'parties', 'prête', 'prêtes'] : ['clip', 'clips', 'prêt', 'prêts']
     return (
       <div className="pk-box pk-run" role="status">
         <p>{progressText(e)}</p>
         {parts.length > 1 && <span className="pk-run-bar" aria-hidden="true">{parts.map((p) => <i key={p.index} className={p.status} />)}</span>}
-        {parts.length > 1 && <span className="sr-only">{done} clip{done > 1 ? 's' : ''} prêt{done > 1 ? 's' : ''} sur {parts.length}</span>}
+        {parts.length > 1 && <span className="sr-only">{done} {done > 1 ? unit[1] : unit[0]} {done > 1 ? unit[3] : unit[2]} sur {parts.length}</span>}
       </div>
     )
   }
   if (e?.status === 'failed') return <p className="pk-box pk-fail">{failureText(e)}</p>
-  if (isReady(e)) return e.stale ? <p className="pk-box pk-stale">{staleText(kind)}</p> : <p className="pk-box pk-done">{'Vidéo prête\u00a0: elle est dans le lecteur et dans Mes générations.'}</p>
+  if (isReady(e)) {
+    if (e.stale) return <p className="pk-box pk-stale">{staleText(kind)}</p>
+    const replaced = replacedText(e)
+    return <p className="pk-box pk-done">{`Vidéo prête\u00a0: elle est dans le lecteur et dans Mes générations.${replaced ? ` ${replaced}` : ''}`}</p>
+  }
   return null
 }
 
@@ -218,10 +250,12 @@ export function useEpisodeVideo(e, name) {
  * Étape Montage d'un épisode : l'assemblage des clips est fait à la génération ; la vidéo prête se télécharge et se partage ici. Le
  * reste (sous-titres, habillage, exports en haute définition) arrive bientôt (voir `montageAction` pour l'action tangerine).
  */
-export function EpisodeMontage({ e, n, title, ratio, video, kind }) {
+export function EpisodeMontage({ e, n, title, ratio, video, kind, engine = 'clips', voice = null }) {
   const run = e?.run
   const w = episodeWords(kind)
-  const detail = isReady(e) ? `${run?.resolution ?? ''} · ${videoSize(run?.resolution, run?.ratio ?? ratio)}` : isRunning(e) ? 'en cours' : 'pas encore générée'
+  // Moteur et voix : ceux de la génération affichée, sinon ceux choisis pour la prochaine.
+  const eng = e?.run ? (isStillsRun(e) ? STILLS : 'clips') : engine
+  const detail = isReady(e) ? [run?.resolution, videoSize(run?.resolution, run?.ratio ?? ratio)].filter(Boolean).join(' · ') : isRunning(e) ? 'en cours' : 'pas encore générée'
   return (
     <Section title={`${w.Cap} à monter`}>
       <ModelSetting name={`${w.Cap} ${n} · ${title}`} detail={detail} />
@@ -232,8 +266,8 @@ export function EpisodeMontage({ e, n, title, ratio, video, kind }) {
         </div>
       )}
       {e?.stale && isReady(e) && <p className="pk-note">{staleText(kind)}</p>}
-      <p className="pk-note">{montageText(kind)}</p>
-      <p className="pk-note">{voicesNote(kind)}</p>
+      <p className="pk-note">{montageText(kind, eng)}</p>
+      <p className="pk-note">{voicesNote(kind, eng, eng === STILLS ? runVoice(e?.run) ?? voice : null)}</p>
     </Section>
   )
 }

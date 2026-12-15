@@ -51,8 +51,16 @@ export function buildInput(kind, model, req) {
       const r = model.caps.ratios.includes(req.ratio) ? req.ratio : model.caps.ratios[0]
       return { prompt, image_size: dims(r, model.caps.resUnits[res]), output_format: 'png' }
     }
-    // Nano Banana (Pro et 2) : même schéma
-    return { prompt, num_images: Math.min(Math.max(1, req.count ?? 1), model.caps.maxImages), aspect_ratio: ratio(req.ratio), resolution: res, output_format: 'png' }
+    // Nano Banana (Pro et 2) : même schéma. `seed` et `outputFormat` (png par défaut) : envoyés par le moteur « Images + voix off »
+    // des épisodes faceless, vérifiés par pricing.js ; la graine reste en plus bornée à 31 bits (entier signé du fournisseur).
+    return clean({
+      prompt,
+      num_images: Math.min(Math.max(1, req.count ?? 1), model.caps.maxImages),
+      aspect_ratio: ratio(req.ratio),
+      resolution: res,
+      output_format: req.outputFormat ?? 'png',
+      seed: Number.isInteger(req.seed) ? req.seed & 0x7fffffff : undefined,
+    })
   }
   if (kind === 'audio') {
     const has = (p) => model.caps.params.includes(p)
@@ -92,10 +100,26 @@ export function workflowFiles(result) {
 export function outputsOf(kind, result) {
   const file = (f) => ({ url: f.url, contentType: f.content_type, width: f.width, height: f.height })
   if (kind === 'image' || kind === 'tryon') return (result.images ?? []).map(file)
-  if (kind === 'workflow' || kind === 'tool') return workflowFiles(result)
+  if (kind === 'workflow') return workflowFiles(result)
+  if (kind === 'tool') {
+    const found = workflowFiles(result)
+    // Assemblage (`fal-ai/ffmpeg-api/compose`, outil interne faceless-compose) : { video_url, thumbnail_url } en simples adresses,
+    // que workflowFiles ne voit pas. Lu seulement quand rien d'autre n'est trouvé : les autres outils ne changent pas.
+    if (!found.length && typeof result?.video_url === 'string' && /^https:\/\//.test(result.video_url)) return [{ url: result.video_url, contentType: 'video/mp4' }]
+    return found
+  }
   if (kind === 'audio') return result.audio ? [file(result.audio)] : []
   if (kind === 'video') return result.video ? [file(result.video)] : []
   return []
+}
+
+/**
+ * Motif d'échec d'une génération terminée sans fichier. Nano Banana refuse un contenu par une réponse 200 sans image (`images: []`),
+ * avec une explication (`description`) : c'est un refus de modération, pas une panne du fournisseur. Le reste : `provider`.
+ */
+export function noOutputFailure(kind, result) {
+  const refused = kind === 'image' && Array.isArray(result?.images) && !result.images.length && typeof result.description === 'string' && result.description.trim()
+  return refused ? 'moderation' : 'provider'
 }
 
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null))

@@ -1,11 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { VOICES } from '@studio/catalog/voices'
 import {
   FACELESS_FORMAT, FACELESS_LIMITS as L, RATIO_LABELS, facelessChapters, facelessEpisodes, facelessExports, facelessFinishes, facelessStyle,
-  facelessTodoText, minutesLabel, narratorTile, seriesName,
+  facelessTodoText, minutesLabel, narratorTile, narratorVoice, seriesName,
 } from '../../lib/facelessData.js'
 import Icon from '../../lib/icons.jsx'
+import { flagFor } from '../../lib/flags.js'
+import { logoFor } from '../../lib/modelLogos.js'
+import useListbox from '../../lib/useListbox.js'
 import {
-  SOON, chaptersWithin, durationChoices, episodeTodoText, isReady, notWrittenText, progressText, realExports, soonItems, stageMeta, videoRatio, withRuns,
+  SOON, STILLS, chaptersWithin, durationChoices, episodeTodoText, isReady, notWrittenText, progressText, realExports, soonItems, stageMeta, videoRatio, withRuns,
 } from '../../lib/episodeRun.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import { mismatchText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
@@ -35,19 +39,64 @@ import '../../styles/project-kit.css'
  * en voix off, sans visage à l'écran. Le panneau à quatre étapes (Prompt, Style, Vidéos, Montage) et sa scène, sur les vraies données
  * du compte, comme le podcast (PodcastEditor.jsx : déroulé, minutes, cadre) et la série courte (DramaEditor.jsx : montage, sous-titres).
  * La série d'exemple « Empires d’Afrique » (examples.js, FACELESS) fournit les libellés, les styles, les musiques et les exports.
- * Les vidéos se génèrent avec le moteur des épisodes (EpisodeStep.jsx) : clips d'un modèle vidéo à son natif, voix off comprise,
- * assemblés automatiquement et payés en cauris. L'unité s'appelle « la vidéo » à l'écran (`format.episodes`, `season` dans les données).
+ * Les vidéos se génèrent avec le moteur des épisodes (EpisodeStep.jsx), en « Images + voix off » par défaut (images fixes Nano Banana 2
+ * et voix off ElevenLabs du narrateur, `narrator.voiceId`, assemblées), ou en clips d'un modèle vidéo à son natif (voix off d'après la
+ * description), assemblés automatiquement et payés en cauris. L'unité s'appelle « la vidéo » à l'écran (`format.episodes`, `season`
+ * dans les données).
  */
 
 /**
- * Ce qui n'existe pas encore : la voix ElevenLabs du narrateur, les images sur mesure et la création du style par l'IA. L'écriture
- * des vidéos (gratuite, lib/seasonWriter.js) et leur génération (EpisodeStep.jsx, lib/useEpisodes.js) existent.
+ * Ce qui n'existe pas encore : la création du style par l'IA. La voix ElevenLabs du narrateur et les images (« Images + voix off »),
+ * l'écriture des vidéos (gratuite, lib/seasonWriter.js) et leur génération (EpisodeStep.jsx, lib/useEpisodes.js) existent.
  */
-export const FACELESS_SOON = 'La voix ElevenLabs du narrateur, les images sur mesure et la création du style avec l’IA arrivent bientôt : rien n’est lancé ni facturé. Ta série et tes réglages, eux, sont gardés.'
-/** Écoute et choix d'une voix : pas encore ; la voix off vient du modèle vidéo, d'après la description. */
-export const FACELESS_VOICE_SOON = 'L’écoute et le choix d’une voix arrivent bientôt : la voix off est générée par le modèle vidéo d’après ta description.'
-/** La musique choisie est demandée au modèle vidéo, clip par clip (son natif) ; une piste continue viendra avec le montage. */
+export const FACELESS_SOON = 'La création du style avec l’IA arrive bientôt\u00a0: rien n’est lancé ni facturé. Ta série et tes réglages, eux, sont gardés.'
+/** Écoute d'une voix : pas encore d'extrait ; la voix choisie sert bien aux vidéos « Images + voix off ». */
+export const FACELESS_VOICE_SOON = 'L’écoute d’un extrait arrive bientôt\u00a0; la voix choisie est bien celle de ta vidéo.'
+/** Le même quand la vidéo se génère en clips animés : la voix off y vient du modèle vidéo, d'après la description. */
+export const FACELESS_VOICE_SOON_CLIPS = 'L’écoute d’un extrait arrive bientôt\u00a0; avec les clips vidéo animés, la voix off suit ta description (champ «\u00a0Voix\u00a0»).'
+/** Les voix proposées sont celles, prêtes à l'emploi, d'ElevenLabs : aucune n'a l'accent français. */
+export const FACELESS_VOICE_NOTE = 'Voix ElevenLabs prêtes à l’emploi\u00a0: elles lisent ton texte en français, avec leur accent (américain, britannique ou australien).'
+/** Clips animés : la musique choisie est demandée au modèle vidéo, clip par clip (son natif) ; une piste continue viendra avec le montage. */
 export const FACELESS_MUSIC_NOTE = 'Jouée par le modèle vidéo avec la voix off, clip par clip ; une seule piste sous toute la vidéo arrive bientôt.'
+/** « Images + voix off » : pas encore de musique (le choix reste gardé, et sert aux clips animés). */
+export const FACELESS_MUSIC_SOON = 'La musique de fond arrive bientôt avec les images\u00a0: la vidéo n’a que la voix off.'
+
+// « Voix masculine · accent américain · Grave, profond » : une voix de la liste.
+const voiceDesc = (v) => `${v.gender === 'f' ? 'Voix féminine' : 'Voix masculine'}${flagFor(v.country) ? ` · accent ${flagFor(v.country).accent}` : ''} · ${v.trait}`
+const ELEVEN = logoFor('eleven-v3')
+
+/**
+ * Voix off du narrateur : la tuile (logo ElevenLabs, « Voix Brian · grave, profond »), son écoute (« bientôt » : pas encore d'extrait)
+ * et le choix parmi les voix ElevenLabs prêtes à l'emploi : « Changer la voix » ouvre la liste (genre, accent et caractère de chacune,
+ * drapeau de l'accent en pastille). `narrator` : celui de la production (`voiceId` vide : Brian) ; `onChange(id)` ; `open`/`onOpenChange`
+ * : liste ouverte (une seule liste du panneau à la fois). Clavier et fermeture : lib/useListbox.js.
+ */
+function NarratorVoice({ narrator, onChange, onPlay, open, onOpenChange }) {
+  const lb = useListbox({ open, onOpenChange })
+  const cur = narratorVoice(narrator.voiceId)
+  return (
+    <div className="pk-pick">
+      <VoiceList title="Voix off" meta={`voix ElevenLabs · écoute ${SOON}`} logo={ELEVEN} solo playSoon={SOON} items={[narratorTile(narrator)]} onPlay={onPlay}
+        onChange={lb.toggle} changeRef={lb.btn} changeProps={{ 'aria-haspopup': 'listbox', 'aria-expanded': lb.open, onKeyDown: lb.onButtonKey }} />
+      {lb.open && (
+        <div ref={lb.list} className="pk-pop" onKeyDown={lb.onListKey}>
+          <div role="listbox" aria-label="Choisir la voix du narrateur">
+            {VOICES.map((v) => {
+              const flag = flagFor(v.country)
+              return (
+                <button key={v.id} type="button" role="option" aria-selected={v.id === cur.id} className="pk-opt sw" title={`${v.label}\u00a0: ${voiceDesc(v)}`}
+                  onClick={() => { onChange(v.id); lb.close(true) }}>
+                  <span className="pk-sw" style={flag ? { backgroundImage: `url("${flag.src}")` } : undefined} aria-hidden="true" />
+                  <span className="pk-tx"><b>{v.label}</b><small>{voiceDesc(v)}</small></span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 const EPISODES_SHOWN = 6 // la grille de la scène : six vidéos, le reste en « + 14 vidéos à écrire » (comme la maquette)
 
@@ -63,10 +112,11 @@ const voiceOf = (name) => (/^[aeiouyhàâäéèêëîïôöûüÿæœ]/i.test(na
  * l'action), `open`/`onOpen` (liste déroulante ouverte : 'unit', 'model', 'style' ou 'music'), `episodes` (lib/useEpisodes.js, partagé
  * avec la scène), `id`, `tabIndex`, `className` (au panneau), `backName` (nom accessible du retour, voir ProjectPanel).
  * Prompt : nom, concept, format (nombre de vidéos, durée, cadre) et déroulé ; l'écriture des vidéos part du bouton en pointillé et de
- * l'action tangerine (Prompt, et Vidéos tant que rien n'est écrit). Style : le narrateur (prénom et voix décrite, que le modèle vidéo
- * suit), le style visuel et la musique de fond, repris dans le prompt de chaque clip. Vidéos : réglages (le vrai modèle vidéo, la
- * résolution, la durée), script, puis « Générer la vidéo N » à son prix réel (EpisodeStep.jsx). Montage : la vidéo assemblée se
- * télécharge et se partage ; sous-titres, habillage et exports en haute définition arrivent bientôt.
+ * l'action tangerine (Prompt, et Vidéos tant que rien n'est écrit). Style : la voix ElevenLabs du narrateur (liste des voix, écoute
+ * bientôt), son prénom et la voix décrite (que suit le modèle vidéo des clips animés), le style visuel et la musique de fond (clips
+ * animés seulement pour l'instant), repris dans le prompt de chaque image ou clip. Vidéos : réglages (« Images + voix off » ou un modèle
+ * vidéo, la résolution, la durée), script, puis « Générer la vidéo N » à son prix réel (EpisodeStep.jsx). Montage : la vidéo assemblée
+ * se télécharge et se partage ; sous-titres, habillage et exports en haute définition arrivent bientôt.
  */
 export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
   const { doc, update, load } = prod
@@ -136,10 +186,12 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
   const writes = step === 'concept' || (step === 'units' && !season.length)
   const cta = writes
     ? { label: writing ? 'Écriture des vidéos…' : labels.cta, note: 'Gratuit', onClick: write, busy: writing, disabled: !ready }
-    : step === 'cast' ? { label: FACELESS.cta.cast, price: FACELESS.price, note: SOON, onClick: soon, disabled: !ready }
+    : step === 'cast' ? { label: FACELESS.styleAiLabel, price: FACELESS.price, note: SOON, onClick: soon, disabled: !ready } // la voix se choisit déjà ; le style par l'IA, bientôt
       : !ready ? { label: step === 'units' ? `Générer la vidéo ${n}` : `Monter la vidéo ${n}`, disabled: true }
         : step === 'units' ? (written ? gen.cta : { label: `Générer la vidéo ${n}`, disabled: true, title: notWrittenText('faceless', season.length) }) // le corps dit déjà où l'écrire
           : montageAction({ eps: episodes, e: gen.e, n, video, onStep, kind: 'faceless' })
+  // Moteur choisi pour la prochaine génération (« Images + voix off » par défaut) : durées permises, textes de la voix et de la musique.
+  const engine = gen.engine
   // Résolution et cadre des exports : ceux de la vidéo prête, sinon ceux choisis pour la prochaine génération.
   const resolution = isReady(gen.e) ? gen.e.run?.resolution : gen.choice.resolution
   const ratio = videoRatio(gen.e, d.format.ratio)
@@ -166,8 +218,9 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
             <p className="pk-sublabel" aria-hidden="true">Vidéos par série</p>
             <ChipRow label="Vidéos par série" items={FACELESS_FORMAT.episodes.map((k) => ({ id: k, label: String(k) }))} value={d.format.episodes} onChange={(v) => setFormat('episodes', v)} />
             <p className="pk-sublabel" aria-hidden="true">Durée d’une vidéo<span className="pk-unit-alt"> (minutes)</span></p>
-            {/* Comme les réglages de l'étape Vidéos : une durée que le serveur ne génère pas encore (10 min) est marquée « bientôt ». */}
-            <ChipRow label="Durée d’une vidéo" items={durationChoices('faceless').map((x) => ({
+            {/* Comme les réglages de l'étape Vidéos : une durée que le serveur ne génère pas encore pour le moteur choisi (10 min en clips
+                animés) est marquée « bientôt ». */}
+            <ChipRow label="Durée d’une vidéo" items={durationChoices('faceless', engine).map((x) => ({
               id: x.id,
               label: <>{x.id}<span className="pk-unit">{' '}min</span>{!x.allowed && <small className="pk-chip-soon">{SOON}</small>}</>,
               title: x.allowed ? `${x.id} min` : `${x.id} min · ${SOON}`,
@@ -184,20 +237,21 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
       )}
       {ready && step === 'cast' && (
         <>
-          {/* Écoute et choix d'une voix : pas encore (« écoute bientôt », boutons annoncés « bientôt ») ; la voix décrite, elle, sert déjà. */}
-          <VoiceList title="Voix off" meta={`écoute ${SOON}`} soon={SOON} solo items={[narratorTile(d.narrator)]}
-            onPlay={() => say(FACELESS_VOICE_SOON)} onChange={() => say(FACELESS_VOICE_SOON)} />
+          {/* Voix ElevenLabs du narrateur : choisie dans la liste (Brian par défaut) ; seule l'écoute d'un extrait est « bientôt ». */}
+          <NarratorVoice narrator={d.narrator} onChange={(v) => setNarrator('voiceId', v)}
+            onPlay={() => say(engine === STILLS ? FACELESS_VOICE_SOON : FACELESS_VOICE_SOON_CLIPS)} open={open === 'voice'} onOpenChange={(v) => onOpen?.(v ? 'voice' : '')} />
+          <p className="pk-note">{FACELESS_VOICE_NOTE}</p>
           <div className="pk-narrator">
             <Field label="Prénom du narrateur" value={d.narrator.name} maxLength={L.narratorName} placeholder="Ex. Ibrahim" autoComplete="off"
-              hint="Donné au modèle vidéo avec la voix, pour garder le même narrateur dans toutes les parties." onChange={(v) => setNarrator('name', v)} />
+              hint={'Affiché avec ta série\u00a0; donné aussi au modèle vidéo des clips animés, pour garder le même narrateur dans toutes les parties.'} onChange={(v) => setNarrator('name', v)} />
             <Field label="Voix" value={d.narrator.voice} maxLength={L.narratorVoice} placeholder="Ex. grave de conteur, accent d’Afrique de l’Ouest" autoComplete="off"
-              onChange={(v) => setNarrator('voice', v)} />
+              hint="Pour les clips vidéo animés seulement." onChange={(v) => setNarrator('voice', v)} />
           </div>
           <SwatchPicker title="Style visuel" options={FACELESS.styles} value={d.style} onChange={(v) => setData((x) => ({ ...x, style: v }))}
             listLabel="Choisir un style visuel" open={open === 'style'} onOpenChange={(v) => onOpen?.(v ? 'style' : '')} />
           <SwatchPicker title="Musique de fond" options={FACELESS.music} value={d.music} onChange={(v) => setData((x) => ({ ...x, music: v }))}
             listLabel="Choisir une musique de fond" open={open === 'music'} onOpenChange={(v) => onOpen?.(v ? 'music' : '')} />
-          <p className="pk-note">{FACELESS_MUSIC_NOTE}</p>
+          <p className="pk-note">{engine === STILLS ? FACELESS_MUSIC_SOON : FACELESS_MUSIC_NOTE}</p>
           <DashedButton onClick={soon} label={`${FACELESS.styleAiLabel}, ${SOON}`}>
             {FACELESS.styleAiLabel}<small className="pk-dash-soon" aria-hidden="true">{SOON}</small>
           </DashedButton>
@@ -210,8 +264,8 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
             open={open === 'unit'} onOpenChange={(v) => onOpen?.(v ? 'unit' : '')} />
           {written ? (
             <>
-              {/* Le vrai modèle vidéo choisi (voix off et musique en son natif), sa résolution, la durée et le découpage. */}
-              <EpisodeSettings eps={episodes} kind="faceless" data={d} models={gen.models} choice={gen.choice} quote={gen.quote}
+              {/* « Images + voix off » ou le vrai modèle vidéo choisi (voix off et musique en son natif), sa résolution, la durée et le découpage. */}
+              <EpisodeSettings eps={episodes} kind="faceless" data={d} models={gen.models} choice={gen.choice} quote={gen.quote} voice={gen.voice}
                 onDuration={(v) => setFormat('minutes', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} />
               <EpisodeRun e={gen.e} kind="faceless" />
               <EpisodeScript eps={episodes} kind="faceless" ep={cur.id} n={n} model={gen.choice.model?.id} script={gen.script} say={say} step={step} />
@@ -243,7 +297,7 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
       )}
       {ready && step === 'edit' && cur && (
         <>
-          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={d.format.ratio} video={video} kind="faceless" />
+          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={d.format.ratio} video={video} kind="faceless" engine={engine} voice={gen.voice} />
           {/* Pas encore fait (pas de ffmpeg) : visible, marqué « bientôt » ; les choix sont gardés pour plus tard. */}
           <Section title="Sous-titres incrustés" meta={SOON}>
             <ChipRow label="Sous-titres incrustés (bientôt)" items={FACELESS.subtitles.options} value={d.subtitles} onChange={(v) => setData((x) => ({ ...x, subtitles: v }))} />
