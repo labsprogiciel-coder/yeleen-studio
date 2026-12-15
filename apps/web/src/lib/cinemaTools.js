@@ -1,6 +1,6 @@
 /**
  * Logique pure de la liste des outils de Cinéma (components/cinema/tools.js) : quels outils chaque onglet montre selon les
- * drapeaux, et les formats de projet (Podcast YouTube, Série courte…) placés en tête de leur onglet. Sans React ni import d'asset :
+ * drapeaux, et les formats de projet (Podcast YouTube, Série courte, Faceless…) placés en tête de leur onglet. Sans React ni import d'asset :
  * testé par `node --test` (test/cinemaTools.test.js).
  */
 
@@ -13,6 +13,7 @@ export const PROJECTS = {
   video: [
     { id: 'podcast', kind: 'project', icon: 'mic', title: 'Podcast YouTube', desc: 'Une émission à deux voix' },
     { id: 'drama', kind: 'project', icon: 'film', title: 'Série courte', desc: 'Un feuilleton en épisodes d’une minute' },
+    { id: 'faceless', kind: 'project', icon: 'speak', title: 'Faceless', desc: 'Des vidéos en voix off, sans visage' },
   ],
 }
 

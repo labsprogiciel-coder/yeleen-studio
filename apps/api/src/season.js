@@ -1,12 +1,12 @@
 /**
- * « Écrire la saison avec l’IA » (podcast et série courte) : à partir du nom, du concept (le pitch d'une série), du format et des
- * personnages, le modèle de texte (le même que « Améliorer », voir enhance.js) propose un titre et un résumé pour chaque épisode.
+ * « Écrire la saison avec l’IA » (podcast, série courte et série faceless) : à partir du nom, du concept (le pitch d'une série), du
+ * format et des personnages (ou du narrateur et du style), le modèle de texte (le même que « Améliorer », voir enhance.js) propose un titre et un résumé pour chaque épisode.
  * Gratuit, avec ses quotas, communs à tous les `kind` (voir la route POST /productions/:id/season dans index.js). La saison n'est pas
  * enregistrée ici : le site l'intègre à son document et la sauvegarde automatique l'écrit (PATCH), comme toute autre modification.
  * Chaque `kind` qui s'écrit a son entrée dans SEASON_WRITERS : son prompt, les champs relus par la modération et les bornes de sa
  * saison (celles de `data.season`, productions.js), pour qu'une saison proposée passe la normalisation sans être coupée.
  */
-import { DRAMA_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
+import { DRAMA_SEASON_LIMITS, FACELESS_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
 
 export const SEASON_TIMEOUT = 90_000 // ms : 24 épisodes, près de 4 000 jetons en sortie, dépassent les 30 s d'un appel direct
 export const SEASON_MIN_CONCEPT = 20 // caractères du concept (sans les espaces au bord) : en dessous, rien à écrire
@@ -102,6 +102,63 @@ export function dramaSeasonInput(production, model) {
   }
 }
 
+export const SYSTEM_FACELESS_SEASON = `Tu écris les vidéos d'une série YouTube « faceless » : des documentaires racontés par une voix off, sans aucun visage à l'écran, pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Burkina Faso).
+Règles :
+- Écris en français clair et vivant, avec un ton de conteur.
+- Exactement le nombre de vidéos demandé. Un sujet distinct et concret par vidéo (un personnage, un lieu, un événement, une idée), en accord avec le concept de la série, jamais deux fois le même ; une progression d'une vidéo à l'autre.
+- Titre : court et accrocheur, comme un titre YouTube, 70 caractères au plus, sans numéro de vidéo.
+- Résumé : 1 à 2 phrases, 220 caractères au plus, qui disent ce que raconte la voix off et ce qui accroche dès le début.
+- Personnages historiques et faits établis : oui. Pas de chiffre ni de date dont tu n'es pas sûr ; pas de personne vivante nommée ; rien de diffamatoire, rien de sexuel, pas de violence détaillée ou gratuite.
+- Pas d'emoji, pas de hashtag, pas de mot commençant par @.
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"episodes": [{"title": "…", "summary": "…"}]}`
+
+// Styles visuels d'une série faceless, pour le modèle de texte : libellés de FACELESS.styles (apps/web/src/components/project/examples.js).
+const FACELESS_STYLE_NAMES = {
+  peinture: 'Peinture historique (tableaux animés, lumière dorée)',
+  gravure: 'Gravure ancienne (encre et papier jauni, traits fins)',
+  cinema: 'Cinéma réaliste (images de film, désert et foules)',
+  anim2d: 'Animation 2D (aplats de couleurs, personnages de dos)',
+  papier: 'Papier découpé (collages en couches, motifs bogolan)',
+}
+
+/** Le narrateur en une ligne : « Ibrahim, voix grave de conteur », « une voix grave de conteur », ou « une voix de conteur ». */
+export function narratorLine(narrator = {}) {
+  const name = String(narrator.name ?? '').trim()
+  const voice = String(narrator.voice ?? '').trim()
+  if (name) return voice ? `${name}, voix ${voice}` : name
+  return voice ? `une voix ${voice}` : 'une voix de conteur'
+}
+
+/**
+ * Entrée du point d'accès fal (openrouter/router) pour une série faceless normalisée ({ title, data }) : nom, nombre de vidéos, durée
+ * et cadre, narrateur, style visuel, déroulé « titre (durée) », concept. La clé de la réponse reste `episodes` (parseSeason est commun).
+ */
+export function facelessSeasonInput(production, model) {
+  const d = production.data
+  const n = d.format.episodes
+  const name = production.title.trim()
+  const outline = d.outline
+    .map((o) => ({ title: o.title.trim(), duration: o.duration.trim() }))
+    .filter((o) => o.title)
+    .map((o) => (o.duration ? `${o.title} (${o.duration})` : o.title))
+  return {
+    model,
+    system_prompt: SYSTEM_FACELESS_SEASON,
+    prompt: [
+      `Série : ${name || 'sans nom pour l’instant'}.`,
+      `${n} vidéos d'environ ${d.format.minutes} minutes chacune, ${d.format.ratio === '9:16' ? 'en vertical 9:16, pour le téléphone' : 'en 16:9, pour YouTube'}.`,
+      `Voix off : ${narratorLine(d.narrator)}.`,
+      `Style visuel : ${FACELESS_STYLE_NAMES[d.style] ?? FACELESS_STYLE_NAMES.peinture}.`,
+      `Déroulé de chaque vidéo : ${outline.length ? outline.join(' ; ') : 'libre'}.`,
+      `Concept :\n${d.concept.trim()}`,
+      `Écris les ${n} vidéos de la série.`,
+    ].join('\n'),
+    temperature: 0.8,
+    max_tokens: 4000,
+  }
+}
+
 /** Une ligne : caractères de contrôle et invisibles retirés, espaces resserrés, sans « @ » (aucune pièce jointe visée). */
 const line = (v) => (typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').replace(/@/g, ' ').replace(/\s+/g, ' ').trim() : '')
 // Guillemets d'encadrement : une paire ouvrante et fermante autour de tout le texte (l'apostrophe d'un mot n'est jamais touchée).
@@ -123,8 +180,8 @@ function cut(s, max) {
   const at = head.lastIndexOf(' ')
   return `${(at > head.length / 2 ? head.slice(0, at) : head).replace(/[\s,;:.–—-]+$/u, '')}…`
 }
-// « Épisode 3 : » ou « Ep. 3 - » en tête : retiré, le numéro est affiché à part.
-const NUMBERED = /^(?:épisode|ep\.?)\s*\d+\s*[:.–—-]\s*/iu
+// « Épisode 3 : », « Ep. 3 - » ou « Vidéo 3 : » (série faceless) en tête : retiré, le numéro est affiché à part.
+const NUMBERED = /^(?:épisode|ep\.?|vid[ée]o)\s*\d+\s*[:.–—-]\s*/iu
 const clean = (v, max) => cut(unquote(unquote(line(v)).replace(NUMBERED, '')), max)
 
 /**
@@ -169,5 +226,10 @@ export const SEASON_WRITERS = {
     input: dramaSeasonInput,
     limits: DRAMA_SEASON_LIMITS,
     screened: ({ title, data: d }) => [title, d.concept, ...d.cast.flatMap((c) => [c.name, c.role]), ...d.sets.flatMap((s) => [s.name, s.desc])],
+  },
+  faceless: {
+    input: facelessSeasonInput,
+    limits: FACELESS_SEASON_LIMITS,
+    screened: ({ title, data: d }) => [title, d.concept, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.name, d.narrator.voice],
   },
 }

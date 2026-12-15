@@ -75,6 +75,8 @@
 
 /* Champ de texte (Field) : libellé en petites capitales comme un titre de section, champ sur fond creux. (0,2,0) au moins. */
 .pk-field{display:flex;flex-direction:column;gap:8px;min-width:0}
+/* Narrateur d'une série faceless (FacelessEditor.jsx) : prénom et voix groupés sous la carte de la voix off, plus serrés que le panneau. */
+.pk-narrator{display:flex;flex-direction:column;gap:12px;min-width:0}
 .pk-field-head{display:flex;align-items:baseline;gap:8px;min-height:20px}
 .pk-field .pk-field-head label{flex:1;min-width:0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
 .pk-field .pk-input{box-sizing:border-box;width:100%;min-height:44px;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink);font:inherit;font-size:15px;line-height:1.45}
@@ -198,6 +200,8 @@ button.pk-tile{cursor:pointer}
 .pk-voice{display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 6px 4px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .pk-voice.solo{padding:8px;border-radius:14px}
 .pk-voice .pk-tx b{font-size:14px}
+/* Carte seule (narrateur faceless) : la voix décrite passe sur deux lignes au lieu d'être tronquée sur une. */
+.pk-voice.solo .pk-tx small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow-wrap:anywhere}
 .pk-round.pk-round{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--ink);cursor:pointer}
 .pk-round:hover{border-color:var(--line-strong)}
 .pk-round[aria-pressed="true"]{border-color:var(--focus);color:var(--lime-ink)}
@@ -408,6 +412,8 @@ button.pk-tile{cursor:pointer}
 .pk-model-price{flex:none;margin-left:auto;font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 /* Durée qui ne se génère pas encore (podcast de 10 min et plus) : « bientôt » écrit sous la durée, pas seulement lu. */
 .pk-chip-soon{display:block;margin-top:1px;font-size:10.5px;font-weight:600;color:var(--ink-3)}
+/* « bientôt » dans un bouton en pointillé (DashedButton) pas encore branché : à côté du libellé, plus discret. */
+.pk-dash-soon{font-size:11.5px;font-weight:600;color:var(--ink-3)}
 .pk-script{gap:8px}
 .pk-script .pk-input:disabled{opacity:.6;cursor:not-allowed}
 .pk-script-state{margin:-2px 0 0;font-size:12.5px;font-weight:600;color:var(--ink-3)}

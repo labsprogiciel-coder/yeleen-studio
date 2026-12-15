@@ -6,6 +6,7 @@ import {
 } from '../src/lib/productions.js'
 import { normalizeDrama } from '../src/lib/dramaData.js'
 import { normalizePodcast } from '../src/lib/podcastData.js'
+import { normalizeFaceless } from '../src/lib/facelessData.js'
 
 /** Faux stockage (localStorage) : un objet { getItem, setItem }, `fail` pour simuler un stockage refusé. */
 function fakeStorage() {
@@ -59,6 +60,20 @@ test('série courte (kind drama) : sa propre forme, listée à part du podcast, 
   assert.deepEqual((await store.list('podcast')).map((p) => p.id), [pod.id])
   const saved = await store.save(dr.id, { rev: 1, data: { ...dr.data, studio: 'tv', season: [{ title: 'Le verre' }] } })
   assert.deepEqual([saved.rev, saved.data.studio, saved.data.season], [2, undefined, [{ id: 'ep1', title: 'Le verre', summary: '' }]])
+})
+
+test('série faceless (kind faceless) : sa propre forme, listée à part, relue et enregistrée normalisée', async () => {
+  const { store } = setup()
+  await store.create('drama', { title: 'Feu Ami' })
+  const f = await store.create('faceless', { title: 'Empires d’Afrique', data: { concept: 'Les empires', hosts: [{ name: 'x' }], narrator: { name: 'Ibrahim' }, format: { minutes: '5' } } })
+  assert.equal(f.kind, 'faceless')
+  assert.deepEqual(f.data, normalizeFaceless({ concept: 'Les empires', narrator: { name: 'Ibrahim' }, format: { minutes: 5 } }))
+  assert.equal(f.data.format.minutes, 5)
+  assert.deepEqual((await store.create('faceless')).data, normalizeProductionData('faceless'))
+  assert.deepEqual((await store.list('faceless')).map((p) => p.kind), ['faceless', 'faceless'])
+  assert.deepEqual((await store.get(f.id)).data, f.data)
+  const saved = await store.save(f.id, { rev: 1, data: { ...f.data, style: 'gravure', cast: [], season: Array.from({ length: 25 }, () => ({ title: 'Mansa Musa' })) } })
+  assert.deepEqual([saved.rev, saved.data.style, saved.data.cast, saved.data.season.length, saved.data.season[0]], [2, 'gravure', undefined, 20, { id: 'ep1', title: 'Mansa Musa', summary: '' }])
 })
 
 test('liste : les plus récentes d’abord, sans données', async () => {

@@ -1,9 +1,10 @@
 /**
- * Productions (D1) : les créations en plusieurs étapes d'un compte — un podcast (`podcast`), une série courte (`drama`), plus tard une
- * pub, un clip — gardées ici pour suivre l'utilisateur d'un appareil à l'autre. Sans rapport avec les « projets » du site (dossiers locaux de Créations).
+ * Productions (D1) : les créations en plusieurs étapes d'un compte — un podcast (`podcast`), une série courte (`drama`), une série
+ * faceless (`faceless`), plus tard une pub, un clip — gardées ici pour suivre l'utilisateur d'un appareil à l'autre. Sans rapport avec
+ * les « projets » du site (dossiers locaux de Créations).
  * - Chaque `kind` a sa forme (`SHAPES`) : une fonction pure qui force les types, borne les longueurs, retire les champs inconnus et
- *   remplit les défauts. Le site exporte la même normalisation pour son état initial (apps/web/src/lib/podcastData.js et dramaData.js) :
- *   les deux doivent rester d'accord.
+ *   remplit les défauts. Le site exporte la même normalisation pour son état initial (apps/web/src/lib/podcastData.js, dramaData.js,
+ *   facelessData.js) : les deux doivent rester d'accord.
  * - `data` est remplacé en entier à chaque écriture (jamais fusionné) et relu à travers la même normalisation (une forme qui évolue
  *   s'applique aussi aux lignes anciennes).
  * - `rev` : +1 à chaque écriture. Une écriture cite la version qu'elle modifie ; si une autre l'a devancée, rien n'est écrasé (`conflict`,
@@ -14,7 +15,7 @@
  * Toutes les lectures et écritures sont bornées au compte : la production d'un autre compte est « introuvable », jamais « interdite ».
  */
 export const MAX_PRODUCTIONS = 50
-export const MAX_DATA_BYTES = 32 * 1024 // JSON de `data` après normalisation, en octets (saison pleine écrite, accents compris : 24 épisodes du podcast, 30 de la série courte)
+export const MAX_DATA_BYTES = 32 * 1024 // JSON de `data` après normalisation, en octets (saison pleine écrite, accents compris : 24 épisodes du podcast, 30 de la série courte, 20 vidéos faceless)
 export const PRODUCTION_ID = /^[\w-]{1,80}$/
 const TITLE_MAX = 80
 
@@ -125,9 +126,61 @@ export function normalizeDrama(v) {
   }
 }
 
+/* Série faceless ------------------------------------------------------------------------------------------------------------ */
+
+// Format : nombre de vidéos, durée d'une vidéo (minutes), cadre (16:9, YouTube, par défaut ; 9:16, Shorts).
+export const FACELESS_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], ratio: ['16:9', '9:16'] }
+// Styles visuels et musiques : identifiants de FACELESS.styles et FACELESS.music (apps/web/src/components/project/examples.js), le
+// premier par défaut. Sous-titres incrustés : ceux de FACELESS.subtitles (« Blanc contour » par défaut, quel que soit le cadre).
+export const FACELESS_STYLES = ['peinture', 'gravure', 'cinema', 'anim2d', 'papier']
+export const FACELESS_MUSIC = ['kora', 'orchestre', 'balafon', 'none']
+export const FACELESS_SUBTITLES = ['outline', 'bold', 'none']
+// Déroulé par défaut : celui de FACELESS.concept.outline (examples.js), 8 min en tout.
+export const FACELESS_OUTLINE = [
+  { id: 'accroche', title: 'L’accroche', duration: '30 s' },
+  { id: 'contexte', title: 'Le contexte', duration: '1 min 30' },
+  { id: 'recit', title: 'Le récit', duration: '≈ 5 min' },
+  { id: 'lecon', title: 'La leçon et la suite', duration: '1 min' },
+]
+// Le narrateur (la voix off) : prénom de 40 caractères et description de la voix de 60 au plus, sur une ligne.
+export const FACELESS_NARRATOR = { name: 40, voice: 60 }
+// Saison écrite : 20 vidéos au plus, titre de 70 caractères et résumé de 220 au plus (ceux du podcast), sur une ligne.
+export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: 220 }
+
+/**
+ * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
+ * narrator: { name ≤ 40, voice ≤ 60 }, style, music, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen }
+ * (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus) }. Un déroulé absent (pas une liste) prend celui par défaut ;
+ * une liste vide reste vide. Un narrateur absent est vide. Une saison absente est vide : pas encore écrite. Mêmes noms de champs que
+ * le podcast pour ce qui est commun (l'unité s'appelle « vidéo » à l'écran, `season` et `format.episodes` ici).
+ */
+export function normalizeFaceless(v) {
+  const d = isObject(v) ? v : {}
+  const f = isObject(d.format) ? d.format : {}
+  const N = FACELESS_NARRATOR
+  const S = FACELESS_SEASON_LIMITS
+  const list = (x, max) => (Array.isArray(x) ? x.filter(isObject).slice(0, max) : [])
+  const outline = Array.isArray(d.outline)
+    ? ids(d.outline.filter(isObject).slice(0, 8).map((o) => ({ id: o.id, title: text(o.title, 60), duration: text(o.duration, 12) })), 24, (i) => `o${i + 1}`)
+    : FACELESS_OUTLINE.map((o) => ({ ...o }))
+  const n = isObject(d.narrator) ? d.narrator : {}
+  return {
+    concept: text(d.concept, 600, { lines: true }),
+    format: { episodes: oneOf(f.episodes, FACELESS_FORMAT.episodes, 20), minutes: oneOf(f.minutes, FACELESS_FORMAT.minutes, 8), ratio: oneOf(f.ratio, FACELESS_FORMAT.ratio, '16:9') },
+    outline,
+    narrator: { name: text(n.name, N.name), voice: text(n.voice, N.voice) },
+    style: oneOf(d.style, FACELESS_STYLES, FACELESS_STYLES[0]),
+    music: oneOf(d.music, FACELESS_MUSIC, FACELESS_MUSIC[0]),
+    subtitles: oneOf(d.subtitles, FACELESS_SUBTITLES, FACELESS_SUBTITLES[0]),
+    options: flags(d.options, 20),
+    exports: flags(d.exports, 10),
+    season: ids(list(d.season, S.episodes).map((e) => ({ id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary) })), 24, (i) => `ep${i + 1}`),
+  }
+}
+
 /* Toutes les productions ---------------------------------------------------------------------------------------------------- */
 
-const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama }
+const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama, faceless: normalizeFaceless }
 export const KINDS = Object.keys(SHAPES)
 
 /** { title, data } normalisés pour ce `kind` ; null si le `kind` est inconnu. Pure. */

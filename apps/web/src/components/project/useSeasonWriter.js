@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../lib/api.js'
 import { writeSeason } from '../../lib/productions.js'
-import { REWRITE_CONFIRM_TEXT, WRITING_TEXT, applySeason, confirmable, lateSeasons, seasonBlocker, seasonErrorText } from '../../lib/seasonWriter.js'
+import { REWRITE_CONFIRM_TEXT, applySeason, confirmable, lateSeasons, seasonBlocker, seasonErrorText, writingText } from '../../lib/seasonWriter.js'
 
 /**
  * « Écrire la saison avec l’IA » (gratuit, voir lib/seasonWriter.js) : enregistre d'abord ce qui attend (l'API lit la production
@@ -10,9 +10,12 @@ import { REWRITE_CONFIRM_TEXT, WRITING_TEXT, applySeason, confirmable, lateSeaso
  * Rend { write, writing, confirming }.
  * `onDone(n, remaining, from)` : saison reçue, `from` étant l'étape d'où l'écriture est partie (null : saison arrivée après le départ
  * d'un panneau précédent) ; `say(texte)` : messages (attente, confirmation, échec).
- * `kind` : celui de la production ('podcast' par défaut, ou 'drama') : normalisation de la saison reçue et textes des échecs.
+ * `kind` : celui de la production ('podcast' par défaut, 'drama' ou 'faceless') : normalisation de la saison reçue, textes de
+ * l'attente et des échecs.
  * Panneau démonté pendant l'écriture : sa sauvegarde est arrêtée et une autre a pu enregistrer depuis ; la saison n'y est donc pas
  * appliquée mais confiée à `lateSeasons`, que le prochain panneau ouvert sur la même production intègre à son propre document.
+ * Chaque demande est numérotée (`lateSeasons.ticket()`) : la réponse d'une demande plus ancienne que la dernière saison intégrée à la
+ * production (panneau rouvert et saison réécrite entre-temps) est ignorée, sur les deux chemins.
  *
  * const { write, writing, confirming } = useSeasonWriter({ prod, step, say: setNotice, kind: 'drama', onDone })
  */
@@ -49,17 +52,19 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
       if (!confirmable(armed.current, Date.now())) return // second clic d'un double clic : la mise en garde reste affichée
     }
     const from = step
+    const token = lateSeasons.ticket()
     busy.current = true
     setConfirming(false)
     setWriting(true)
-    say(WRITING_TEXT)
+    say(writingText(kind))
     try {
       const pid = await prod.sync()
       if (!pid) throw new ApiError(0, { error: 'not_saved' })
       const r = await writeSeason(pid)
       const season = Array.isArray(r?.season) ? r.season : []
       if (!season.length) throw new ApiError(502, { error: 'provider' })
-      if (!alive.current) { lateSeasons.put(pid, { season, remaining: r.remaining }); return }
+      if (!alive.current) { lateSeasons.put(pid, { season, remaining: r.remaining, token }); return }
+      if (!lateSeasons.claim(pid, token)) return // une demande plus récente a déjà été intégrée
       prod.update((x) => ({ ...x, data: applySeason(x.data, season, kind) }))
       done.current(season.length, r.remaining, from)
     } catch (e) {

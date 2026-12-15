@@ -1,6 +1,6 @@
 /**
  * Données d'exemple du kit projet (components/project/), reprises des maquettes du panneau de création : podcast « Le Grin »,
- * série courte « Feu Ami », pub « Bissap Mariam » en trois versions A/B/C, clip « Soleil de minuit » en sept scènes. JS pur, sans asset ni React :
+ * série courte « Feu Ami », faceless « Empires d’Afrique », pub « Bissap Mariam » en trois versions A/B/C, clip « Soleil de minuit » en sept scènes. JS pur, sans asset ni React :
  * à réutiliser pour brancher les écrans, écrire des tests ou un aperçu. Les couleurs ici sont du contenu (pastilles de style,
  * couleurs des personnages, décors du lecteur), pas de l'interface : elles restent fixes dans les deux thèmes.
  * Les prix ne sont pas fixés ici (`price: null`) : ils viennent du catalogue au branchement.
@@ -212,6 +212,86 @@ export const DRAMA = {
   stage: 'radial-gradient(circle at 50% 30%, #5b2a85 0%, #2a1240 50%, #160d20 100%)',
   player: { aspect: '9:16', frame: 'phone', width: 338, noun: 'l’épisode', meta: '48 s · prêt · généré avec Happy Wan', subtitle: 'Il vient de plus haut, Capitaine.' },
   cta: { concept: 'Écrire la saison', cast: 'Créer les 8 fiches', unitsReady: 'Régénérer l’épisode {n}', unitsTodo: 'Écrire et générer l’épisode {n}', edit: 'Monter l’épisode 1' },
+  price: null,
+}
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Faceless « Empires d’Afrique » : une série de vidéos en voix off, sans visage à l'écran                             */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+// Pas de `models` ici (la maquette montrait un modèle d'images et une voix ElevenLabs) : l'écran montre le vrai modèle vidéo choisi.
+export const FACELESS = {
+  id: 'faceless',
+  title: 'Faceless',
+  icon: { brand: 'youtube' },
+  project: 'Empires d’Afrique',
+  steps: steps(['Prompt', 'Style', 'Vidéos', 'Montage']),
+  stepsLabel: 'Étapes de la série faceless',
+  unit: { noun: 'vidéo', feminine: true, plural: 'Vidéos', todo: 'À écrire' },
+  concept: {
+    title: 'Concept',
+    text: 'L’histoire des grands empires d’Afrique racontée comme un film : une voix off, des images d’époque, aucun visage à l’écran.',
+    format: ['20 vidéos', '≈ 8 min', '16:9'],
+    // Déroulé de chaque vidéo : 8 min en tout (chapitres 0:00, 0:30, 2:00, 7:00).
+    outline: [
+      { title: 'L’accroche', meta: '30 s' },
+      { title: 'Le contexte', meta: '1 min 30' },
+      { title: 'Le récit', meta: '≈ 5 min' },
+      { title: 'La leçon et la suite', meta: '1 min' },
+    ],
+    aiLabel: 'Écrire les 20 vidéos avec l’IA',
+  },
+  // `voice` : la description, sans le mot « Voix » (VoiceList l'ajoute).
+  narrator: { name: 'Ibrahim', voice: 'grave de conteur, accent d’Afrique de l’Ouest' },
+  // Styles visuels : `swatch` pour la pastille, `stage` pour le décor du lecteur tant que la vidéo n'est pas générée.
+  styles: [
+    { id: 'peinture', name: 'Peinture historique', desc: 'Tableaux animés, lumière dorée', swatch: 'linear-gradient(135deg, #c98a2b, #3a1456)', stage: 'linear-gradient(160deg, #8a5a1f 0%, #4a2a10 45%, #160d20 100%)' },
+    { id: 'gravure', name: 'Gravure ancienne', desc: 'Encre et papier jauni, traits fins', swatch: 'linear-gradient(135deg, #e8dcc0, #6b5a3a)', stage: 'linear-gradient(160deg, #6b5a3a 0%, #3a2f1f 50%, #15110a 100%)' },
+    { id: 'cinema', name: 'Cinéma réaliste', desc: 'Images de film, désert et foules', swatch: 'linear-gradient(135deg, #ff9a3c, #1f0a30)', stage: 'linear-gradient(160deg, #b0561a 0%, #4a1f10 50%, #120808 100%)' },
+    { id: 'anim2d', name: 'Animation 2D', desc: 'Aplats de couleurs, personnages de dos', swatch: 'linear-gradient(135deg, #2b3bff, #ff5a1f)', stage: 'linear-gradient(160deg, #2b3bff 0%, #3a1456 55%, #160d20 100%)' },
+    { id: 'papier', name: 'Papier découpé', desc: 'Collages en couches, motifs bogolan', swatch: 'linear-gradient(135deg, #b33a0c, #e8dcc0)', stage: 'linear-gradient(160deg, #7a2a0c 0%, #3a1a0a 55%, #140804 100%)' },
+  ],
+  music: [
+    { id: 'kora', name: 'Kora et percussions', desc: 'Calme, épique sur les moments forts', swatch: 'linear-gradient(135deg, #5b2a85, #c98a2b)' },
+    { id: 'orchestre', name: 'Orchestre épique', desc: 'Cordes et tambours, style film', swatch: 'linear-gradient(135deg, #1f0a30, #2b3bff)' },
+    { id: 'balafon', name: 'Balafon doux', desc: 'Léger, pour les passages calmes', swatch: 'linear-gradient(135deg, #6b8a6b, #e3e7ef)' },
+    { id: 'none', name: 'Sans musique', desc: 'La voix off seule', swatch: '#e3e7ef' },
+  ],
+  styleAiLabel: 'Créer le style avec l’IA',
+  // Les six vidéos de la maquette ; la première est prête (8 min 04).
+  units: [
+    { id: 'ep1', title: 'Mansa Musa, l’homme le plus riche de l’histoire', idea: 'le pèlerinage de 1324 et les 12 tonnes d’or.', status: 'ready', duration: 484 },
+    { id: 'ep2', title: 'Soundiata Keïta, le roi lion du Mandé', idea: 'de l’enfant infirme au fondateur de l’empire du Mali.', status: 'todo' },
+    { id: 'ep3', title: 'Le Mogho Naba et le royaume mossi', idea: 'mille ans de royauté à Ouagadougou.', status: 'todo' },
+    { id: 'ep4', title: 'Kong, la ville des marchands', idea: 'la grande cité commerçante du nord ivoirien.', status: 'todo' },
+    { id: 'ep5', title: 'Tombouctou et ses manuscrits', idea: 'les bibliothèques sauvées du sable.', status: 'todo' },
+    { id: 'ep6', title: 'Les amazones du Dahomey', idea: 'les guerrières du roi Ghézo.', status: 'todo' },
+  ],
+  unitsTotal: 20,
+  unitsFootnote: 'Vidéos 7 à 20 : à écrire dans l’onglet Prompt',
+  more: '+ 14 vidéos à écrire',
+  prompts: {
+    ep1: 'Vidéo faceless, aucun visage. @Narrateur raconte, ton de conteur. Style @Peinture : tableaux animés, lumière dorée. 0:00 Accroche : une caravane dans le désert, de l’or qui brille. « En 1324, un roi traverse le Sahara avec 12 tonnes d’or. » Le contexte : l’empire du Mali, carte animée de Niani à Tombouctou. Le récit : le pèlerinage vers La Mecque, l’or distribué au Caire, le prix de l’or qui s’effondre. La leçon : Tombouctou devient une ville de savoir. Fin : « Abonne-toi pour la suite : Soundiata, le roi lion. »',
+  },
+  subtitles: { options: [{ id: 'outline', label: 'Blanc contour' }, { id: 'bold', label: 'Jaune gras' }, { id: 'none', label: 'Aucun' }], value: 'outline' },
+  finishTitle: 'Habillage',
+  // `on` : coché tant que l'utilisateur n'y a pas touché.
+  finishes: [
+    { id: 'title', label: 'Titre animé en ouverture', on: true },
+    { id: 'maps', label: 'Dates et cartes à l’écran', on: true },
+    { id: 'chapters', label: 'Chapitres YouTube dans la description', on: true },
+    { id: 'logo', label: 'Mon logo au lieu du filigrane Qreativ', pro: true },
+  ],
+  exportsTitle: 'Exporter',
+  // `still` : une image, pas la vidéo (sa taille ne suit pas la résolution de la vidéo).
+  exports: [
+    { id: 'youtube', label: 'YouTube', meta: '1920 × 1080' },
+    { id: 'shorts', label: '3 extraits Shorts', meta: '9:16' },
+    { id: 'thumb', label: 'Miniature YouTube', meta: '1280 × 720', still: true },
+  ],
+  chapters: [{ t: 0, label: 'L’accroche' }, { t: 30, label: 'L’empire du Mali' }, { t: 120, label: 'Le pèlerinage de 1324' }, { t: 424, label: 'Tombouctou, la ville du savoir' }],
+  player: { aspect: '16:9', noun: 'la vidéo', meta: '8 min 04 · prête · voix d’Ibrahim', subtitle: 'En 1324, Mansa Musa quitte Niani avec 60 000 hommes… et 12 tonnes d’or.' },
+  cta: { concept: 'Écrire les 20 vidéos', cast: 'Créer la voix et le style', unitsReady: 'Régénérer la vidéo {n}', unitsTodo: 'Écrire et générer la vidéo {n}', edit: 'Monter la vidéo 1' },
   price: null,
 }
 

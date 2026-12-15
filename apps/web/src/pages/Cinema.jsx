@@ -82,6 +82,7 @@ const PHONE = `(max-width:${PHONE_MAX}px)`
 const PROJECT_VIEWS = {
   podcast: lazy(() => import('../components/project/PodcastProject.jsx')),
   drama: lazy(() => import('../components/project/DramaProject.jsx')),
+  faceless: lazy(() => import('../components/project/FacelessProject.jsx')),
 }
 const PVIEWS = [{ id: 'creer', label: 'Créer', pane: 'cx-outils' }, { id: 'creations', label: 'Créations', pane: 'main' }] // `pane` : le panneau montré
 const nextOf = (list, v) => list[(list.indexOf(v) + 1) % list.length]

@@ -7,7 +7,8 @@
  * Écrans concernés : image, video, audio, spot (Spot pub), brand (Marque) ; catalog : la Bibliothèque Qreativ (personnages, objets, vidéos)
  * dans la fenêtre de choix des références, éteinte tant que ses contenus ne sont pas prêts ; tools : tous les outils de Cinéma (éteint : une sélection dans Image, Vidéo et Audio, l'onglet Modèles reste complet ;
  * voir SHOWN dans components/cinema/tools.js) ; home : la page d'accueil (éteinte : « / » mène au studio, donc à la connexion Clerk) ;
- * projects : les formats de projet du menu Vidéo de Cinéma (Podcast YouTube, Série courte : panneaux à étapes du kit components/project/),
+ * projects : les formats de projet du menu Vidéo de Cinéma (Podcast YouTube, Série courte, Faceless : panneaux à étapes du kit
+ * components/project/),
  * en tête de la liste même sans `tools` ; éteint : ils n'apparaissent pas. Leurs réglages sont gardés (productions de l'API, repli local
  * sans API : lib/productions.js) et la saison s'écrit avec l'IA, mais rien n'est encore généré (voir PROJECTS dans lib/cinemaTools.js) ;
  * refsai : le bouton « Créer les références avec l’IA » des modèles à références (éteint : il n'apparaît pas). Pour un essai réservé à

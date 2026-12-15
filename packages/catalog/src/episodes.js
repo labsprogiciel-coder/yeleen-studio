@@ -1,5 +1,5 @@
 /**
- * « Générer l'épisode » (podcast et série courte) : les modèles vidéo capables de faire un épisode, le découpage de sa durée en clips
+ * « Générer l'épisode » (podcast, série courte et vidéo faceless) : les modèles vidéo capables de faire un épisode, le découpage de sa durée en clips
  * bornés par les capacités du modèle, l'assemblage des clips par fusions enchaînées et le devis (clips + fusions). Pur, sans
  * dépendance : l'API s'en sert pour le prix facturé (apps/api/src/episodes.js), le site pour l'afficher avant le clic.
  *
@@ -18,17 +18,18 @@ export const MERGE_MAX = merger.inputs[0].max // vidéos par fusion (6)
 export const EPISODE_DEFAULT_MODEL = 'happy-wan'
 
 /**
- * Durées d'épisode autorisées par le serveur, en secondes, par `kind` : celles de la Bible de la série (DRAMA_FORMAT.seconds) et,
- * pour le podcast, 3 et 5 min (au-delà, le script dépasse EPISODE_LIMITS.script et le devis le plafond). Une autre durée : 400.
+ * Durées d'épisode autorisées par le serveur, en secondes, par `kind` : celles de la Bible de la série (DRAMA_FORMAT.seconds) ;
+ * pour le podcast, 3 et 5 min (au-delà, le script dépasse EPISODE_LIMITS.script et le devis le plafond) ; pour la vidéo faceless,
+ * 3, 5 et 8 min (narration plus lente : 10 min dépasserait EPISODE_LIMITS.script). Une autre durée : 400.
  */
-export const EPISODE_SECONDS = { drama: [30, 45, 60, 90], podcast: [180, 300] }
+export const EPISODE_SECONDS = { drama: [30, 45, 60, 90], podcast: [180, 300], faceless: [180, 300, 480] }
 
 /**
  * Bornes par défaut (l'API les lit dans son environnement : MAX_EPISODE_COST, MAX_EPISODE_PARTS) : `cost`, devis maximal d'un
- * épisode en cauris (le podcast de 5 min en 720p passe, celui de 10 min non) ; `parts`, clips d'épisode actifs à la fois par compte
- * (et clips d'un même épisode) ; `script`, caractères d'un script d'épisode.
+ * épisode en cauris (le podcast de 5 min en 720p passe, celui de 10 min non ; la vidéo faceless de 8 min en 480p passe, en 720p non) ;
+ * `parts`, clips d'épisode actifs à la fois par compte (et clips d'un même épisode) ; `script`, caractères d'un script d'épisode.
  */
-export const EPISODE_LIMITS = { cost: 1100, parts: 30, script: 6000 }
+export const EPISODE_LIMITS = { cost: 2000, parts: 30, script: 6000 }
 
 /**
  * Longueur maximale du texte envoyé pour un clip quand le modèle n'annonce pas la sienne (`caps.promptMax`, Happy Wan : 25 000) :
@@ -68,19 +69,19 @@ export const episodeModelView = (m) => ({
 export const promptLimit = (m) => m.caps.promptMax ?? EPISODE_PROMPT_MAX
 
 /**
- * Résolution par défaut : 720p pour la série (verticale, vue sur téléphone), 480p pour le podcast (plus long, donc plus cher) ; à
- * défaut, la plus basse du modèle.
+ * Résolution par défaut : 720p pour la série (verticale, vue sur téléphone), 480p pour le podcast et la vidéo faceless (plus longs,
+ * donc plus chers) ; à défaut, la plus basse du modèle.
  */
 export function defaultResolution(kind, m) {
   const want = kind === 'drama' ? '720p' : '480p'
   return m.caps.resolutions.includes(want) ? want : m.caps.resolutions[0]
 }
 
-/** Durée d'un épisode, en secondes : celle de la Bible pour la série, les minutes du format pour le podcast. */
+/** Durée d'un épisode, en secondes : celle de la Bible pour la série, les minutes du format pour le podcast et la vidéo faceless. */
 export function episodeSeconds(kind, data) {
   const f = data?.format ?? {}
   if (kind === 'drama') return Number(f.seconds) || null
-  if (kind === 'podcast') return Number(f.minutes) > 0 ? Math.round(Number(f.minutes) * 60) : null
+  if (kind === 'podcast' || kind === 'faceless') return Number(f.minutes) > 0 ? Math.round(Number(f.minutes) * 60) : null
   return null
 }
 
