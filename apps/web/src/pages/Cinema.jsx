@@ -275,7 +275,7 @@ export default function Cinema() {
     }
     setParams((p) => { const n = new URLSearchParams(p); n.delete('p'); n.delete('m'); return n }, { replace: true })
   }, [landingKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Changer d'onglet montre la liste de ses outils (sur téléphone, la liste des formats de l'onglet Vidéo, pas le détail d'un format).
+  // Changer d'onglet montre la liste de ses outils (les formats pour l'onglet Vidéo).
   const openTab = (t) => { setError(''); setTab(t); setTool(null); setStartTpl(null); setGenTpl(null); setPview('creer') }
   // « Vidéo » d'un projet : retour à la liste, le focus sur l'entrée du projet (le bouton cliqué a disparu avec le panneau du projet).
   const backFromProject = () => {

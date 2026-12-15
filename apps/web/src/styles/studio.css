@@ -135,14 +135,12 @@
 .cx-li-ic.video,.cx-li-ic.outils{background:var(--tint-video-bg);color:var(--tint-video)}
 .cx-li-ic.img{object-fit:cover;background:var(--card)}
 /* Formats de l'onglet Vidéo (FormatList.jsx) : tuile orangée, logo YouTube sur fond neutre, format « Bientôt disponible » grisé (il
-   garde le focus mais ne fait rien). Sur grand écran, la ligne du format choisi reste marquée (aria-current), titre et description
-   sur une ligne ; sur téléphone, une flèche dit qu'elle ouvre le détail. */
+   garde le focus mais ne fait rien). Titre et description sur une ligne ; un format vivant ouvre son panneau de projet. */
 .cx-li-ic.format{background:var(--tint-recipe-bg);color:var(--tint-format)}
 .cx-li-ic.yt{background:var(--card)}
 .cx-li-ic.soon{background:var(--fill);color:var(--ink-3)}
 .cx-formats button>span:nth-child(2){flex:1;min-width:0}
 .cx-formats b,.cx-formats small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cx-formats button[aria-current="true"]{background:var(--fill)}
 .cx-formats button[aria-disabled="true"]{cursor:default}
 .cx-formats button[aria-disabled="true"]:hover{background:none}
 /* Seuls la tuile et le titre pâlissent : l'anneau de focus et « Bientôt disponible » (seul signe visible de l'état) gardent leur contraste. */
