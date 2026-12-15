@@ -84,7 +84,7 @@ export const PODCAST = {
   finishes: [
     { id: 'intro', label: 'Générique « Le Grin » (5 s)', checked: true },
     { id: 'names', label: 'Noms des animateurs à l’écran', checked: true },
-    { id: 'chapters', label: 'Chapitres YouTube dans la description', checked: true },
+    { id: 'chapters', label: 'Chapitres YouTube', checked: true },
     { id: 'logo', label: 'Retirer le Filigrane', pro: true },
   ],
   exports: [
@@ -287,7 +287,7 @@ export const FACELESS = {
   finishes: [
     { id: 'title', label: 'Titre animé en ouverture', on: true },
     { id: 'maps', label: 'Dates et cartes à l’écran', on: true },
-    { id: 'chapters', label: 'Chapitres YouTube dans la description', on: true },
+    { id: 'chapters', label: 'Chapitres YouTube', on: true },
     { id: 'logo', label: 'Retirer le Filigrane', pro: true },
   ],
   exportsTitle: 'Exporter',

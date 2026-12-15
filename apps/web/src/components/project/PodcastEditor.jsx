@@ -55,7 +55,7 @@ const READY_THUMB = '#2a1240'
 const FINISHES = [
   { id: 'intro', on: true },
   { id: 'names', label: 'Noms des animateurs à l’écran', on: true },
-  { id: 'chapters', label: 'Chapitres YouTube dans la description', on: true },
+  { id: 'chapters', label: 'Chapitres YouTube', on: true },
   { id: 'logo', label: 'Retirer le Filigrane', pro: true },
 ]
 const CTA = { cast: 'Créer les 2 animateurs' }
