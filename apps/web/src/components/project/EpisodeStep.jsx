@@ -11,7 +11,7 @@ import {
   SCRIPT_REWRITE_TEXT, SOON, STILLS, confirmText, durationChoices, engineOf, episodeChoice, episodeCta, episodeDefaultModel, episodeErrorText,
   episodeModels, episodeQuote, episodeWords, failureText, isReady, isRunning, isStillsRun, launchModelId, launchedText, modelDetail, montageCta,
   narratorVoiceId, progressText, replacedText, resolutionLabel, runDuration, scriptErrorText, scriptMax, scriptStateText, scriptWritingText,
-  scriptWrittenText, settledText, splitText, staleText, stillsRows, videoAsset, videoSize, voicesNote,
+  scriptWrittenText, settledText, staleText, stillsRows, videoAsset, videoSize,
 } from '../../lib/episodeRun.js'
 import { downloadAsset } from '../SendToMenu.jsx'
 import ModelLogo from '../ModelLogo.jsx'
@@ -85,15 +85,14 @@ const resolutionChip = (m, r, ratio) => {
 /**
  * Réglages de l'épisode : modèle vidéo (la ligne s'ouvre sur la liste des modèles capables de faire un épisode, chacun avec son prix
  * pour cette durée, aligné à droite et jamais coupé), résolution (celles du modèle), durée de l'épisode (celles du format, « bientôt »
- * écrit sous celles qui ne se génèrent pas encore ; `onDuration` change le format de la production) et le découpage annoncé
- * (« 2 clips de 30 s, assemblés automatiquement »). Un modèle choisi, ou Échap, referme la liste et rend le focus à la ligne du modèle.
+ * écrit sous celles qui ne se génèrent pas encore ; `onDuration` change le format de la production), sans note en dessous. Un modèle choisi, ou Échap, referme la liste et rend le focus à la ligne du modèle.
  * « Images + voix off » (vidéo faceless) : résolutions 1K « Standard » et 2K « HD », jusqu'à 10 min, `voice` : la voix du narrateur ;
  * présenté en deux lignes comme la maquette (`stillsRows`) : « Nano Banana · images », qui ouvre la liste des modèles, puis
  * « ElevenLabs · voix off · Brian », simple information.
  * `specs` (série) : informations sous le modèle, comme les puces de la maquette (« 9:16 », « Son ON », voir lib/dramaData.js
- * `dramaSpecs`) ; le cadre n'est alors plus répété dans la note du découpage.
+ * `dramaSpecs`).
  */
-export function EpisodeSettings({ eps, kind, data, models, choice, quote, voice = null, specs = null, onDuration, open, onOpen }) {
+export function EpisodeSettings({ eps, kind, data, models, choice, voice = null, specs = null, onDuration, open, onOpen }) {
   const m = choice.model
   const engine = engineOf(m)
   const row = useRef(null)
@@ -160,7 +159,6 @@ export function EpisodeSettings({ eps, kind, data, models, choice, quote, voice 
         aria: x.allowed ? x.aria : `${x.aria}, ${SOON}`,
         title: x.allowed ? x.label : `${x.label} · ${SOON}`,
       }))} value={duration} onChange={onDuration} />
-      <p className="pk-note">{[splitText(quote, { voice }), specs?.length ? null : data.format.ratio, voicesNote(kind, engine, voice)].filter(Boolean).join(' · ')}</p>
     </Section>
   )
 }

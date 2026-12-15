@@ -125,7 +125,7 @@ export const DRAMA = {
   stepsLabel: 'Étapes de la série',
   unit: { noun: 'épisode', feminine: false, plural: 'Épisodes', todo: 'À écrire' },
   // Les deux cadres, dans l'ordre de la bascule « Format » en haut du panneau, et ce qui en dépend. Par défaut : le short drama (9:16).
-  // `genre` et `lead` : début du prompt d'un épisode ; `subtitles` : sous-titres incrustés par défaut ; `castNote` : note sous le casting.
+  // `genre` et `lead` : début du prompt d'un épisode ; `subtitles` : sous-titres incrustés par défaut ; `castNote` : note sous le casting (16:9 seulement).
   formats: [
     {
       id: '16:9', label: 'Épisodes · 16:9', name: 'Épisodes 16:9', genre: 'Série', lead: 'cinéma 16:9', res: '1920 × 1080', subtitles: 'none',
@@ -133,16 +133,13 @@ export const DRAMA = {
     },
     {
       id: '9:16', label: 'Short drama · 9:16', name: 'Short drama', genre: 'Short drama', lead: 'vertical 9:16, gros plans', res: '1080 × 1920', subtitles: 'outline',
-      castNote: 'Les fiches sont faites pour le vertical : le visage reste reconnaissable même en gros plan sur téléphone.', exports: TALL_EXPORTS,
+      exports: TALL_EXPORTS,
     },
   ],
   concept: {
     title: 'Pitch',
     text: 'Le capitaine Karim comprend que sa mission est un piège : quelqu’un, tout en haut, veut que son unité ne revienne jamais.',
     format: ['30 épisodes', '≈ 60 s chacun', '9:16'],
-    // Règles d'écriture d'un short drama (9:16 seulement) : liste à coches de l'étape Bible, reprises par l'IA qui écrit la saison.
-    rulesTitle: 'Règles du short drama',
-    rules: ['Accroche dans les 3 premières secondes', 'Un rebondissement par épisode', 'Cliffhanger à la fin de chaque épisode', 'Sous-titres incrustés'],
     aiLabel: 'Écrire les 30 épisodes avec l’IA',
     // Arc de la saison (présent dans les données de la maquette, pas affiché).
     arc: [

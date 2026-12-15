@@ -73,17 +73,6 @@ export const noApiText = (kind) => (kind === 'faceless' ? NO_API_TEXT.replace('d
 export const EMPTY_SCRIPT_TEXT = 'Écris le script ou fais-le écrire par l’IA.'
 /** Génération éteinte pendant que l'IA écrit le script : la vidéo suivra le nouveau script, pas l'ancien. */
 export const SCRIPT_BUSY_TEXT = 'Script en cours d’écriture\u00a0: attends qu’il soit prêt pour générer.'
-/** Note des voix : le son vient du modèle vidéo, pas d'ElevenLabs (le choix des voix par animateur arrive plus tard). */
-export const VOICES_NOTE = 'Voix générées par le modèle vidéo (son natif), synchronisées aux lèvres.'
-/**
- * Note des voix selon le `kind` et le moteur : la voix off ElevenLabs choisie (`voice`, Brian par défaut) d'une vidéo « Images + voix
- * off » ; celle du modèle vidéo pour les clips animés d'une série faceless (personne à l'écran) ; celle de VOICES_NOTE sinon.
- */
-export function voicesNote(kind, engine = 'clips', voice = null) {
-  if (kind !== 'faceless') return VOICES_NOTE
-  if (engine === STILLS) return `Voix off ElevenLabs (${voiceLabel(stillsVoice(voice))}), en français.`
-  return 'Voix off générée par le modèle vidéo (son natif), d’après la voix décrite\u00a0; la voix ElevenLabs choisie sert aux vidéos «\u00a0Images + voix off\u00a0».'
-}
 /** Ce qui ne se fait pas encore au montage (pas de ffmpeg) : visible, marqué « bientôt ». */
 export const SOON = 'bientôt'
 
@@ -192,25 +181,6 @@ function stillsEpisodeQuote({ view, kind, model, resolution, seconds }) {
       : plan.items > limits.stills ? 'too_many_parts'
         : plan.cost > limits.cost ? 'too_expensive' : null
   return { ...base, cost: plan.cost, parts: plan.parts, merges: 1, ok: !error, error, local: true }
-}
-
-/**
- * Découpage annoncé : « 1 clip de 45 s », « 2 clips de 30 s, assemblés automatiquement », « 7 clips de 42 à 43 s, … » ; « Images + voix
- * off » : « 8 parties d’environ 1 min · 48 images · voix Brian, assemblées automatiquement » (`voice` : la voix du narrateur).
- */
-export function splitText(quote, { voice = null } = {}) {
-  const secs = quote?.secs ?? []
-  if (!secs.length) return ''
-  if (quote.engine === STILLS) {
-    const n = secs.length
-    const images = quote.images ?? n * STILLS_IMAGES_PER_PART
-    const who = voice ? ` · voix ${voiceLabel(voice)}` : ''
-    return `${n} partie${n > 1 ? 's' : ''} d’environ 1\u00a0min · ${images} image${images > 1 ? 's' : ''}${who}, assemblées automatiquement`
-  }
-  if (secs.length === 1) return `1 clip de ${secs[0]}\u00a0s`
-  const lo = Math.min(...secs)
-  const hi = Math.max(...secs)
-  return `${secs.length} clips de ${lo === hi ? lo : `${lo} à ${hi}`}\u00a0s, assemblés automatiquement`
 }
 
 /**

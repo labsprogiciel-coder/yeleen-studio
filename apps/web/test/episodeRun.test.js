@@ -9,8 +9,8 @@ import {
   EMPTY_SCRIPT_TEXT, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, allowedText, byId, caurisWord, chaptersWithin, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
   episodeModels, episodeQuote, episodeTodoText, episodeWords, failureText, isReady, isRunning, launchedText, montageCta, partsWord, pollEvery, progressShort, progressText, refusedText,
   randomRequestId, realExports, rechargeLabel, requestIds, scriptErrorText, scriptFields, scriptStateText, scriptWrittenText, secsText, settledText,
-  soonItems, splitText, stageMeta, videoAsset, videoRatio, videoSize, withRuns, NOT_WRITTEN_TEXT, STALE_TEXT, VOICES_NOTE,
-  notWrittenText, quoteErrorText, staleText, unitOf, voicesNote,
+  soonItems, stageMeta, videoAsset, videoRatio, videoSize, withRuns, NOT_WRITTEN_TEXT, STALE_TEXT,
+  notWrittenText, quoteErrorText, staleText, unitOf,
   STILLS, allowedFor, assemblingLabel, engineOf, episodeDefaultModel, isStillsRun, launchModelId, modelDetail, narratorVoiceId, replacedText,
   resolutionLabel, runModelId, runVoice, scriptMax, scriptWritingText, SCRIPT_WRITING_TEXT, noApiText, readyCount, stillsRows,
   nativeSound, runDuration, runModelName, runSound,
@@ -73,10 +73,6 @@ test('devis : celui du serveur pour la même durée, sinon le même calcul que l
 })
 
 test('découpage, durées, tailles réelles', () => {
-  assert.equal(splitText({ secs: [45] }), '1 clip de 45 s')
-  assert.equal(splitText({ secs: [30, 30] }), '2 clips de 30 s, assemblés automatiquement')
-  assert.equal(splitText({ secs: [43, 43, 42] }), '3 clips de 42 à 43 s, assemblés automatiquement')
-  assert.equal(splitText({ secs: [] }), '')
   assert.deepEqual(durationChoices('drama').map((d) => [d.id, d.allowed]), [[30, true], [45, true], [60, true], [90, true]])
   assert.deepEqual(durationChoices('podcast').map((d) => [d.id, d.seconds, d.allowed]), [[3, 180, true], [5, 300, true], [10, 600, false], [15, 900, false], [20, 1200, false]])
   assert.equal(allowedText('podcast'), '3 ou 5 min')
@@ -366,7 +362,6 @@ test('faceless : durées 3, 5 et 8 min (10 min « bientôt »), devis local de 8
   assert.deepEqual(episodeChoice({ models }), { model: happy, resolution: '480p' })
   const ok = episodeQuote({ kind: 'faceless', data: faceless(), model: happy, resolution: '480p' })
   assert.deepEqual([ok.cost, ok.parts, ok.merges, ok.ok, ok.error, ok.seconds, ok.local], [863.7, 11, 2, true, null, 480, true])
-  assert.equal(splitText(ok), '11 clips de 43 à 44\u00a0s, assemblés automatiquement')
   const hd = episodeQuote({ kind: 'faceless', data: faceless(), model: happy, resolution: '720p' })
   assert.deepEqual([hd.cost, hd.ok, hd.error], [1727.7, true, null])
   assert.equal(episodeQuote({ kind: 'faceless', data: faceless({ minutes: 10 }), model: happy, resolution: '480p' }).error, 'duration_not_allowed')
@@ -434,12 +429,6 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.equal(notWrittenText('drama', 6), NOT_WRITTEN_TEXT)
   assert.equal(notWrittenText('drama'), NOT_WRITTEN_TEXT)
   // Clips animés : plus de « bientôt » (la voix ElevenLabs existe, pour « Images + voix off ») ; « Images + voix off » : la voix choisie.
-  assert.equal(voicesNote('faceless'), 'Voix off générée par le modèle vidéo (son natif), d’après la voix décrite\u00a0; la voix ElevenLabs choisie sert aux vidéos «\u00a0Images + voix off\u00a0».')
-  assert.doesNotMatch(voicesNote('faceless'), /bientôt/)
-  assert.equal(voicesNote('faceless', 'stills', 'George'), 'Voix off ElevenLabs (George), en français.')
-  assert.equal(voicesNote('faceless', 'stills'), 'Voix off ElevenLabs (Brian), en français.')
-  assert.equal(voicesNote('podcast', 'stills'), VOICES_NOTE)
-  assert.equal(voicesNote('podcast'), VOICES_NOTE)
   assert.equal(episodeTodoText('faceless', 'le pèlerinage de 1324'), 'Vidéo pas encore écrite (idée\u00a0: le pèlerinage de 1324)\u00a0: écris les vidéos dans l’onglet Chaîne, puis son script ici.')
   assert.equal(episodeTodoText('faceless'), 'Vidéo pas encore écrite\u00a0: écris les vidéos dans l’onglet Chaîne, puis son script ici.')
   assert.equal(episodeTodoText('faceless', '', 6), 'Vidéo pas encore écrite\u00a0: réécris les vidéos dans l’onglet Chaîne (toute la série est réécrite), puis son script ici.')
@@ -454,7 +443,7 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.equal(episodeWords('drama').where, 'la Bible')
   assert.equal(episodeWords('podcast').where, 'l’onglet Émission')
   assert.equal(episodeWords('faceless').step, 'Étape Vidéos')
-  for (const t of [staleText('faceless'), notWrittenText('faceless'), voicesNote('faceless'), episodeTodoText('faceless', 'x'), episodeTodoText('podcast', 'x', 6), notWrittenText('podcast', 6)]) typo(t)
+  for (const t of [staleText('faceless'), notWrittenText('faceless'), episodeTodoText('faceless', 'x'), episodeTodoText('podcast', 'x', 6), notWrittenText('podcast', 6)]) typo(t)
 })
 
 test('exports : une image (`still`, la miniature YouTube) garde sa taille et passe « bientôt »', () => {
@@ -557,10 +546,6 @@ test('stills : devis du catalogue (un bloc de voix par partie, indépendant du s
   assert.equal(quoteErrorText('duration_not_allowed', { kind: 'faceless', quote: eight }), quoteErrorText('duration_not_allowed', { kind: 'faceless', engine: 'stills' }))
   assert.equal(quoteErrorText('too_many_parts', { kind: 'faceless', engine: 'stills' }), 'Trop d’images et de voix à générer à la fois : choisis une durée plus courte.')
   assert.equal(quoteErrorText('too_many_parts'), 'Trop de clips pour ce modèle : choisis une durée plus courte ou un autre modèle.')
-  // Découpage annoncé.
-  assert.equal(splitText(eight, { voice: 'Brian' }), '8 parties d’environ 1 min · 48 images · voix Brian, assemblées automatiquement')
-  assert.equal(splitText(q(3)), '3 parties d’environ 1 min · 18 images, assemblées automatiquement')
-  assert.equal(splitText(q(8, '480p')), '')
   assert.equal(STILLS, 'stills')
 })
 
@@ -620,7 +605,7 @@ test('stills : refus du lancement (partie trop longue, sans voix off, voix incon
   assert.equal(videoSize('1K', '16:9'), '')
   assert.equal(videoSize('2K', '9:16'), '')
   assert.deepEqual(realExports([{ id: 'youtube', meta: '1920 × 1080' }], { resolution: '1K', ratio: '16:9' }).map((x) => x.meta), ['1K'])
-  for (const t of [launchedText({ mode: 'resume', cost: 8.8, n: 1, kind: 'faceless', engine: 'stills' }), voicesNote('faceless', 'stills', 'Aria')]) typo(t)
+  for (const t of [launchedText({ mode: 'resume', cost: 8.8, n: 1, kind: 'faceless', engine: 'stills' })]) typo(t)
 })
 
 test('sans API : « La génération des vidéos… » pour une série faceless, « des épisodes » pour le podcast et la série', () => {

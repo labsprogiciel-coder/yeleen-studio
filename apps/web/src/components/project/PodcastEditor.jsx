@@ -211,7 +211,7 @@ export function PodcastEditorPanel({ prod, episodes = NO_EPISODES, step, onStep,
             open={open === 'unit'} onOpenChange={(v) => onOpen?.(v ? 'unit' : '')} />
           {/* Modèle vidéo, résolution, durée et découpage : aussi pour un épisode pas encore écrit, comme la maquette (le devis vient de la
               production, rien n'est demandé de plus). */}
-          <EpisodeSettings eps={episodes} kind="podcast" data={d} models={gen.models} choice={gen.choice} quote={gen.quote}
+          <EpisodeSettings eps={episodes} kind="podcast" data={d} models={gen.models} choice={gen.choice}
             onDuration={(v) => setFormat('minutes', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} />
           {written ? (
             <>

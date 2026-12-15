@@ -55,12 +55,6 @@ export const FACELESS_SOON = 'La création du style avec l’IA arrive bientôt\
 export const FACELESS_VOICE_SOON = 'L’écoute d’un extrait arrive bientôt\u00a0; la voix choisie est bien celle de ta vidéo.'
 /** Le même quand la vidéo se génère en clips animés : la voix off y vient du modèle vidéo, d'après la description. */
 export const FACELESS_VOICE_SOON_CLIPS = 'L’écoute d’un extrait arrive bientôt\u00a0; avec les clips vidéo animés, la voix off suit ta description (champ «\u00a0Voix\u00a0»).'
-/** Les voix proposées sont celles, prêtes à l'emploi, d'ElevenLabs : aucune n'a l'accent français. */
-export const FACELESS_VOICE_NOTE = 'Voix ElevenLabs prêtes à l’emploi\u00a0: elles lisent ton texte en français, avec leur accent (américain, britannique ou australien).'
-/** Clips animés : la musique choisie est demandée au modèle vidéo, clip par clip (son natif) ; une piste continue viendra avec le montage. */
-export const FACELESS_MUSIC_NOTE = 'Jouée par le modèle vidéo avec la voix off, clip par clip ; une seule piste sous toute la vidéo arrive bientôt.'
-/** « Images + voix off » : pas encore de musique (le choix reste gardé, et sert aux clips animés). */
-export const FACELESS_MUSIC_SOON = 'La musique de fond arrive bientôt avec les images\u00a0: la vidéo n’a que la voix off.'
 
 // « Voix masculine · accent américain · Grave, profond » : une voix de la liste.
 const voiceDesc = (v) => `${v.gender === 'f' ? 'Voix féminine' : 'Voix masculine'}${flagFor(v.country) ? ` · accent ${flagFor(v.country).accent}` : ''} · ${v.trait}`
@@ -244,10 +238,8 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
           {/* Voix ElevenLabs du narrateur : choisie dans la liste (Brian par défaut) ; seule l'écoute d'un extrait est « bientôt ». */}
           <NarratorVoice narrator={d.narrator} onChange={(v) => setNarrator('voiceId', v)}
             onPlay={() => say(engine === STILLS ? FACELESS_VOICE_SOON : FACELESS_VOICE_SOON_CLIPS)} open={open === 'voice'} onOpenChange={(v) => onOpen?.(v ? 'voice' : '')} />
-          <p className="pk-note">{FACELESS_VOICE_NOTE}</p>
           <div className="pk-narrator">
-            <Field label="Prénom du narrateur" value={d.narrator.name} maxLength={L.narratorName} placeholder="Ex. Ibrahim" autoComplete="off"
-              hint={'Affiché avec ta série\u00a0; donné aussi au modèle vidéo des clips animés, pour garder le même narrateur dans toutes les parties.'} onChange={(v) => setNarrator('name', v)} />
+            <Field label="Prénom du narrateur" value={d.narrator.name} maxLength={L.narratorName} placeholder="Ex. Ibrahim" autoComplete="off" onChange={(v) => setNarrator('name', v)} />
             <Field label="Voix" value={d.narrator.voice} maxLength={L.narratorVoice} placeholder="Ex. grave de conteur, accent d’Afrique de l’Ouest" autoComplete="off"
               hint="Pour les clips vidéo animés seulement." onChange={(v) => setNarrator('voice', v)} />
           </div>
@@ -255,7 +247,6 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
             listLabel="Choisir un style visuel" open={open === 'style'} onOpenChange={(v) => onOpen?.(v ? 'style' : '')} />
           <SwatchPicker title="Musique de fond" options={FACELESS.music} value={d.music} onChange={(v) => setData((x) => ({ ...x, music: v }))}
             listLabel="Choisir une musique de fond" open={open === 'music'} onOpenChange={(v) => onOpen?.(v ? 'music' : '')} />
-          <p className="pk-note">{engine === STILLS ? FACELESS_MUSIC_SOON : FACELESS_MUSIC_NOTE}</p>
           <DashedButton onClick={soon} label={`${FACELESS.styleAiLabel}, ${SOON}`}>
             {FACELESS.styleAiLabel}<small className="pk-dash-soon" aria-hidden="true">{SOON}</small>
           </DashedButton>
@@ -268,7 +259,7 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
             open={open === 'unit'} onOpenChange={(v) => onOpen?.(v ? 'unit' : '')} />
           {/* « Images + voix off » ou le vrai modèle vidéo choisi (voix off et musique en son natif), sa résolution, la durée et le découpage :
               aussi pour une vidéo pas encore écrite, comme la maquette (le devis vient de la production, rien n'est demandé de plus). */}
-          <EpisodeSettings eps={episodes} kind="faceless" data={d} models={gen.models} choice={gen.choice} quote={gen.quote} voice={gen.voice}
+          <EpisodeSettings eps={episodes} kind="faceless" data={d} models={gen.models} choice={gen.choice} voice={gen.voice}
             onDuration={(v) => setFormat('minutes', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} />
           {written ? (
             <>
