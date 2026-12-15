@@ -180,7 +180,7 @@ export default function Cinema() {
   // remplis { [idx]: asset } ; les images `generated` se font en deux temps, comme chez Krea : Krea 3 les crée (consigne `tprompts`,
   // à partir de la photo de leur entrée `source` s'il y en a une), puis elles remplissent leur case. `tgens` : { [idx]: { jobId, key } }.
   const [startTpl, setStartTpl] = useState(null)
-  const [genTpl, setGenTpl] = useState(null) // vidéo à refaire par Genjutsu (Transfert de mouvement, Remplacer un objet), tant que son outil est ouvert
+  const [genTpl, setGenTpl] = useState(null) // vidéo à refaire par Genjutsu (Remplacer un personnage, Remplacer un objet), tant que son outil est ouvert
   const [tin, setTin] = useState({})
   const [tprompts, setTprompts] = useState({})
   const [tgens, setTgens] = useState({})

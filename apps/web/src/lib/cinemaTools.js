@@ -34,6 +34,15 @@ export function visibleTools(all, flags = {}, shown = new Set(), projects = PROJ
   }
 }
 
+/**
+ * Les listes affichées dans le panneau : celles de `lists` (visibleTools), sauf l'onglet Outils réduit aux outils `outils`, dans cet
+ * ordre (ceux absents de `lists` sont ignorés), quels que soient les drapeaux. Les autres outils vidéo restent dans `lists` : ils
+ * s'ouvrent toujours par leur identifiant (vidéo à refaire, idée de l'accueil, envoi depuis Créations), sans entrée dans la liste.
+ */
+export function listedTools(lists, outils = []) {
+  return { ...lists, outils: outils.map((id) => lists.outils?.find((t) => t.id === id)).filter(Boolean) }
+}
+
 /** L'entrée `id` dans des listes par onglet (undefined si absente). */
 export const toolIn = (lists, id) => Object.values(lists).flat().find((t) => t.id === id)
 
