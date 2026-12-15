@@ -60,7 +60,8 @@ Le MVP est le studio Cinéma, avec la bibliothèque. Image, Vidéo, Audio, Spot 
 
 - Pour en allumer, construire avec `VITE_FEATURES` (liste séparée par des virgules, ou `all`) : `VITE_FEATURES=image,video pnpm build`. Dans Cloudflare : variable de **build**, comme `VITE_CLERK_PUBLISHABLE_KEY`.
 - En développement, `apps/web/.env.development` allume tout. Pour voir ce que voient les utilisateurs : `VITE_FEATURES= pnpm dev`.
-- Drapeaux : `image`, `video`, `audio`, `spot`, `brand`, `catalog` (la Bibliothèque Qreativ, voir plus bas) et `tools` (tous les outils de Cinéma ; éteint, les onglets Image, Vidéo et Audio n'en montrent qu'une sélection (cinq, six en Image) et l'onglet Modèles reste complet ; la liste `SHOWN` de `apps/web/src/components/cinema/tools.js`), dans `apps/web/src/lib/features.js`. C'est de la présentation, pas une protection : l'API accepte toujours les mêmes demandes (la garde d'accès, c'est Clerk).
+- Drapeaux : `image`, `video`, `audio`, `spot`, `brand`, `catalog` (la Bibliothèque Qreativ, voir plus bas) et `tools` (tous les outils de Cinéma ; éteint, les onglets Image, Outils et Audio n'en montrent qu'une sélection (cinq, six en Image, sept en Outils) et l'onglet Modèles reste complet ; la liste `SHOWN` de `apps/web/src/components/cinema/tools.js`), dans `apps/web/src/lib/features.js`.
+- Les formats de projet de l'onglet Vidéo de Cinéma (Série et short drama, Vidéo faceless, Podcast YouTube, et les formats « Bientôt disponible » grisés : `apps/web/src/lib/videoFormats.js`) ne sont derrière aucun drapeau : tout le monde les voit. Les outils vidéo sont dans l'onglet Outils. C'est de la présentation, pas une protection : l'API accepte toujours les mêmes demandes (la garde d'accès, c'est Clerk).
 
 ## Fenêtre de choix des références (Cinéma)
 
@@ -171,7 +172,7 @@ Facultatif : sans DSN, rien n'est chargé ni envoyé.
 
 Le site envoie ses pages vues, ses clics et quelques événements à PostHog (projet « Default project », région UE).
 - **Réglage** : `apps/web/.env.production` porte la clé publique du projet (`VITE_POSTHOG_KEY`, `phc_…`, faite pour être dans le navigateur) et `VITE_POSTHOG_HOST`. Sans clé, rien n'est chargé. Le SDK est chargé à part, après le premier affichage (`apps/web/src/lib/posthog.js`).
-- **Événements nommés** : `generation_submitted` (type, modèle ou outil, mode, modèle de vidéo, style, style de la marque, chaîne ou modèle à étapes, prix, nombre), `generation_completed` (durée), `generation_failed` (raison, étape, remboursement), `tool_opened` (outil et onglet de Cinéma), `template_used` (vidéo à refaire, Genjutsu ou non), `recharge_opened` (pack).
+- **Événements nommés** : `generation_submitted` (type, modèle ou outil, mode, modèle de vidéo, style, style de la marque, chaîne ou modèle à étapes, prix, nombre), `generation_completed` (durée), `generation_failed` (raison, étape, remboursement), `tool_opened` (outil et onglet de Cinéma : `outils` pour un outil vidéo, `video` pour un format de projet), `template_used` (vidéo à refaire, Genjutsu ou non), `recharge_opened` (pack).
 - **Rien de personnel** : les clics ne portent ni le texte ni les attributs de l'élément (`mask_all_text`, `mask_all_element_attributes` : ni consigne en `alt` ou `aria-label`, ni lien), jamais la valeur d'un champ ni le texte copié ; aucun clic relevé sur `/admin` ; pas d'enregistrement de session ; adresses sans paramètres ; IP anonymisées par le projet. Un compte n'est connu que par son identifiant Clerk ; les visiteurs non connectés n'ont pas de profil. Le détail est en tête de `apps/web/src/lib/posthog.js`, les règles dans `apps/web/src/lib/telemetry.js` ; `optOut` / `optIn` y sont prêts pour un futur réglage.
 
 ## Mesure publicitaire (Meta)

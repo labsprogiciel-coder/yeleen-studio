@@ -61,14 +61,14 @@ const voiceOf = (name) => (/^[aeiouyhàâäéèêëîïôöûüÿæœ]/i.test(na
  * Panneau à quatre étapes (Prompt, Style, Vidéos, Montage) d'une série faceless. Mêmes props que PodcastEditorPanel : `prod` (objet
  * de useProduction), `step`/`onStep`, `ep`/`onEp` (vidéo choisie, partagée avec la scène), `notice`/`say` (message au-dessus de
  * l'action), `open`/`onOpen` (liste déroulante ouverte : 'unit', 'model', 'style' ou 'music'), `episodes` (lib/useEpisodes.js, partagé
- * avec la scène), `id`, `tabIndex`, `className` (au panneau).
+ * avec la scène), `id`, `tabIndex`, `className` (au panneau), `backName` (nom accessible du retour, voir ProjectPanel).
  * Prompt : nom, concept, format (nombre de vidéos, durée, cadre) et déroulé ; l'écriture des vidéos part du bouton en pointillé et de
  * l'action tangerine (Prompt, et Vidéos tant que rien n'est écrit). Style : le narrateur (prénom et voix décrite, que le modèle vidéo
  * suit), le style visuel et la musique de fond, repris dans le prompt de chaque clip. Vidéos : réglages (le vrai modèle vidéo, la
  * résolution, la durée), script, puis « Générer la vidéo N » à son prix réel (EpisodeStep.jsx). Montage : la vidéo assemblée se
  * télécharge et se partage ; sous-titres, habillage et exports en haute définition arrivent bientôt.
  */
-export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', id, tabIndex, className }) {
+export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
   const { doc, update, load } = prod
   const d = doc.data
   const soon = () => say(FACELESS_SOON)
@@ -145,7 +145,7 @@ export function FacelessEditorPanel({ prod, episodes = NO_EPISODES, step, onStep
   const ratio = videoRatio(gen.e, d.format.ratio)
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={className} title={FACELESS.title} icon={FACELESS.icon}
-      subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel}
+      subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel} backName={backName}
       aside={<SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} loadFailed="Ta série n’a pas pu être chargée." />}
       steps={FACELESS.steps} step={step} onStep={onStep} stepsLabel={FACELESS.stepsLabel} status={notice} cta={cta}>
       {load === 'loading' && <p className="pk-box muted">Chargement de ta série…</p>}

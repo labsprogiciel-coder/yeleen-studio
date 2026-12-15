@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from 'react'
 import Icon from '../../lib/icons.jsx'
 import StepTabs from './StepTabs.jsx'
 import PriceButton from './PriceButton.jsx'
+import YouTubeBadge from './YouTubeBadge.jsx'
 import '../../styles/project-kit.css'
 
 /** Icône de l'outil à gauche du titre : `{ brand: 'youtube' }`, `{ name, bg, ink }` (carré coloré, couleurs de marque de l'outil) ou un nœud React. */
@@ -10,7 +11,7 @@ function ToolIcon({ icon }) {
   if (icon.brand === 'youtube') {
     return (
       <span className="pk-ticon brand">
-        <svg width="26" height="18" viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0000" /><path d="M11 6l7 4-7 4z" fill="#fff" /></svg>
+        <YouTubeBadge />
       </span>
     )
   }

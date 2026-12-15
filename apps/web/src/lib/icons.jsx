@@ -81,6 +81,9 @@ const P = {
   effect: <path d="M13 3L5 13h6l-1 8 8-10h-6z" />,
   changer: <path d="M4 8h13l-3-3M20 16H7l3 3" />,
   isolation: <><path d="M7 10v4M11 7v10M15 9v6" /><path d="M3 8V5a2 2 0 012-2h3M16 3h3a2 2 0 012 2v3M21 16v3a2 2 0 01-2 2h-3M8 21H5a2 2 0 01-2-2v-3" /></>,
+  tools: <path d="M14 7l3-3 3 3-3 3zM4 20l9-9M6 4v4M4 6h4M18 16v4M16 18h4" />,
+  bulb: <path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0012 3z" />,
+  mail: <path d="M3 7h18v12H3zM3 7l9 6 9-6" />,
 }
 
 export default function Icon({ name, size = 18, color = 'currentColor', fill = 'none' }) {

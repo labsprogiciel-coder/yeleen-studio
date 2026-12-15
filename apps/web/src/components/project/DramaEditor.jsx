@@ -79,14 +79,14 @@ function Sheet({ list, item, onChange, onRemove, onClose }) {
  * Panneau à quatre étapes (Bible, Casting, Épisodes, Montage) d'une série courte. Mêmes props que PodcastEditorPanel : `prod` (objet
  * de useProduction), `step`/`onStep`, `ep`/`onEp` (épisode choisi, partagé avec la scène), `notice`/`say` (message au-dessus de
  * l'action), `open`/`onOpen` (liste déroulante ouverte : 'unit' ou 'model'), `episodes` (lib/useEpisodes.js, partagé avec la scène),
- * `id`, `tabIndex`, `className` (au panneau).
+ * `id`, `tabIndex`, `className` (au panneau), `backName` (nom accessible du retour, voir ProjectPanel).
  * En haut, la bascule de format (9:16 ou 16:9). L'écriture de la saison part du bouton en pointillé de la Bible et de l'action
  * tangerine (Bible, et Épisodes tant que la saison n'est pas écrite). Épisodes : réglages (modèle, résolution, durée), script de
  * l'épisode, puis « Générer l'épisode N » à son prix réel (EpisodeStep.jsx). Montage : la vidéo assemblée se télécharge et se
  * partage ; sous-titres, habillage et exports en haute définition arrivent bientôt. Les fiches aussi.
  * Casting : une tuile ouvre la fiche du personnage ou du décor (nom et rôle), « + Personnage » et « + Décor » en ajoutent.
  */
-export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', id, tabIndex, className }) {
+export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
   const { doc, update, load } = prod
   const d = doc.data
   const soon = () => say(DRAMA_SOON)
@@ -200,7 +200,7 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
   const resolution = isReady(gen.e) ? gen.e.run?.resolution : gen.choice.resolution
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={['pk-drama', className].filter(Boolean).join(' ')} title={DRAMA.title} icon={DRAMA.icon} tone={DRAMA.tone}
-      subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel}
+      subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel} backName={backName}
       aside={<SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} loadFailed="Ta série n’a pas pu être chargée." />}
       top={<FormatSwitch label="Format" options={DRAMA.formats.map((f) => ({ id: f.id, label: f.label }))} value={fmt.id} disabled={!ready} onChange={(v) => setFormat('ratio', v)} />}
       steps={DRAMA.steps} step={step} onStep={onStep} stepsLabel={DRAMA.stepsLabel} status={notice} cta={cta}>

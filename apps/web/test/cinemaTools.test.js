@@ -7,60 +7,72 @@ import { parseFeatures } from '../src/lib/features.js'
 // Listes réduites, à la forme d'ALL_TOOLS (components/cinema/tools.js, qui importe des images et ne se charge pas sous node --test).
 const ALL = {
   image: [{ id: 'image' }, { id: 'relight' }],
-  video: [{ id: 'video-refs' }, { id: 'video-gen' }, { id: 'clip-editor' }],
+  video: [{ id: 'video-refs', desc: 'Longue description', brief: 'Courte' }, { id: 'video-gen', desc: 'Sans résumé' }, { id: 'clip-editor', desc: 'Éditer' }],
   audio: [{ id: 'voice-generator' }],
   recipe: [{ id: 'wf-a' }, { id: 'wf-b' }],
 }
 const SHOWN = new Set(['image', 'video-refs', 'video-gen', 'voice-generator'])
 const ids = (list) => list.map((t) => t.id)
 
-test('drapeau projects éteint : ni podcast, ni série courte, ni faceless, la liste reste celle de SHOWN', () => {
-  const lists = visibleTools(ALL, parseFeatures(''), SHOWN)
-  assert.deepEqual(ids(lists.video), ['video-refs', 'video-gen'])
-  assert.deepEqual(ids(lists.image), ['image'])
-  assert.deepEqual(ids(lists.recipe), ['wf-a', 'wf-b'])
-  assert.equal(toolIn(lists, 'podcast'), undefined)
-  assert.equal(tabIn(lists, 'podcast'), undefined)
-  assert.equal(toolIn(lists, 'drama'), undefined)
-  assert.equal(toolIn(lists, 'faceless'), undefined)
+test('les onglets, dans l’ordre : Image, Vidéo, Audio, Outils, Modèles', () => {
+  assert.deepEqual(Object.keys(visibleTools(ALL, parseFeatures(''), SHOWN)), ['image', 'video', 'audio', 'outils', 'recipe'])
+  assert.deepEqual(Object.keys(visibleTools(ALL, parseFeatures('all'), SHOWN)), ['image', 'video', 'audio', 'outils', 'recipe'])
 })
 
-test('drapeau projects allumé : Podcast YouTube, Série courte et Faceless en tête de l’onglet Vidéo, même sans le drapeau tools', () => {
-  const lists = visibleTools(ALL, parseFeatures('projects'), SHOWN)
-  assert.deepEqual(ids(lists.video), ['podcast', 'drama', 'faceless', 'video-refs', 'video-gen'])
+test('sans drapeau : Vidéo porte les trois formats de projet, Outils les outils vidéo de SHOWN, description longue intacte', () => {
+  const lists = visibleTools(ALL, parseFeatures(''), SHOWN)
+  assert.deepEqual(ids(lists.video), ['drama', 'faceless', 'podcast'])
+  assert.deepEqual(ids(lists.outils), ['video-refs', 'video-gen'])
+  // `brief` ne remplace pas `desc` : la visite (Showcase) garde la description longue, la liste lit `brief ?? desc`
+  assert.equal(toolIn(lists, 'video-refs').desc, 'Longue description')
+  assert.equal(toolIn(lists, 'video-refs').brief, 'Courte')
+  assert.equal(toolIn(lists, 'video-gen').desc, 'Sans résumé')
+  assert.equal(toolIn(lists, 'video-gen').brief, undefined)
   assert.deepEqual(ids(lists.image), ['image'])
   assert.deepEqual(ids(lists.audio), ['voice-generator'])
+  assert.deepEqual(ids(lists.recipe), ['wf-a', 'wf-b'])
+  assert.equal(tabIn(lists, 'video-refs'), 'outils')
+  assert.equal(tabIn(lists, 'video-gen'), 'outils')
+  assert.equal(toolIn(lists, 'clip-editor'), undefined)
+})
+
+test('les formats de projet : titres de la liste, icône, logo YouTube et onglet Vidéo', () => {
+  const lists = visibleTools(ALL, parseFeatures(''), SHOWN)
+  const d = toolIn(lists, 'drama')
+  assert.equal(d.title, 'Série et short drama')
+  assert.equal(d.desc, 'Épisodes en 16:9 ou en vertical')
+  assert.equal(d.icon, 'film')
+  assert.equal(d.yt, false)
+  const f = toolIn(lists, 'faceless')
+  assert.equal(f.title, 'Vidéo faceless')
+  assert.equal(f.desc, 'Voix off, sans montrer de visage')
+  assert.equal(f.icon, 'speak')
+  assert.equal(f.yt, true)
   const p = toolIn(lists, 'podcast')
   assert.equal(p.title, 'Podcast YouTube')
   assert.equal(p.desc, 'Une émission à deux voix')
-  assert.ok(isProject(p))
-  assert.equal(tabIn(lists, 'podcast'), 'video')
-  const d = toolIn(lists, 'drama')
-  assert.equal(d.title, 'Série courte')
-  assert.equal(d.desc, 'Un feuilleton en épisodes d’une minute')
-  assert.equal(d.icon, 'film')
-  assert.ok(isProject(d))
-  assert.equal(tabIn(lists, 'drama'), 'video')
-  const f = toolIn(lists, 'faceless')
-  assert.equal(f.title, 'Faceless')
-  assert.equal(f.desc, 'Des vidéos en voix off, sans visage')
-  assert.equal(f.icon, 'speak')
-  assert.ok(isProject(f))
-  assert.equal(tabIn(lists, 'faceless'), 'video')
+  assert.equal(p.icon, 'mic')
+  assert.equal(p.yt, true)
+  for (const id of ['drama', 'faceless', 'podcast']) {
+    assert.ok(isProject(toolIn(lists, id)), id)
+    assert.equal(tabIn(lists, id), 'video', id)
+  }
 })
 
-test('« all » : tous les outils, le podcast, la série courte et la faceless ; les outils ne sont pas des projets', () => {
+test('« all » : tous les outils vidéo dans Outils, les mêmes formats dans Vidéo ; les outils ne sont pas des projets', () => {
   const lists = visibleTools(ALL, parseFeatures('all'), SHOWN)
-  assert.deepEqual(ids(lists.video), ['podcast', 'drama', 'faceless', 'video-refs', 'video-gen', 'clip-editor'])
+  assert.deepEqual(ids(lists.video), ['drama', 'faceless', 'podcast'])
+  assert.deepEqual(ids(lists.outils), ['video-refs', 'video-gen', 'clip-editor'])
   assert.deepEqual(ids(lists.image), ['image', 'relight'])
   assert.equal(isProject(toolIn(lists, 'video-gen')), false)
   assert.equal(isProject(undefined), false)
-  assert.equal(tabIn(lists, 'clip-editor'), 'video')
+  assert.equal(tabIn(lists, 'clip-editor'), 'outils')
 })
 
 test('les listes d’entrée ne sont pas modifiées, et chaque projet a une icône, un titre et une description', () => {
   const before = JSON.stringify(ALL)
-  visibleTools(ALL, { tools: true, projects: true }, SHOWN)
+  visibleTools(ALL, { tools: true }, SHOWN)
+  visibleTools(ALL, {}, SHOWN)
   assert.equal(JSON.stringify(ALL), before)
   for (const p of Object.values(PROJECTS).flat()) {
     assert.ok(isProject(p) && p.icon && p.title && p.desc, p.id)

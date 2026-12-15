@@ -222,7 +222,7 @@ export const DRAMA = {
 // Pas de `models` ici (la maquette montrait un modèle d'images et une voix ElevenLabs) : l'écran montre le vrai modèle vidéo choisi.
 export const FACELESS = {
   id: 'faceless',
-  title: 'Faceless',
+  title: 'Vidéo faceless',
   icon: { brand: 'youtube' },
   project: 'Empires d’Afrique',
   steps: steps(['Prompt', 'Style', 'Vidéos', 'Montage']),

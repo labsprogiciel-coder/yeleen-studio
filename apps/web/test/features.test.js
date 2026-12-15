@@ -30,10 +30,7 @@ test('« refsai » : le bouton « Créer les références avec l’IA », étein
   assert.equal(parseFeatures('all').refsai, true)
 })
 
-test('« projects » : les formats de projet du menu Vidéo, éteints par défaut, allumés par leur nom ou par « all »', () => {
-  assert.ok(FEATURE_NAMES.includes('projects'))
-  assert.equal(parseFeatures('').projects, false)
-  assert.equal(parseFeatures('tools').projects, false)
-  assert.equal(parseFeatures('tools, Projects').projects, true)
-  assert.equal(parseFeatures('all').projects, true)
+test('plus de drapeau « projects » : les formats de projet de l’onglet Vidéo sont montrés à tous', () => {
+  assert.ok(!FEATURE_NAMES.includes('projects'))
+  assert.equal(parseFeatures('projects').projects, undefined)
 })
