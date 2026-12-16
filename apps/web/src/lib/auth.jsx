@@ -73,12 +73,13 @@ function Bridge({ children }) {
   useEffect(() => {
     if (!isSignedIn || !userId) return undefined
     reportRegistration(userId)
-    withdrawOnSignIn(userId)
-    return onAdsConsent((e) => {
+    const stop = withdrawOnSignIn(userId)
+    const off = onAdsConsent((e) => {
       if (e.type !== 'change' || e.remote) return
       if (e.choice === 'granted') reportRegistration(userId)
       else withdrawConsent()
     })
+    return () => { stop(); off() }
   }, [isSignedIn, userId])
   const value = useMemo(() => ({ enabled: true, ready: isLoaded, signedIn: Boolean(isSignedIn) }), [isLoaded, isSignedIn])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

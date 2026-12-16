@@ -132,7 +132,7 @@ export const SIGNUP_RETRY = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000, 3 * 3
  * sans lui ; retrait de `meta` chez Clerk) : rend { ok, handled, reason?, retry? }. `retry` : un envoi, la mise en attente ou le retrait
  * a échoué, le message doit être renvoyé (réponse 500). `db` : base D1 (table `meta_events`). `defer(uid, attente)` (facultatif) : met
  * l'inscription en attente dans le Durable Object du compte, qui l'envoie SIGNUP_DELAY plus tard sauf si l'accord est retiré entre-temps
- * (voir account-do.js, flushSignup) ; rend { cancelled } quand il l'a déjà été.
+ * (voir account-do.js, flushSignup) ; rend { cancelled } quand il l'a déjà été, { done } quand l'attente est déjà terminée.
  */
 export async function handleUserCreated(env, db, user, now = Date.now(), { defer = null } = {}) {
   const uid = user?.id
@@ -153,7 +153,8 @@ async function report(env, db, user, uid, now, defer) {
   if (!defer) return sendRegistration(env, db, uid, ctx, { now, createdAt })
   try {
     const r = await defer(uid, { ctx, createdAt, sendAt: now + SIGNUP_DELAY })
-    return r?.cancelled ? { ok: true, handled: false, reason: 'withdrawn' } : { ok: true, handled: true, deferred: true }
+    if (r?.cancelled) return { ok: true, handled: false, reason: 'withdrawn' }
+    return r?.done ? { ok: true, handled: false, reason: 'already' } : { ok: true, handled: true, deferred: true }
   } catch (e) {
     console.error('Clerk : mise en attente de l’inscription impossible', e?.message ?? 'erreur')
     return { ok: false, handled: false, reason: 'defer_failed', retry: true }
@@ -163,13 +164,16 @@ async function report(env, db, user, uid, now, defer) {
 /**
  * Envoie `CompleteRegistration` à Meta, une fois par compte (marque de `meta_events`) : rend { ok, handled, reason?, retry? }. Sur un
  * échec, la marque est retirée ; `retry` sur un échec passager (pas de réponse, délai dépassé, 429, 5xx), un refus (autre 4xx) n'en a pas.
- * L'heure de l'événement est celle du contexte (`ctx.at` : réception du webhook), même pour un envoi différé.
+ * L'heure de l'événement est celle du contexte (`ctx.at` : réception du webhook), même pour un envoi différé. `wanted()` (facultatif) :
+ * relu juste avant l'envoi, faux s'il ne doit plus partir (accord retiré entre-temps).
  */
-export async function sendRegistration(env, db, uid, ctx, { now = Date.now(), createdAt = null } = {}) {
+export async function sendRegistration(env, db, uid, ctx, { now = Date.now(), createdAt = null, wanted = null } = {}) {
   const cfg = metaConfig(env)
   if (!cfg) return { ok: true, handled: false, reason: 'not_configured' }
   const out = await markRegistration(db, uid, { now, createdAt })
   if (!out.ok || !out.first) return { ok: true, handled: false, reason: out.reason ?? 'already' }
+  // Envoi différé : l'accord a pu être retiré pendant l'aller-retour vers D1 (`wanted` le relit juste avant l'envoi).
+  if (wanted && !(await wanted())) { await unmarkRegistration(db, uid, out.eventId); return { ok: true, handled: false, reason: 'withdrawn' } }
   try {
     await metaClient(cfg).send([await registrationEvent({ uid, eventId: out.eventId, ctx, now: Number.isFinite(ctx.at) ? ctx.at : now })])
     return { ok: true, handled: true }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { api } from '../src/lib/api.js'
 import { adsConsent, adsGranted, onAdsConsent, openAdsConsent, pageViewsAllowed, parseConsent, setAdsConsent, storageChanged } from '../src/lib/consent.js'
 import { syncSignupConsent } from '../src/lib/signupConsent.js'
-import { PIXEL_SRC, browserIds, clearMetaCookies, clickOf, cookieOf, createPixel, fbcOf, metaEnabled, metaFields, pageViewOk, pixelId, pixelUrlOk, signupMetadata, trackLead } from '../src/lib/metaPixel.js'
+import { PIXEL_SRC, browserIds, clearMetaCookies, clickOf, cookieOf, createPixel, fbcOf, metaEnabled, metaFields, pageViewOk, pixelId, pixelUrlOk, keepWithdrawing, signupMetadata, trackLead } from '../src/lib/metaPixel.js'
 
 const DAY = 24 * 3600_000
 const NOW = 1_800_000_000_000
@@ -419,4 +419,43 @@ test('Meta, choix en attente : toujours le choix actuel, jamais un « Accepter �
     await tick(20)
     assert.equal(done.updates.length, 0)
   } finally { off3() }
+})
+
+test('Refus redit à la connexion : nouveaux essais jusqu’au succès, au retour du réseau, puis plus rien ; rien sans « Refuser »', async () => {
+  const listeners = {}
+  const win = { addEventListener: (k, fn) => { listeners[k] = fn }, removeEventListener: (k) => { delete listeners[k] } }
+  let fails = 2
+  let calls = 0
+  let marked = false
+  let denied = true
+  const send = async () => { calls++; if (fails-- > 0) throw new Error('réseau') }
+  const stop = keepWithdrawing({ send, denied: () => denied, done: () => marked, mark: () => { marked = true }, retry: [1, 1, 1], win })
+  await until(() => marked)
+  assert.equal(calls, 3) // deux échecs, puis le succès
+  listeners.online?.() // retour du réseau après le succès : rien de plus
+  await new Promise((r) => setTimeout(r, 5))
+  assert.equal(calls, 3)
+  stop()
+  assert.equal(listeners.online, undefined)
+  // Essais épuisés : le retour du réseau relance ; arrêté (déconnexion) : plus rien.
+  calls = 0; fails = 9; marked = false
+  const stop2 = keepWithdrawing({ send, denied: () => denied, done: () => marked, mark: () => { marked = true }, retry: [1], win })
+  await new Promise((r) => setTimeout(r, 10))
+  assert.equal(calls, 2)
+  fails = 0
+  listeners.online()
+  await until(() => marked)
+  assert.equal(calls, 3)
+  stop2()
+  calls = 0; fails = 9; marked = false
+  const stop3 = keepWithdrawing({ send, denied: () => denied, done: () => marked, mark: () => { marked = true }, retry: [5, 5], win })
+  stop3()
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(calls, 1) // le premier envoi est parti, aucun nouvel essai après l'arrêt
+  // Pas « Refuser », ou déjà transmis pour ce compte : aucun envoi.
+  calls = 0; denied = false
+  keepWithdrawing({ send, denied: () => denied, done: () => false, mark: () => {}, retry: [1], win: null })()
+  denied = true
+  keepWithdrawing({ send, denied: () => denied, done: () => true, mark: () => {}, retry: [1], win: null })()
+  assert.equal(calls, 0)
 })

@@ -360,21 +360,52 @@ export function withdrawConsent() {
 }
 
 const WITHDRAWN_KEY = 'qv.meta.withdrawn' // dernier compte pour lequel l'API a reçu le refus de ce navigateur à la connexion
-let withdrawing = null
+const WITHDRAW_RETRY = [2000, 5000, 15_000, 30_000, 60_000, 120_000, 300_000] // bien avant les 15 min d'attente de l'API
+
+/**
+ * Envoie le refus (`send`) tant qu'il n'a pas abouti : nouvel essai après chaque échec (`retry`, en ms), et au retour du réseau
+ * (`online` sur `win`). Rien si le choix n'est plus « Refuser » (`denied`) ou déjà transmis (`done`) ; `mark` après un envoi réussi.
+ * Rend la fonction qui arrête tout.
+ */
+export function keepWithdrawing({ send, denied, done, mark, retry = WITHDRAW_RETRY, win }) {
+  let stopped = false
+  let busy = false
+  let tries = 0
+  let timer = null
+  const attempt = async () => {
+    clearTimeout(timer)
+    timer = null
+    if (stopped || busy || !denied() || done()) return
+    busy = true
+    try {
+      await send()
+      mark()
+    } catch {
+      if (!stopped && tries < retry.length) timer = setTimeout(attempt, retry[tries++])
+    } finally {
+      busy = false
+    }
+  }
+  win?.addEventListener?.('online', attempt)
+  attempt()
+  return () => { stopped = true; clearTimeout(timer); win?.removeEventListener?.('online', attempt) }
+}
 
 /**
  * Connexion dans un navigateur qui a refusé : l'accord est retiré côté API (POST /me/ads-consent), une fois par compte et par
- * navigateur. Le refus a pu ne pas atteindre Clerk avant l'ouverture du lien dans un autre navigateur : le webhook `user.created` met
- * alors l'inscription en attente 15 min, et ce retrait l'annule (voir apps/api/src/clerk.js). En cas d'échec, nouvel essai à la
- * prochaine connexion.
+ * navigateur, avec de nouveaux essais tant que la page reste ouverte (voir keepWithdrawing). Le refus a pu ne pas atteindre Clerk avant
+ * l'ouverture du lien dans un autre navigateur : le webhook `user.created` met alors l'inscription en attente 15 min, et ce retrait
+ * l'annule (voir apps/api/src/clerk.js). Rend la fonction qui arrête les essais (déconnexion, autre compte).
  */
 export function withdrawOnSignIn(uid) {
-  if (!metaEnabled || !apiEnabled || !uid || withdrawing || adsConsent() !== 'denied' || read(WITHDRAWN_KEY) === uid) return withdrawing
-  withdrawing = api.withdrawAdsConsent()
-    .then(() => write(WITHDRAWN_KEY, uid))
-    .catch(() => { /* API absente ou en panne : nouvel essai à la prochaine connexion */ })
-    .finally(() => { withdrawing = null })
-  return withdrawing
+  if (!metaEnabled || !apiEnabled || !uid) return () => {}
+  return keepWithdrawing({
+    send: () => api.withdrawAdsConsent(),
+    denied: () => adsConsent() === 'denied',
+    done: () => read(WITHDRAWN_KEY) === uid,
+    mark: () => write(WITHDRAWN_KEY, uid),
+    win: typeof window === 'undefined' ? undefined : window,
+  })
 }
 
 /**

@@ -341,3 +341,59 @@ test('Clerk, envoi différé : le réveil du compte envoie l’inscription à so
     assert.equal(a.store.get('signup'), null)
   } finally { t.restore() }
 })
+
+test('Clerk, envoi différé : retrait pendant l’envoi (Meta lent puis en panne) : l’attente ne revient pas ; retrait pendant D1 : rien ne part', async () => {
+  const t = setup({}, { accounts: true })
+  try {
+    await t.send({ type: 'user.created', data: user({ id: 'demo' }) })
+    const a = t.accounts.get('demo')
+    const at = a.store.get('signup').sendAt
+    // Meta répond 503 après que le navigateur a redit son refus.
+    const real = globalThis.fetch
+    globalThis.fetch = async (url, init) => {
+      if (new URL(String(url)).hostname === 'graph.facebook.com') {
+        await (await asDemo(t, '/me/ads-consent', { consent: false })).json()
+        return new Response('{"error":{"message":"panne"}}', { status: 503 })
+      }
+      return real(url, init)
+    }
+    try { assert.equal(await a.flushSignup({ now: at }), null) } finally { globalThis.fetch = real }
+    assert.equal(a.store.get('signup'), null) // pas de nouvel essai, contexte effacé
+    assert.equal(await marks(t.db), 0)
+    // Retrait arrivé entre la marque dans D1 et l'envoi : la marque est retirée, rien ne part.
+    await t.send({ type: 'user.created', data: user({ id: 'user_d1' }) })
+    const b = t.accounts.get('user_d1')
+    const prepare = t.db.prepare.bind(t.db)
+    t.db.prepare = (sql) => {
+      if (/INSERT INTO meta_events/.test(sql)) b.store.set('signupWithdrawn', true)
+      return prepare(sql)
+    }
+    try { assert.equal(await b.flushSignup({ now: b.store.get('signup').sendAt }), null) } finally { t.db.prepare = prepare }
+    assert.equal(t.meta.length, 0)
+    assert.equal(await marks(t.db), 0)
+  } finally { t.restore() }
+})
+
+test('Clerk, envoi différé : D1 en panne compte comme un essai manqué (abandon après SIGNUP_RETRY) ; Svix rejoué après coup : rien de recréé', async () => {
+  const t = setup({}, { accounts: true })
+  try {
+    await t.send({ type: 'user.created', data: user() })
+    const a = t.accounts.get('user_2abcDEF')
+    let now = a.store.get('signup').sendAt
+    t.db.failing = true
+    for (const wait of SIGNUP_RETRY) { assert.equal(await a.flushSignup({ now }), now + wait); now += wait }
+    assert.equal(await a.flushSignup({ now }), null)
+    assert.equal(a.store.get('signup'), null)
+    t.db.failing = false
+    // Le message rejoué par Svix (retrait chez Clerk en échec, par exemple) ne recrée pas l'attente.
+    assert.deepEqual((await t.send({ type: 'user.created', data: user() })).body, { ok: true, handled: false, reason: 'already' })
+    assert.equal(a.store.get('signup'), null)
+    // Pareil après un envoi réussi.
+    await t.send({ type: 'user.created', data: user({ id: 'user_ok' }) })
+    const b = t.accounts.get('user_ok')
+    await b.flushSignup({ now: b.store.get('signup').sendAt })
+    assert.equal(t.meta.length, 1)
+    await t.send({ type: 'user.created', data: user({ id: 'user_ok' }) })
+    assert.equal(b.store.get('signup'), null)
+  } finally { t.restore() }
+})
