@@ -5,6 +5,7 @@ import { ApiError } from '../src/lib/api.js'
 import { normalizeDrama } from '../src/lib/dramaData.js'
 import { normalizePodcast } from '../src/lib/podcastData.js'
 import { normalizeFaceless } from '../src/lib/facelessData.js'
+import { normalizeConte } from '../src/lib/conteData.js'
 import {
   EMPTY_SCRIPT_TEXT, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, allowedText, byId, caurisWord, chaptersWithin, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
   episodeModels, episodeQuote, episodeTodoText, episodeWords, failureText, isReady, isRunning, launchedText, montageCta, partsWord, pollEvery, progressShort, progressText, refusedText,
@@ -659,4 +660,69 @@ test('durée d’un épisode prêt (montage), modèle de la génération et son 
   // Le même pour une génération faite : « 2 voix » du podcast seulement si son modèle a fait le son.
   assert.equal(runSound(run), true)
   assert.deepEqual([runSound({ model: 'stills:Brian' }), runSound({ model: 'inconnu' }), runSound({}), runSound(null)], [false, false, false, false])
+})
+
+/* Conte animé (kind 'conte') : le moteur de la vidéo faceless, « le conte » à l'écran ---------------------------------------- */
+
+const conte = (format = {}) => normalizeConte({ format: { ratio: '16:9', episodes: 10, minutes: 5, ...format } })
+
+test('conte : « Images + voix off » en premier et par défaut (George), puis les clips ; 3 et 5 min avec les deux moteurs', () => {
+  const models = episodeModels(null, 'conte')
+  assert.deepEqual([models[0].id, models[0].engine, models[0].voiceDefault], ['stills', 'stills', 'George'])
+  assert.deepEqual(models[0].seconds, [180, 300])
+  assert.equal(STILLS_VIEW.voiceDefault, 'Brian') // la faceless garde Brian
+  assert.equal(models.length, EPISODE_MODELS.length + 1)
+  assert.deepEqual(models.slice(1), episodeModels(null, 'faceless').slice(1)) // les mêmes clips (480p par défaut, comme la faceless)
+  assert.equal(episodeDefaultModel(null, 'conte'), 'stills')
+  assert.equal(episodeDefaultModel({ defaultModel: 'happy-wan' }, 'conte'), 'happy-wan')
+  // Voix du lancement : celle du conteur, sinon la voix par défaut du modèle proposé (George).
+  assert.equal(narratorVoiceId(conte(), models[0]), 'George')
+  assert.equal(narratorVoiceId(normalizeConte({ narrator: { voiceId: 'Brian' } }), models[0]), 'Brian')
+  assert.equal(launchModelId(models[0], narratorVoiceId(conte(), models[0])), 'stills:George')
+  for (const engine of ['stills', 'clips']) {
+    assert.deepEqual(durationChoices('conte', engine).map((d) => [d.id, d.seconds, d.allowed]), [[3, 180, true], [5, 300, true]], engine)
+  }
+  assert.deepEqual(allowedFor('conte', 'stills'), [180, 300])
+  assert.deepEqual(allowedFor('conte', 'clips'), [180, 300])
+  assert.equal(allowedText('conte'), '3 ou 5\u00a0min')
+  assert.equal(allowedText('conte', [180, 300]), '3 ou 5\u00a0min')
+  assert.equal(allowedText('conte', allowedFor('conte', 'stills')), '3 ou 5\u00a0min')
+  assert.equal(quoteErrorText('duration_not_allowed', { kind: 'conte', engine: 'stills' }), 'Pour l’instant, un conte se génère en 3 ou 5\u00a0min\u00a0: choisis l’une de ces durées.')
+  // Devis local : 5 min en « Images + voix off » et en clips ; 8 min (donnée ancienne) refusée.
+  assert.equal(episodeQuote({ kind: 'conte', data: conte(), model: models[0], resolution: '1K' }).ok, true)
+  assert.equal(episodeQuote({ kind: 'conte', data: conte({ minutes: 3 }), model: models[0], resolution: '1K' }).ok, true)
+  const happy = models.find((m) => m.id === 'happy-wan')
+  assert.equal(episodeQuote({ kind: 'conte', data: conte(), model: happy, resolution: '480p' }).ok, true)
+  assert.equal(episodeQuote({ kind: 'conte', data: { ...conte(), format: { ...conte().format, minutes: 8 } }, model: models[0], resolution: '1K' }).error, 'duration_not_allowed')
+  assert.equal(scriptMax('conte'), 15000)
+  assert.equal(stillsRows('George')[1].detail, 'voix off · George')
+})
+
+test('conte : mots au masculin (« le conte », « prêt », « il »), onglet Recueil, textes sans API et messages d’échec', () => {
+  const w = episodeWords('conte')
+  assert.deepEqual([w.the, w.The, w.this, w.This, w.a, w.all, w.noun, w.Cap, w.e, w.ready, w.written, w.he, w.suite, w.where, w.step],
+    ['le conte', 'Le conte', 'ce conte', 'Ce conte', 'un conte', 'tout le conte', 'conte', 'Conte', '', 'prêt', 'écrit', 'il', 'les contes', 'l’onglet Recueil', 'Étape Contes'])
+  assert.deepEqual(unitOf('conte'), { noun: 'conte', feminine: false })
+  // « de » + « le conte » se contracte : « du conte » (lancement, CTA en cours, durée, script).
+  assert.deepEqual(['drama', 'podcast', 'faceless', 'conte'].map((k) => episodeWords(k).of), ['de l’épisode', 'de l’épisode', 'de la vidéo', 'du conte'])
+  assert.equal(launchedText({ mode: 'fresh', n: 3, kind: 'conte', engine: 'stills' }), 'Génération du conte 3 lancée. Compte quelques minutes\u00a0; la vidéo arrivera ici et dans Mes générations.')
+  assert.match(launchedText({ mode: 'resume', n: 2, kind: 'conte' }), /^Relance du conte 2 lancée\./)
+  assert.equal(noApiText('conte'), 'La génération des contes demande d’être connecté au studio\u00a0: rien n’est lancé ni facturé ici.')
+  assert.equal(episodeCta({ n: 1, kind: 'conte', available: false }).label, 'Générer le conte 1')
+  assert.deepEqual(montageCta({ n: 2, kind: 'conte' }), { action: 'units', label: 'Générer le conte 2 d’abord', price: null, note: 'Étape Contes' })
+  assert.equal(notWrittenText('conte'), 'Conte pas encore écrit\u00a0: écris les contes, puis son script.')
+  assert.equal(notWrittenText('conte', 4), 'Conte pas encore écrit\u00a0: réécris les contes (tout le recueil est réécrit), puis son script.')
+  assert.equal(episodeTodoText('conte', 'Leuk et le puits', 4), 'Conte pas encore écrit (idée\u00a0: Leuk et le puits)\u00a0: réécris les contes dans l’onglet Recueil (tout le recueil est réécrit), puis son script ici.')
+  assert.equal(staleText('conte'), 'Le titre ou le résumé a changé depuis la génération\u00a0: régénère le conte pour suivre la nouvelle version.')
+  const ready = { status: 'ready', video: { url: 'https://x/v.mp4' }, run: { resolution: '1K', seconds: 300 } }
+  assert.equal(settledText(ready, 3, 'conte'), 'Conte 3 prêt\u00a0: il est dans le lecteur et dans Mes générations.')
+  assert.equal(stageMeta(ready, '', 'conte'), '1K · 5\u00a0min · prêt')
+  assert.equal(episodeErrorText(new ApiError(409, { error: 'already_ready' }), { kind: 'conte' }), 'Ce conte est déjà prêt.')
+  assert.equal(episodeErrorText(new ApiError(404, { error: 'episode_not_found' }), { kind: 'conte' }), 'Ce conte n’est pas encore enregistré. Attends un instant, puis réessaie.')
+  assert.equal(episodeErrorText(new ApiError(401, {}), { kind: 'conte' }), noApiText('conte'))
+  assert.equal(scriptErrorText(new ApiError(400, { error: 'episode_empty' }), { kind: 'conte' }), 'Ce conte n’a ni titre ni résumé. Réécris les contes dans l’onglet Recueil, puis réessaie.')
+  assert.equal(scriptErrorText(new ApiError(422, { error: 'moderation' }), { kind: 'conte' }), 'L’IA ne peut pas écrire ce script. Reformule le titre, le résumé, le concept, le déroulé ou le conteur, puis réessaie.')
+  assert.equal(scriptErrorText(new ApiError(422, { error: 'refused' }), { kind: 'conte' }), 'L’IA refuse d’écrire ce script. Reformule le conte, puis réessaie.')
+  for (const t of [notWrittenText('conte', 4), episodeTodoText('conte', 'x'), staleText('conte'), noApiText('conte')]) typo(t)
+  for (const c of ['episode_empty', 'moderation', 'refused', 'duration_not_allowed']) typo(scriptErrorText(new ApiError(400, { error: c }), { kind: 'conte' }))
 })

@@ -21,9 +21,9 @@ test('identifiants uniques, distincts de ceux des outils de components/cinema/to
   for (const id of all) assert.ok(!toolIds.includes(id), id)
 })
 
-test('formats vivants : la série, la faceless et le podcast, chacun avec son panneau de projet dans pages/Cinema.jsx', () => {
+test('formats vivants : la série, la faceless, le podcast et le conte animé, chacun avec son panneau de projet dans pages/Cinema.jsx', () => {
   const live = VIDEO_FORMATS.filter(isLive)
-  assert.deepEqual(ids(live), ['drama', 'faceless', 'podcast'])
+  assert.deepEqual(ids(live), ['drama', 'faceless', 'podcast', 'conte'])
   const src = read('../src/pages/Cinema.jsx')
   for (const f of live) {
     assert.equal(f.project, f.id)
@@ -44,7 +44,7 @@ test('un format vivant ouvre son panneau au clic, sans parcours guidé interméd
 test('formatRows : les formats non vivants sont grisés et disent « Bientôt disponible »', () => {
   const rows = formatRows()
   assert.deepEqual(ids(rows), ids(VIDEO_FORMATS))
-  assert.deepEqual(rows.filter((r) => r.disabled).map((r) => r.id), ['pub', 'clip', 'conte', 'explic', 'mocku', 'fairepart'])
+  assert.deepEqual(rows.filter((r) => r.disabled).map((r) => r.id), ['pub', 'clip', 'explic', 'mocku', 'fairepart'])
   for (const r of rows) {
     const f = formatById(r.id)
     assert.equal(r.desc, r.disabled ? SOON_TEXT : f.desc, r.id)

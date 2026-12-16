@@ -1,10 +1,10 @@
 /**
  * Productions (D1) : les créations en plusieurs étapes d'un compte — un podcast (`podcast`), une série courte (`drama`), une série
- * faceless (`faceless`), plus tard une pub, un clip — gardées ici pour suivre l'utilisateur d'un appareil à l'autre. Sans rapport avec
- * les « projets » du site (dossiers locaux de Créations).
+ * faceless (`faceless`), un recueil de contes animés (`conte`), plus tard une pub, un clip — gardées ici pour suivre l'utilisateur
+ * d'un appareil à l'autre. Sans rapport avec les « projets » du site (dossiers locaux de Créations).
  * - Chaque `kind` a sa forme (`SHAPES`) : une fonction pure qui force les types, borne les longueurs, retire les champs inconnus et
  *   remplit les défauts. Le site exporte la même normalisation pour son état initial (apps/web/src/lib/podcastData.js, dramaData.js,
- *   facelessData.js) : les deux doivent rester d'accord.
+ *   facelessData.js, conteData.js) : les deux doivent rester d'accord.
  * - `data` est remplacé en entier à chaque écriture (jamais fusionné) et relu à travers la même normalisation (une forme qui évolue
  *   s'applique aussi aux lignes anciennes).
  * - `rev` : +1 à chaque écriture. Une écriture cite la version qu'elle modifie ; si une autre l'a devancée, rien n'est écrasé (`conflict`,
@@ -17,7 +17,7 @@
 import { VOICES } from '@studio/catalog/voices'
 
 export const MAX_PRODUCTIONS = 50
-export const MAX_DATA_BYTES = 32 * 1024 // JSON de `data` après normalisation, en octets (saison pleine écrite, accents compris : 24 épisodes du podcast, 30 de la série courte, 20 vidéos faceless)
+export const MAX_DATA_BYTES = 32 * 1024 // JSON de `data` après normalisation, en octets (saison pleine écrite, accents compris : 24 épisodes du podcast, 30 de la série courte, 20 vidéos faceless ou 20 contes)
 export const PRODUCTION_ID = /^[\w-]{1,80}$/
 const TITLE_MAX = 80
 
@@ -159,39 +159,84 @@ export const FACELESS_VOICES = VOICES.map((v) => v.id)
 export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: 220 }
 
 /**
+ * Forme d'une série racontée par une voix off sur des images (faceless, conte animé) : une seule normalisation, ses choix et ses
+ * défauts donnés par `cfg` ({ format, formatDefault, styles, music, subtitles, subtitlesDefault, outline, narrator, voices, season }).
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
- * narrator: { name ≤ 40, voice ≤ 60, voiceId (FACELESS_VOICES ou '') }, style, music, subtitles, options: { id: booléen } (20 au plus),
+ * narrator: { name ≤ 40, voice ≤ 60, voiceId (`voices` ou '') }, style, music, subtitles, options: { id: booléen } (20 au plus),
  * exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus) }. Un déroulé absent (pas une liste)
  * prend celui par défaut ; une liste vide reste vide. Un narrateur absent est vide. Une saison absente est vide : pas encore écrite. Mêmes noms de champs que
- * le podcast pour ce qui est commun (l'unité s'appelle « vidéo » à l'écran, `season` et `format.episodes` ici).
+ * le podcast pour ce qui est commun (l'unité s'appelle « vidéo » ou « conte » à l'écran, `season` et `format.episodes` ici).
  */
-export function normalizeFaceless(v) {
-  const d = isObject(v) ? v : {}
-  const f = isObject(d.format) ? d.format : {}
-  const N = FACELESS_NARRATOR
-  const S = FACELESS_SEASON_LIMITS
-  const list = (x, max) => (Array.isArray(x) ? x.filter(isObject).slice(0, max) : [])
-  const outline = Array.isArray(d.outline)
-    ? ids(d.outline.filter(isObject).slice(0, 8).map((o) => ({ id: o.id, title: text(o.title, 60), duration: text(o.duration, 12) })), 24, (i) => `o${i + 1}`)
-    : FACELESS_OUTLINE.map((o) => ({ ...o }))
-  const n = isObject(d.narrator) ? d.narrator : {}
-  return {
-    concept: text(d.concept, 600, { lines: true }),
-    format: { episodes: oneOf(f.episodes, FACELESS_FORMAT.episodes, 20), minutes: oneOf(f.minutes, FACELESS_FORMAT.minutes, 8), ratio: oneOf(f.ratio, FACELESS_FORMAT.ratio, '16:9') },
-    outline,
-    narrator: { name: text(n.name, N.name), voice: text(n.voice, N.voice), voiceId: oneOf(n.voiceId, FACELESS_VOICES, '') },
-    style: oneOf(d.style, FACELESS_STYLES, FACELESS_STYLES[0]),
-    music: oneOf(d.music, FACELESS_MUSIC, FACELESS_MUSIC[0]),
-    subtitles: oneOf(d.subtitles, FACELESS_SUBTITLES, FACELESS_SUBTITLES_DEFAULT),
-    options: flags(d.options, 20),
-    exports: flags(d.exports, 10),
-    season: ids(list(d.season, S.episodes).map((e) => ({ id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary) })), 24, (i) => `ep${i + 1}`),
+function narratedShape(cfg) {
+  return (v) => {
+    const d = isObject(v) ? v : {}
+    const f = isObject(d.format) ? d.format : {}
+    const N = cfg.narrator
+    const S = cfg.season
+    const F = cfg.formatDefault
+    const list = (x, max) => (Array.isArray(x) ? x.filter(isObject).slice(0, max) : [])
+    const outline = Array.isArray(d.outline)
+      ? ids(d.outline.filter(isObject).slice(0, 8).map((o) => ({ id: o.id, title: text(o.title, 60), duration: text(o.duration, 12) })), 24, (i) => `o${i + 1}`)
+      : cfg.outline.map((o) => ({ ...o }))
+    const n = isObject(d.narrator) ? d.narrator : {}
+    return {
+      concept: text(d.concept, 600, { lines: true }),
+      format: { episodes: oneOf(f.episodes, cfg.format.episodes, F.episodes), minutes: oneOf(f.minutes, cfg.format.minutes, F.minutes), ratio: oneOf(f.ratio, cfg.format.ratio, F.ratio) },
+      outline,
+      narrator: { name: text(n.name, N.name), voice: text(n.voice, N.voice), voiceId: oneOf(n.voiceId, cfg.voices, '') },
+      style: oneOf(d.style, cfg.styles, cfg.styles[0]),
+      music: oneOf(d.music, cfg.music, cfg.music[0]),
+      subtitles: oneOf(d.subtitles, cfg.subtitles, cfg.subtitlesDefault),
+      options: flags(d.options, 20),
+      exports: flags(d.exports, 10),
+      season: ids(list(d.season, S.episodes).map((e) => ({ id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary) })), 24, (i) => `ep${i + 1}`),
+    }
   }
 }
 
+/** Série faceless : voir narratedShape (20 vidéos de 8 min en 16:9 par défaut). */
+export const normalizeFaceless = narratedShape({
+  format: FACELESS_FORMAT, formatDefault: { episodes: 20, minutes: 8, ratio: '16:9' }, styles: FACELESS_STYLES, music: FACELESS_MUSIC,
+  subtitles: FACELESS_SUBTITLES, subtitlesDefault: FACELESS_SUBTITLES_DEFAULT, outline: FACELESS_OUTLINE, narrator: FACELESS_NARRATOR,
+  voices: FACELESS_VOICES, season: FACELESS_SEASON_LIMITS,
+})
+
+/* Conte animé --------------------------------------------------------------------------------------------------------------- */
+
+// Un recueil de contes pour enfants (Afrique de l'Ouest francophone), raconté par un conteur sur des illustrations : la forme de la
+// série faceless (narratedShape), ses propres choix. Format : nombre de contes, durée d'un conte (3 ou 5 min), cadre (16:9 par défaut).
+export const CONTE_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5], ratio: ['16:9', '9:16'] }
+export const CONTE_FORMAT_DEFAULT = { episodes: 10, minutes: 5, ratio: '16:9' }
+// Styles d'illustration et musiques : identifiants de CONTE.styles et CONTE.music (apps/web/src/components/project/examples.js), le
+// premier par défaut. Sous-titres incrustés : ceux de la série faceless (« Jaune gras » par défaut).
+export const CONTE_STYLES = ['aquarelle', 'album', 'decoupage', 'pastel', 'ombres']
+export const CONTE_MUSIC = ['kora', 'balafon', 'djembe', 'none']
+export const CONTE_SUBTITLES = FACELESS_SUBTITLES
+export const CONTE_SUBTITLES_DEFAULT = 'bold'
+// Déroulé par défaut : celui de CONTE.concept.outline (examples.js), 5 min en tout.
+export const CONTE_OUTLINE = [
+  { id: 'ouverture', title: 'Il était une fois', duration: '20 s' },
+  { id: 'personnages', title: 'Les personnages', duration: '1 min' },
+  { id: 'epreuve', title: 'L’épreuve', duration: '≈ 2 min' },
+  { id: 'denouement', title: 'Le dénouement', duration: '1 min' },
+  { id: 'morale', title: 'La morale', duration: '20 s' },
+]
+// Le conteur : mêmes bornes et mêmes voix ElevenLabs que le narrateur faceless ('' : la voix par défaut du conte, George).
+export const CONTE_NARRATOR = FACELESS_NARRATOR
+export const CONTE_VOICES = FACELESS_VOICES
+// Recueil écrit : 20 contes au plus, titre de 70 caractères et résumé de 220 au plus (ceux de la série faceless), sur une ligne.
+export const CONTE_SEASON_LIMITS = { episodes: 20, title: 70, summary: 220 }
+
+/** Conte animé : voir narratedShape (10 contes de 5 min en 16:9 par défaut). */
+export const normalizeConte = narratedShape({
+  format: CONTE_FORMAT, formatDefault: CONTE_FORMAT_DEFAULT, styles: CONTE_STYLES, music: CONTE_MUSIC,
+  subtitles: CONTE_SUBTITLES, subtitlesDefault: CONTE_SUBTITLES_DEFAULT, outline: CONTE_OUTLINE, narrator: CONTE_NARRATOR,
+  voices: CONTE_VOICES, season: CONTE_SEASON_LIMITS,
+})
+
 /* Toutes les productions ---------------------------------------------------------------------------------------------------- */
 
-const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama, faceless: normalizeFaceless }
+const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama, faceless: normalizeFaceless, conte: normalizeConte }
 export const KINDS = Object.keys(SHAPES)
 
 /** { title, data } normalisés pour ce `kind` ; null si le `kind` est inconnu. Pure. */

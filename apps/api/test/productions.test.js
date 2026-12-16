@@ -5,9 +5,10 @@ import { Account } from '../src/account-do.js'
 import { resetAuthCache } from '../src/auth.js'
 import app from '../src/index.js'
 import {
-  DRAMA_CAST, DRAMA_FORMAT, DRAMA_SEASON_LIMITS, DRAMA_SUBTITLES, FACELESS_FORMAT, FACELESS_MUSIC, FACELESS_NARRATOR, FACELESS_OUTLINE, FACELESS_SEASON_LIMITS,
+  CONTE_FORMAT, CONTE_FORMAT_DEFAULT, CONTE_MUSIC, CONTE_NARRATOR, CONTE_OUTLINE, CONTE_SEASON_LIMITS, CONTE_STYLES, CONTE_SUBTITLES, CONTE_SUBTITLES_DEFAULT,
+  CONTE_VOICES, DRAMA_CAST, DRAMA_FORMAT, DRAMA_SEASON_LIMITS, DRAMA_SUBTITLES, FACELESS_FORMAT, FACELESS_MUSIC, FACELESS_NARRATOR, FACELESS_OUTLINE, FACELESS_SEASON_LIMITS,
   FACELESS_STYLES, FACELESS_SUBTITLES, FACELESS_VOICES, KINDS, MAX_DATA_BYTES, PODCAST_HOSTS, PODCAST_OUTLINE, SEASON_LIMITS, createProduction, dataBytes, deleteProduction,
-  getProduction, listProductions, normalizeDrama, normalizeFaceless, normalizePodcast, normalizeProduction, updateProduction,
+  getProduction, listProductions, normalizeConte, normalizeDrama, normalizeFaceless, normalizePodcast, normalizeProduction, updateProduction,
 } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
@@ -23,7 +24,7 @@ const sqlOf = (f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url)
 /* Normalisation ------------------------------------------------------------------------------------------------------------- */
 
 test('normalisation : défauts du podcast, et `kind` inconnu refusé', () => {
-  assert.deepEqual(KINDS, ['podcast', 'drama', 'faceless'])
+  assert.deepEqual(KINDS, ['podcast', 'drama', 'faceless', 'conte'])
   assert.deepEqual(normalizePodcast(undefined), DEFAULTS)
   assert.deepEqual(normalizePodcast('n’importe quoi'), DEFAULTS)
   assert.deepEqual(normalizePodcast([1, 2]), DEFAULTS)
@@ -301,6 +302,90 @@ test('faceless : saison de 20 vidéos au plus (titre 70, résumé 220 sur une li
   assert.ok(dataBytes(full('😀')) > 30 * 1024) // au plus près de la borne : 31,6 Ko
 })
 
+const CONTE_DEFAULTS = {
+  concept: '', format: { episodes: 10, minutes: 5, ratio: '16:9' }, outline: CONTE_OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'aquarelle', music: 'kora',
+  subtitles: 'bold', options: {}, exports: {}, season: [],
+}
+
+test('conte animé : défauts, choix du format (3 ou 5 min), constantes', () => {
+  for (const v of [undefined, null, 'x', [1], 42]) assert.deepEqual(normalizeConte(v), CONTE_DEFAULTS, String(v))
+  assert.deepEqual(normalizeProduction('conte'), { title: '', data: CONTE_DEFAULTS })
+  assert.deepEqual(normalizeProduction('conte', 'Contes de la savane', { concept: 'Leuk le lièvre' }), { title: 'Contes de la savane', data: { ...CONTE_DEFAULTS, concept: 'Leuk le lièvre' } })
+  assert.deepEqual(CONTE_FORMAT, { episodes: [6, 10, 12, 20], minutes: [3, 5], ratio: ['16:9', '9:16'] })
+  assert.deepEqual(CONTE_FORMAT_DEFAULT, { episodes: 10, minutes: 5, ratio: '16:9' })
+  assert.deepEqual(CONTE_STYLES, ['aquarelle', 'album', 'decoupage', 'pastel', 'ombres'])
+  assert.deepEqual(CONTE_MUSIC, ['kora', 'balafon', 'djembe', 'none'])
+  assert.deepEqual([CONTE_SUBTITLES, CONTE_SUBTITLES_DEFAULT], [FACELESS_SUBTITLES, 'bold'])
+  assert.deepEqual([CONTE_NARRATOR, CONTE_VOICES], [FACELESS_NARRATOR, FACELESS_VOICES])
+  assert.deepEqual(CONTE_SEASON_LIMITS, { episodes: 20, title: 70, summary: 220 })
+  assert.deepEqual(CONTE_OUTLINE.map((o) => [o.id, o.title, o.duration]), [
+    ['ouverture', 'Il était une fois', '20 s'], ['personnages', 'Les personnages', '1 min'], ['epreuve', 'L’épreuve', '≈ 2 min'],
+    ['denouement', 'Le dénouement', '1 min'], ['morale', 'La morale', '20 s'],
+  ])
+  // Choix connus seulement ; nombres envoyés en texte acceptés ; 8 et 10 min (faceless) refusées.
+  assert.deepEqual(normalizeConte({ format: { episodes: '6', minutes: '3', ratio: '9:16' } }).format, { episodes: 6, minutes: 3, ratio: '9:16' })
+  for (const minutes of [8, 10, '8', 1]) assert.equal(normalizeConte({ format: { minutes } }).format.minutes, 5, String(minutes))
+  assert.deepEqual(normalizeConte({ format: { episodes: 24, minutes: 15, ratio: '4:3', fps: 24 } }).format, CONTE_DEFAULTS.format)
+  assert.deepEqual(normalizeConte({ format: 'long' }).format, CONTE_DEFAULTS.format)
+  for (const v of CONTE_STYLES) assert.equal(normalizeConte({ style: v }).style, v)
+  for (const v of CONTE_MUSIC) assert.equal(normalizeConte({ music: v }).music, v)
+  for (const v of CONTE_SUBTITLES) assert.equal(normalizeConte({ subtitles: v }).subtitles, v)
+  // Les choix de la série faceless ne passent pas (et inversement).
+  for (const v of ['peinture', 'orchestre', 1, null, 'constructor', '']) {
+    assert.equal(normalizeConte({ style: v }).style, 'aquarelle', String(v))
+    assert.equal(normalizeConte({ music: v }).music, 'kora', String(v))
+    assert.equal(normalizeConte({ subtitles: v }).subtitles, 'bold', String(v))
+  }
+  assert.deepEqual([normalizeFaceless({ style: 'ombres' }).style, normalizeFaceless({ music: 'djembe' }).music], ['peinture', 'kora'])
+  // Les défauts rendus sont des copies.
+  const a = normalizeConte({}); a.outline[0].title = 'changé'
+  assert.equal(CONTE_OUTLINE[0].title, 'Il était une fois')
+})
+
+test('conte animé : même forme que la série faceless (bornes, déroulé, conteur et sa voix, cases), idempotente', () => {
+  const raw = {
+    concept: `Contes,\nde la savane\u0007${'é'.repeat(700)}`,
+    outline: [{ id: 'ouverture', title: 'T'.repeat(80), duration: 'D'.repeat(20), x: 1 }, 'x', { id: 'ouverture' }, ...Array.from({ length: 10 }, (_, i) => ({ title: `S${i}` }))],
+    narrator: { name: 'Vieux\nMoussa'.padEnd(60, 'a'), voice: 'V'.repeat(80), voiceId: 'George', photo: 'x' },
+    options: { title: true, morale: 'oui', 'clé invalide': true, ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`o${i}`, true])) },
+    exports: { youtube: true, ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`e${i}`, true])) },
+    hosts: [], cast: [], studio: 'tv', secret: 1,
+  }
+  const d = normalizeConte(raw)
+  assert.deepEqual(Object.keys(d), ['concept', 'format', 'outline', 'narrator', 'style', 'music', 'subtitles', 'options', 'exports', 'season'])
+  // Mêmes bornes que la série faceless : seuls le format, le style et la musique diffèrent.
+  const f = normalizeFaceless(raw)
+  for (const k of ['concept', 'outline', 'narrator', 'options', 'exports', 'season']) assert.deepEqual(d[k], f[k], k)
+  assert.deepEqual(d.narrator, { name: 'VieuxMoussa'.padEnd(40, 'a'), voice: 'V'.repeat(60), voiceId: 'George' })
+  assert.equal(d.outline.length, 8)
+  assert.deepEqual(normalizeConte(d), d)
+  assert.deepEqual(normalizeConte({ outline: [] }).outline, [])
+  for (const v of ['george', 'Inconnue', 7, null]) assert.equal(normalizeConte({ narrator: { voiceId: v } }).narrator.voiceId, '', String(v))
+})
+
+test('conte animé : recueil de 20 contes au plus (titre 70, résumé 220 sur une ligne), sous MAX_DATA_BYTES plein (accents et emoji)', () => {
+  const d = normalizeConte({ season: [
+    { id: 'ep1', title: 'Leuk et\n le puits', summary: 'Ligne 1\nligne 2', extra: 1 },
+    ...Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, title: `T${i}`, summary: `S${i}` })),
+  ] })
+  assert.equal(d.season.length, 20)
+  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Leuk et le puits', summary: 'Ligne 1ligne 2' })
+  assert.deepEqual(normalizeConte({ season: 'non' }).season, [])
+  const full = (c) => normalizeConte({
+    concept: c.repeat(600),
+    outline: Array.from({ length: 8 }, (_, i) => ({ id: `${i}`.padEnd(24, 'o'), title: c.repeat(60), duration: c.repeat(12) })),
+    narrator: { name: c.repeat(40), voice: c.repeat(60), voiceId: 'Charlie' },
+    options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
+    exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'e'.repeat(38)}${i}`.slice(-40), true])),
+    season: Array.from({ length: 20 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: c.repeat(70), summary: c.repeat(220) })),
+  })
+  for (const c of ['é', '😀']) {
+    const f = full(c)
+    assert.equal(f.season.length, 20)
+    assert.ok(dataBytes(f) < MAX_DATA_BYTES, `${c} ${dataBytes(f)}`)
+  }
+})
+
 /* D1 ------------------------------------------------------------------------------------------------------------------------ */
 
 test('D1 : créer, lire, lister (les plus récentes d’abord, sans data), modifier, supprimer', async () => {
@@ -353,6 +438,18 @@ test('D1 : série faceless rangée à part (liste par kind), data normalisée et
   assert.equal((await listProductions(db, 'user_a')).length, 2)
   const up = await updateProduction(db, 'user_a', fl.production.id, { rev: 1, data: { ...fl.production.data, style: 'gravure', studio: 'tv', season: [{ title: 'Mansa Musa' }] } }, { now: 3000 })
   assert.deepEqual([up.production.kind, up.production.data.style, up.production.data.studio, up.production.data.season], ['faceless', 'gravure', undefined, [{ id: 'ep1', title: 'Mansa Musa', summary: '' }]])
+})
+
+test('D1 : recueil de contes rangé à part (liste par kind), data normalisée et gardée à la modification', async () => {
+  const db = testD1()
+  await createProduction(db, 'user_a', { kind: 'faceless', title: 'Empires d’Afrique' }, { now: 1000 })
+  const ct = await createProduction(db, 'user_a', { kind: 'conte', title: 'Contes de la savane', data: { concept: 'Leuk le lièvre', narrator: { name: 'Vieux Moussa' }, cast: [1] } }, { now: 2000 })
+  assert.deepEqual(ct.production.data, { ...CONTE_DEFAULTS, concept: 'Leuk le lièvre', narrator: { name: 'Vieux Moussa', voice: '', voiceId: '' } })
+  assert.deepEqual((await listProductions(db, 'user_a', 'conte')).map((p) => [p.id, p.kind]), [[ct.production.id, 'conte']])
+  assert.equal((await listProductions(db, 'user_a', 'faceless')).length, 1)
+  assert.equal((await listProductions(db, 'user_a')).length, 2)
+  const up = await updateProduction(db, 'user_a', ct.production.id, { rev: 1, data: { ...ct.production.data, style: 'ombres', format: { minutes: 8 }, season: [{ title: 'Leuk et le puits' }] } }, { now: 3000 })
+  assert.deepEqual([up.production.kind, up.production.data.style, up.production.data.format, up.production.data.season], ['conte', 'ombres', CONTE_DEFAULTS.format, [{ id: 'ep1', title: 'Leuk et le puits', summary: '' }]])
 })
 
 test('D1 : isolation entre comptes (introuvable, jamais interdit)', async () => {
@@ -526,6 +623,24 @@ test('HTTP : série faceless créée, listée à part, relue et modifiée', asyn
     const patched = await t.as('user_a', `/productions/${p.id}`, { method: 'PATCH', body: { rev: 1, data: { ...p.data, format: { episodes: 6, minutes: 5, ratio: '9:16' }, music: 'none' } } })
     assert.equal(patched.status, 200)
     assert.deepEqual([patched.body.production.rev, patched.body.production.data.format, patched.body.production.data.music], [2, { episodes: 6, minutes: 5, ratio: '9:16' }, 'none'])
+  } finally { t.restore() }
+})
+
+test('HTTP : recueil de contes créé, listé à part, relu et modifié', async () => {
+  const t = setup()
+  try {
+    await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'faceless', title: 'Empires d’Afrique' } })
+    const created = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'conte', title: 'Contes de la savane', data: { concept: 'Leuk le lièvre', narrator: { name: 'Vieux Moussa', voice: 'chaleureuse' }, studio: 'radio' } } })
+    assert.equal(created.status, 201)
+    const p = created.body.production
+    assert.deepEqual([p.kind, p.title, p.rev, p.data.format, p.data.narrator, p.data.style, p.data.studio], ['conte', 'Contes de la savane', 1, CONTE_DEFAULTS.format, { name: 'Vieux Moussa', voice: 'chaleureuse', voiceId: '' }, 'aquarelle', undefined])
+    const list = await t.as('user_a', '/productions?kind=conte')
+    assert.equal(list.status, 200)
+    assert.deepEqual(list.body.productions.map((x) => [x.id, x.kind]), [[p.id, 'conte']])
+    assert.deepEqual((await t.as('user_a', `/productions/${p.id}`)).body.production, p)
+    const patched = await t.as('user_a', `/productions/${p.id}`, { method: 'PATCH', body: { rev: 1, data: { ...p.data, format: { episodes: 6, minutes: 3, ratio: '9:16' }, music: 'djembe' } } })
+    assert.equal(patched.status, 200)
+    assert.deepEqual([patched.body.production.rev, patched.body.production.data.format, patched.body.production.data.music], [2, { episodes: 6, minutes: 3, ratio: '9:16' }, 'djembe'])
   } finally { t.restore() }
 })
 

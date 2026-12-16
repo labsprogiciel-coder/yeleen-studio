@@ -5,7 +5,7 @@ import { findTool, toolCost } from '../src/tools.js'
 import {
   EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_PROMPT_MAX, EPISODE_SECONDS, MERGE_MAX, MERGE_TOOL, allowedSeconds, clipCost,
   defaultResolution, episodeModelView, episodePlan, episodeQuotes, episodeSeconds, findEpisodeModel, isEpisodeModel, mergeCost, mergeStages,
-  promptLimit, SCRIPT_MAX_BY_KIND, STILLS_SECONDS, scriptMax, splitSecs,
+  NARRATED_KINDS, promptLimit, SCRIPT_MAX_BY_KIND, STILLS_SECONDS, isNarrated, scriptMax, splitSecs, stillsSecondsFor,
 } from '../src/episodes.js'
 
 const m = (id) => findModel(VIDEO_MODELS, id)
@@ -47,7 +47,7 @@ test('durée d’un épisode et durées autorisées par le serveur', () => {
   assert.equal(episodeSeconds('podcast', {}), null)
   assert.equal(episodeSeconds('faceless', { format: { minutes: 8 } }), 480)
   assert.equal(episodeSeconds('faceless', { format: { minutes: '3' } }), 180)
-  assert.deepEqual(EPISODE_SECONDS, { drama: [30, 45, 60, 90], podcast: [180, 300], faceless: [180, 300, 480] })
+  assert.deepEqual(EPISODE_SECONDS, { drama: [30, 45, 60, 90], podcast: [180, 300], faceless: [180, 300, 480], conte: [180, 300] })
   for (const s of [180, 300, 480]) assert.ok(allowedSeconds('faceless', s), s)
   assert.equal(allowedSeconds('faceless', 600), false) // 10 min : le script dépasserait EPISODE_LIMITS.script
   assert.ok(allowedSeconds('podcast', 300))
@@ -69,9 +69,28 @@ test('moteur « Images + voix off » : durées jusqu’à 10 min pour la vidéo 
   assert.equal(allowedSeconds('podcast', 300, undefined), true) // moteur absent : clips
 })
 
-test('longueur maximale du script par kind : 15 000 pour la vidéo faceless, 6 000 sinon', () => {
-  assert.deepEqual(SCRIPT_MAX_BY_KIND, { faceless: 15000 })
+test('conte animé : 3 et 5 min, en clips comme en « Images + voix off »', () => {
+  assert.deepEqual(NARRATED_KINDS, ['faceless', 'conte'])
+  for (const kind of NARRATED_KINDS) assert.equal(isNarrated(kind), true, kind)
+  for (const kind of ['podcast', 'drama', 'constructor', 'hasOwnProperty', '', undefined, null, 42]) assert.equal(isNarrated(kind), false, String(kind))
+  assert.deepEqual(stillsSecondsFor('faceless'), STILLS_SECONDS)
+  assert.deepEqual(stillsSecondsFor('conte'), [180, 300])
+  for (const kind of ['podcast', 'drama', 'constructor', undefined]) assert.deepEqual(stillsSecondsFor(kind), [], String(kind))
+  assert.equal(episodeSeconds('conte', { format: { minutes: 5 } }), 300)
+  assert.equal(episodeSeconds('conte', { format: { minutes: '3' } }), 180)
+  assert.equal(episodeSeconds('conte', {}), null)
+  for (const engine of ['clips', 'stills']) {
+    for (const s of [180, 300]) assert.equal(allowedSeconds('conte', s, engine), true, `${engine} ${s}`)
+    for (const s of [120, 480, 600]) assert.equal(allowedSeconds('conte', s, engine), false, `${engine} ${s}`)
+  }
+  assert.equal(allowedSeconds('conte', 300), true) // moteur absent : clips
+  assert.equal(defaultResolution('conte', m('happy-wan')), '480p')
+})
+
+test('longueur maximale du script par kind : 15 000 pour la vidéo faceless et le conte, 6 000 sinon', () => {
+  assert.deepEqual(SCRIPT_MAX_BY_KIND, { faceless: 15000, conte: 15000 })
   assert.equal(scriptMax('faceless'), 15000)
+  assert.equal(scriptMax('conte'), 15000)
   for (const kind of ['podcast', 'drama', 'constructor', undefined]) assert.equal(scriptMax(kind), EPISODE_LIMITS.script, String(kind))
   assert.equal(scriptMax('hasOwnProperty'), EPISODE_LIMITS.script)
 })

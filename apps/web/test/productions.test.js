@@ -7,6 +7,7 @@ import {
 import { normalizeDrama } from '../src/lib/dramaData.js'
 import { normalizePodcast } from '../src/lib/podcastData.js'
 import { normalizeFaceless } from '../src/lib/facelessData.js'
+import { normalizeConte } from '../src/lib/conteData.js'
 
 /** Faux stockage (localStorage) : un objet { getItem, setItem }, `fail` pour simuler un stockage refusé. */
 function fakeStorage() {
@@ -74,6 +75,21 @@ test('série faceless (kind faceless) : sa propre forme, listée à part, relue 
   assert.deepEqual((await store.get(f.id)).data, f.data)
   const saved = await store.save(f.id, { rev: 1, data: { ...f.data, style: 'gravure', cast: [], season: Array.from({ length: 25 }, () => ({ title: 'Mansa Musa' })) } })
   assert.deepEqual([saved.rev, saved.data.style, saved.data.cast, saved.data.season.length, saved.data.season[0]], [2, 'gravure', undefined, 20, { id: 'ep1', title: 'Mansa Musa', summary: '' }])
+})
+
+test('conte animé (kind conte) : sa propre forme, listée à part, relue et enregistrée normalisée', async () => {
+  const { store } = setup()
+  await store.create('faceless', { title: 'Empires d’Afrique' })
+  const c = await store.create('conte', { title: 'Contes de la savane', data: { concept: 'Les contes', cast: [{ name: 'x' }], narrator: { name: 'Moussa' }, format: { minutes: '3' }, style: 'peinture' } })
+  assert.equal(c.kind, 'conte')
+  assert.deepEqual(c.data, normalizeConte({ concept: 'Les contes', narrator: { name: 'Moussa' }, format: { minutes: 3 } }))
+  assert.deepEqual([c.data.format, c.data.style], [{ episodes: 10, minutes: 3, ratio: '16:9' }, 'aquarelle'])
+  assert.deepEqual((await store.create('conte')).data, normalizeProductionData('conte'))
+  assert.deepEqual((await store.list('conte')).map((p) => p.kind), ['conte', 'conte'])
+  assert.deepEqual((await store.list('faceless')).map((p) => p.kind), ['faceless'])
+  assert.deepEqual((await store.get(c.id)).data, c.data)
+  const saved = await store.save(c.id, { rev: 1, data: { ...c.data, style: 'ombres', format: { minutes: 8 }, season: Array.from({ length: 25 }, () => ({ title: 'Leuk' })) } })
+  assert.deepEqual([saved.rev, saved.data.style, saved.data.format.minutes, saved.data.season.length, saved.data.season[0]], [2, 'ombres', 5, 20, { id: 'ep1', title: 'Leuk', summary: '' }])
 })
 
 test('liste : les plus récentes d’abord, sans données', async () => {

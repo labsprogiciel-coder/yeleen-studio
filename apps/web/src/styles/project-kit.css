@@ -95,7 +95,7 @@
 
 /* Champ de texte (Field) : libellé en petites capitales comme un titre de section, champ sur fond creux. (0,2,0) au moins. */
 .pk-field{display:flex;flex-direction:column;gap:8px;min-width:0}
-/* Narrateur d'une série faceless (FacelessEditor.jsx) : prénom et voix groupés sous la carte de la voix off, plus serrés que le panneau. */
+/* Narrateur d'une série faceless ou conteur d'un conte animé (NarratedEditor.jsx) : prénom et voix groupés sous la carte de la voix off, plus serrés que le panneau. */
 .pk-narrator{display:flex;flex-direction:column;gap:12px;min-width:0}
 .pk-field-head{display:flex;align-items:baseline;gap:8px;min-height:20px}
 .pk-field .pk-field-head label{flex:1;min-width:0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
@@ -537,7 +537,8 @@ button.pk-tile{cursor:pointer}
 .pk-player.has-video.is-playing .pk-pl-tools:not(:focus-within){pointer-events:none}
 @media (hover:hover){.pk-player.has-video.is-playing:hover :is(.pk-pl-cap,.pk-pl-tools,.pk-pl-badge){opacity:1;pointer-events:auto}}
 @media (prefers-reduced-motion:reduce){.pk-player.has-video :is(.pk-pl-cap,.pk-pl-tools,.pk-pl-badge){transition:none}}
-/* Série faceless (FacelessEditor.jsx, `pk-faceless` sur le panneau et la scène) : dans les réglages de la vidéo, le nom du modèle
-   (« Nano Banana », « ElevenLabs », ou un modèle vidéo) reste entier, c'est le détail à droite qui se tronque. */
-.pk-faceless .pk-settings .pk-row>b{flex:0 0 auto;max-width:75%}
-.pk-faceless .pk-settings .pk-row>small{flex:1 1 auto;min-width:0;max-width:none}
+/* Formats racontés, série faceless et conte animé (NarratedEditor.jsx, `pk-narrated` sur le panneau et la scène, avec `pk-faceless`
+   ou `pk-conte`) : dans les réglages de la vidéo, le nom du modèle (« Nano Banana », « ElevenLabs », ou un modèle vidéo) reste
+   entier, c'est le détail à droite qui se tronque. */
+.pk-narrated .pk-settings .pk-row>b{flex:0 0 auto;max-width:75%}
+.pk-narrated .pk-settings .pk-row>small{flex:1 1 auto;min-width:0;max-width:none}

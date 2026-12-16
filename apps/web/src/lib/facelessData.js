@@ -5,7 +5,8 @@
  * `normalizeFaceless` est une copie de celle de l'API (apps/api/src/productions.js), voulue, comme celles du podcast et de la série
  * (lib/podcastData.js, lib/dramaData.js) ; ses briques sont dans lib/productionShape.js. Les deux doivent rester d'accord, à l'octet
  * près : le test les compare quand l'API est dans le même dépôt. Elle ne rogne ni ne met en forme le texte : l'enregistrement suit la
- * frappe sans déplacer le curseur.
+ * frappe sans déplacer le curseur. Elle sort de la fabrique `narratedShape`, que partage le conte animé (lib/conteData.js), comme
+ * `narratorTile`, `narratedFinishes` et `narratedExports`.
  *
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
  *   narrator: { name ≤ 40, voice ≤ 60, voiceId (FACELESS_VOICES ou '' : Brian, la voix par défaut) }, style, music, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen }
@@ -49,36 +50,47 @@ export const FACELESS_VOICES = VOICES.map((v) => v.id)
 export { FACELESS_VOICE_DEFAULT }
 
 /**
+ * Fabrique du normaliseur d'une production racontée en voix off (série faceless, conte animé : même forme, autres listes et défauts).
+ * `cfg` : { limits (comme FACELESS_LIMITS), format, formatDefault, outline (déroulé par défaut), voices, styles, music, subtitles,
+ * subtitlesDefault }. Style et musique : le premier de leur liste par défaut. Rend la fonction `(v) => données`, voir normalizeFaceless.
+ */
+export function narratedShape({ limits: L, format: F, formatDefault: D, outline: O, voices, styles, music, subtitles, subtitlesDefault }) {
+  return (v) => {
+    const d = isObject(v) ? v : {}
+    const f = isObject(d.format) ? d.format : {}
+    const list = (x, max) => (Array.isArray(x) ? x.filter(isObject).slice(0, max) : [])
+    const outline = Array.isArray(d.outline)
+      ? ids(d.outline.filter(isObject).slice(0, L.outline).map((o) => ({ id: o.id, title: text(o.title, L.segmentTitle), duration: text(o.duration, L.segmentDuration) })), 24, (i) => `o${i + 1}`)
+      : O.map((o) => ({ ...o }))
+    const n = isObject(d.narrator) ? d.narrator : {}
+    return {
+      concept: text(d.concept, L.concept, { lines: true }),
+      format: {
+        episodes: oneOf(f.episodes, F.episodes, D.episodes),
+        minutes: oneOf(f.minutes, F.minutes, D.minutes),
+        ratio: oneOf(f.ratio, F.ratio, D.ratio),
+      },
+      outline,
+      narrator: { name: text(n.name, L.narratorName), voice: text(n.voice, L.narratorVoice), voiceId: oneOf(n.voiceId, voices, '') },
+      style: oneOf(d.style, styles, styles[0]),
+      music: oneOf(d.music, music, music[0]),
+      subtitles: oneOf(d.subtitles, subtitles, subtitlesDefault),
+      options: flags(d.options, L.options),
+      exports: flags(d.exports, L.exports),
+      season: ids(list(d.season, L.season).map((e) => ({ id: e.id, title: text(e.title, L.episodeTitle), summary: text(e.summary, L.episodeSummary) })), 24, (i) => `ep${i + 1}`),
+    }
+  }
+}
+
+/**
  * Données d'une série faceless, normalisées comme par l'API : types forcés, longueurs bornées, champs inconnus retirés, défauts remplis.
  * Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide. Un narrateur absent est vide. Saison absente :
  * vide, pas encore écrite. normalizeFaceless() → la série vide (état initial d'une production pas encore enregistrée).
  */
-export function normalizeFaceless(v) {
-  const d = isObject(v) ? v : {}
-  const f = isObject(d.format) ? d.format : {}
-  const L = FACELESS_LIMITS
-  const list = (x, max) => (Array.isArray(x) ? x.filter(isObject).slice(0, max) : [])
-  const outline = Array.isArray(d.outline)
-    ? ids(d.outline.filter(isObject).slice(0, L.outline).map((o) => ({ id: o.id, title: text(o.title, L.segmentTitle), duration: text(o.duration, L.segmentDuration) })), 24, (i) => `o${i + 1}`)
-    : FACELESS_OUTLINE.map((o) => ({ ...o }))
-  const n = isObject(d.narrator) ? d.narrator : {}
-  return {
-    concept: text(d.concept, L.concept, { lines: true }),
-    format: {
-      episodes: oneOf(f.episodes, FACELESS_FORMAT.episodes, FACELESS_FORMAT_DEFAULT.episodes),
-      minutes: oneOf(f.minutes, FACELESS_FORMAT.minutes, FACELESS_FORMAT_DEFAULT.minutes),
-      ratio: oneOf(f.ratio, FACELESS_FORMAT.ratio, FACELESS_FORMAT_DEFAULT.ratio),
-    },
-    outline,
-    narrator: { name: text(n.name, L.narratorName), voice: text(n.voice, L.narratorVoice), voiceId: oneOf(n.voiceId, FACELESS_VOICES, '') },
-    style: oneOf(d.style, FACELESS_STYLES, FACELESS_STYLES[0]),
-    music: oneOf(d.music, FACELESS_MUSIC, FACELESS_MUSIC[0]),
-    subtitles: oneOf(d.subtitles, FACELESS_SUBTITLES, FACELESS_SUBTITLES_DEFAULT),
-    options: flags(d.options, L.options),
-    exports: flags(d.exports, L.exports),
-    season: ids(list(d.season, L.season).map((e) => ({ id: e.id, title: text(e.title, L.episodeTitle), summary: text(e.summary, L.episodeSummary) })), 24, (i) => `ep${i + 1}`),
-  }
-}
+export const normalizeFaceless = narratedShape({
+  limits: FACELESS_LIMITS, format: FACELESS_FORMAT, formatDefault: FACELESS_FORMAT_DEFAULT, outline: FACELESS_OUTLINE, voices: FACELESS_VOICES,
+  styles: FACELESS_STYLES, music: FACELESS_MUSIC, subtitles: FACELESS_SUBTITLES, subtitlesDefault: FACELESS_SUBTITLES_DEFAULT,
+})
 
 /* Affichage --------------------------------------------------------------------------------------------------------------- */
 
@@ -118,8 +130,11 @@ export const shortTitle = (title) => String(title ?? '').split(/\s*(?:[,:;(]|\s[
 /** Chapitres d'une vidéo déduits du déroulé (comme le podcast) : le déroulé par défaut donne 0:00, 0:30, 2:00, 7:00. */
 export const facelessChapters = (outline = []) => podcastChapters(outline)
 
-/** La voix ElevenLabs du narrateur (entrée de VOICES) : celle choisie si elle est connue, sinon Brian (FACELESS_VOICE_DEFAULT). */
-export const narratorVoice = (voiceId) => VOICES.find((v) => v.id === voiceId) ?? VOICES.find((v) => v.id === FACELESS_VOICE_DEFAULT)
+/**
+ * La voix ElevenLabs du narrateur (entrée de VOICES) : celle choisie si elle est connue, sinon `def`, la voix par défaut (Brian,
+ * FACELESS_VOICE_DEFAULT ; George pour le conteur d'un conte animé).
+ */
+export const narratorVoice = (voiceId, def = FACELESS_VOICE_DEFAULT) => VOICES.find((v) => v.id === voiceId) ?? VOICES.find((v) => v.id === def)
 /** « Brian · grave, profond » : nom et caractère d'une voix ElevenLabs (VoiceList ajoute « Voix » devant). */
 export const voiceLine = (v) => `${v.label} · ${v.trait.charAt(0).toLowerCase()}${v.trait.slice(1)}`
 
@@ -127,30 +142,33 @@ export const voiceLine = (v) => `${v.label} · ${v.trait.charAt(0).toLowerCase()
  * Tuile du narrateur (VoiceList) : « @Narrateur », son prénom en second, et sa voix : celle d'ElevenLabs choisie (« Brian · grave,
  * profond », Brian par défaut, `voiceId` : son identifiant) pour les vidéos « Images + voix off » (`engine` 'stills', par défaut) ;
  * pour les clips vidéo animés (`engine` 'clips'), la voix décrite (« à décrire » tant qu'elle est vide), que suit le modèle vidéo.
- * `whose` pour les libellés des boutons : « Écouter la voix d’Ibrahim », « … du narrateur » sans prénom.
+ * `whose` pour les libellés des boutons : « Écouter la voix d’Ibrahim », « … du narrateur » sans prénom. `label`, `fallback` et
+ * `voiceDefault` : le nom de la tuile, le `whose` sans prénom et la voix par défaut (« Conteur », « du conteur », George d'un conte).
  */
-export function narratorTile(narrator, { engine = 'stills' } = {}) {
+export function narratorTile(narrator, { engine = 'stills', label = 'Narrateur', fallback = 'du narrateur', voiceDefault = FACELESS_VOICE_DEFAULT } = {}) {
   const name = String(narrator?.name ?? '').trim()
-  const whose = !name ? 'du narrateur' : /^[aeiouyhàâäéèêëîïôöûüÿæœ]/i.test(name) ? `d’${name}` : `de ${name}`
-  const tile = { id: 'narrator', name: 'Narrateur', role: name || undefined, whose }
+  const whose = !name ? fallback : /^[aeiouyhàâäéèêëîïôöûüÿæœ]/i.test(name) ? `d’${name}` : `de ${name}`
+  const tile = { id: 'narrator', name: label, role: name || undefined, whose }
   if (engine === 'clips') {
     const voice = String(narrator?.voice ?? '').trim()
     return { ...tile, voice: voice || 'à décrire' }
   }
-  const v = narratorVoice(narrator?.voiceId)
+  const v = narratorVoice(narrator?.voiceId, voiceDefault)
   return { ...tile, voice: voiceLine(v), voiceId: v.id }
 }
 
 const has = (o, k) => o != null && Object.hasOwn(o, k)
 
-/** « Habillage » (OptionList) : cochés par défaut (sauf le logo, PRO) tant que l'utilisateur n'y a pas touché. */
-export const facelessFinishes = (data) => FACELESS.finishes.map((f) => ({ ...f, checked: has(data?.options, f.id) ? data.options[f.id] : Boolean(f.on) }))
+/** « Habillage » (OptionList) du kit `kit` (FACELESS, CONTE) : cochés par défaut (sauf le logo, PRO) tant que l'utilisateur n'y a pas touché. */
+export const narratedFinishes = (kit, data) => kit.finishes.map((f) => ({ ...f, checked: has(data?.options, f.id) ? data.options[f.id] : Boolean(f.on) }))
+export const facelessFinishes = (data) => narratedFinishes(FACELESS, data)
 
-/** Exports (ExportList), cochés selon les choix enregistrés ; YouTube en 1080 × 1920 si la série est verticale. */
-export function facelessExports(data) {
+/** Exports (ExportList) du kit `kit`, cochés selon les choix enregistrés ; YouTube en 1080 × 1920 si la production est verticale. */
+export function narratedExports(kit, data) {
   const tall = data?.format?.ratio === '9:16'
-  return FACELESS.exports.map((x) => {
+  return kit.exports.map((x) => {
     const item = tall && x.id === 'youtube' ? { ...x, meta: '1080 × 1920' } : { ...x }
     return has(data?.exports, x.id) ? { ...item, checked: data.exports[x.id] } : item
   })
 }
+export const facelessExports = (data) => narratedExports(FACELESS, data)

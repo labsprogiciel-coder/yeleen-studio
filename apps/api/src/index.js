@@ -316,7 +316,7 @@ const favorite = (add) => withDb(async (c, db) => {
 app.put('/favorites/:scope/:id', favorite(true))
 app.delete('/favorites/:scope/:id', favorite(false))
 
-// Productions (D1, voir productions.js) : podcast, série courte, série faceless et, plus tard, pub, clip… L'état du panneau, gardé d'un appareil à l'autre.
+// Productions (D1, voir productions.js) : podcast, série courte, série faceless, conte animé et, plus tard, pub, clip… L'état du panneau, gardé d'un appareil à l'autre.
 // Une production d'un autre compte est introuvable (404), jamais interdite : son existence n'est pas révélée. Écritures derrière notBlocked.
 // Corps JSON de 64 Ko au plus (413 too_large), illisible ou autre chose qu'un objet : 400 bad_request (jamais un 500 ni un 503).
 // La borne compte des octets et tient avant toute lecture complète : content-length annoncé trop grand → refus sans lire ; sans
@@ -393,7 +393,7 @@ app.delete('/productions/:id', notBlocked, withDb(async (c, db) => {
   return c.json({ ok: true })
 }))
 /**
- * « Écrire la saison avec l’IA » (podcast, série courte ou série faceless, voir SEASON_WRITERS dans season.js) : lit la production enregistrée (le site
+ * « Écrire la saison avec l’IA » (podcast, série courte, série faceless ou conte animé, voir SEASON_WRITERS dans season.js) : lit la production enregistrée (le site
  * sauvegarde d'abord) et propose un titre et un résumé pour chacun de ses `format.episodes` épisodes. Réponse { season: [{ id, title,
  * summary }], remaining } ; la saison n'est pas enregistrée ici : le site l'intègre à son document, que la sauvegarde automatique écrit
  * (PATCH), sans conflit de version.
@@ -419,14 +419,14 @@ app.post('/productions/:id/season', notBlocked, withDb(async (c, db) => {
     async ask() {
       const r = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: SEASON_TIMEOUT })
       if (r.error) throw new Error(String(r.error))
-      return parseSeason(r.output, { n, partial: r.partial === true, limits: writer.limits })
+      return parseSeason(r.output, { n, partial: r.partial === true, limits: writer.limits, numbered: writer.numbered })
     },
     said: (season) => season.flatMap((e) => [e.title, e.summary]).join('\n'),
     reply: (season) => ({ season }),
   })
 }))
 
-// ── Épisodes (« Générer l'épisode N », podcast, série courte et vidéo faceless) : voir episodes.js et le README (contrat complet) ──
+// ── Épisodes (« Générer l'épisode N », podcast, série courte, vidéo faceless et conte animé) : voir episodes.js et le README (contrat complet) ──
 const ownProduction = async (c, db) => {
   const id = c.req.param('id')
   return PRODUCTION_ID.test(id) ? getProduction(db, accountId(c), id) : null

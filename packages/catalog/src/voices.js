@@ -22,3 +22,8 @@ export const findVoice = (id) => VOICES.find((v) => v.id === id) ?? VOICES[0]
  * « voix grave de conteur » des clips animés. Utilisé quand `narrator.voiceId` de la production est vide.
  */
 export const FACELESS_VOICE_DEFAULT = 'Brian'
+
+/** Conteur par défaut d'un conte animé « Images + voix off » : George, chaleureux, narrateur. */
+export const CONTE_VOICE_DEFAULT = 'George'
+/** Voix par défaut du narrateur selon le `kind` de la production : George pour le conte animé, Brian sinon. */
+export const voiceDefaultFor = (kind) => (kind === 'conte' ? CONTE_VOICE_DEFAULT : FACELESS_VOICE_DEFAULT)

@@ -1,6 +1,6 @@
 /**
- * Vidéo faceless « Images + voix off » (moteur `stills`) : pour chaque partie d'environ une minute, une voix off ElevenLabs v3 en
- * français et STILLS_IMAGES_PER_PART images fixes Nano Banana 2, puis un seul assemblage `faceless-compose`
+ * Vidéo faceless et conte animé « Images + voix off » (moteur `stills`) : pour chaque partie d'environ une minute, une voix off
+ * ElevenLabs v3 en français et STILLS_IMAGES_PER_PART images fixes Nano Banana 2, puis un seul assemblage `faceless-compose`
  * (fal-ai/ffmpeg-api/compose) qui pose les images sur une piste image et les voix sur une piste audio. La durée de chaque image
  * suit la durée mesurée de la voix de sa partie.
  *
@@ -10,11 +10,11 @@
  * site et le serveur calculent le même prix sans découper le script.
  *
  * Exécution figée dans les colonnes existantes : `episodes.model = 'stills:<voix>'` (ex. `stills:Brian`), `resolution = '1K' | '2K'`,
- * `seconds` ∈ STILLS_SECONDS. Changer un modèle plus tard veut dire un nouvel identifiant de moteur (`stills2`) : les anciennes
+ * `seconds` ∈ stillsSecondsFor(kind). Changer un modèle plus tard veut dire un nouvel identifiant de moteur (`stills2`) : les anciennes
  * exécutions restent reproductibles.
  */
 import { AUDIO_MODELS, IMAGE_MODELS, imageCost, toJetons, voiceCost } from './models.js'
-import { FACELESS_VOICE_DEFAULT, VOICES } from './voices.js'
+import { VOICES, voiceDefaultFor } from './voices.js'
 
 /** Le moteur et ses trois modèles : images, voix, assemblage (outil interne de tools.js). */
 export const STILLS_ENGINE = Object.freeze({ id: 'stills', image: 'nano-banana-2', tts: 'eleven-v3', compose: 'faceless-compose' })
@@ -29,6 +29,13 @@ export const STILLS_DEFAULT_RESOLUTION = '1K'
 export const STILLS_RESOLUTION_LABELS = { '1K': 'Standard', '2K': 'HD' }
 /** Durées autorisées, en secondes (3, 5, 8 et 10 min) : le nombre de parties est `seconds / STILLS_PART_SECS`. */
 export const STILLS_SECONDS = [180, 300, 480, 600]
+/** Durées autorisées par `kind` : 3 à 10 min pour la vidéo faceless, 3 et 5 min pour le conte animé. */
+export const STILLS_SECONDS_BY_KIND = Object.freeze({ faceless: STILLS_SECONDS, conte: Object.freeze([180, 300]) })
+/** Les `kind` racontés par une seule voix off sur des images (moteur `stills` proposé). */
+export const NARRATED_KINDS = Object.keys(STILLS_SECONDS_BY_KIND)
+export const isNarrated = (kind) => typeof kind === 'string' && Object.hasOwn(STILLS_SECONDS_BY_KIND, kind)
+/** Durées « Images + voix off » autorisées pour ce `kind` (aucune hors faceless et conte). */
+export const stillsSecondsFor = (kind) => (isNarrated(kind) ? STILLS_SECONDS_BY_KIND[kind] : [])
 /** Pause entre deux parties et durée de la dernière image après la fin de la voix, en ms. */
 export const STILLS_GAP_MS = 400
 export const STILLS_TAIL_MS = 800
@@ -81,6 +88,36 @@ export const STILLS_STYLE_TEXT = {
   anim2d: 'illustration 2D : aplats de couleurs, contours nets, personnages vus de dos ou en silhouette',
   papier: 'papier découpé : collages en couches, motifs bogolan, ombres douces entre les couches',
 }
+
+/**
+ * Style visuel d'un conte animé en clips animés, par identifiant de CONTE_STYLES (libellés de CONTE.styles dans
+ * apps/web/src/components/project/examples.js) : illustrations pour enfants, personnages dessinés.
+ */
+export const CONTE_STYLE_TEXT = {
+  aquarelle: 'aquarelle animée pour enfants : couleurs chaudes et douces, contours légers, papier texturé',
+  album: 'album illustré animé : personnages dessinés aux traits ronds, couleurs vives, décors de savane et de village',
+  decoupage: 'papier découpé animé : personnages en papier, collages en couches, motifs de pagne wax',
+  pastel: 'craies pastel animées : textures poudrées, couleurs tendres, lumière du soir',
+  ombres: 'théâtre d’ombres animé : silhouettes découpées devant un ciel orangé, comme à la veillée',
+}
+/** Le même style pour des images fixes (moteur `stills`) : rien d'« animé ». */
+export const CONTE_STILLS_STYLE_TEXT = {
+  aquarelle: 'illustration de livre pour enfants à l’aquarelle douce, couleurs chaudes, contours légers, papier texturé',
+  album: 'illustration d’album jeunesse : personnages dessinés aux traits ronds, couleurs vives, décors de savane et de village',
+  decoupage: 'papier découpé : personnages en papier, collages en couches, motifs de pagne wax, ombres douces entre les couches',
+  pastel: 'dessin aux craies pastel : textures poudrées, couleurs tendres, lumière du soir',
+  ombres: 'théâtre d’ombres : silhouettes découpées en noir devant un ciel orangé, lueur d’un feu de veillée',
+}
+
+const own = (map, id, fallback) => (typeof id === 'string' && Object.hasOwn(map, id) ? map[id] : map[fallback])
+/** Texte du style d'un clip animé : celui du conte (repli aquarelle) ou de la vidéo faceless (repli peinture). */
+export const clipStyleText = (kind, id) => (kind === 'conte'
+  ? own(CONTE_STYLE_TEXT, id, 'aquarelle')
+  : FACELESS_STYLE_TEXT[id] ?? FACELESS_STYLE_TEXT.peinture)
+/** Texte du style d'une image fixe : celui du conte (repli aquarelle) ou de la vidéo faceless (repli peinture). */
+export const stillsStyleText = (kind, id) => (kind === 'conte'
+  ? own(CONTE_STILLS_STYLE_TEXT, id, 'aquarelle')
+  : STILLS_STYLE_TEXT[id] ?? STILLS_STYLE_TEXT.peinture)
 
 const round = (n) => Math.round(n * 10) / 10
 const sum = (xs) => xs.reduce((a, b) => a + b, 0)
@@ -144,10 +181,10 @@ const knownVoice = (v) => VOICES.some((x) => x.id === v)
 
 /** Vrai pour le pseudo-modèle seul (`'stills'`, choix du site) comme pour une exécution (`'stills:Brian'`). */
 export const isStills = (id) => typeof id === 'string' && (id === STILLS_ENGINE.id || id.startsWith(PREFIX))
-/** La voix du narrateur : celle de la production si elle est connue (VOICES), sinon FACELESS_VOICE_DEFAULT. */
-export const stillsVoice = (voiceId) => (knownVoice(voiceId) ? voiceId : FACELESS_VOICE_DEFAULT)
-/** Identifiant figé dans `episodes.model` : `'stills:<voix>'` (voix inconnue ou vide : FACELESS_VOICE_DEFAULT). */
-export const stillsModelId = (voiceId) => `${PREFIX}${stillsVoice(voiceId)}`
+/** La voix du narrateur : celle de la production si elle est connue (VOICES), sinon la voix par défaut du `kind` (voiceDefaultFor). */
+export const stillsVoice = (voiceId, kind = 'faceless') => (knownVoice(voiceId) ? voiceId : voiceDefaultFor(kind))
+/** Identifiant figé dans `episodes.model` : `'stills:<voix>'` (voix inconnue ou vide : la voix par défaut du `kind`). */
+export const stillsModelId = (voiceId, kind = 'faceless') => `${PREFIX}${stillsVoice(voiceId, kind)}`
 
 /**
  * Lit un identifiant de modèle : `'stills:Brian'` → { id: 'stills', voice: 'Brian' } ; `'stills'` seul → { id: 'stills', voice: null }
@@ -163,13 +200,14 @@ export function parseStillsModel(id) {
 
 /**
  * Ce que le site affiche du choix « Images + voix off » (le serveur y ajoute `available`) : même forme de base qu'un modèle d'épisode
- * (episodeModelView), plus `engine`, les libellés de résolution, les images et secondes par partie et les voix.
+ * (episodeModelView), plus `engine`, les libellés de résolution, les images et secondes par partie et les voix. Les durées et la
+ * voix par défaut suivent le `kind` (faceless par défaut).
  */
-export const stillsModelView = () => ({
+export const stillsModelView = (kind = 'faceless') => ({
   id: STILLS_ENGINE.id, engine: STILLS_ENGINE.id, name: 'Images + voix off', tagline: 'Nano Banana 2 + ElevenLabs', provider: 'fal',
   resolutions: [...STILLS_RESOLUTIONS], resolutionLabels: { ...STILLS_RESOLUTION_LABELS }, defaultResolution: STILLS_DEFAULT_RESOLUTION,
-  perPart: { images: STILLS_IMAGES_PER_PART, secs: STILLS_PART_SECS }, seconds: [...STILLS_SECONDS],
-  voices: VOICES.map((v) => v.id), voiceDefault: FACELESS_VOICE_DEFAULT,
+  perPart: { images: STILLS_IMAGES_PER_PART, secs: STILLS_PART_SECS }, seconds: [...stillsSecondsFor(kind)],
+  voices: VOICES.map((v) => v.id), voiceDefault: voiceDefaultFor(kind),
 })
 
 /**
@@ -320,7 +358,8 @@ const sentence = (s) => {
 /**
  * Texte envoyé à Nano Banana 2 pour une image : la scène (`line`, puis le cadrage `shot`), le style d'image fixe de la série
  * (STILLS_STYLE_TEXT), le contexte (série et vidéo), les interdits (aucun visage, aucun texte) et le cadre (`ratio`, sinon celui
- * de la production). Le format de l'image elle-même part à part (`aspect_ratio`).
+ * de la production). Le format de l'image elle-même part à part (`aspect_ratio`). Pour un conte animé (`kind: 'conte'`) : style
+ * CONTE_STILLS_STYLE_TEXT, illustration de conte pour enfants, personnages dessinés permis (visages compris), rien d’effrayant.
  */
 export function imagePrompt({ production, ep, line, shot, ratio } = {}) {
   const d = production?.data ?? {}
@@ -328,12 +367,22 @@ export function imagePrompt({ production, ep, line, shot, ratio } = {}) {
   const series = one(production?.title) || 'Sans titre'
   const title = one(ep?.title)
   const scene = [sentence(cut(one(line), 300)), shot ? sentence(one(shot)) : ''].filter(Boolean).join(' ')
+  const frame = r === '9:16' ? 'Cadre vertical 9:16.' : 'Cadre horizontal 16:9.'
+  if (production?.kind === 'conte') {
+    return [
+      scene,
+      `Style : ${stillsStyleText('conte', d.style)}.`,
+      `Illustration fixe pour un conte raconté aux enfants « ${series} »${title ? ` : ${title}` : ''}.`,
+      'Personnages dessinés (animaux du conte ou personnages illustrés), jamais photoréalistes, doux et rassurants ; rien d’effrayant ni de violent. Aucun texte, aucune lettre, aucun logo, aucun filigrane.',
+      frame,
+    ].filter(Boolean).join('\n')
+  }
   return [
     scene,
     `Style : ${STILLS_STYLE_TEXT[d.style] ?? STILLS_STYLE_TEXT.peinture}.`,
     `Image fixe pour un documentaire raconté « ${series} »${title ? ` : ${title}` : ''}.`,
     'Aucun visage visible (personnages de dos, en silhouette, de loin ou hors champ). Aucun texte, aucune lettre, aucun logo, aucun filigrane.',
-    r === '9:16' ? 'Cadre vertical 9:16.' : 'Cadre horizontal 16:9.',
+    frame,
   ].filter(Boolean).join('\n')
 }
 

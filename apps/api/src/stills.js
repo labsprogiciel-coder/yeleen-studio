@@ -1,9 +1,9 @@
 /**
- * Vidéo faceless « Images + voix off » (moteur `stills`, règles pures dans @studio/catalog/stills) : pour chaque partie d'environ une
- * minute, une voix off ElevenLabs v3 en français (`v<p>`) et STILLS_IMAGES_PER_PART images fixes Nano Banana 2 (`i<p>_<k>`), puis un
- * seul assemblage `faceless-compose` (`c0`, fal-ai/ffmpeg-api/compose) : les images bout à bout sur une piste, les voix sur une autre,
- * la durée de chaque image suivant la durée mesurée de la voix de sa partie. Branché par episodes.js sur le modèle figé de
- * l'exécution (`episodes.model = 'stills:<voix>'`) ; les exécutions en clips animés (`happy-wan`…) ne passent jamais ici.
+ * Vidéo faceless et conte animé « Images + voix off » (moteur `stills`, règles pures dans @studio/catalog/stills) : pour chaque
+ * partie d'environ une minute, une voix off ElevenLabs v3 en français (`v<p>`) et STILLS_IMAGES_PER_PART images fixes Nano Banana 2
+ * (`i<p>_<k>`), puis un seul assemblage `faceless-compose` (`c0`, fal-ai/ffmpeg-api/compose) : les images bout à bout sur une piste,
+ * les voix sur une autre, la durée de chaque image suivant la durée mesurée de la voix de sa partie. Branché par episodes.js sur le
+ * modèle figé de l'exécution (`episodes.model = 'stills:<voix>'`) ; les exécutions en clips animés (`happy-wan`…) ne passent jamais ici.
  *
  * Mêmes règles d'argent que les clips (voir episodes.js) : le serveur fixe le prix, chaque voix et chaque image est une génération
  * ordinaire (débit, remboursement si elle échoue, copie dans R2), tout est réservé au lancement en une requête au Durable Object
@@ -20,10 +20,10 @@
  * sa dernière tentative sous la demande actuelle. Une voix échouée arrête la vidéo (la reprise ne refait qu'elle et l'assemblage).
  */
 import { AUDIO_MODELS, IMAGE_MODELS } from '@studio/catalog'
-import { allowedSeconds, episodeSeconds } from '@studio/catalog/episodes'
+import { allowedSeconds, episodeSeconds, stillsSecondsFor } from '@studio/catalog/episodes'
 import {
   STILLS_DEFAULT_RESOLUTION, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_MAX_ACTIVE, STILLS_NARRATION_MAX, STILLS_PART_SECS, STILLS_RESOLUTIONS,
-  STILLS_SECONDS, composeInputs, imagePrompt, imageSlots, imageSubstitutes, narrationOf, parseStillsModel, partBlocks, stillsImageJob,
+  composeInputs, imagePrompt, imageSlots, imageSubstitutes, narrationOf, parseStillsModel, partBlocks, stillsImageJob,
   stillsModelId, stillsModelView, stillsPartsIssue, stillsPlan, stillsQuote, stillsScene, stillsSeed, stillsTimeline, stillsVoiceJob, timelineIssue,
 } from '@studio/catalog/stills'
 import { REQUEST_KEY, createJob, draftOf, measureAudio, prepareJob, providerReady, settled, submitJob } from './createJob.js'
@@ -251,8 +251,11 @@ export async function stillsDone(db, row) {
   return { images: { done: total - replaced, total, replaced }, voices: { done: inputs.voices?.length ?? 0, total: inputs.voices?.length ?? 0 } }
 }
 
-/** Le choix « Images + voix off » proposé par `GET …/episodes` (vidéo faceless), en tête de la liste des modèles. */
-export const stillsModels = (env) => [{ ...stillsModelView(), available: ready(env) }]
+/**
+ * Le choix « Images + voix off » proposé par `GET …/episodes` (vidéo faceless ou conte animé), en tête de la liste des modèles : ses
+ * durées et sa voix par défaut suivent le `kind`.
+ */
+export const stillsModels = (env, kind = 'faceless') => [{ ...stillsModelView(kind), available: ready(env) }]
 
 /**
  * Devis « Images + voix off » de chaque résolution pour la durée de la production : { '1K': { cost, parts, images, voices, merges, ok,
@@ -407,7 +410,7 @@ export async function advanceStills(ctx, db, row, { poll = false, production = n
 /* Lancement ---------------------------------------------------------------------------------------------------------------- */
 
 /**
- * POST /productions/:id/episodes/:ep pour une vidéo faceless avec `model: 'stills:<voix>'` (appelé par generateEpisode après le
+ * POST /productions/:id/episodes/:ep pour une vidéo faceless ou un conte animé avec `model: 'stills:<voix>'` (appelé par generateEpisode après le
  * rejeu d'une même demande et le refus d'une exécution en cours). Contrôles dans l'ordre, tous avant le moindre débit (voir le
  * README), devis, reprise ou nouvelle exécution, tentatives écrites en une transaction, réservation tout ou rien (voix et premières
  * images ; autres images et assemblage en réservations), envoi de la première vague. Rend { status, body }.
@@ -424,7 +427,7 @@ export async function generateStills(ctx, db, production, ep, row, body, { reque
   const ratio = production.data.format.ratio
   if (!IMAGE_MODEL.caps.ratios.includes(ratio)) return out(400, { error: 'unsupported_ratio' })
   const seconds = episodeSeconds(production.kind, production.data)
-  if (!allowedSeconds(production.kind, seconds, STILLS_ENGINE.id)) return out(400, { error: 'duration_not_allowed', allowed: STILLS_SECONDS })
+  if (!allowedSeconds(production.kind, seconds, STILLS_ENGINE.id)) return out(400, { error: 'duration_not_allowed', allowed: stillsSecondsFor(production.kind) })
   // Les images, les voix et la vidéo sont lues dans R2 (mesure, assemblage) : sans bucket, rien n'est lancé.
   if (!env.FILES) return out(503, { error: 'storage_unavailable' })
   const plan = stillsPlan({ seconds, resolution })

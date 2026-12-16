@@ -1,12 +1,12 @@
 /**
- * « Écrire la saison avec l’IA » (podcast, série courte et série faceless) : à partir du nom, du concept (le pitch d'une série), du
+ * « Écrire la saison avec l’IA » (podcast, série courte, série faceless et recueil de contes) : à partir du nom, du concept (le pitch d'une série), du
  * format et des personnages (ou du narrateur et du style), le modèle de texte (le même que « Améliorer », voir enhance.js) propose un titre et un résumé pour chaque épisode.
  * Gratuit, avec ses quotas, communs à tous les `kind` (voir la route POST /productions/:id/season dans index.js). La saison n'est pas
  * enregistrée ici : le site l'intègre à son document et la sauvegarde automatique l'écrit (PATCH), comme toute autre modification.
  * Chaque `kind` qui s'écrit a son entrée dans SEASON_WRITERS : son prompt, les champs relus par la modération et les bornes de sa
  * saison (celles de `data.season`, productions.js), pour qu'une saison proposée passe la normalisation sans être coupée.
  */
-import { DRAMA_SEASON_LIMITS, FACELESS_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
+import { CONTE_SEASON_LIMITS, DRAMA_SEASON_LIMITS, FACELESS_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
 
 export const SEASON_TIMEOUT = 90_000 // ms : 24 épisodes, près de 4 000 jetons en sortie, dépassent les 30 s d'un appel direct
 export const SEASON_MIN_CONCEPT = 20 // caractères du concept (sans les espaces au bord) : en dessous, rien à écrire
@@ -159,6 +159,56 @@ export function facelessSeasonInput(production, model) {
   }
 }
 
+export const SYSTEM_CONTE_SEASON = `Tu écris les contes d'un recueil de « contes animés » : des histoires racontées par la voix d'un conteur sur des illustrations, pour les enfants et les familles d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Mali, Burkina Faso).
+Règles :
+- Écris en français simple, chaleureux et imagé, comme un conteur à la veillée sous le grand arbre du village.
+- Exactement le nombre de contes demandé. Une histoire complète et distincte par conte, jamais deux fois la même, en accord avec le concept du recueil. Invente des contes originaux dans l'esprit de la tradition orale : Leuk le lièvre malin, Bouki l'hyène gourmande, Kacou Ananzè l'araignée, la tortue patiente, le vieux baobab, le griot, les enfants du village.
+- Chaque conte a un héros, une épreuve et une morale simple (le partage, la patience, l'honnêteté, le respect des anciens, l'entraide) ; la ruse sert la sagesse, jamais la méchanceté.
+- Titre : court et évocateur, 70 caractères au plus, sans numéro de conte.
+- Résumé : 1 à 2 phrases, 220 caractères au plus : le héros, ce qui lui arrive et la morale du conte.
+- Pour les enfants : rien d'effrayant, de violent, de cruel ni de sexuel ; personne ne meurt ni n'est blessé ; pas de personne réelle nommée ; ne reprends pas mot pour mot un conte déjà publié.
+- Pas d'emoji, pas de hashtag, pas de mot commençant par @.
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"episodes": [{"title": "…", "summary": "…"}]}`
+
+// Styles d'illustration d'un conte animé, pour le modèle de texte : libellés de CONTE.styles (apps/web/src/components/project/examples.js).
+const CONTE_STYLE_NAMES = {
+  aquarelle: 'Aquarelle (livre d’images, couleurs chaudes et douces)',
+  album: 'Album illustré (traits ronds, couleurs vives, savane et village)',
+  decoupage: 'Papier découpé (personnages en papier, motifs de pagne wax)',
+  pastel: 'Craies pastel (textures poudrées, lumière du soir)',
+  ombres: 'Théâtre d’ombres (silhouettes devant un ciel orangé)',
+}
+
+/**
+ * Entrée du point d'accès fal (openrouter/router) pour un recueil de contes animés normalisé ({ title, data }) : nom, nombre de
+ * contes, durée et cadre, conteur, style des illustrations, déroulé « titre (durée) », concept. La clé de la réponse reste `episodes`.
+ */
+export function conteSeasonInput(production, model) {
+  const d = production.data
+  const n = d.format.episodes
+  const name = production.title.trim()
+  const outline = d.outline
+    .map((o) => ({ title: o.title.trim(), duration: o.duration.trim() }))
+    .filter((o) => o.title)
+    .map((o) => (o.duration ? `${o.title} (${o.duration})` : o.title))
+  return {
+    model,
+    system_prompt: SYSTEM_CONTE_SEASON,
+    prompt: [
+      `Recueil : ${name || 'sans nom pour l’instant'}.`,
+      `${n} contes d'environ ${d.format.minutes} minutes chacun, ${d.format.ratio === '9:16' ? 'en vertical 9:16, pour le téléphone' : 'en 16:9, pour YouTube'}.`,
+      `Conteur : ${narratorLine(d.narrator)}.`,
+      `Style des illustrations : ${CONTE_STYLE_NAMES[d.style] ?? CONTE_STYLE_NAMES.aquarelle}.`,
+      `Déroulé de chaque conte : ${outline.length ? outline.join(' ; ') : 'libre'}.`,
+      `Concept :\n${d.concept.trim()}`,
+      `Écris les ${n} contes du recueil.`,
+    ].join('\n'),
+    temperature: 0.8,
+    max_tokens: 4000,
+  }
+}
+
 /** Une ligne : caractères de contrôle et invisibles retirés, espaces resserrés, sans « @ » (aucune pièce jointe visée). */
 const line = (v) => (typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').replace(/@/g, ' ').replace(/\s+/g, ' ').trim() : '')
 // Guillemets d'encadrement : une paire ouvrante et fermante autour de tout le texte (l'apostrophe d'un mot n'est jamais touchée).
@@ -180,18 +230,22 @@ function cut(s, max) {
   const at = head.lastIndexOf(' ')
   return `${(at > head.length / 2 ? head.slice(0, at) : head).replace(/[\s,;:.–—-]+$/u, '')}…`
 }
-// « Épisode 3 : », « Ep. 3 - » ou « Vidéo 3 : » (série faceless) en tête : retiré, le numéro est affiché à part.
+// « Épisode 3 : », « Ep. 3 - », « Vidéo 3 : » (série faceless) ou « Conte 3 : », « Histoire 3 : » (recueil de contes) en tête :
+// retiré, le numéro est affiché à part.
 const NUMBERED = /^(?:épisode|ep\.?|vid[ée]o)\s*\d+\s*[:.–—-]\s*/iu
-const clean = (v, max) => cut(unquote(unquote(line(v)).replace(NUMBERED, '')), max)
+// Recueil de contes : « Conte 3 : » et « Histoire 4 - » sont aussi des numéros (seulement là, un titre de série peut commencer par « Histoire »).
+export const NUMBERED_CONTE = /^(?:épisode|ep\.?|vid[ée]o|conte|histoire)\s*\d+\s*[:.–—-]\s*/iu
+const clean = (v, max, numbered) => cut(unquote(unquote(line(v)).replace(numbered, '')), max)
 
 /**
  * Saison tirée de la réponse : l'objet JSON (même entouré de texte ou de ```), {"episodes": [{"title", "summary"}]}. Chaque épisode :
  * une ligne sans caractère de contrôle ni « @ » ni guillemets d'encadrement, titre de `limits.title` et résumé de `limits.summary`
  * au plus (coupés à un espace si possible) ; ceux dont le titre ou le résumé est vide sont ignorés. Les `n` premiers sont gardés
  * (`limits.episodes` au plus), numérotés ep1…epn. Rend null si la réponse est coupée (`partial`), illisible ou compte moins de `n`
- * épisodes. `limits` : les bornes de la saison du `kind` (celles du podcast par défaut).
+ * épisodes. `limits` : les bornes de la saison du `kind` (celles du podcast par défaut) ; `numbered` : les numéros retirés en tête
+ * (NUMBERED par défaut, NUMBERED_CONTE pour le recueil de contes).
  */
-export function parseSeason(output, { n, partial = false, limits = SEASON_LIMITS } = {}) {
+export function parseSeason(output, { n, partial = false, limits = SEASON_LIMITS, numbered = NUMBERED } = {}) {
   if (partial || !(n >= 1)) return null
   const raw = String(output ?? '')
   const start = raw.indexOf('{')
@@ -204,8 +258,8 @@ export function parseSeason(output, { n, partial = false, limits = SEASON_LIMITS
   for (const e of data.episodes) {
     if (season.length >= Math.min(n, limits.episodes)) break
     if (!e || typeof e !== 'object') continue
-    const title = clean(e.title, limits.title)
-    const summary = clean(e.summary, limits.summary)
+    const title = clean(e.title, limits.title, numbered)
+    const summary = clean(e.summary, limits.summary, numbered)
     if (title && summary) season.push({ id: `ep${season.length + 1}`, title, summary })
   }
   return season.length === n ? season : null
@@ -214,8 +268,10 @@ export function parseSeason(output, { n, partial = false, limits = SEASON_LIMITS
 /**
  * Les `kind` dont la saison s'écrit avec l'IA : `input(production, model)`, l'entrée du modèle de texte ; `screened(production)`, les
  * textes relus par la modération avant tout envoi (nom, concept et tout ce que l'utilisateur a écrit et qui part dans le prompt) ;
- * `limits`, les bornes de la saison (parseSeason). Un `kind` absent ne s'écrit pas (400 not_writable).
+ * `limits`, les bornes de la saison et `numbered`, les numéros retirés en tête (parseSeason). Un `kind` absent ne s'écrit pas (400 not_writable).
  */
+// Série racontée par une voix off (faceless, conte) : nom, concept, déroulé et narrateur (ou conteur).
+const narratedScreened = ({ title, data: d }) => [title, d.concept, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.name, d.narrator.voice]
 export const SEASON_WRITERS = {
   podcast: {
     input: seasonInput,
@@ -230,6 +286,12 @@ export const SEASON_WRITERS = {
   faceless: {
     input: facelessSeasonInput,
     limits: FACELESS_SEASON_LIMITS,
-    screened: ({ title, data: d }) => [title, d.concept, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.name, d.narrator.voice],
+    screened: narratedScreened,
+  },
+  conte: {
+    input: conteSeasonInput,
+    limits: CONTE_SEASON_LIMITS,
+    numbered: NUMBERED_CONTE,
+    screened: narratedScreened,
   },
 }
