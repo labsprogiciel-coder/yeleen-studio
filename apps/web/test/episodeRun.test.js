@@ -7,7 +7,7 @@ import { normalizePodcast } from '../src/lib/podcastData.js'
 import { normalizeFaceless } from '../src/lib/facelessData.js'
 import { normalizeConte } from '../src/lib/conteData.js'
 import {
-  EMPTY_SCRIPT_TEXT, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, allowedText, byId, caurisWord, chaptersWithin, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
+  EMPTY_SCRIPT_TEXT, EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, LOAD_RETRY, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, episodesLoaded, loadRetryDelay, allowedText, byId, caurisWord, chaptersWithin, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
   episodeModels, episodeQuote, episodeTodoText, episodeWords, failureText, isReady, isRunning, launchedText, montageCta, partsWord, pollEvery, progressShort, progressText, refusedText,
   randomRequestId, realExports, rechargeLabel, requestIds, scriptErrorText, scriptFields, scriptStateText, scriptWrittenText, secsText, settledText,
   soonItems, stageMeta, videoAsset, videoRatio, videoSize, withRuns, NOT_WRITTEN_TEXT, STALE_TEXT,
@@ -725,4 +725,28 @@ test('conte : mots au masculin (« le conte », « prêt », « il »), onglet R
   assert.equal(scriptErrorText(new ApiError(422, { error: 'refused' }), { kind: 'conte' }), 'L’IA refuse d’écrire ce script. Reformule le conte, puis réessaie.')
   for (const t of [notWrittenText('conte', 4), episodeTodoText('conte', 'x'), staleText('conte'), noApiText('conte')]) typo(t)
   for (const c of ['episode_empty', 'moderation', 'refused', 'duration_not_allowed']) typo(scriptErrorText(new ApiError(400, { error: c }), { kind: 'conte' }))
+})
+
+test('épisodes pas encore lus : rien ne se lance, et le champ du script reste fermé (episodesLoaded, loadRetryDelay)', () => {
+  const base = { n: 2, quote: { ok: true, cost: 216.2, seconds: 60 }, choice: { model: { id: 'm', resolutions: ['720p'] }, resolution: '720p' }, script: 'Awa : Bonjour.', balance: 1000 }
+  assert.deepEqual(episodeCta({ ...base, loaded: false }), { action: 'none', label: 'Générer l’épisode 2', price: null, disabled: true, why: EPISODES_LOADING_TEXT })
+  assert.deepEqual(episodeCta({ ...base, loaded: false, loadFailed: true }), { action: 'none', label: 'Générer l’épisode 2', price: null, disabled: true, why: EPISODES_LOAD_FAILED_TEXT })
+  // Même un épisode que l'ancienne lecture disait en cours : son état n'est pas connu.
+  assert.equal(episodeCta({ ...base, loaded: false, episode: { status: 'running' } }).why, EPISODES_LOADING_TEXT)
+  assert.equal(episodeCta({ ...base, loaded: true }).action, 'generate')
+  assert.equal(episodeCta({ ...base, available: false, loaded: false }).why, NO_API_TEXT) // sans API : son message d'abord
+
+  // Lus ; ou production que le serveur n'a pas encore (pas d'id) ou vient de recevoir de cette page (`born`) : aucun script à attendre.
+  assert.equal(episodesLoaded({ load: 'ready', id: 'p1' }), true)
+  assert.equal(episodesLoaded({ load: 'idle', id: null }), true)
+  assert.equal(episodesLoaded({ load: 'loading', id: 'p1', born: 'p1' }), true)
+  assert.equal(episodesLoaded({ load: 'idle', id: 'p1' }), false)
+  assert.equal(episodesLoaded({ load: 'loading', id: 'p1' }), false)
+  assert.equal(episodesLoaded({ load: 'failed', id: 'p1' }), false)
+  assert.equal(episodesLoaded({ load: 'failed', id: 'p2', born: 'p1' }), false)
+
+  assert.deepEqual([0, 1, 2, 3, 4, 50].map(loadRetryDelay), [2000, 5000, 15000, 30000, 30000, 30000])
+  assert.equal(loadRetryDelay(-1), LOAD_RETRY[0])
+  assert.equal(loadRetryDelay(undefined), LOAD_RETRY[0])
+  assert.match(scriptErrorText('not_loaded'), /pas encore chargé/)
 })

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from './api.js'
 import { useJobs } from './jobs.jsx'
 import { episodesAvailable, generateEpisode, listEpisodes, saveEpisodeScript, writeEpisodeScript } from './productions.js'
-import { byId, episodeSeconds, isReady, isRunning, pollEvery, requestIds, scriptFields, settledText } from './episodeRun.js'
+import { byId, episodeSeconds, episodesLoaded, isReady, isRunning, loadRetryDelay, pollEvery, requestIds, scriptFields, settledText } from './episodeRun.js'
 import { leaveGate, scriptSaver } from './episodeScripts.js'
 
 /**
@@ -11,9 +11,15 @@ import { leaveGate, scriptSaver } from './episodeScripts.js'
  * lib/episodeRun.js (pur) et l'envoi différé des scripts dans lib/episodeScripts.js.
  *
  * `prod` : l'objet de useProduction ; `kind` : 'podcast' | 'drama' | 'faceless' | 'conte' ; `say(texte)` : annonces (vidéo prête, échec d'une génération suivie).
- * Rend { available, load, view, byId, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave }.
+ * Rend { available, load, loaded, view, byId, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave }.
  * - Lecture : à l'ouverture, puis quand la durée, le cadre ou la saison enregistrés changent (le devis du serveur suit la production
  *   enregistrée), et toutes les 15 s (60 s onglet masqué) tant qu'un épisode est en cours ; plus rien quand rien ne tourne.
+ * - `loaded` : les épisodes enregistrés sont connus (lus, ou production que le serveur n'a pas encore ou vient de recevoir d'ici, voir
+ *   `episodesLoaded`). Tant que c'est faux (lecture en route, `load` 'loading' ; ou ratée, `load` 'failed'), rien ne s'écrit ni ne se
+ *   lance : le panneau ferme le champ du script et le dit. Une lecture ratée repart toute seule (2 s, 5 s, 15 s, puis toutes les
+ *   30 s), au retour du réseau et au retour sur l'onglet ; `refresh()` la relance à la main.
+ * - Une lecture partie avant une frappe ou un enregistrement arrive avec l'ancien script : il ne remplace pas le champ (voir
+ *   `mark`/`since` dans lib/episodeScripts.js), sinon la frappe suivante enregistrerait l'ancien texte.
  * - Sans API (moteur simulé) : `available` faux, rien n'est lu, envoyé ni facturé ; le panneau le dit.
  */
 export default function useEpisodes(prod, kind, { say } = {}) {
@@ -36,6 +42,16 @@ export default function useEpisodes(prod, kind, { say } = {}) {
   const [writing, setWriting] = useState(null) // épisode dont l'IA écrit le script
   const [launching, setLaunching] = useState(null) // épisode en cours de lancement
   const known = useRef({}) // épisodes connus (annonce d'une génération terminée)
+
+  // Production née dans cette page (elle n'avait pas d'id, le serveur vient de lui en donner un) : aucun script enregistré à attendre.
+  const origin = useRef({ blank: false, born: null })
+  if (prod.load === 'ready') {
+    if (prod.id == null) origin.current.blank = true
+    else if (origin.current.blank) origin.current = { blank: false, born: prod.id }
+  }
+  const loaded = available && prod.load === 'ready' && episodesLoaded({ load, id: prod.id, born: origin.current.born })
+  const loadedRef = useRef(loaded)
+  loadedRef.current = loaded
 
   // Un épisode reçu : il remplace l'ancien ; `fields` : seulement ces champs (les routes du script ne relisent pas la génération).
   const put = useCallback((e, fields = null) => {
@@ -63,6 +79,7 @@ export default function useEpisodes(prod, kind, { say } = {}) {
     const id = prodRef.current.id
     if (!available || id == null) return
     const my = ++seq.current
+    const mark = saver.mark() // ce qui change ici après ce repère est plus récent que cette lecture
     setLoad((l) => (l === 'ready' ? l : 'loading'))
     try {
       const r = await listEpisodes(id)
@@ -70,9 +87,14 @@ export default function useEpisodes(prod, kind, { say } = {}) {
       const { episodes: list, ...rest } = r ?? {}
       const next = byId(list)
       setView(rest)
-      setEpisodes(next)
+      // Script tapé, enregistré ou écrit par l'IA pendant la lecture : celui de la réponse est l'ancien, les champs du script restent.
+      setEpisodes((m) => {
+        const out = { ...next }
+        for (const e of Object.values(next)) if (m[e.id] && saver.changedSince(e.id, mark)) out[e.id] = { ...e, ...scriptFields(m[e.id]) }
+        return out
+      })
       setLoad('ready')
-      for (const e of Object.values(next)) saver.server(e.id, e.script ?? '')
+      for (const e of Object.values(next)) saver.server(e.id, e.script ?? '', { since: mark })
       let settled = false
       for (const e of Object.values(next)) {
         const before = known.current[e.id]
@@ -105,6 +127,21 @@ export default function useEpisodes(prod, kind, { say } = {}) {
     return () => clearTimeout(t)
   }, [available, prod.load, prod.id, prod.save, fmtKey, refresh])
 
+  // Lecture ratée avant d'avoir rien lu (réseau coupé à l'ouverture) : elle repart toute seule, de plus en plus espacée, et tout de
+  // suite au retour du réseau ou sur l'onglet. Sans cela le champ du script resterait fermé jusqu'à la réouverture du projet.
+  const failures = useRef(0)
+  useEffect(() => {
+    if (load === 'ready') failures.current = 0
+    if (load !== 'failed') return
+    const hidden = () => typeof document !== 'undefined' && document.hidden
+    const again = () => { failures.current += 1; refresh() }
+    const t = hidden() ? null : setTimeout(again, loadRetryDelay(failures.current))
+    const onBack = () => { if (!hidden()) { clearTimeout(t); again() } }
+    window.addEventListener('online', onBack)
+    document.addEventListener('visibilitychange', onBack)
+    return () => { clearTimeout(t); window.removeEventListener('online', onBack); document.removeEventListener('visibilitychange', onBack) }
+  }, [load, refresh])
+
   // Suivi tant qu'un épisode tourne : relecture régulière, et tout de suite au retour sur l'onglet.
   const running = Object.values(episodes).some(isRunning)
   useEffect(() => {
@@ -118,13 +155,14 @@ export default function useEpisodes(prod, kind, { say } = {}) {
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', onShow) }
   }, [running, refresh])
 
-  /** Le script tapé dans le champ : affiché tout de suite, enregistré après un court calme. */
-  const setScript = useCallback((ep, text) => { if (available) saver.edit(ep, text) }, [available, saver])
+  /** Le script tapé dans le champ : affiché tout de suite, enregistré après un court calme. Rien tant que les épisodes ne sont pas lus. */
+  const setScript = useCallback((ep, text) => { if (available && loadedRef.current) saver.edit(ep, text) }, [available, saver])
 
   /** « Écrire le script avec l'IA » : { ok, remaining } ou { ok: false, error }. Le script écrit remplace celui du champ. */
   const busyWrite = useRef(false)
   const writeScript = useCallback(async (ep, { model } = {}) => {
     if (busyWrite.current) return { ok: false, error: 'busy_local' }
+    if (!loadedRef.current) return { ok: false, error: 'not_loaded' } // le script enregistré n'est pas encore connu : rien ne le remplace
     busyWrite.current = true
     setWriting(ep)
     try {
@@ -154,6 +192,7 @@ export default function useEpisodes(prod, kind, { say } = {}) {
   const busyLaunch = useRef(false)
   const generate = useCallback(async (ep, { model, resolution, expectedCost, fresh = false }) => {
     if (busyLaunch.current) return { ok: false, error: 'busy_local' }
+    if (!loadedRef.current) return { ok: false, error: 'busy_local' } // épisodes pas encore lus : l'action est éteinte, rien n'est lancé
     busyLaunch.current = true
     setLaunching(ep)
     try {
@@ -196,12 +235,12 @@ export default function useEpisodes(prod, kind, { say } = {}) {
     else stay?.()
   }, [available, gate])
 
-  return { available, load, view, byId: episodes, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave, isReady }
+  return { available, load, loaded, view, byId: episodes, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave, isReady }
 }
 
 /** Sans le hook (scène ou panneau rendus seuls, tests d'intégration) : rien de lancé, rien d'affiché. */
 export const NO_EPISODES = Object.freeze({
-  available: false, load: 'off', view: null, byId: {}, picked: null, setPicked: () => {}, scripts: {}, setScript: () => {}, writing: null,
+  available: false, load: 'off', loaded: false, view: null, byId: {}, picked: null, setPicked: () => {}, scripts: {}, setScript: () => {}, writing: null,
   writeScript: async () => ({ ok: false, error: 'unavailable' }), launching: null, generate: async () => ({ ok: false, error: 'unavailable' }), refresh: async () => {},
   leave: async (go) => { go?.() }, isReady,
 })

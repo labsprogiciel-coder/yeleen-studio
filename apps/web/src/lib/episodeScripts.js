@@ -11,9 +11,12 @@
 export const SCRIPT_SAVE_DELAY = 800
 
 export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DELAY, setTimer = setTimeout, clearTimer = clearTimeout }) {
-  const eps = new Map() // ep → { text, sent, state, error, timer, inflight, held }
+  const eps = new Map() // ep → { text, sent, state, error, timer, inflight, held, touched }
+  // Horloge des changements faits ici (frappe, enregistrement réussi, script de l'IA) : `touched` d'un épisode est sa dernière valeur.
+  // Une lecture du serveur partie avant (`mark()` pris à son départ) est plus ancienne que ce changement : elle ne le remplace pas.
+  let clock = 0
   const of = (ep) => {
-    if (!eps.has(ep)) eps.set(ep, { text: '', sent: null, state: 'saved', error: null, timer: null, inflight: null, held: false })
+    if (!eps.has(ep)) eps.set(ep, { text: '', sent: null, state: 'saved', error: null, timer: null, inflight: null, held: false, touched: 0 })
     return eps.get(ep)
   }
   const emit = (ep) => {
@@ -42,6 +45,7 @@ export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DEL
       try {
         await save(ep, text)
         s.sent = text
+        s.touched = ++clock // le serveur a ce texte depuis maintenant : une lecture partie avant ne le connaît pas
         s.state = s.text === text ? 'saved' : 'pending'
       } catch (e) {
         s.error = e
@@ -68,6 +72,7 @@ export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DEL
     edit(ep, text) {
       const s = of(ep)
       s.text = text
+      s.touched = ++clock
       s.state = s.inflight ? 'pending' : s.sent === text && s.state !== 'error' ? 'saved' : 'pending'
       stopTimer(s)
       if (s.state === 'pending' && !s.inflight) s.timer = setTimer(() => { s.timer = null; send(ep) }, delay)
@@ -88,20 +93,32 @@ export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DEL
     release(ep) {
       of(ep).held = false
     },
+    /** Repère à prendre au départ d'une lecture du serveur, à rendre à `server(…, { since })` et `changedSince` à son arrivée. */
+    mark: () => clock,
+    /** Cet épisode a-t-il changé ici (frappe, enregistrement réussi, script de l'IA) depuis le repère `since` ? */
+    changedSince(ep, since) {
+      const s = eps.get(ep)
+      return Boolean(s) && since != null && s.touched > since
+    },
     /**
-     * Texte connu du serveur (lecture, script écrit par l'IA) : remplace celui du champ, sauf s'il y a une saisie pas encore envoyée
-     * (`force` : remplace quand même, l'envoi prévu est abandonné).
+     * Texte connu du serveur (lecture, script écrit par l'IA) : remplace celui du champ, sauf s'il y a une saisie pas encore envoyée,
+     * ou si l'épisode a changé ici depuis le départ de cette lecture (`since` : le repère de `mark()`) : une réponse lente porte
+     * l'ancien script, et l'afficher ferait enregistrer cet ancien texte à la frappe suivante. `force` (script de l'IA) : remplace
+     * quand même, l'envoi prévu est abandonné. Rend vrai si le texte a été pris.
      */
-    server(ep, text, { force = false } = {}) {
+    server(ep, text, { force = false, since = null } = {}) {
       const s = of(ep)
-      if (!force && (s.state === 'pending' || s.state === 'saving' || s.state === 'error')) return
+      if (!force && (s.state === 'pending' || s.state === 'saving' || s.state === 'error')) return false
+      if (!force && since != null && s.touched > since) return false
       stopTimer(s)
       s.held = false
       s.text = text
       s.sent = text
       s.state = 'saved'
       s.error = null
+      if (force) s.touched = ++clock
       emit(ep)
+      return true
     },
     /** { text, state, error } d'un épisode (texte vide et `saved` s'il n'a jamais été vu). */
     get(ep) {
