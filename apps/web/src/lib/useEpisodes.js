@@ -3,7 +3,7 @@ import { ApiError } from './api.js'
 import { useJobs } from './jobs.jsx'
 import { episodesAvailable, generateEpisode, listEpisodes, saveEpisodeScript, writeEpisodeScript } from './productions.js'
 import { byId, episodeSeconds, isReady, isRunning, pollEvery, requestIds, scriptFields, settledText } from './episodeRun.js'
-import { scriptSaver } from './episodeScripts.js'
+import { leaveGate, scriptSaver } from './episodeScripts.js'
 
 /**
  * Les épisodes générés d'une production (podcast ou série courte), partagés par le panneau et la scène : état de chaque épisode (script,
@@ -11,7 +11,7 @@ import { scriptSaver } from './episodeScripts.js'
  * lib/episodeRun.js (pur) et l'envoi différé des scripts dans lib/episodeScripts.js.
  *
  * `prod` : l'objet de useProduction ; `kind` : 'podcast' | 'drama' | 'faceless' | 'conte' ; `say(texte)` : annonces (vidéo prête, échec d'une génération suivie).
- * Rend { available, load, view, byId, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh }.
+ * Rend { available, load, view, byId, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave }.
  * - Lecture : à l'ouverture, puis quand la durée, le cadre ou la saison enregistrés changent (le devis du serveur suit la production
  *   enregistrée), et toutes les 15 s (60 s onglet masqué) tant qu'un épisode est en cours ; plus rien quand rien ne tourne.
  * - Sans API (moteur simulé) : `available` faux, rien n'est lu, envoyé ni facturé ; le panneau le dit.
@@ -136,6 +136,7 @@ export default function useEpisodes(prod, kind, { say } = {}) {
       if (alive.current) put(r.episode, scriptFields(r.episode))
       return { ok: true, remaining: r.remaining }
     } catch (error) {
+      saver.release(ep) // échec : le texte tapé peut de nouveau partir (Retour, démontage)
       return { ok: false, error }
     } finally {
       busyWrite.current = false
@@ -182,11 +183,25 @@ export default function useEpisodes(prod, kind, { say } = {}) {
     }
   }, [saver, put, refresh])
 
-  return { available, load, view, byId: episodes, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, isReady }
+  /**
+   * « Retour » : `leave(go, stay)` enregistre d'abord les scripts pas encore enregistrés, puis appelle `go()` (quitter) ou, au premier
+   * échec, `stay()` (le panneau reste ouvert, le texte dans son champ) ; un nouveau « Retour » réessaie puis quitte. Un clic pendant
+   * l'attente est ignoré, et rien n'est appelé si le projet a été fermé entre-temps (lib/episodeScripts.js, leaveGate).
+   */
+  const gate = useMemo(() => leaveGate(() => saver.flushAll()), [saver])
+  const leave = useCallback(async (go, stay) => {
+    const ok = available ? await gate() : true
+    if (ok == null || !alive.current) return
+    if (ok) go?.()
+    else stay?.()
+  }, [available, gate])
+
+  return { available, load, view, byId: episodes, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave, isReady }
 }
 
 /** Sans le hook (scène ou panneau rendus seuls, tests d'intégration) : rien de lancé, rien d'affiché. */
 export const NO_EPISODES = Object.freeze({
   available: false, load: 'off', view: null, byId: {}, picked: null, setPicked: () => {}, scripts: {}, setScript: () => {}, writing: null,
-  writeScript: async () => ({ ok: false, error: 'unavailable' }), launching: null, generate: async () => ({ ok: false, error: 'unavailable' }), refresh: async () => {}, isReady,
+  writeScript: async () => ({ ok: false, error: 'unavailable' }), launching: null, generate: async () => ({ ok: false, error: 'unavailable' }), refresh: async () => {},
+  leave: async (go) => { go?.() }, isReady,
 })
