@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { api } from '../src/lib/api.js'
-import { adsConsent, adsGranted, onAdsConsent, openAdsConsent, parseConsent, setAdsConsent } from '../src/lib/consent.js'
-import { PIXEL_SRC, browserIds, clearMetaCookies, clickOf, cookieOf, createPixel, fbcOf, metaEnabled, metaFields, pageViewOk, pixelId, pixelUrlOk } from '../src/lib/metaPixel.js'
+import { adsConsent, adsGranted, onAdsConsent, openAdsConsent, pageViewsAllowed, parseConsent, setAdsConsent } from '../src/lib/consent.js'
+import { PIXEL_SRC, browserIds, clearMetaCookies, clickOf, cookieOf, createPixel, fbcOf, metaEnabled, metaFields, pageViewOk, pixelId, pixelUrlOk, signupMetadata, trackLead } from '../src/lib/metaPixel.js'
 
 const DAY = 24 * 3600_000
 const NOW = 1_800_000_000_000
@@ -27,6 +27,7 @@ const queued = (win) => (win.fbq?.queue ?? []).map((a) => [...a])
 test('Meta, accord : sans choix, refusé ; un choix illisible, inconnu, futur ou de plus de 13 mois est redemandé', () => {
   assert.equal(adsConsent(), null) // sous Node, pas de stockage : aucun choix
   assert.equal(adsGranted(), false)
+  assert.equal(pageViewsAllowed(), true) // sans choix : les pages vues partent, le reste attend « Accepter »
   assert.equal(parseConsent(JSON.stringify({ choice: 'granted', at: NOW - DAY }), NOW), 'granted')
   assert.equal(parseConsent(JSON.stringify({ choice: 'denied', at: NOW }), NOW), 'denied')
   assert.equal(parseConsent(JSON.stringify({ choice: 'oui', at: NOW }), NOW), null)
@@ -137,6 +138,50 @@ test('Meta, pixel : le script attend le moment prévu, et « Refuser » avant so
   ])
   pending()
   assert.equal(p.scripts.length, 1) // chargé, une fois, après le nouvel accord
+})
+
+test('Meta, niveaux d’accord : pages vues sans choix et après « Accepter », jamais après « Refuser » ; le reste après « Accepter »', () => {
+  setAdsConsent('granted')
+  assert.equal(pageViewsAllowed(), true)
+  assert.equal(adsGranted(), true)
+  setAdsConsent('denied')
+  assert.equal(pageViewsAllowed(), false)
+  assert.equal(adsGranted(), false)
+})
+
+test('Meta, pixel sans choix : pages vues et script, mais ni Lead, ni inscription, ni recharge', () => {
+  const p = fakePage()
+  let choice = null
+  const px = createPixel({ id: '1234567890', win: p.win, doc: p.doc, granted: () => choice === 'granted', allowed: () => choice !== 'denied' })
+  assert.equal(px.pageView('/'), true)
+  assert.equal(px.track('Lead', {}, 'lead_sua_1'), false)
+  assert.equal(px.track('CompleteRegistration', {}, 'user_1'), false)
+  assert.equal(px.track('InitiateCheckout', { value: 5000, currency: 'XOF' }, 'yl_ref'), false)
+  assert.equal(p.scripts.length, 1)
+  assert.deepEqual(queued(p.win), [['set', 'autoConfig', false, '1234567890'], ['init', '1234567890'], ['track', 'PageView', {}, {}]])
+  choice = 'granted'
+  assert.equal(px.track('Lead', {}, 'lead_sua_1'), true)
+  assert.deepEqual(queued(p.win).at(-1), ['track', 'Lead', {}, { eventID: 'lead_sua_1' }])
+  choice = 'denied'
+  px.revoke()
+  assert.equal(px.pageView('/cinema'), false)
+  assert.deepEqual(queued(p.win).at(-1), ['consent', 'revoke'])
+})
+
+test('Meta, pixel après « Refuser » : rien, pas même une page vue', () => {
+  const p = fakePage()
+  const px = createPixel({ id: '1234567890', win: p.win, doc: p.doc, granted: () => false, allowed: () => false })
+  assert.equal(px.pageView('/'), false)
+  assert.equal(p.win.fbq, undefined)
+  assert.equal(p.scripts.length, 0)
+})
+
+test('Meta, site sans pixel (ou sous Node) : ni Lead, ni métadonnées d’inscription', () => {
+  setAdsConsent('granted')
+  try {
+    assert.equal(trackLead('sua_123'), false)
+    assert.deepEqual(signupMetadata(), {})
+  } finally { setAdsConsent('denied') }
 })
 
 test('Meta, effacement des cookies : le domaine et chacun de ses parents', () => {

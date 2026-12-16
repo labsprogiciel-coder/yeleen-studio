@@ -1,16 +1,23 @@
 /**
  * Pixel Meta côté site (mesure des publicités Facebook et Instagram) : actif seulement si VITE_META_PIXEL_ID est donnée à la
- * construction (identifiant public du pixel) ET si la personne a choisi « Accepter » dans le bandeau (consent.js). Sans identifiant,
- * rien n'est chargé ni montré ; sans accord, rien ne part chez Meta, pas même une page vue. Le script de Meta (fbevents.js,
- * connect.facebook.net) est ajouté à la page après le premier affichage (première interaction, ou navigateur inactif, au plus tard
- * 5 s), jamais quand le navigateur demande d'économiser les données (`navigator.connection.saveData`).
+ * construction (identifiant public du pixel). Sans identifiant, rien n'est chargé ni montré. Deux niveaux, selon le bandeau
+ * (consent.js) :
+ * - sans choix, ou après « Accepter » : les pages vues (`PageView`) partent ; le pixel est donc chargé dès la première page ;
+ * - après « Accepter » seulement : la saisie de l'e-mail à l'inscription (`Lead`), l'inscription (`CompleteRegistration`) et les
+ *   recharges (`InitiateCheckout`, `Purchase`), ici comme depuis le serveur ;
+ * - après « Refuser » : plus rien, pas même une page vue, et le pixel n'est pas chargé.
+ * Le script de Meta (fbevents.js, connect.facebook.net) est ajouté à la page après le premier affichage (première interaction, ou
+ * navigateur inactif, au plus tard 5 s), jamais quand le navigateur demande d'économiser les données (`navigator.connection.saveData`).
  *
- * Ce qui part, après accord :
- * - les pages vues (`PageView`), envoyées ici à chaque changement de page de l'application, jamais sur l'administration, la connexion,
+ * Ce qui part :
+ * - les pages vues, envoyées ici à chaque changement de page de l'application, jamais sur l'administration, la connexion,
  *   l'inscription ni le retour de paiement (`/admin`, `/sign-in`, `/sign-up`, `/recharge`) ;
- * - le début d'une recharge (`InitiateCheckout`) et une recharge réussie vue par la fenêtre de recharge (`Purchase`) : montant en
- *   FCFA (XOF) et pack, avec la référence de la recharge comme identifiant d'événement ;
- * - l'inscription (`CompleteRegistration`), une fois, quand l'API confirme que le compte vient d'être créé (POST /me/registration) ;
+ * - avec l'accord : l'e-mail saisi pour recevoir le lien de connexion d'un nouveau compte (`Lead`, sans l'e-mail : seul l'identifiant
+ *   de la tentative d'inscription de Clerk, voir SignupSignals dans auth.jsx) ;
+ * - avec l'accord : le début d'une recharge (`InitiateCheckout`) et une recharge réussie vue par la fenêtre de recharge (`Purchase`) :
+ *   montant en FCFA (XOF) et pack, avec la référence de la recharge comme identifiant d'événement ;
+ * - avec l'accord : l'inscription (`CompleteRegistration`), une fois, quand l'API confirme que le compte vient d'être créé
+ *   (POST /me/registration), avec l'identifiant d'événement qu'elle rend (l'identifiant du compte Clerk) ;
  * - ce que le script de Meta relève lui-même : l'adresse complète de la page (il la lit dans le navigateur, sans qu'on puisse la
  *   lui retirer) et la page d'origine, le navigateur, et ses cookies `_fbp` / `_fbc` sur notre domaine. Aussi aucun événement ne part
  *   tant que l'adresse porte autre chose que `fbclid` et `utm_*` (`pixelUrlOk` : ni code de parrainage `ref`, ni retour de
@@ -20,16 +27,18 @@
  * nôtres partent. La « correspondance avancée automatique » (le pixel lit lui-même les champs e-mail et téléphone de la page) ne se
  * règle pas ici mais dans le Gestionnaire d'événements de Meta, réglages du pixel : elle DOIT y rester désactivée.
  * Le même événement part aussi du serveur (API Conversions, apps/api/src/meta.js) avec le même identifiant : Meta n'en compte qu'un.
- * Pour cela, `metaFields()` donne à l'API l'accord et les identifiants du navigateur (`_fbp`, `_fbc`), dans le corps de la demande.
+ * Pour cela, `metaFields()` donne à l'API l'accord et les identifiants du navigateur (`_fbp`, `_fbc`), dans le corps de la demande ;
+ * `signupMetadata()` les range dans la tentative d'inscription de Clerk (`unsafeMetadata.meta`), que le webhook `user.created` relit :
+ * l'inscription est ainsi signalée même quand le lien de connexion s'ouvre dans un autre navigateur ou dans l'application de messagerie.
  *
- * « Refuser » après « Accepter » : le pixel est révoqué (`consent revoke`), ses cookies et le dernier clic publicitaire sont effacés,
- * et plus rien ne part, ni d'ici ni de l'API ; connecté, l'API efface aussi le contexte gardé avec les recharges en cours
- * (`withdrawConsent`, POST /me/ads-consent), qui ne seront pas signalées.
- * Les règles (clic publicitaire, `_fbc`, cookies, chargement) sont sans DOM : testées sous Node (test/meta.test.js).
+ * « Refuser » : le pixel est révoqué (`consent revoke`), ses cookies et le dernier clic publicitaire sont effacés, et plus rien ne
+ * part, ni d'ici ni de l'API ; connecté, l'API efface aussi le contexte gardé avec les recharges en cours (`withdrawConsent`,
+ * POST /me/ads-consent), qui ne seront pas signalées.
+ * Les règles (clic publicitaire, `_fbc`, cookies, chargement, niveaux d'accord) sont sans DOM : testées sous Node (test/meta.test.js).
  */
 import { api, apiEnabled } from './api.js'
 import { bareUrl, isAdminUrl } from './telemetry.js'
-import { adsGranted, onAdsConsent } from './consent.js'
+import { adsGranted, onAdsConsent, pageViewsAllowed } from './consent.js'
 
 export const PIXEL_SRC = 'https://connect.facebook.net/en_US/fbevents.js'
 const PIXEL_ID = /^\d{6,20}$/
@@ -130,11 +139,12 @@ function stub(win) {
 }
 
 /**
- * Pixel pour une page : `win` et `doc` sont window et document (des imitations dans les tests). `granted()` dit si l'accord est donné,
- * `saveData()` si le navigateur économise les données, `defer(fn)` repousse l'ajout du script. Tant que `granted()` est faux, rien
- * n'est créé : ni `fbq`, ni script, ni cookie.
+ * Pixel pour une page : `win` et `doc` sont window et document (des imitations dans les tests). `allowed()` dit si les pages vues
+ * peuvent partir (pas de refus), `granted()` si l'accord est donné (tous les autres événements) ; `saveData()` si le navigateur
+ * économise les données, `defer(fn)` repousse l'ajout du script. Tant que `allowed()` est faux, rien n'est créé : ni `fbq`, ni script,
+ * ni cookie. Sans `allowed`, il suit `granted` (tout attend l'accord).
  */
-export function createPixel({ id, win, doc, granted, saveData = () => false, defer = (fn) => fn() }) {
+export function createPixel({ id, win, doc, granted, allowed = granted, saveData = () => false, defer = (fn) => fn() }) {
   let fbq = null
   let injected = false
   let scheduled = false
@@ -142,7 +152,7 @@ export function createPixel({ id, win, doc, granted, saveData = () => false, def
 
   const inject = () => {
     scheduled = false
-    if (injected || !fbq || revoked || !granted()) return
+    if (injected || !fbq || revoked || !allowed()) return
     injected = true
     const s = doc.createElement('script')
     s.async = true
@@ -150,9 +160,9 @@ export function createPixel({ id, win, doc, granted, saveData = () => false, def
     ;(doc.head ?? doc.body).appendChild(s)
   }
 
-  /** `fbq` prêt à recevoir des événements, ou null (pas d'identifiant, pas d'accord, économie de données). */
+  /** `fbq` prêt à recevoir des événements, ou null (pas d'identifiant, refus, économie de données). */
   const ready = () => {
-    if (!id || !win || !doc || !granted() || saveData()) return null
+    if (!id || !win || !doc || !allowed() || saveData()) return null
     if (!fbq) {
       fbq = typeof win.fbq === 'function' ? win.fbq : stub(win)
       fbq.disablePushState = true // pages vues de l'application envoyées par `pageView` (jamais sur l'administration), pas relevées seules
@@ -167,10 +177,12 @@ export function createPixel({ id, win, doc, granted, saveData = () => false, def
   return {
     /**
      * Événement standard de Meta ; `eventId` : le même que celui envoyé par l'API (dédoublonnage). Rend vrai s'il est parti. Rien
-     * tant que l'adresse de la page ne s'y prête pas (`pixelUrlOk`) : ni l'événement, ni le chargement du script.
+     * tant que l'adresse de la page ne s'y prête pas (`pixelUrlOk`) : ni l'événement, ni le chargement du script. Une page vue suit
+     * `allowed()` ; tout autre événement attend en plus l'accord (`granted()`).
      */
     track(name, data = {}, eventId) {
       if (!pixelUrlOk(win?.location?.href)) return false
+      if (name !== 'PageView' && !granted()) return false
       const f = ready()
       if (!f) return false
       f('track', name, data, eventId ? { eventID: eventId } : {})
@@ -215,15 +227,18 @@ function later(fn) {
 }
 
 const hasDom = typeof window !== 'undefined' && typeof document !== 'undefined'
-const pixel = createPixel({ id: ID, win: hasDom ? window : undefined, doc: hasDom ? document : undefined, granted: adsGranted, saveData, defer: later })
+const pixel = createPixel({ id: ID, win: hasDom ? window : undefined, doc: hasDom ? document : undefined, granted: adsGranted, allowed: pageViewsAllowed, saveData, defer: later })
 
 const read = (k) => { try { return window.localStorage.getItem(k) } catch { return null } }
 const write = (k, v) => { try { window.localStorage.setItem(k, v) } catch { /* sans stockage : on redemandera à la prochaine ouverture */ } }
 const forget = (k) => { try { window.localStorage.removeItem(k) } catch { /* rien à effacer */ } }
 
-/** À l'ouverture du site : garde le `fbclid` de l'adresse (le plus récent l'emporte). Il ne part nulle part sans accord. */
+/**
+ * À l'ouverture du site : garde le `fbclid` de l'adresse (le plus récent l'emporte), sauf après « Refuser ». Il ne part chez Meta
+ * de notre part (API, inscription) qu'avec l'accord ; le pixel, lui, le lit dans l'adresse dès qu'il envoie une page vue.
+ */
 export function captureClick(search = typeof location === 'undefined' ? '' : location.search) {
-  if (!metaEnabled) return null
+  if (!metaEnabled || !pageViewsAllowed()) return null
   const c = clickOf(search)
   if (c) write(CLICK_KEY, JSON.stringify(c))
   return c
@@ -242,8 +257,13 @@ export function metaFields() {
   return { consent: true, ...(fbp ? { fbp } : {}), ...(fbc ? { fbc } : {}), url: bareUrl(location.href) }
 }
 
+let viewed = null // chemin dont la page vue est partie (pour ne pas la renvoyer quand l'accord arrive sur la même page)
 /** Page vue de l'application (AdsConsent.jsx, à chaque changement d'adresse). */
-export const pageView = (path) => pixel.pageView(path)
+export function pageView(path) {
+  const ok = pixel.pageView(path)
+  viewed = ok ? path : null
+  return ok
+}
 
 const sent = new Set() // un seul événement par recharge et par type dans cette page (Meta dédoublonne aussi par identifiant)
 const payData = (t) => ({ value: t.amountFcfa, currency: 'XOF', content_ids: [t.pack], content_type: 'product' })
@@ -285,8 +305,37 @@ export function withdrawConsent() {
   return api.withdrawAdsConsent().catch(() => { /* API absente ou en panne : effacé au plus tard 24 h après */ })
 }
 
-// Choix changé : « Accepter » envoie la page en cours ; « Refuser » arrête le pixel et efface ce qu'il a posé.
+const leads = new Set() // une saisie d'e-mail signalée par tentative d'inscription dans cette page
+/**
+ * E-mail saisi pour recevoir le lien de connexion d'un nouveau compte (`Lead`), avec l'accord seulement : identifiant d'événement
+ * tiré de la tentative d'inscription de Clerk (`signUpId`), sans l'e-mail. Seulement depuis le navigateur : il montre combien
+ * s'arrêtent avant d'ouvrir le lien.
+ */
+export function trackLead(signUpId) {
+  if (!metaEnabled || typeof signUpId !== 'string' || !signUpId || leads.has(signUpId)) return false
+  const ok = pixel.track('Lead', {}, `lead_${signUpId}`)
+  if (ok) leads.add(signUpId)
+  return ok
+}
+
+const UA_MAX = 512
+/**
+ * `unsafeMetadata` des formulaires de Clerk (auth.jsx) : `{ meta: { consent, fbp?, fbc?, url, ua } }` avec l'accord, sinon `{}`.
+ * Clerk le garde avec le compte créé ; le webhook `user.created` de l'API le relit pour signaler l'inscription à Meta, même quand le
+ * lien de connexion s'ouvre dans un autre navigateur (où l'accord n'a pas été donné). Le navigateur (`ua`) y est parce que Meta
+ * l'exige pour un événement du site et que le webhook ne le voit pas.
+ */
+export function signupMetadata() {
+  const meta = metaFields()
+  if (!meta) return {}
+  let ua = ''
+  try { ua = String(navigator.userAgent ?? '').slice(0, UA_MAX) } catch { /* navigateur sans userAgent */ }
+  return { meta: { ...meta, ...(ua ? { ua } : {}) } }
+}
+
+// Choix changé : « Accepter » envoie la page en cours si elle n'est pas déjà partie (refusée avant) ; « Refuser » arrête le pixel et
+// efface ce qu'il a posé.
 onAdsConsent((e) => {
   if (e.type !== 'change' || !metaEnabled) return
-  if (e.choice === 'granted') { if (hasDom) pageView(location.pathname) } else { pixel.revoke(); forget(CLICK_KEY) }
+  if (e.choice === 'granted') { if (hasDom && viewed !== location.pathname) pageView(location.pathname) } else { viewed = null; pixel.revoke(); forget(CLICK_KEY) }
 })

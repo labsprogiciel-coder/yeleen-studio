@@ -1,9 +1,13 @@
 /**
- * Accord pour la mesure publicitaire (Meta) : le choix de ce navigateur, « Accepter » ou « Refuser » (bandeau AdsConsent.jsx).
+ * Mesure publicitaire (Meta) : le choix de ce navigateur, « Accepter » ou « Refuser » (bandeau AdsConsent.jsx).
  * Gardé dans le stockage du navigateur sous `qv.consent.ads` (préfixe `qv.` : il survit à la déconnexion, comme la première source,
  * car c'est le choix de la personne devant l'écran, pas celui d'un compte), avec sa date : au bout d'environ 13 mois, il est redemandé.
- * Sans choix, choix périmé ou stockage illisible : refusé. Rien ne part chez Meta avant « Accepter » (voir metaPixel.js) ; PostHog et
- * Sentry n'en dépendent pas. Sans DOM (testé sous Node, test/meta.test.js) : chaque lecture et écriture du stockage est protégée.
+ * Deux niveaux (voir metaPixel.js) :
+ * - les pages vues partent tant que la personne n'a pas refusé (`pageViewsAllowed`) : sans choix, le pixel est chargé et les compte ;
+ * - le reste (saisie de l'e-mail, inscription, recharges, côté navigateur comme côté serveur) ne part qu'après « Accepter »
+ *   (`adsGranted`). Sans choix, choix périmé ou stockage illisible : pas d'accord.
+ * « Refuser » arrête tout, pages vues comprises. PostHog et Sentry n'en dépendent pas. Sans DOM (testé sous Node,
+ * test/meta.test.js) : chaque lecture et écriture du stockage est protégée.
  */
 const KEY = 'qv.consent.ads'
 const MAX_AGE = 395 * 24 * 3600_000 // environ 13 mois
@@ -29,8 +33,11 @@ const emit = (e) => listeners.forEach((fn) => { try { fn(e) } catch { /* un abon
 /** Choix de ce navigateur : 'granted', 'denied', ou null tant que la personne n'a rien choisi (vaut refus). */
 export const adsConsent = () => parseConsent(read()) ?? memory
 
-/** Vrai seulement après « Accepter » : c'est la seule condition pour que quelque chose parte chez Meta. */
+/** Vrai seulement après « Accepter » : condition de tout ce qui part chez Meta, sauf les pages vues. */
 export const adsGranted = () => adsConsent() === 'granted'
+
+/** Pages vues permises : vrai tant que la personne n'a pas choisi « Refuser » (sans choix, ou après « Accepter »). */
+export const pageViewsAllowed = () => adsConsent() !== 'denied'
 
 /** Enregistre « Accepter » ('granted') ou « Refuser » ('denied'), puis prévient les abonnés (pixel, pages vues, inscription). */
 export function setAdsConsent(choice, now = Date.now()) {

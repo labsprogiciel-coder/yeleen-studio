@@ -35,6 +35,9 @@
   // VITE_META_PIXEL_ID du site) et META_CAPI_TOKEN (secret : `wrangler secret put META_CAPI_TOKEN`), META_TEST_EVENT_CODE facultative
   // (outil de test de Meta, à retirer ensuite). Sans les deux premiers, rien n'est envoyé ; avec, seulement pour qui a accepté dans le site.
   // À régler dans le tableau de bord, jamais ici.
+  // Inscription vue par Meta même quand le lien de connexion s'ouvre ailleurs (src/clerk.js) : CLERK_WEBHOOK_SECRET (secret `whsec_…`
+  // du point d'arrivée créé dans Clerk, Webhooks : adresse https://<api>/webhooks/clerk, événement `user.created`). CLERK_SECRET_KEY
+  // (secret, facultatif) : retire ensuite l'accord et les cookies rangés dans le compte Clerk. Secrets, jamais ici.
   "vars": { "ENV": "production", "ALLOWED_ORIGINS": "https://qreativ.app,https://www.qreativ.app,https://yeleen-studio.labsprogiciel.workers.dev",
 
 },
