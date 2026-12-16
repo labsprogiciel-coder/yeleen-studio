@@ -11,7 +11,7 @@ import { scriptSaver } from './episodeScripts.js'
  * lib/episodeRun.js (pur) et l'envoi différé des scripts dans lib/episodeScripts.js.
  *
  * `prod` : l'objet de useProduction ; `kind` : 'podcast' | 'drama' | 'faceless' | 'conte' ; `say(texte)` : annonces (vidéo prête, échec d'une génération suivie).
- * Rend { available, load, view, byId, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh }.
+ * Rend { available, load, view, byId, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave }.
  * - Lecture : à l'ouverture, puis quand la durée, le cadre ou la saison enregistrés changent (le devis du serveur suit la production
  *   enregistrée), et toutes les 15 s (60 s onglet masqué) tant qu'un épisode est en cours ; plus rien quand rien ne tourne.
  * - Sans API (moteur simulé) : `available` faux, rien n'est lu, envoyé ni facturé ; le panneau le dit.
@@ -182,11 +182,25 @@ export default function useEpisodes(prod, kind, { say } = {}) {
     }
   }, [saver, put, refresh])
 
-  return { available, load, view, byId: episodes, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, isReady }
+  /**
+   * « Retour » : enregistre d'abord les scripts pas encore enregistrés. Rend vrai si on peut quitter ; faux au premier échec (le panneau
+   * reste ouvert et le texte dans son champ, LEAVE_UNSAVED_TEXT le dit) ; un nouveau « Retour » réessaie, puis quitte même en cas d'échec.
+   */
+  const warned = useRef(false)
+  const leave = useCallback(async () => {
+    if (!available) return true
+    const failed = await saver.flushAll()
+    if (!failed.length || warned.current) return true
+    warned.current = true
+    return false
+  }, [available, saver])
+
+  return { available, load, view, byId: episodes, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave, isReady }
 }
 
 /** Sans le hook (scène ou panneau rendus seuls, tests d'intégration) : rien de lancé, rien d'affiché. */
 export const NO_EPISODES = Object.freeze({
   available: false, load: 'off', view: null, byId: {}, picked: null, setPicked: () => {}, scripts: {}, setScript: () => {}, writing: null,
-  writeScript: async () => ({ ok: false, error: 'unavailable' }), launching: null, generate: async () => ({ ok: false, error: 'unavailable' }), refresh: async () => {}, isReady,
+  writeScript: async () => ({ ok: false, error: 'unavailable' }), launching: null, generate: async () => ({ ok: false, error: 'unavailable' }), refresh: async () => {},
+  leave: async () => true, isReady,
 })

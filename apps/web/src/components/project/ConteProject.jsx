@@ -3,6 +3,7 @@ import { ConteEditorPanel, ConteEditorStage } from './ConteEditor.jsx'
 import { CONTE } from './examples.js'
 import useProduction, { CONFLICT_TEXT } from '../../lib/useProduction.js'
 import useEpisodes from '../../lib/useEpisodes.js'
+import { LEAVE_UNSAVED_TEXT } from '../../lib/episodeRun.js'
 import { projectCrumb } from '../../lib/projectKit.js'
 import '../../styles/project-kit.css'
 
@@ -12,7 +13,7 @@ import '../../styles/project-kit.css'
  * (Cinéma : `.cx-body`). Ce sont les données du compte : la production de contes la plus récente (lib/useProduction.js,
  * `kind: 'conte'`), ou un recueil vide créé côté serveur à la première modification, enregistré tout seul (ConteEditor.jsx).
  * `panel` et `stage` : props passées au panneau et à la scène (id, classe, élément racine…).
- * « Retour » enregistre d'abord ce qui attend (le démontage le ferait aussi). À l'ouverture, si le focus s'est perdu (le bouton
+ * « Retour » enregistre d'abord ce qui attend, scripts compris (useEpisodes.leave : un échec garde le panneau ouvert une fois). À l'ouverture, si le focus s'est perdu (le bouton
  * cliqué a disparu avec la liste), il va au panneau (`panel.id`, `tabIndex` -1).
  * `onCrumb(texte, nom)` : le fil d'Ariane de la barre du haut (« Contes de la savane · Conte », et le nom seul pour le téléphone), redonné quand le nom change.
  *
@@ -29,7 +30,7 @@ export default function ConteProject({ onBack, onCrumb, panel = {}, stage = {} }
   const setStep = (s) => { setStepRaw(s); setNotice(''); setOpen('') }
   // Un conte choisi dans la grille de la scène ferme aussi le sélecteur du panneau.
   const pick = (id) => { setEp(id); setOpen('') }
-  const back = onBack && (() => { prod.flush(); onBack() })
+  const back = onBack && (async () => { prod.flush(); if (await episodes.leave()) onBack(); else setNotice(LEAVE_UNSAVED_TEXT) })
   const crumb = projectCrumb(prod.doc.title, CONTE.crumb)
   useEffect(() => { onCrumb?.(crumb, prod.doc.title.trim()) }, [crumb]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

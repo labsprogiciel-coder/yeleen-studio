@@ -121,3 +121,60 @@ test('démontage : ce qui attend part tout de suite ; épisodes indépendants', 
   assert.deepEqual(srv.sent, [['ep1', 'un'], ['ep2', 'deux']])
   assert.equal(c.pending, 0)
 })
+
+test('démontage : un envoi qui avait échoué est retenté (le texte tapé n’est pas abandonné)', async () => {
+  const c = clock()
+  const srv = server({ fail: true })
+  const s = scriptSaver({ save: srv.save, setTimer: c.setTimer, clearTimer: c.clearTimer })
+  s.edit('ep1', 'perdu ?')
+  c.tick()
+  await flushAsync()
+  assert.equal(s.get('ep1').state, 'error')
+  assert.equal(c.pending, 0) // plus de minuterie : avant, stop() l'ignorait
+  srv.fail = false
+  s.stop()
+  await flushAsync()
+  assert.deepEqual(srv.sent, [['ep1', 'perdu ?'], ['ep1', 'perdu ?']])
+  assert.deepEqual(s.get('ep1'), { text: 'perdu ?', state: 'saved', error: null })
+})
+
+test('flushAll : envoie tout ce qui n’est pas enregistré, attend, et rend les épisodes encore en échec', async () => {
+  const c = clock()
+  const srv = server({ fail: true })
+  const s = scriptSaver({ save: srv.save, setTimer: c.setTimer, clearTimer: c.clearTimer })
+  s.server('ep0', 'déjà là')
+  s.edit('ep1', 'un')
+  c.tick()
+  await flushAsync()
+  assert.equal(s.get('ep1').state, 'error')
+  s.edit('ep2', 'deux') // modifié, minuterie en attente
+  assert.deepEqual(await s.flushAll(), ['ep1', 'ep2']) // toujours en panne : rien n'est remplacé
+  assert.equal(c.pending, 0)
+  assert.equal(s.get('ep1').text, 'un')
+  s.server('ep1', 'relu') // une relecture ne remplace pas une saisie en échec
+  assert.equal(s.get('ep1').text, 'un')
+  srv.fail = false
+  srv.sent.length = 0
+  assert.deepEqual(await s.flushAll(), [])
+  assert.deepEqual(srv.sent, [['ep1', 'un'], ['ep2', 'deux']]) // ep0 (enregistré) n'est pas renvoyé
+  assert.equal(s.get('ep2').state, 'saved')
+  assert.deepEqual(await s.flushAll(), []) // rien à faire
+})
+
+test('flushAll attend un envoi déjà en route', async () => {
+  const srv = server()
+  srv.gate = true
+  const s = scriptSaver({ save: srv.save, setTimer: () => 0, clearTimer: () => {} })
+  s.edit('ep1', 'lent')
+  const sending = s.flush('ep1')
+  assert.equal(s.get('ep1').state, 'saving')
+  let done = null
+  s.flushAll().then((r) => { done = r })
+  await flushAsync()
+  assert.equal(done, null)
+  srv.release()
+  await sending
+  await flushAsync()
+  assert.deepEqual(done, [])
+  assert.deepEqual(srv.sent, [['ep1', 'lent']])
+})

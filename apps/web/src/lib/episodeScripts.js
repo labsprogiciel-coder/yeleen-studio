@@ -4,7 +4,7 @@
  * envoi part juste après. Sans React ni DOM (testé sous Node, test/episodeScripts.test.js) ; lib/useEpisodes.js l'enveloppe.
  *
  * États d'un épisode : `saved` (le serveur a ce texte), `pending` (modifié, envoi à venir), `saving` (envoi en route), `error`
- * (l'envoi a échoué : `error` garde l'erreur ; une nouvelle frappe ou `flush` réessaie).
+ * (l'envoi a échoué : `error` garde l'erreur ; une nouvelle frappe, `flush`, `flushAll` ou `stop` réessaie).
  * `save(ep, text)` : l'envoi (rend une promesse) ; `onChange(ep, { text, state, error })` : chaque changement, pour l'affichage.
  * `setTimer`/`clearTimer` : horloge (tests).
  */
@@ -55,6 +55,14 @@ export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DEL
     return s.inflight
   }
 
+  /** Envoie tout de suite ce qui attend et attend la fin des envois ; rend l'état final ({ state, error }). */
+  async function flush(ep) {
+    const s = of(ep)
+    if (s.state === 'pending' || s.state === 'error') await send(ep)
+    while (s.inflight) await s.inflight
+    return { state: s.state, error: s.error }
+  }
+
   return {
     /** Texte tapé : affiché tout de suite, envoyé après `delay` ms sans nouvelle frappe. */
     edit(ep, text) {
@@ -65,13 +73,7 @@ export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DEL
       if (s.state === 'pending' && !s.inflight) s.timer = setTimer(() => { s.timer = null; send(ep) }, delay)
       emit(ep)
     },
-    /** Envoie tout de suite ce qui attend et attend la fin des envois ; rend l'état final ({ state, error }). */
-    async flush(ep) {
-      const s = of(ep)
-      if (s.state === 'pending' || s.state === 'error') await send(ep)
-      while (s.inflight) await s.inflight
-      return { state: s.state, error: s.error }
-    },
+    flush,
     /** Arrête l'envoi prévu (sans l'envoyer) et attend celui en route : avant que le serveur réécrive le script lui-même (IA). */
     async hold(ep) {
       const s = of(ep)
@@ -97,9 +99,18 @@ export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DEL
       const s = eps.get(ep)
       return s ? { text: s.text, state: s.state, error: s.error } : { text: '', state: 'saved', error: null }
     },
-    /** Démontage : les envois prévus partent tout de suite (rien de tapé n'est perdu). */
+    /**
+     * Avant de quitter le projet : envoie tout ce qui n'est pas enregistré (modifié, en route ou en échec) et attend la fin ; rend les
+     * épisodes dont l'envoi a encore échoué (leur texte reste là, rien n'est remplacé par celui du serveur).
+     */
+    async flushAll() {
+      const left = [...eps].filter(([, s]) => s.state !== 'saved').map(([ep]) => ep)
+      const done = await Promise.all(left.map(flush))
+      return left.filter((_, i) => done[i].state === 'error')
+    },
+    /** Démontage : les envois prévus partent tout de suite, et ceux qui avaient échoué sont retentés (rien de tapé n'est abandonné). */
     stop() {
-      for (const [ep, s] of eps) if (s.timer != null) send(ep)
+      for (const [ep, s] of eps) if (s.timer != null || (s.state === 'error' && !s.inflight)) send(ep)
     },
   }
 }

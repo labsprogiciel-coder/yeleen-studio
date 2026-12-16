@@ -21,6 +21,7 @@ import ChapterList from './ChapterList.jsx'
 import { PodcastEditorPanel, PodcastEditorStage } from './PodcastEditor.jsx'
 import useProduction, { CONFLICT_TEXT } from '../../lib/useProduction.js'
 import useEpisodes from '../../lib/useEpisodes.js'
+import { LEAVE_UNSAVED_TEXT } from '../../lib/episodeRun.js'
 import '../../styles/project-kit.css'
 
 /** Podcast d'exemple « Le Grin » : message des actions qui coûteraient des cauris (écrire, générer, monter). */
@@ -161,7 +162,7 @@ export function PodcastStage({ project: p, as: Tag = 'div', className = '', onDo
  * (Cinéma : `.cx-body`). Ce sont les données du compte, pas l'exemple « Le Grin » : la production podcast la plus récente
  * (lib/useProduction.js), ou un podcast vide créé côté serveur à la première modification, enregistré tout seul (PodcastEditor.jsx).
  * `panel` et `stage` : props passées au panneau et à la scène (id, classe, élément racine…).
- * « Retour » enregistre d'abord ce qui attend (le démontage le ferait aussi). À l'ouverture, si le focus s'est perdu (le bouton
+ * « Retour » enregistre d'abord ce qui attend, scripts compris (useEpisodes.leave : un échec garde le panneau ouvert une fois). À l'ouverture, si le focus s'est perdu (le bouton
  * cliqué a disparu avec la liste), il va au panneau (`panel.id`, `tabIndex` -1).
  * `onCrumb(texte, nom)` : le fil d'Ariane de la barre du haut (« Le Grin · Podcast », et le nom seul pour le téléphone), redonné quand le nom change.
  *
@@ -176,7 +177,7 @@ export default function PodcastProject({ onBack, onCrumb, panel = {}, stage = {}
   // Épisodes générés (script, génération, vidéo), partagés par le panneau et la scène.
   const episodes = useEpisodes(prod, 'podcast', { say: setNotice })
   const setStep = (s) => { setStepRaw(s); setNotice(''); setOpen('') }
-  const back = onBack && (() => { prod.flush(); onBack() })
+  const back = onBack && (async () => { prod.flush(); if (await episodes.leave()) onBack(); else setNotice(LEAVE_UNSAVED_TEXT) })
   // Fil d'Ariane de la barre du haut : « Le Grin · Podcast ».
   const crumb = projectCrumb(prod.doc.title, PODCAST.crumb)
   useEffect(() => { onCrumb?.(crumb, prod.doc.title.trim()) }, [crumb]) // eslint-disable-line react-hooks/exhaustive-deps
