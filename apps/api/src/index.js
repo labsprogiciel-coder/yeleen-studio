@@ -206,7 +206,8 @@ app.post('/me/registration', async (c) => {
 })
 
 // Accord retiré dans le site (« Refuser ») : le contexte gardé avec les recharges du compte (adresse IP, navigateur, cookies du pixel)
-// est effacé tout de suite ; une recharge lancée avant ne sera pas signalée à Meta quand elle sera payée. Sans effet s'il n'y en a pas.
+// est effacé tout de suite ; une recharge lancée avant ne sera pas signalée à Meta quand elle sera payée. L'inscription mise en attente
+// par le webhook de Clerk est annulée (le site l'envoie aussi à la connexion d'un navigateur qui a refusé, voir clerk.js).
 app.post('/me/ads-consent', async (c) => {
   const body = await c.req.json().catch(() => ({}))
   if (body?.consent !== false) return c.json({ error: 'invalid_consent' }, 400) // seul le retrait passe par ici ; l'accord suit chaque demande
@@ -842,8 +843,8 @@ app.get('/topups/:reference', async (c) => {
 // Confirmations de paygate. Signature vérifiée sur le corps brut ; au moins une fois et dans le désordre : tout est idempotent
 // (crédit par référence), et un 2xx rapide évite les nouvelles tentatives. Les jetons crédités sont ceux enregistrés, jamais recalculés.
 const PAYMENT_EVENTS = ['payment.completed', 'payment.failed', 'payment.expired']
-// Webhook de Clerk (signé par Svix, voir clerk.js) : `user.created` signale l'inscription à Meta avec l'accord que le site a rangé dans
-// la tentative d'inscription, même quand le lien de connexion s'ouvre dans un autre navigateur. Les autres types sont ignorés (200).
+// Webhook de Clerk (signé par Svix, voir clerk.js) : `user.created` signale l'inscription à Meta (après 15 min d'attente) avec l'accord
+// que le site a rangé dans la tentative d'inscription, même quand le lien de connexion s'ouvre dans un autre navigateur. Les autres types sont ignorés (200).
 // Une erreur (base absente) rend 503 : Svix renvoie le message plus tard.
 app.post('/webhooks/clerk', async (c) => {
   const secret = c.env.CLERK_WEBHOOK_SECRET
@@ -855,8 +856,14 @@ app.post('/webhooks/clerk', async (c) => {
   try { event = JSON.parse(raw) } catch { return c.json({ error: 'invalid_json' }, 400) }
   if (event?.type !== 'user.created') return c.json({ ok: true, ignored: event?.type ?? null })
   if (!c.env.DB) return c.json({ error: 'db_unavailable' }, 503)
-  // Traité avant de répondre : un échec (Meta, retrait chez Clerk) rend 500, et Svix renvoie le message (voir clerk.js).
-  const { retry, ...out } = await handleUserCreated(c.env, c.env.DB, event.data)
+  // Traité avant de répondre : un échec (mise en attente, Meta, retrait chez Clerk) rend 500, et Svix renvoie le message (voir clerk.js).
+  // L'inscription est mise en attente dans le Durable Object du compte, qui l'envoie 15 min plus tard sauf accord retiré entre-temps.
+  const defer = c.env.ACCOUNT ? async (uid, pending) => {
+    const res = await accountStub(c.env, uid).fetch('https://account/signup/defer', { method: 'POST', body: JSON.stringify(pending) })
+    if (!res.ok) throw new Error(`compte ${res.status}`)
+    return res.json()
+  } : null
+  const { retry, ...out } = await handleUserCreated(c.env, c.env.DB, event.data, Date.now(), { defer })
   return c.json(out, out.ok ? 200 : retry ? 500 : 400)
 })
 

@@ -5,7 +5,7 @@ import { setTokenGetter } from './api.js'
 import { setSentryUser } from './sentry.js'
 import { sendTouch } from './share.js'
 import { setAnalyticsUser } from './posthog.js'
-import { reportRegistration, signupMetadata, trackLead, withdrawConsent } from './metaPixel.js'
+import { reportRegistration, signupMetadata, trackLead, withdrawConsent, withdrawOnSignIn } from './metaPixel.js'
 import { syncSignupConsent } from './signupConsent.js'
 import { onAdsConsent } from './consent.js'
 import { displayName } from './accountMenu.js'
@@ -68,10 +68,12 @@ function Bridge({ children }) {
   useEffect(() => syncSignupConsent(clerk), [clerk])
   // Mesure publicitaire (Meta), avec l'accord seulement : inscription signalée une fois par compte, aussi quand l'accord arrive après
   // la connexion ; « Refuser » efface aussi, côté API, ce qui était gardé pour les recharges en cours (voir lib/metaPixel.js). Un choix
-  // fait dans un autre onglet (`remote`) y a déjà été transmis.
+  // fait dans un autre onglet (`remote`) y a déjà été transmis. Connecté dans un navigateur qui a refusé : le refus est redit à l'API,
+  // qui annule l'inscription que le webhook de Clerk a mise en attente (le refus n'avait peut-être pas atteint Clerk).
   useEffect(() => {
     if (!isSignedIn || !userId) return undefined
     reportRegistration(userId)
+    withdrawOnSignIn(userId)
     return onAdsConsent((e) => {
       if (e.type !== 'change' || e.remote) return
       if (e.choice === 'granted') reportRegistration(userId)

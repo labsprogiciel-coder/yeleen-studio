@@ -38,7 +38,7 @@
  */
 import { api, apiEnabled } from './api.js'
 import { bareUrl, isAdminUrl } from './telemetry.js'
-import { adsGranted, onAdsConsent, pageViewsAllowed } from './consent.js'
+import { adsConsent, adsGranted, onAdsConsent, pageViewsAllowed } from './consent.js'
 
 export const PIXEL_SRC = 'https://connect.facebook.net/en_US/fbevents.js'
 const PIXEL_ID = /^\d{6,20}$/
@@ -357,6 +357,24 @@ export function reportRegistration(uid) {
 export function withdrawConsent() {
   if (!metaEnabled || !apiEnabled) return null
   return api.withdrawAdsConsent().catch(() => { /* API absente ou en panne : effacé au plus tard 24 h après */ })
+}
+
+const WITHDRAWN_KEY = 'qv.meta.withdrawn' // dernier compte pour lequel l'API a reçu le refus de ce navigateur à la connexion
+let withdrawing = null
+
+/**
+ * Connexion dans un navigateur qui a refusé : l'accord est retiré côté API (POST /me/ads-consent), une fois par compte et par
+ * navigateur. Le refus a pu ne pas atteindre Clerk avant l'ouverture du lien dans un autre navigateur : le webhook `user.created` met
+ * alors l'inscription en attente 15 min, et ce retrait l'annule (voir apps/api/src/clerk.js). En cas d'échec, nouvel essai à la
+ * prochaine connexion.
+ */
+export function withdrawOnSignIn(uid) {
+  if (!metaEnabled || !apiEnabled || !uid || withdrawing || adsConsent() !== 'denied' || read(WITHDRAWN_KEY) === uid) return withdrawing
+  withdrawing = api.withdrawAdsConsent()
+    .then(() => write(WITHDRAWN_KEY, uid))
+    .catch(() => { /* API absente ou en panne : nouvel essai à la prochaine connexion */ })
+    .finally(() => { withdrawing = null })
+  return withdrawing
 }
 
 /**

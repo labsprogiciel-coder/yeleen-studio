@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import app from '../src/index.js'
-import { primaryEmail, svixSign, verifySvix } from '../src/clerk.js'
+import { SIGNUP_DELAY, SIGNUP_RETRY, primaryEmail, svixSign, verifySvix } from '../src/clerk.js'
+import { Account } from '../src/account-do.js'
 import { testD1 } from './d1.js'
 
 const SECRET = `whsec_${Buffer.from('cle-de-test-svix-0123456789').toString('base64')}`
@@ -23,10 +24,32 @@ const user = (extra = {}) => ({
   ...extra,
 })
 
-/** L'API avec D1 en mémoire, un faux Meta et une fausse API Clerk ; `vars` s'ajoute à l'environnement. */
-function setup(vars = {}) {
+/**
+ * L'API avec D1 en mémoire, un faux Meta et une fausse API Clerk ; `vars` s'ajoute à l'environnement. `accounts` : avec les Durable
+ * Objects des comptes (envoi différé), un par compte, gardés dans `t.accounts` (sans alarme du runtime : `flushSignup` est appelé).
+ */
+function setup(vars = {}, { accounts: withAccounts = false } = {}) {
   const db = testD1()
   const env = { ENV: 'dev', ALLOWED_ORIGINS: 'https://qreativ.app', DB: db, CLERK_WEBHOOK_SECRET: SECRET, ...META, ...vars }
+  const accounts = new Map()
+  if (withAccounts) {
+    const of = (name) => {
+      if (!accounts.has(name)) {
+        const store = new Map()
+        let alarm = null
+        const storage = {
+          get: async (k) => structuredClone(store.get(k)), put: async (k, v) => { store.set(k, structuredClone(v)) },
+          getAlarm: async () => alarm, setAlarm: async (at) => { alarm = at },
+        }
+        const a = new Account({ storage }, env)
+        a.store = store
+        a.alarmAt = () => alarm
+        accounts.set(name, a)
+      }
+      return accounts.get(name)
+    }
+    env.ACCOUNT = { idFromName: (n) => n, get: (n) => ({ fetch: (url, init) => of(n).fetch(new Request(url, init)) }) }
+  }
   const meta = []
   const clerk = []
   const down = { meta: 0, clerk: 0 } // panne simulée de Meta ou de l'API Clerk : code de la réponse (0 : pas de panne)
@@ -50,7 +73,7 @@ function setup(vars = {}) {
     const res = await app.fetch(new Request('http://api/webhooks/clerk', { method: 'POST', headers: { 'svix-id': id, 'svix-timestamp': ts, 'svix-signature': sig }, body: raw }), env)
     return { status: res.status, body: await res.json() }
   }
-  return { db, env, meta, clerk, down, send, restore: () => { globalThis.fetch = real } }
+  return { db, env, meta, clerk, down, send, accounts, restore: () => { globalThis.fetch = real } }
 }
 
 test('Clerk, signature Svix : bonne signature acceptée (parmi plusieurs), sinon refusée ; horodatage à 5 min près', async () => {
@@ -201,5 +224,120 @@ test('Clerk, refus définitif (Meta 400, Clerk 404) : 200 sans nouvel essai, rie
     t.down.meta = 0
     t.down.clerk = 404 // compte supprimé avant le nouvel essai
     assert.deepEqual(await t.send({ type: 'user.created', data: user({ id: 'user_parti' }) }), { status: 200, body: { ok: true, handled: true } })
+  } finally { t.restore() }
+})
+
+/** Requête de l'API au nom du compte de démonstration (`demo`, développement local sans CLERK_ISSUER). */
+const asDemo = (t, path, body) => app.fetch(new Request(`http://api${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), t.env)
+
+test('Clerk, envoi différé : mise en attente dans le compte, rien ne part avant 15 min, puis une seule fois', async () => {
+  const t = setup({ CLERK_SECRET_KEY: 'sk_test_secret' }, { accounts: true })
+  try {
+    const before = Date.now()
+    assert.deepEqual(await t.send({ type: 'user.created', data: user() }), { status: 200, body: { ok: true, handled: true, deferred: true } })
+    assert.equal(t.meta.length, 0)
+    assert.equal(await marks(t.db), 0)
+    assert.equal(t.clerk.length, 1) // retrait chez Clerk tout de suite : le contexte n'est plus que dans le compte
+    const a = t.accounts.get('user_2abcDEF')
+    const pending = a.store.get('signup')
+    assert.ok(pending.sendAt >= before + SIGNUP_DELAY && pending.sendAt <= Date.now() + SIGNUP_DELAY)
+    assert.equal(a.alarmAt(), pending.sendAt) // réveil programmé à l'heure d'envoi
+    // Rejoué par Svix : l'attente reste la même.
+    assert.equal((await t.send({ type: 'user.created', data: user() })).status, 200)
+    assert.deepEqual(a.store.get('signup'), pending)
+    assert.equal(await a.flushSignup({ now: pending.sendAt - 1 }), pending.sendAt) // trop tôt : rien
+    assert.equal(t.meta.length, 0)
+    assert.equal(await a.flushSignup({ now: pending.sendAt }), null)
+    assert.equal(t.meta.length, 1)
+    const [ev] = t.meta[0].data
+    assert.equal(ev.event_id, hash('user_2abcDEF'))
+    assert.ok(ev.event_time <= Math.floor(pending.sendAt / 1000) - SIGNUP_DELAY / 1000 + 1) // heure de l'inscription, pas de l'envoi
+    assert.deepEqual(ev.user_data, { external_id: hash('user_2abcDEF'), em: hash('awa.traore@example.com'), client_user_agent: UA, fbp: FBP, fbc: FBC })
+    assert.equal(a.store.get('signup'), null) // rien ne reste
+    assert.equal(await marks(t.db), 1)
+  } finally { t.restore() }
+})
+
+test('Clerk, envoi différé : le refus redit à la connexion annule l’inscription en attente, ou l’empêche avant le webhook', async () => {
+  const t = setup({}, { accounts: true })
+  try {
+    // Le refus n'a pas atteint Clerk : le webhook garde l'accord, puis le navigateur qui a refusé se connecte.
+    await t.send({ type: 'user.created', data: user({ id: 'demo' }) })
+    const a = t.accounts.get('demo')
+    assert.ok(a.store.get('signup'))
+    assert.deepEqual(await (await asDemo(t, '/me/ads-consent', { consent: false })).json(), { ok: true })
+    assert.equal(a.store.get('signup'), null)
+    assert.equal(await a.flushSignup({ now: Date.now() + SIGNUP_DELAY }), null)
+    // Svix renvoie le message après le retrait : rien n'est gardé.
+    assert.deepEqual((await t.send({ type: 'user.created', data: user({ id: 'demo' }) })).body, { ok: true, handled: false, reason: 'withdrawn' })
+    assert.equal(a.store.get('signup'), null)
+    assert.equal(t.meta.length, 0)
+    assert.equal(await marks(t.db), 0)
+  } finally { t.restore() }
+})
+
+test('Clerk, envoi différé : le navigateur qui accepte signale l’inscription lui-même, l’envoi différé ne part pas', async () => {
+  const t = setup({}, { accounts: true })
+  try {
+    await t.send({ type: 'user.created', data: user({ id: 'demo' }) })
+    await t.db.prepare('INSERT OR IGNORE INTO users (id, created_at, last_seen_at) VALUES (?1, ?2, ?2)').bind('demo', Date.now() - 5000).run()
+    const res = await asDemo(t, '/me/registration', { meta: { consent: true } })
+    assert.deepEqual(await res.json(), { ok: true, registered: true, eventId: hash('demo') })
+    assert.equal(t.meta.length, 1)
+    const a = t.accounts.get('demo')
+    assert.equal(await a.flushSignup({ now: Date.now() + SIGNUP_DELAY }), null)
+    assert.equal(t.meta.length, 1) // pas deux fois
+    assert.equal(a.store.get('signup'), null)
+  } finally { t.restore() }
+})
+
+test('Clerk, envoi différé : Meta en panne, nouveaux essais espacés puis abandon ; refus définitif, abandon tout de suite', async () => {
+  const t = setup({}, { accounts: true })
+  try {
+    await t.send({ type: 'user.created', data: user() })
+    const a = t.accounts.get('user_2abcDEF')
+    let now = a.store.get('signup').sendAt
+    t.down.meta = 503
+    for (const wait of SIGNUP_RETRY) {
+      assert.equal(await a.flushSignup({ now }), now + wait)
+      assert.equal(await marks(t.db), 0)
+      now += wait
+    }
+    assert.equal(await a.flushSignup({ now }), null) // dernier essai manqué : abandon, rien ne reste
+    assert.equal(a.store.get('signup'), null)
+    assert.equal(t.meta.length, 0)
+    // Un essai qui aboutit après une panne.
+    await t.send({ type: 'user.created', data: user({ id: 'user_panne' }) })
+    const b = t.accounts.get('user_panne')
+    const at = b.store.get('signup').sendAt
+    assert.equal(await b.flushSignup({ now: at }), at + SIGNUP_RETRY[0])
+    t.down.meta = 0
+    assert.equal(await b.flushSignup({ now: at + SIGNUP_RETRY[0] }), null)
+    assert.equal(t.meta.length, 1)
+    // Refus définitif (400) : pas de nouvel essai.
+    t.down.meta = 400
+    await t.send({ type: 'user.created', data: user({ id: 'user_refuse' }) })
+    const c = t.accounts.get('user_refuse')
+    assert.equal(await c.flushSignup({ now: c.store.get('signup').sendAt }), null)
+    assert.equal(c.store.get('signup'), null)
+  } finally { t.restore() }
+})
+
+test('Clerk, envoi différé : le réveil du compte envoie l’inscription à son heure et se reprogramme après un échec', async () => {
+  const t = setup({}, { accounts: true })
+  try {
+    await t.send({ type: 'user.created', data: user() })
+    const a = t.accounts.get('user_2abcDEF')
+    a.store.set('signup', { ...a.store.get('signup'), sendAt: Date.now() - 1 })
+    t.down.meta = 503
+    await a.alarm()
+    const retry = a.store.get('signup')
+    assert.equal(retry.tries, 1)
+    assert.ok(a.alarmAt() != null && a.alarmAt() <= retry.sendAt) // réveil programmé pour le nouvel essai
+    t.down.meta = 0
+    a.store.set('signup', { ...retry, sendAt: Date.now() - 1 })
+    await a.alarm()
+    assert.equal(t.meta.length, 1)
+    assert.equal(a.store.get('signup'), null)
   } finally { t.restore() }
 })

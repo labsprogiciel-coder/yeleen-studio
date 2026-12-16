@@ -4,6 +4,7 @@ import { assetItems, jobItem, ledgerItem, topupItem, walletHistory, write } from
 import { applyPayment, isOpen } from './topups.js'
 import { META_KEEP, emitMeta, metaFresh, topupEvent } from './meta.js'
 import { credit, debit, emptyWallet, refund } from './wallet.js'
+import { SIGNUP_RETRY, sendRegistration } from './clerk.js'
 
 const DEV_SEED = 240 // jetons offerts à un compte neuf, en développement seulement
 const TOPUP_INDEX = 200 // recharges gardées dans l'historique du compte
@@ -41,7 +42,8 @@ const HOLD_KEY = /^ephold\.[\w.-]{1,200}$/
  * elle se termine, est copiée dans R2 ou remboursée même si personne n'interroge l'API (page fermée, webhook perdu, Runware).
  * Une génération est réservée (place, débit, enregistrement) par une seule requête (`/job/reserve`) : il n'y a jamais de débit sans
  * génération. Le réveil fait échouer et rembourse celle qui n'a jamais été envoyée ou que le fournisseur ne termine pas (voir jobs.js).
- * Le réveil efface aussi le contexte publicitaire (`topup.meta`, voir meta.js) des recharges ouvertes depuis plus de META_KEEP.
+ * Le réveil efface aussi le contexte publicitaire (`topup.meta`, voir meta.js) des recharges ouvertes depuis plus de META_KEEP, et
+ * envoie l'inscription mise en attente par le webhook de Clerk (`signup`, voir flushSignup et clerk.js).
  */
 export class Account {
   constructor(state, env) {
@@ -175,6 +177,29 @@ export class Account {
   }
 
   /**
+   * Inscription mise en attente par le webhook `user.created` de Clerk (`signup` : { ctx, createdAt, sendAt, tries }, voir clerk.js) :
+   * envoyée à Meta une fois `sendAt` passé, sauf si l'accord a été retiré entre-temps (`signupWithdrawn`, POST /me/ads-consent).
+   * Après un échec passager de Meta, nouvel essai plus tard (SIGNUP_RETRY), puis abandon ; le contexte ne reste jamais au-delà.
+   * Rend la date du prochain réveil nécessaire, ou null.
+   */
+  async flushSignup({ now = Date.now() } = {}) {
+    const storage = this.state.storage
+    const p = await storage.get('signup')
+    if (!p) return null
+    if (now < p.sendAt && !(await storage.get('signupWithdrawn'))) return p.sendAt
+    const uid = this.accountId ?? (this.accountId = (await storage.get('account')) ?? null)
+    let out = { ok: true }
+    if (uid && this.env.DB && !(await storage.get('signupWithdrawn'))) {
+      out = await sendRegistration(this.env, this.env.DB, uid, p.ctx, { now, createdAt: p.createdAt })
+    }
+    const wait = out.retry ? SIGNUP_RETRY[p.tries ?? 0] : undefined
+    if (wait == null) { await storage.put('signup', null); return null } // envoyée, déjà signalée, refusée ou abandonnée : rien ne reste
+    const sendAt = now + wait
+    await storage.put('signup', { ...p, sendAt, tries: (p.tries ?? 0) + 1 })
+    return sendAt
+  }
+
+  /**
    * Réveil : fait avancer chaque génération active, fait échouer (et rembourse) celle qui a dépassé son délai, puis se reprogramme
    * tant qu'il en reste. Chaque génération est traitée à part : une erreur sur l'une n'empêche ni les autres ni le prochain réveil.
    * Une génération d'épisode terminée ici (modèles sans webhook : Runware, Higgsfield ; webhook fal perdu ; délai dépassé) fait
@@ -186,12 +211,19 @@ export class Account {
     const storage = this.state.storage
     const acct = async (path, body) => (await this.fetch(new Request(`https://account${path}`, { method: 'POST', body: JSON.stringify(body) }))).json()
     let metaNext = null
+    let signupNext = null
     try {
       try {
         metaNext = await this.sweepMeta() // contexte publicitaire trop ancien : effacé, que la recharge ait abouti ou non
       } catch (e) {
         console.error('réveil du compte (mesure publicitaire)', e.message)
         metaNext = Date.now() + WAKE_EVERY // nouvel essai au prochain réveil
+      }
+      try {
+        signupNext = await this.flushSignup() // inscription en attente (webhook de Clerk) : envoyée à son heure
+      } catch (e) {
+        console.error('réveil du compte (inscription)', e.message)
+        signupNext = (await storage.get('signup')) ? Date.now() + WAKE_EVERY : null
       }
       const account = this.accountId ?? (this.accountId = (await storage.get('account')) ?? null)
       const ended = new Map() // épisodes dont une génération vient de se terminer : `production/ep/run` → la génération
@@ -248,6 +280,7 @@ export class Account {
       // Toujours reprogrammé tant qu'il reste une génération : un réveil qui échoue à répétition serait abandonné par le runtime.
       if (Object.keys((await storage.get('active')) ?? {}).length) await this.wake()
       if (metaNext != null) await this.wakeBy(metaNext) // puis au prochain contexte publicitaire à effacer
+      if (signupNext != null) await this.wakeBy(signupNext) // et à l'heure de l'inscription en attente
     }
   }
 
@@ -402,10 +435,25 @@ export class Account {
       await this.record(topupItem(next))
       return Response.json({ ok: true, topup: next })
     }
-    // Accord retiré dans le site (POST /me/ads-consent) : le contexte publicitaire de chaque recharge est effacé, plus aucun achat signalé.
+    // Accord retiré dans le site (POST /me/ads-consent) : le contexte publicitaire de chaque recharge est effacé, plus aucun achat signalé ;
+    // l'inscription en attente (webhook de Clerk) est effacée, et celle d'un webhook encore à venir ne sera pas gardée.
     if (pathname === '/topup/forget-meta') {
       await this.sweepMeta({ all: true })
+      if (!(await this.state.storage.get('signupWithdrawn'))) await this.state.storage.put('signupWithdrawn', true)
+      if (await this.state.storage.get('signup')) await this.state.storage.put('signup', null)
       return Response.json({ ok: true })
+    }
+    // Inscription signalée par le webhook de Clerk, à envoyer plus tard (voir flushSignup) : { ctx, createdAt, sendAt }. Rejouée par
+    // Svix, l'attente déjà gardée reste telle quelle ; accord déjà retiré : rien n'est gardé (`cancelled`).
+    if (pathname === '/signup/defer') {
+      const p = await request.json().catch(() => null)
+      if (!p?.ctx || typeof p.ctx !== 'object' || !Number.isFinite(p.sendAt)) return Response.json({ error: 'invalid_signup' }, { status: 400 })
+      const storage = this.state.storage
+      if (await storage.get('signupWithdrawn')) return Response.json({ ok: true, cancelled: true })
+      const kept = await storage.get('signup')
+      if (!kept) await storage.put('signup', { ctx: p.ctx, createdAt: Number.isFinite(p.createdAt) ? p.createdAt : null, sendAt: p.sendAt, tries: 0 })
+      await this.wakeBy(kept?.sendAt ?? p.sendAt)
+      return Response.json({ ok: true, deferred: true })
     }
 
     // Le corps est lu AVANT le portefeuille : attendre le corps n'est pas une opération de stockage, une autre requête pourrait

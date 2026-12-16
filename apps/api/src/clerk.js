@@ -1,4 +1,4 @@
-import { markRegistration, metaClient, metaConfig, metaConsent, normEmail, registrationEvent, sha256, transientStatus, unmarkRegistration } from './meta.js'
+import { SIGNUP_WINDOW, markRegistration, metaClient, metaConfig, metaConsent, normEmail, registrationEvent, sha256, transientStatus, unmarkRegistration } from './meta.js'
 
 /**
  * Webhook de Clerk (POST /webhooks/clerk), signé par Svix : seul `user.created` sert, pour signaler l'inscription à Meta
@@ -13,11 +13,18 @@ import { markRegistration, metaClient, metaConfig, metaConsent, normEmail, regis
  * Ce qui part : l'identifiant du compte et l'e-mail principal hachés (SHA-256), le navigateur et les cookies `_fbp` / `_fbc` rangés par
  * le site, l'adresse de la page sans paramètres. Pas d'adresse IP : Clerk ne la donne pas.
  * Avec CLERK_SECRET_KEY (facultatif), `meta` est ensuite retiré des `unsafeMetadata` du compte (API de Clerk) : rien n'y reste.
- * Le message n'est acquitté (200) qu'une fois l'envoi à Meta et ce retrait faits. Sur un échec passager (pas de réponse, délai
- * dépassé, 429, 5xx), la marque de `meta_events` est retirée et la réponse est 500 : Svix renvoie le même message (plusieurs essais
- * pendant environ un jour), l'inscription part avec le même identifiant, le retrait est redemandé. Sur un refus (autre 4xx : jeton
- * révoqué, compte supprimé…), 200 et l'erreur journalisée : un nouvel essai échouerait pareil, et Svix finirait par couper le point
- * d'arrivée ; la marque est retirée quand même, POST /me/registration peut encore l'envoyer.
+ * Envoi différé : l'inscription n'est pas envoyée tout de suite mais confiée au Durable Object du compte (contexte ci-dessus gardé
+ * dans son stockage), qui l'envoie SIGNUP_DELAY (15 min) plus tard par son réveil (account-do.js, flushSignup). Le refus a pu ne pas
+ * atteindre Clerk avant l'ouverture du lien (réseau coupé) : le navigateur qui a refusé retire alors l'accord dès qu'il se connecte
+ * (POST /me/ads-consent, voir apps/web/src/lib/auth.jsx), ce qui annule l'envoi en attente, ou l'empêche s'il arrive avant le webhook.
+ * Sans Durable Object (ACCOUNT absent), l'envoi part tout de suite. Un navigateur qui accepte signale l'inscription lui-même
+ * (POST /me/registration) : l'envoi différé trouve alors la marque de `meta_events` et ne part pas.
+ * Le message n'est acquitté (200) qu'une fois l'inscription mise en attente (ou envoyée) et ce retrait faits ; sinon 500, et Svix
+ * renvoie le même message (plusieurs essais pendant environ un jour), le retrait est redemandé. Envoi direct : sur un échec passager
+ * (pas de réponse, délai dépassé, 429, 5xx), la marque de `meta_events` est retirée et la réponse est 500, l'inscription repart avec le
+ * même identifiant ; sur un refus (autre 4xx : jeton révoqué, compte supprimé…), 200 et l'erreur journalisée : un nouvel essai
+ * échouerait pareil, et Svix finirait par couper le point d'arrivée ; la marque est retirée quand même, POST /me/registration peut
+ * encore l'envoyer. Envoi différé : le Durable Object refait ses essais lui-même (SIGNUP_RETRY).
  *
  * Réglages : CLERK_WEBHOOK_SECRET (secret, `whsec_…`, donné par Clerk à la création du point d'arrivée, événement `user.created`).
  * Sans lui, 503 et rien n'est fait.
@@ -115,30 +122,56 @@ export async function forgetSignupMeta(env, uid, f = fetch) {
   }
 }
 
+/** Délai avant l'envoi d'une inscription signalée par le webhook : le navigateur qui a refusé a ce temps pour l'annuler. */
+export const SIGNUP_DELAY = 15 * 60_000
+/** Nouveaux essais d'un envoi différé après un échec passager de Meta (pas de réponse, 429, 5xx), puis abandon. */
+export const SIGNUP_RETRY = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000, 3 * 3600_000]
+
 /**
- * Traite un message `user.created` déjà vérifié, jusqu'au bout (envoi à Meta, retrait de `meta` chez Clerk) : rend
- * { ok, handled, reason?, retry? }. `retry` : un envoi ou le retrait a échoué, le message doit être renvoyé (réponse 500). `db` : base
- * D1 (table `meta_events`).
+ * Traite un message `user.created` déjà vérifié, jusqu'au bout (inscription confiée au Durable Object du compte, ou envoyée à Meta
+ * sans lui ; retrait de `meta` chez Clerk) : rend { ok, handled, reason?, retry? }. `retry` : un envoi, la mise en attente ou le retrait
+ * a échoué, le message doit être renvoyé (réponse 500). `db` : base D1 (table `meta_events`). `defer(uid, attente)` (facultatif) : met
+ * l'inscription en attente dans le Durable Object du compte, qui l'envoie SIGNUP_DELAY plus tard sauf si l'accord est retiré entre-temps
+ * (voir account-do.js, flushSignup) ; rend { cancelled } quand il l'a déjà été.
  */
-export async function handleUserCreated(env, db, user, now = Date.now()) {
+export async function handleUserCreated(env, db, user, now = Date.now(), { defer = null } = {}) {
   const uid = user?.id
   if (typeof uid !== 'string' || !/^[\w-]{3,100}$/.test(uid)) return { ok: false, reason: 'invalid_user' }
   const hasMeta = user?.unsafe_metadata && typeof user.unsafe_metadata === 'object' && 'meta' in user.unsafe_metadata
   const forget = hasMeta ? forgetSignupMeta(env, uid) : Promise.resolve('off')
-  const out = await report(env, db, user, uid, now).catch(async (e) => { await forget; throw e })
+  const out = await report(env, db, user, uid, now, defer).catch(async (e) => { await forget; throw e })
   if ((await forget) === 'retry' && out.ok) return { ok: false, handled: out.handled, reason: 'clerk_cleanup_failed', retry: true }
   return out
 }
 
-/** Envoi de `CompleteRegistration` pour un compte créé (voir handleUserCreated). */
-async function report(env, db, user, uid, now) {
+/** Inscription d'un compte créé : mise en attente (avec `defer`), sinon envoyée tout de suite (voir handleUserCreated). */
+async function report(env, db, user, uid, now, defer) {
   const ctx = await signupContext(env, user, now)
   if (!ctx) return { ok: true, handled: false, reason: metaConfig(env) ? 'no_consent' : 'not_configured' }
   const createdAt = Number.isFinite(user.created_at) ? user.created_at : now
+  if (now - createdAt > SIGNUP_WINDOW) return { ok: true, handled: false, reason: 'too_late' }
+  if (!defer) return sendRegistration(env, db, uid, ctx, { now, createdAt })
+  try {
+    const r = await defer(uid, { ctx, createdAt, sendAt: now + SIGNUP_DELAY })
+    return r?.cancelled ? { ok: true, handled: false, reason: 'withdrawn' } : { ok: true, handled: true, deferred: true }
+  } catch (e) {
+    console.error('Clerk : mise en attente de l’inscription impossible', e?.message ?? 'erreur')
+    return { ok: false, handled: false, reason: 'defer_failed', retry: true }
+  }
+}
+
+/**
+ * Envoie `CompleteRegistration` à Meta, une fois par compte (marque de `meta_events`) : rend { ok, handled, reason?, retry? }. Sur un
+ * échec, la marque est retirée ; `retry` sur un échec passager (pas de réponse, délai dépassé, 429, 5xx), un refus (autre 4xx) n'en a pas.
+ * L'heure de l'événement est celle du contexte (`ctx.at` : réception du webhook), même pour un envoi différé.
+ */
+export async function sendRegistration(env, db, uid, ctx, { now = Date.now(), createdAt = null } = {}) {
+  const cfg = metaConfig(env)
+  if (!cfg) return { ok: true, handled: false, reason: 'not_configured' }
   const out = await markRegistration(db, uid, { now, createdAt })
   if (!out.ok || !out.first) return { ok: true, handled: false, reason: out.reason ?? 'already' }
   try {
-    await metaClient(metaConfig(env)).send([await registrationEvent({ uid, eventId: out.eventId, ctx, now })])
+    await metaClient(cfg).send([await registrationEvent({ uid, eventId: out.eventId, ctx, now: Number.isFinite(ctx.at) ? ctx.at : now })])
     return { ok: true, handled: true }
   } catch (e) {
     console.error('Meta (API Conversions)', e?.message ?? 'erreur')
