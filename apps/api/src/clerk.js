@@ -124,7 +124,7 @@ export async function forgetSignupMeta(env, uid, f = fetch) {
 
 /** Délai avant l'envoi d'une inscription signalée par le webhook : le navigateur qui a refusé a ce temps pour l'annuler. */
 export const SIGNUP_DELAY = 15 * 60_000
-/** Nouveaux essais d'un envoi différé après un échec passager de Meta (pas de réponse, 429, 5xx), puis abandon. */
+/** Nouveaux essais d'un envoi différé après un échec passager (Meta sans réponse, 429, 5xx ; D1 en panne), puis abandon. */
 export const SIGNUP_RETRY = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000, 3 * 3600_000]
 
 /**
