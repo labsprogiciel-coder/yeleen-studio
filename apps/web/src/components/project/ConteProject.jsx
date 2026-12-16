@@ -30,7 +30,7 @@ export default function ConteProject({ onBack, onCrumb, panel = {}, stage = {} }
   const setStep = (s) => { setStepRaw(s); setNotice(''); setOpen('') }
   // Un conte choisi dans la grille de la scène ferme aussi le sélecteur du panneau.
   const pick = (id) => { setEp(id); setOpen('') }
-  const back = onBack && (async () => { prod.flush(); if (await episodes.leave()) onBack(); else setNotice(LEAVE_UNSAVED_TEXT) })
+  const back = onBack && (() => { prod.flush(); episodes.leave(onBack, () => setNotice(LEAVE_UNSAVED_TEXT)) })
   const crumb = projectCrumb(prod.doc.title, CONTE.crumb)
   useEffect(() => { onCrumb?.(crumb, prod.doc.title.trim()) }, [crumb]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

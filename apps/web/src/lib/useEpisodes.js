@@ -3,7 +3,7 @@ import { ApiError } from './api.js'
 import { useJobs } from './jobs.jsx'
 import { episodesAvailable, generateEpisode, listEpisodes, saveEpisodeScript, writeEpisodeScript } from './productions.js'
 import { byId, episodeSeconds, isReady, isRunning, pollEvery, requestIds, scriptFields, settledText } from './episodeRun.js'
-import { scriptSaver } from './episodeScripts.js'
+import { leaveGate, scriptSaver } from './episodeScripts.js'
 
 /**
  * Les épisodes générés d'une production (podcast ou série courte), partagés par le panneau et la scène : état de chaque épisode (script,
@@ -183,17 +183,17 @@ export default function useEpisodes(prod, kind, { say } = {}) {
   }, [saver, put, refresh])
 
   /**
-   * « Retour » : enregistre d'abord les scripts pas encore enregistrés. Rend vrai si on peut quitter ; faux au premier échec (le panneau
-   * reste ouvert et le texte dans son champ, LEAVE_UNSAVED_TEXT le dit) ; un nouveau « Retour » réessaie, puis quitte même en cas d'échec.
+   * « Retour » : `leave(go, stay)` enregistre d'abord les scripts pas encore enregistrés, puis appelle `go()` (quitter) ou, au premier
+   * échec, `stay()` (le panneau reste ouvert, le texte dans son champ) ; un nouveau « Retour » réessaie puis quitte. Un clic pendant
+   * l'attente est ignoré, et rien n'est appelé si le projet a été fermé entre-temps (lib/episodeScripts.js, leaveGate).
    */
-  const warned = useRef(false)
-  const leave = useCallback(async () => {
-    if (!available) return true
-    const failed = await saver.flushAll()
-    if (!failed.length || warned.current) return true
-    warned.current = true
-    return false
-  }, [available, saver])
+  const gate = useMemo(() => leaveGate(() => saver.flushAll()), [saver])
+  const leave = useCallback(async (go, stay) => {
+    const ok = available ? await gate() : true
+    if (ok == null || !alive.current) return
+    if (ok) go?.()
+    else stay?.()
+  }, [available, gate])
 
   return { available, load, view, byId: episodes, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave, isReady }
 }
@@ -202,5 +202,5 @@ export default function useEpisodes(prod, kind, { say } = {}) {
 export const NO_EPISODES = Object.freeze({
   available: false, load: 'off', view: null, byId: {}, picked: null, setPicked: () => {}, scripts: {}, setScript: () => {}, writing: null,
   writeScript: async () => ({ ok: false, error: 'unavailable' }), launching: null, generate: async () => ({ ok: false, error: 'unavailable' }), refresh: async () => {},
-  leave: async () => true, isReady,
+  leave: async (go) => { go?.() }, isReady,
 })

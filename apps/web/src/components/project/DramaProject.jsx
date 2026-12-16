@@ -40,7 +40,7 @@ export default function DramaProject({ onBack, onCrumb, panel = {}, stage = {} }
   }, [prod.load]) // eslint-disable-line react-hooks/exhaustive-deps
   // Un épisode choisi dans la liste de la scène ferme aussi le sélecteur du panneau.
   const pick = (id) => { setEp(id); setOpen('') }
-  const back = onBack && (async () => { prod.flush(); if (await episodes.leave()) onBack(); else setNotice(LEAVE_UNSAVED_TEXT) })
+  const back = onBack && (() => { prod.flush(); episodes.leave(onBack, () => setNotice(LEAVE_UNSAVED_TEXT)) })
   // Fil d'Ariane de la barre du haut : « Feu Ami · Short drama » ou « Feu Ami · Épisodes 16:9 », selon le cadre choisi.
   const crumb = projectCrumb(prod.doc.title, dramaFormat(prod.doc.data?.format?.ratio).name)
   useEffect(() => { onCrumb?.(crumb, prod.doc.title.trim()) }, [crumb]) // eslint-disable-line react-hooks/exhaustive-deps

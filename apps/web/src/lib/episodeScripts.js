@@ -114,3 +114,35 @@ export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DEL
     },
   }
 }
+
+/** Au-delà, « Retour » n'attend plus l'enregistrement des scripts (requête bloquée) : il le compte comme un échec. */
+export const LEAVE_WAIT = 10_000
+
+/**
+ * Décision de « Retour » (useEpisodes.leave) : `flushAll()` (scriptSaver) envoie les scripts pas encore enregistrés. La fonction rendue
+ * résout `true` (on peut quitter), `false` (premier échec : rester, le texte est toujours dans son champ) ou `null` (un « Retour » est déjà
+ * en cours : ce clic est ignoré). Après un avertissement, le « Retour » suivant réessaie puis quitte même en cas d'échec ; un essai réussi
+ * efface l'avertissement. Un envoi qui dure plus de `wait` ms compte comme un échec (il continue en arrière-plan).
+ */
+export function leaveGate(flushAll, { wait = LEAVE_WAIT, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  let warned = false
+  let busy = false
+  return async function leave() {
+    if (busy) return null
+    busy = true
+    let timer = null
+    try {
+      const late = new Promise((resolve) => { timer = setTimer(() => resolve(['…']), wait) })
+      const failed = await Promise.race([flushAll().catch(() => ['…']), late])
+      if (!failed.length || warned) {
+        warned = false
+        return true
+      }
+      warned = true
+      return false
+    } finally {
+      clearTimer(timer)
+      busy = false
+    }
+  }
+}

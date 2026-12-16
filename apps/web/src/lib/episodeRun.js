@@ -74,9 +74,9 @@ export const NO_API_TEXT = 'La génération des épisodes demande d’être conn
 export const noApiText = (kind) => (kind === 'faceless' ? NO_API_TEXT.replace('des épisodes', 'des vidéos')
   : kind === 'conte' ? NO_API_TEXT.replace('des épisodes', 'des contes') : NO_API_TEXT)
 export const EMPTY_SCRIPT_TEXT = 'Écris le script ou fais-le écrire par l’IA.'
-/** Génération éteinte pendant que l'IA écrit le script : la vidéo suivra le nouveau script, pas l'ancien. */
 /** « Retour » alors qu'un script n'a pas pu être enregistré (useEpisodes.leave) : le panneau reste ouvert une fois. */
 export const LEAVE_UNSAVED_TEXT = 'Un script n’a pas pu être enregistré (connexion\u00a0?)\u00a0: il est toujours dans son champ. Retour réessaie\u00a0; en cas de nouvel échec, tu quittes sans lui.'
+/** Génération éteinte pendant que l'IA écrit le script : la vidéo suivra le nouveau script, pas l'ancien. */
 export const SCRIPT_BUSY_TEXT = 'Script en cours d’écriture\u00a0: attends qu’il soit prêt pour générer.'
 /** Ce qui ne se fait pas encore au montage (pas de ffmpeg) : visible, marqué « bientôt ». */
 export const SOON = 'bientôt'

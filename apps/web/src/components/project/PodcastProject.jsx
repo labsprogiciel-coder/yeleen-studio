@@ -177,7 +177,7 @@ export default function PodcastProject({ onBack, onCrumb, panel = {}, stage = {}
   // Épisodes générés (script, génération, vidéo), partagés par le panneau et la scène.
   const episodes = useEpisodes(prod, 'podcast', { say: setNotice })
   const setStep = (s) => { setStepRaw(s); setNotice(''); setOpen('') }
-  const back = onBack && (async () => { prod.flush(); if (await episodes.leave()) onBack(); else setNotice(LEAVE_UNSAVED_TEXT) })
+  const back = onBack && (() => { prod.flush(); episodes.leave(onBack, () => setNotice(LEAVE_UNSAVED_TEXT)) })
   // Fil d'Ariane de la barre du haut : « Le Grin · Podcast ».
   const crumb = projectCrumb(prod.doc.title, PODCAST.crumb)
   useEffect(() => { onCrumb?.(crumb, prod.doc.title.trim()) }, [crumb]) // eslint-disable-line react-hooks/exhaustive-deps

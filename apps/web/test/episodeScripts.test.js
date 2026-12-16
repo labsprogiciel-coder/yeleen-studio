@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SCRIPT_SAVE_DELAY, scriptSaver } from '../src/lib/episodeScripts.js'
+import { LEAVE_WAIT, SCRIPT_SAVE_DELAY, leaveGate, scriptSaver } from '../src/lib/episodeScripts.js'
 
 /** Horloge à la main : `tick()` déclenche les minuteries en attente. */
 function clock() {
@@ -177,4 +177,37 @@ test('flushAll attend un envoi déjà en route', async () => {
   await flushAsync()
   assert.deepEqual(done, [])
   assert.deepEqual(srv.sent, [['ep1', 'lent']])
+})
+
+test('leaveGate : quitte si tout est enregistré ; reste au premier échec ; le Retour suivant quitte ; un succès efface l’avertissement', async () => {
+  let failed = ['ep1']
+  const leave = leaveGate(async () => failed, { setTimer: () => 0, clearTimer: () => {} })
+  assert.equal(await leave(), false) // premier échec : on reste
+  assert.equal(await leave(), true) // averti : on quitte
+  assert.equal(await leave(), false) // l'avertissement ne dure pas au-delà d'une sortie
+  failed = []
+  assert.equal(await leave(), true) // le réseau est revenu : enregistré, l'avertissement est effacé
+  failed = ['ep2']
+  assert.equal(await leave(), false) // une nouvelle panne plus tard avertit de nouveau
+})
+
+test('leaveGate : un double clic pendant l’attente est ignoré (pas de sortie sans avertissement)', async () => {
+  let release = null
+  const leave = leaveGate(() => new Promise((r) => { release = r }), { setTimer: () => 0, clearTimer: () => {} })
+  const first = leave()
+  assert.equal(await leave(), null) // ignoré
+  release(['ep1'])
+  assert.equal(await first, false) // l'avertissement est bien montré
+})
+
+test('leaveGate : un envoi bloqué compte comme un échec après le délai ; une erreur aussi', async () => {
+  const c = clock()
+  const leave = leaveGate(() => new Promise(() => {}), { setTimer: c.setTimer, clearTimer: c.clearTimer })
+  const r = leave()
+  await flushAsync()
+  c.tick()
+  assert.equal(await r, false)
+  assert.equal(LEAVE_WAIT, 10_000)
+  const boom = leaveGate(() => Promise.reject(new Error('x')), { setTimer: () => 0, clearTimer: () => {} })
+  assert.equal(await boom(), false)
 })
