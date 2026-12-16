@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ClerkProvider, SignIn, SignUp, UserButton, useAuth, useClerk, useUser } from '@clerk/clerk-react'
+import { ClerkProvider, SignIn, SignUp, UserButton, useAuth, useClerk, useSignUp, useUser } from '@clerk/clerk-react'
 import { setTokenGetter } from './api.js'
 import { setSentryUser } from './sentry.js'
 import { sendTouch } from './share.js'
 import { setAnalyticsUser } from './posthog.js'
-import { reportRegistration, withdrawConsent } from './metaPixel.js'
+import { reportRegistration, signupMetadata, trackLead, withdrawConsent, withdrawOnSignIn } from './metaPixel.js'
+import { syncSignupConsent } from './signupConsent.js'
 import { onAdsConsent } from './consent.js'
 import { displayName } from './accountMenu.js'
 
@@ -61,16 +62,24 @@ function Bridge({ children }) {
     if (isSignedIn) sendTouch() // première source du compte, une fois (voir lib/share.js)
     return () => setTokenGetter(null)
   }, [isSignedIn, getToken])
+  // Mesure publicitaire (Meta) : un choix fait après la saisie de l'e-mail (lien pas encore ouvert), ici ou dans un autre onglet,
+  // corrige l'accord rangé dans la tentative d'inscription de Clerk, que relit le webhook `user.created` (voir lib/signupConsent.js).
+  const clerk = useClerk()
+  useEffect(() => syncSignupConsent(clerk), [clerk])
   // Mesure publicitaire (Meta), avec l'accord seulement : inscription signalée une fois par compte, aussi quand l'accord arrive après
-  // la connexion ; « Refuser » efface aussi, côté API, ce qui était gardé pour les recharges en cours (voir lib/metaPixel.js).
+  // la connexion ; « Refuser » efface aussi, côté API, ce qui était gardé pour les recharges en cours (voir lib/metaPixel.js). Un choix
+  // fait dans un autre onglet (`remote`) y a déjà été transmis. Connecté dans un navigateur qui a refusé : le refus est redit à l'API,
+  // qui annule l'inscription que le webhook de Clerk a mise en attente (le refus n'avait peut-être pas atteint Clerk).
   useEffect(() => {
     if (!isSignedIn || !userId) return undefined
     reportRegistration(userId)
-    return onAdsConsent((e) => {
-      if (e.type !== 'change') return
+    const stop = withdrawOnSignIn(userId)
+    const off = onAdsConsent((e) => {
+      if (e.type !== 'change' || e.remote) return
       if (e.choice === 'granted') reportRegistration(userId)
       else withdrawConsent()
     })
+    return () => { stop(); off() }
   }, [isSignedIn, userId])
   const value = useMemo(() => ({ enabled: true, ready: isLoaded, signedIn: Boolean(isSignedIn) }), [isLoaded, isSignedIn])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
@@ -132,11 +141,56 @@ function AuthGate({ children }) {
   return (
     <main className="auth-gate">
       {children}
+      <SignupSignals />
     </main>
   )
 }
-export const SignInPage = () => (authEnabled ? <AuthGate><SignIn routing="path" path="/sign-in" signUpUrl="/sign-up" /></AuthGate> : <Navigate to="/cinema" replace />)
-export const SignUpPage = () => (authEnabled ? <AuthGate><SignUp routing="path" path="/sign-up" signInUrl="/sign-in" /></AuthGate> : <Navigate to="/cinema" replace />)
+
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+/**
+ * Mesure publicitaire (Meta) : `unsafeMetadata` des formulaires de Clerk (voir signupMetadata, lib/metaPixel.js), gardé avec le compte
+ * créé et relu par le webhook `user.created` de l'API. Relu quand l'accord change, et toutes les 3 s tant que le formulaire est
+ * ouvert : le cookie `_fbp` n'existe qu'une fois le script du pixel arrivé, souvent après l'ouverture de la page.
+ */
+function useSignupMetadata() {
+  const [meta, setMeta] = useState(signupMetadata)
+  useEffect(() => {
+    const refresh = () => setMeta((prev) => { const next = signupMetadata(); return sameJson(prev, next) ? prev : next })
+    const off = onAdsConsent((e) => { if (e.type === 'change') refresh() })
+    const timer = setInterval(refresh, 3000)
+    return () => { off(); clearInterval(timer) }
+  }, [])
+  return meta
+}
+
+const EMAIL_STRATEGIES = ['email_link', 'email_code']
+/**
+ * Mesure publicitaire (Meta), avec l'accord : `Lead` quand Clerk a envoyé à un nouveau compte le lien (ou le code) de vérification de
+ * son e-mail. Il montre combien s'arrêtent avant d'ouvrir le lien (valable 10 minutes). Rattrapé si l'accord arrive après la saisie.
+ */
+function SignupSignals() {
+  const { signUp } = useSignUp()
+  const id = signUp?.id ?? null
+  const check = signUp?.verifications?.emailAddress
+  const sent = Boolean(id && signUp?.emailAddress && check && ['unverified', 'verified'].includes(check.status) && EMAIL_STRATEGIES.includes(check.strategy))
+  useEffect(() => {
+    if (!sent) return undefined
+    trackLead(id)
+    return onAdsConsent((e) => { if (e.type === 'change' && e.choice === 'granted') trackLead(id) })
+  }, [sent, id])
+  return null
+}
+
+function SignInForm() {
+  const unsafeMetadata = useSignupMetadata() // un e-mail inconnu peut devenir une inscription depuis la connexion
+  return <SignIn routing="path" path="/sign-in" signUpUrl="/sign-up" unsafeMetadata={unsafeMetadata} />
+}
+function SignUpForm() {
+  const unsafeMetadata = useSignupMetadata()
+  return <SignUp routing="path" path="/sign-up" signInUrl="/sign-in" unsafeMetadata={unsafeMetadata} />
+}
+export const SignInPage = () => (authEnabled ? <AuthGate><SignInForm /></AuthGate> : <Navigate to="/cinema" replace />)
+export const SignUpPage = () => (authEnabled ? <AuthGate><SignUpForm /></AuthGate> : <Navigate to="/cinema" replace />)
 
 /** Menu du compte de Clerk (déconnexion…), ou l'avatar de démonstration sans Clerk : en-têtes des pages hors studio Cinéma. */
 export function AccountMenu({ fallback = null }) {

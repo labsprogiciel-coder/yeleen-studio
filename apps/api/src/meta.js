@@ -8,7 +8,10 @@ import { errorDetail } from './redact.js'
  * Rien ne part sans l'accord donné dans le navigateur : le site envoie `meta: { consent: true, fbp?, fbc?, url }` dans le corps des
  * demandes concernées (apps/web/src/lib/metaPixel.js) ; sans ce champ, aucun événement. Événements, chacun avec l'identifiant que le
  * pixel du site reprend (Meta n'en compte qu'un) :
- * - `CompleteRegistration` : une fois par compte, dans les 24 h qui suivent sa création (POST /me/registration, table `meta_events`) ;
+ * - `CompleteRegistration` : une fois par compte, dans les 24 h qui suivent sa création, identifiant = identifiant du compte Clerk
+ *   haché (SHA-256, le même que `external_id` : l'identifiant en clair ne part pas) (table `meta_events`). Deux chemins, le premier arrivé l'envoie : le webhook Clerk `user.created` (clerk.js), avec l'accord et les
+ *   cookies rangés dans la tentative d'inscription par le navigateur où l'e-mail a été saisi ; ou POST /me/registration, que le site
+ *   demande après la connexion avec l'accord ;
  * - `InitiateCheckout` : une nouvelle recharge (POST /topups), identifiant = référence de la recharge ;
  * - `Purchase` : la recharge payée, une seule fois, au crédit des cauris dans le Durable Object (`/topup/apply`, crédit idempotent
  *   par référence), quel que soit le chemin (webhook de paygate, suivi, revérification de l'administration).
@@ -151,6 +154,9 @@ const parse = async (res) => {
   try { return JSON.parse(t) } catch { return t }
 }
 
+/** Échec passager (pas de réponse, délai dépassé, 429, 5xx) : un nouvel essai a des chances d'aboutir ; pas un refus (4xx). */
+export const transientStatus = (status) => status === 0 || status === 429 || status >= 500
+
 /** Client minimal de l'API Conversions : `send(events)` (POST /<pixel>/events), jeton dans le corps, délai court. */
 export function metaClient({ pixelId, token, testCode = null, fetch: f = fetch, timeout = TIMEOUT }) {
   if (!pixelId || !token) throw new Error('META_PIXEL_ID ou META_CAPI_TOKEN manquant')
@@ -190,16 +196,37 @@ export function emitMeta(env, build) {
 }
 
 /**
- * Inscription à signaler (D1, table `meta_events`) : une seule fois par compte, dans les 24 h qui suivent sa création.
- * Rend { ok, registered, eventId?, email?, reason? } ; `email` (profil D1) sert de repli quand le jeton de session n'en porte pas.
+ * Inscription à signaler (D1, table `meta_events`) : dans les 24 h qui suivent la création du compte. `createdAt` : date de création
+ * donnée par Clerk (webhook, la ligne `users` peut ne pas encore exister) ; sans elle, celle du profil D1.
+ * Rend { ok, registered, first, eventId, email, reason? } :
+ * - `registered` : le compte est récent, le pixel du site peut envoyer l'inscription avec `eventId` (Meta n'en garde qu'une) ;
+ * - `first` : cette demande est la première à la marquer, c'est à elle de l'envoyer depuis le serveur (une seule fois par compte) ;
+ * - `eventId` : l'identifiant du compte haché (celui gardé dans `meta_events` s'il y est déjà) ;
+ * - `email` (profil D1) sert de repli quand le jeton de session n'en porte pas.
  */
-export async function markRegistration(db, id, { now = Date.now(), makeId = () => `reg_${crypto.randomUUID()}` } = {}) {
-  const user = await db.prepare('SELECT created_at, email FROM users WHERE id = ?1').bind(id).first()
-  if (!user) return { ok: false, error: 'not_found' }
-  if (now - user.created_at > SIGNUP_WINDOW) return { ok: true, registered: false, reason: 'too_late' }
-  const eventId = makeId()
+export async function markRegistration(db, id, { now = Date.now(), createdAt = null } = {}) {
+  let created = createdAt
+  let email = null
+  if (!Number.isFinite(created)) {
+    const user = await db.prepare('SELECT created_at, email FROM users WHERE id = ?1').bind(id).first()
+    if (!user) return { ok: false, error: 'not_found' }
+    created = user.created_at
+    email = user.email ?? null
+  }
+  if (now - created > SIGNUP_WINDOW) return { ok: true, registered: false, reason: 'too_late' }
+  const eventId = await sha256(id)
   const r = await db.prepare('INSERT INTO meta_events (user_id, event, event_id, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING')
     .bind(id, REGISTRATION, eventId, now).run()
-  if ((r.meta?.changes ?? 0) === 0) return { ok: true, registered: false, reason: 'already' }
-  return { ok: true, registered: true, eventId, email: user.email ?? null }
+  const first = (r.meta?.changes ?? 0) > 0
+  // Déjà marquée : l'identifiant gardé (les inscriptions marquées avant le webhook portent un identifiant `reg_…`).
+  const kept = first ? null : await db.prepare('SELECT event_id FROM meta_events WHERE user_id = ?1 AND event = ?2').bind(id, REGISTRATION).first()
+  return { ok: true, registered: true, first, eventId: kept?.event_id ?? eventId, email }
+}
+
+/**
+ * Rend une inscription de nouveau à signaler (webhook Clerk, quand Meta a refusé ou n'a pas répondu) : la marque posée par
+ * `markRegistration` (même `eventId`) est retirée, pour que le nouvel essai de Clerk l'envoie avec le même identifiant d'événement.
+ */
+export async function unmarkRegistration(db, id, eventId) {
+  await db.prepare('DELETE FROM meta_events WHERE user_id = ?1 AND event = ?2 AND event_id = ?3').bind(id, REGISTRATION, eventId).run()
 }

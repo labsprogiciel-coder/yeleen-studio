@@ -22,6 +22,7 @@ import { KINDS as PRODUCTION_KINDS, PRODUCTION_ID, createProduction, getProducti
 import { SEASON_MIN_CONCEPT, SEASON_TIMEOUT, SEASON_WRITERS, parseSeason } from './season.js'
 import { adminApp, admins, isAdmin } from './admin.js'
 import { emitMeta, markRegistration, metaConfig, metaConsent, metaContext, registrationEvent, topupEvent } from './meta.js'
+import { handleUserCreated, verifySvix } from './clerk.js'
 import { templateUploadApp } from './adminTemplates.js'
 import { createJob, jobView, refreshJob } from './createJob.js'
 import {
@@ -39,6 +40,7 @@ export { Account } from './account-do.js'
  * de fal (si WEBHOOK_SECRET est réglé) et par le réveil du Durable Object du compte : elle se termine même page fermée (voir jobs.js).
  * Quand le bucket R2 (`FILES`) existe, chaque sortie y est copiée à la fin de la génération et servie par `/files/…`.
  * Les jetons s'achètent en FCFA par Mobile Money via paygate (`/topups`) ; paygate confirme par `/webhooks/payments` (signé).
+ * Clerk signale les comptes créés par `/webhooks/clerk` (signé par Svix) : inscription transmise à Meta avec l'accord (clerk.js).
  */
 const app = new Hono()
 
@@ -183,8 +185,9 @@ async function background(c, p) {
   try { c.executionCtx.waitUntil(p) } catch { await p }
 }
 
-// Inscription à signaler à Meta : le site la demande après la connexion, avec l'accord seulement. Une fois par compte, dans les 24 h
-// qui suivent sa création (table `meta_events`) ; la réponse donne au pixel du site le même identifiant d'événement que l'API.
+// Inscription à signaler à Meta : le site la demande après la connexion, avec l'accord seulement. Envoyée une fois par compte depuis
+// le serveur, dans les 24 h qui suivent sa création (table `meta_events`), par cette demande ou par le webhook Clerk s'il est passé
+// avant ; la réponse donne au pixel du site le même identifiant d'événement (le compte haché) tant que le compte est récent.
 // Sans API Conversions configurée, rien n'est écrit : l'inscription reste à signaler si elle l'est plus tard, dans les 24 h.
 app.post('/me/registration', async (c) => {
   if (!metaConfig(c.env)) return c.json({ ok: true, registered: false, reason: 'not_configured' })
@@ -194,8 +197,8 @@ app.post('/me/registration', async (c) => {
   const id = accountId(c)
   const out = await markRegistration(c.env.DB, id)
   if (!out.ok) return c.json(out, 404)
-  const { email, ...view } = out
-  if (out.registered) {
+  const { email, first, ...view } = out
+  if (first) {
     const ctx = await metaFrom(c, body.meta, c.get('claims')?.email ?? email) // e-mail du jeton, sinon celui du profil
     if (ctx) await background(c, emitMeta(c.env, async () => [await registrationEvent({ uid: id, eventId: out.eventId, ctx })]))
   }
@@ -203,7 +206,8 @@ app.post('/me/registration', async (c) => {
 })
 
 // Accord retiré dans le site (« Refuser ») : le contexte gardé avec les recharges du compte (adresse IP, navigateur, cookies du pixel)
-// est effacé tout de suite ; une recharge lancée avant ne sera pas signalée à Meta quand elle sera payée. Sans effet s'il n'y en a pas.
+// est effacé tout de suite ; une recharge lancée avant ne sera pas signalée à Meta quand elle sera payée. L'inscription mise en attente
+// par le webhook de Clerk est annulée (le site l'envoie aussi à la connexion d'un navigateur qui a refusé, voir clerk.js).
 app.post('/me/ads-consent', async (c) => {
   const body = await c.req.json().catch(() => ({}))
   if (body?.consent !== false) return c.json({ error: 'invalid_consent' }, 400) // seul le retrait passe par ici ; l'accord suit chaque demande
@@ -839,6 +843,30 @@ app.get('/topups/:reference', async (c) => {
 // Confirmations de paygate. Signature vérifiée sur le corps brut ; au moins une fois et dans le désordre : tout est idempotent
 // (crédit par référence), et un 2xx rapide évite les nouvelles tentatives. Les jetons crédités sont ceux enregistrés, jamais recalculés.
 const PAYMENT_EVENTS = ['payment.completed', 'payment.failed', 'payment.expired']
+// Webhook de Clerk (signé par Svix, voir clerk.js) : `user.created` signale l'inscription à Meta (après 15 min d'attente) avec l'accord
+// que le site a rangé dans la tentative d'inscription, même quand le lien de connexion s'ouvre dans un autre navigateur. Les autres types sont ignorés (200).
+// Une erreur (base absente) rend 503 : Svix renvoie le message plus tard.
+app.post('/webhooks/clerk', async (c) => {
+  const secret = c.env.CLERK_WEBHOOK_SECRET
+  if (!secret) return c.json({ error: 'clerk_webhook_not_configured' }, 503)
+  const raw = await c.req.text()
+  const headers = { id: c.req.header('svix-id'), timestamp: c.req.header('svix-timestamp'), signature: c.req.header('svix-signature') }
+  if (!(await verifySvix(secret, headers, raw))) return c.json({ error: 'bad_signature' }, 401)
+  let event
+  try { event = JSON.parse(raw) } catch { return c.json({ error: 'invalid_json' }, 400) }
+  if (event?.type !== 'user.created') return c.json({ ok: true, ignored: event?.type ?? null })
+  if (!c.env.DB) return c.json({ error: 'db_unavailable' }, 503)
+  // Traité avant de répondre : un échec (mise en attente, Meta, retrait chez Clerk) rend 500, et Svix renvoie le message (voir clerk.js).
+  // L'inscription est mise en attente dans le Durable Object du compte, qui l'envoie 15 min plus tard sauf accord retiré entre-temps.
+  const defer = c.env.ACCOUNT ? async (uid, pending) => {
+    const res = await accountStub(c.env, uid).fetch('https://account/signup/defer', { method: 'POST', body: JSON.stringify(pending) })
+    if (!res.ok) throw new Error(`compte ${res.status}`)
+    return res.json()
+  } : null
+  const { retry, ...out } = await handleUserCreated(c.env, c.env.DB, event.data, Date.now(), { defer })
+  return c.json(out, out.ok ? 200 : retry ? 500 : 400)
+})
+
 app.post('/webhooks/payments', async (c) => {
   const secret = c.env.PAYGATE_WEBHOOK_SECRET
   if (!secret) return c.json({ error: 'payments_not_configured' }, 503)
