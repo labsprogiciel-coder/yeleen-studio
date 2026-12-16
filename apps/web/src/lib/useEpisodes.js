@@ -136,6 +136,7 @@ export default function useEpisodes(prod, kind, { say } = {}) {
       if (alive.current) put(r.episode, scriptFields(r.episode))
       return { ok: true, remaining: r.remaining }
     } catch (error) {
+      saver.release(ep) // échec : le texte tapé peut de nouveau partir (Retour, démontage)
       return { ok: false, error }
     } finally {
       busyWrite.current = false

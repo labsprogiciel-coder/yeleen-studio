@@ -4,16 +4,16 @@
  * envoi part juste après. Sans React ni DOM (testé sous Node, test/episodeScripts.test.js) ; lib/useEpisodes.js l'enveloppe.
  *
  * États d'un épisode : `saved` (le serveur a ce texte), `pending` (modifié, envoi à venir), `saving` (envoi en route), `error`
- * (l'envoi a échoué : `error` garde l'erreur ; une nouvelle frappe, `flush`, `flushAll` ou `stop` réessaie).
+ * (l'envoi a échoué : `error` garde l'erreur ; une nouvelle frappe, `flush`, `flushAll` ou `stop` réessaie, sauf pendant `hold`).
  * `save(ep, text)` : l'envoi (rend une promesse) ; `onChange(ep, { text, state, error })` : chaque changement, pour l'affichage.
  * `setTimer`/`clearTimer` : horloge (tests).
  */
 export const SCRIPT_SAVE_DELAY = 800
 
 export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DELAY, setTimer = setTimeout, clearTimer = clearTimeout }) {
-  const eps = new Map() // ep → { text, sent, state, error, timer, inflight }
+  const eps = new Map() // ep → { text, sent, state, error, timer, inflight, held }
   const of = (ep) => {
-    if (!eps.has(ep)) eps.set(ep, { text: '', sent: null, state: 'saved', error: null, timer: null, inflight: null })
+    if (!eps.has(ep)) eps.set(ep, { text: '', sent: null, state: 'saved', error: null, timer: null, inflight: null, held: false })
     return eps.get(ep)
   }
   const emit = (ep) => {
@@ -74,11 +74,19 @@ export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DEL
       emit(ep)
     },
     flush,
-    /** Arrête l'envoi prévu (sans l'envoyer) et attend celui en route : avant que le serveur réécrive le script lui-même (IA). */
+    /**
+     * Arrête l'envoi prévu (sans l'envoyer) et attend celui en route : avant que le serveur réécrive le script lui-même (IA). Jusqu'à
+     * `server(…)` ou `release`, ni `flushAll` ni `stop` ne renvoient ce texte (il écraserait celui de l'IA).
+     */
     async hold(ep) {
       const s = of(ep)
+      s.held = true
       stopTimer(s)
       while (s.inflight) await s.inflight
+    },
+    /** La réécriture a échoué : le texte tapé redevient envoyable (il reste tel quel, sans nouvel envoi immédiat). */
+    release(ep) {
+      of(ep).held = false
     },
     /**
      * Texte connu du serveur (lecture, script écrit par l'IA) : remplace celui du champ, sauf s'il y a une saisie pas encore envoyée
@@ -88,6 +96,7 @@ export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DEL
       const s = of(ep)
       if (!force && (s.state === 'pending' || s.state === 'saving' || s.state === 'error')) return
       stopTimer(s)
+      s.held = false
       s.text = text
       s.sent = text
       s.state = 'saved'
@@ -100,17 +109,27 @@ export function scriptSaver({ save, onChange = () => {}, delay = SCRIPT_SAVE_DEL
       return s ? { text: s.text, state: s.state, error: s.error } : { text: '', state: 'saved', error: null }
     },
     /**
-     * Avant de quitter le projet : envoie tout ce qui n'est pas enregistré (modifié, en route ou en échec) et attend la fin ; rend les
-     * épisodes dont l'envoi a encore échoué (leur texte reste là, rien n'est remplacé par celui du serveur).
+     * Avant de quitter le projet : envoie tout ce qui n'est pas enregistré (modifié, en route ou en échec) et attend la fin, y compris ce
+     * qui a été tapé pendant l'attente (chaque échec n'est retenté qu'une fois) ; rend les épisodes en échec à la fin (leur texte reste
+     * là, rien n'est remplacé par celui du serveur). Un épisode retenu par `hold` (réécriture par l'IA en cours) n'est pas renvoyé.
      */
     async flushAll() {
-      const left = [...eps].filter(([, s]) => s.state !== 'saved').map(([ep]) => ep)
-      const done = await Promise.all(left.map(flush))
-      return left.filter((_, i) => done[i].state === 'error')
+      const tried = new Set()
+      for (;;) {
+        const todo = [...eps].filter(([ep, s]) => !s.held && (s.state === 'pending' || s.state === 'saving' || (s.state === 'error' && !tried.has(ep))))
+          .map(([ep]) => ep)
+        if (!todo.length) break
+        for (const ep of todo) tried.add(ep)
+        await Promise.all(todo.map(flush))
+      }
+      return [...eps].filter(([, s]) => !s.held && s.state === 'error').map(([ep]) => ep)
     },
-    /** Démontage : les envois prévus partent tout de suite, et ceux qui avaient échoué sont retentés (rien de tapé n'est abandonné). */
+    /**
+     * Démontage : les envois prévus partent tout de suite, et ceux qui avaient échoué sont retentés (rien de tapé n'est abandonné),
+     * sauf un épisode retenu par `hold`.
+     */
     stop() {
-      for (const [ep, s] of eps) if (s.timer != null || (s.state === 'error' && !s.inflight)) send(ep)
+      for (const [ep, s] of eps) if (!s.held && (s.timer != null || (s.state === 'error' && !s.inflight))) send(ep)
     },
   }
 }

@@ -211,3 +211,48 @@ test('leaveGate : un envoi bloqué compte comme un échec après le délai ; une
   const boom = leaveGate(() => Promise.reject(new Error('x')), { setTimer: () => 0, clearTimer: () => {} })
   assert.equal(await boom(), false)
 })
+
+test('flushAll : ce qui est tapé pendant l’attente est aussi enregistré ; un échec survenu pendant l’attente est rendu', async () => {
+  const calls = [] // [ep, text, resolve, reject]
+  const save = (ep, text) => new Promise((resolve, reject) => calls.push({ ep, text, resolve, reject }))
+  const s = scriptSaver({ save, setTimer: () => 0, clearTimer: () => {} })
+  s.edit('ep1', 'un')
+  s.edit('ep2', 'deux')
+  let done = null
+  s.flushAll().then((r) => { done = r })
+  await flushAsync()
+  assert.deepEqual(calls.map((c) => c.text), ['un', 'deux'])
+  calls[0].resolve() // ep1 enregistré, ep2 encore en route
+  await flushAsync()
+  s.edit('ep1', 'un, retouché') // pendant l'attente : modifié après son propre envoi
+  calls[1].resolve() // ep2 enregistré : le premier tour est fini
+  await flushAsync()
+  assert.equal(done, null) // flushAll ne s'arrête pas sur l'état d'ep1 d'avant la retouche
+  assert.deepEqual(calls.map((c) => c.text), ['un', 'deux', 'un, retouché'])
+  calls[2].reject(new Error('down')) // la retouche échoue
+  await flushAsync()
+  await flushAsync()
+  assert.deepEqual(done, ['ep1']) // l'échec actuel est rendu : on reste
+  assert.equal(s.get('ep1').text, 'un, retouché')
+})
+
+test('hold : ni flushAll ni stop ne renvoient un texte retenu pendant la réécriture IA ; release le libère', async () => {
+  const c = clock()
+  const srv = server()
+  const s = scriptSaver({ save: srv.save, setTimer: c.setTimer, clearTimer: c.clearTimer })
+  s.edit('ep1', 'ancien')
+  await s.hold('ep1')
+  assert.deepEqual(await s.flushAll(), [])
+  s.stop()
+  await flushAsync()
+  assert.deepEqual(srv.sent, []) // rien n'écrase le script de l'IA
+  s.release('ep1') // la réécriture a échoué
+  assert.deepEqual(await s.flushAll(), [])
+  assert.deepEqual(srv.sent, [['ep1', 'ancien']])
+  await s.hold('ep1')
+  s.server('ep1', 'IA', { force: true }) // réussite : plus retenu, enregistré
+  assert.deepEqual(s.get('ep1'), { text: 'IA', state: 'saved', error: null })
+  s.edit('ep1', 'IA + retouche')
+  assert.deepEqual(await s.flushAll(), [])
+  assert.deepEqual(srv.sent.at(-1), ['ep1', 'IA + retouche'])
+})
