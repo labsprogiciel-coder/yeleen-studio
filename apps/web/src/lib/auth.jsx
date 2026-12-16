@@ -6,6 +6,7 @@ import { setSentryUser } from './sentry.js'
 import { sendTouch } from './share.js'
 import { setAnalyticsUser } from './posthog.js'
 import { reportRegistration, signupMetadata, trackLead, withdrawConsent } from './metaPixel.js'
+import { syncSignupConsent } from './signupConsent.js'
 import { onAdsConsent } from './consent.js'
 import { displayName } from './accountMenu.js'
 
@@ -64,21 +65,17 @@ function Bridge({ children }) {
   // Mesure publicitaire (Meta) : un choix fait après la saisie de l'e-mail (lien pas encore ouvert) corrige l'accord rangé dans la
   // tentative d'inscription de Clerk, que relit le webhook `user.created` : « Refuser » l'annule, « Accepter » le donne.
   const clerk = useClerk()
-  useEffect(() => onAdsConsent((e) => {
-    if (e.type !== 'change') return
-    const su = clerk.client?.signUp
-    if (!su?.id || su.status === 'complete' || su.createdUserId) return
-    const meta = e.choice === 'granted' ? signupMetadata().meta : { consent: false }
-    if (!meta) return
-    su.update({ unsafeMetadata: { ...(su.unsafeMetadata ?? {}), meta } }).catch(() => { /* Clerk injoignable : l'accord rangé reste */ })
-  }), [clerk])
+  useEffect(() => syncSignupConsent(clerk), [clerk])
+  // Mesure publicitaire (Meta), avec l'accord seulement : inscription signalée une fois par compte, aussi quand l'accord arrive après
+  // la connexion ; « Refuser » efface aussi, côté API, ce qui était gardé pour les recharges en cours (voir lib/metaPixel.js). Un choix
+  // fait dans un autre onglet (`remote`) y a déjà été transmis.
   // Mesure publicitaire (Meta), avec l'accord seulement : inscription signalée une fois par compte, aussi quand l'accord arrive après
   // la connexion ; « Refuser » efface aussi, côté API, ce qui était gardé pour les recharges en cours (voir lib/metaPixel.js).
   useEffect(() => {
     if (!isSignedIn || !userId) return undefined
     reportRegistration(userId)
     return onAdsConsent((e) => {
-      if (e.type !== 'change') return
+      if (e.type !== 'change' || e.remote) return
       if (e.choice === 'granted') reportRegistration(userId)
       else withdrawConsent()
     })

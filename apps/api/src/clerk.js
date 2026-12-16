@@ -1,4 +1,4 @@
-import { emitMeta, markRegistration, metaConfig, metaConsent, normEmail, registrationEvent, sha256 } from './meta.js'
+import { emitMeta, markRegistration, metaConfig, metaConsent, normEmail, registrationEvent, sha256, unmarkRegistration } from './meta.js'
 
 /**
  * Webhook de Clerk (POST /webhooks/clerk), signé par Svix : seul `user.created` sert, pour signaler l'inscription à Meta
@@ -13,6 +13,9 @@ import { emitMeta, markRegistration, metaConfig, metaConsent, normEmail, registr
  * Ce qui part : l'identifiant du compte et l'e-mail principal hachés (SHA-256), le navigateur et les cookies `_fbp` / `_fbc` rangés par
  * le site, l'adresse de la page sans paramètres. Pas d'adresse IP : Clerk ne la donne pas.
  * Avec CLERK_SECRET_KEY (facultatif), `meta` est ensuite retiré des `unsafeMetadata` du compte (API de Clerk) : rien n'y reste.
+ * Le message n'est acquitté (200) qu'une fois l'envoi à Meta et ce retrait faits : si Meta refuse ou ne répond pas, la marque de
+ * `meta_events` est retirée et la réponse est 500 ; si Clerk refuse le retrait, 500 aussi. Svix renvoie alors le même message
+ * (plusieurs essais pendant environ un jour) : l'inscription part avec le même identifiant, le retrait est redemandé.
  *
  * Réglages : CLERK_WEBHOOK_SECRET (secret, `whsec_…`, donné par Clerk à la création du point d'arrivée, événement `user.created`).
  * Sans lui, 503 et rien n'est fait.
@@ -86,10 +89,13 @@ export async function signupContext(env, user, now = Date.now()) {
   return { ...m, ip: null, ua: UA(input.ua), em: e ? await sha256(e) : null, at: now }
 }
 
-/** Retire `meta` des `unsafeMetadata` du compte (fusion de Clerk : une clé à null est effacée). Sans CLERK_SECRET_KEY : rien. */
+/**
+ * Retire `meta` des `unsafeMetadata` du compte (fusion de Clerk : une clé à null est effacée). Rend vrai si Clerk l'a fait, faux s'il a
+ * refusé ou n'a pas répondu, null sans CLERK_SECRET_KEY (rien n'est demandé).
+ */
 export async function forgetSignupMeta(env, uid, f = fetch) {
   const key = String(env.CLERK_SECRET_KEY ?? '').trim()
-  if (!key) return false
+  if (!key) return null
   try {
     const res = await f(`${CLERK_API}/users/${encodeURIComponent(uid)}/metadata`, {
       method: 'PATCH',
@@ -106,19 +112,29 @@ export async function forgetSignupMeta(env, uid, f = fetch) {
 }
 
 /**
- * Traite un message `user.created` déjà vérifié : rend { ok, handled, reason? } et, s'il y a quelque chose à envoyer, une tâche de fond
- * (`task`, jamais rejetée) à confier à waitUntil. `db` : base D1 (table `meta_events`).
+ * Traite un message `user.created` déjà vérifié, jusqu'au bout (envoi à Meta, retrait de `meta` chez Clerk) : rend
+ * { ok, handled, reason?, retry? }. `retry` : un envoi ou le retrait a échoué, le message doit être renvoyé (réponse 500). `db` : base
+ * D1 (table `meta_events`).
  */
 export async function handleUserCreated(env, db, user, now = Date.now()) {
   const uid = user?.id
   if (typeof uid !== 'string' || !/^[\w-]{3,100}$/.test(uid)) return { ok: false, reason: 'invalid_user' }
   const hasMeta = user?.unsafe_metadata && typeof user.unsafe_metadata === 'object' && 'meta' in user.unsafe_metadata
-  const forget = hasMeta ? forgetSignupMeta(env, uid) : null
+  const forget = hasMeta ? forgetSignupMeta(env, uid) : Promise.resolve(null)
+  const out = await report(env, db, user, uid, now).catch(async (e) => { await forget; throw e })
+  if ((await forget) === false && out.ok) return { ok: false, handled: out.handled, reason: 'clerk_cleanup_failed', retry: true }
+  return out
+}
+
+/** Envoi de `CompleteRegistration` pour un compte créé (voir handleUserCreated). */
+async function report(env, db, user, uid, now) {
   const ctx = await signupContext(env, user, now)
-  if (!ctx) return { ok: true, handled: false, reason: metaConfig(env) ? 'no_consent' : 'not_configured', task: forget }
+  if (!ctx) return { ok: true, handled: false, reason: metaConfig(env) ? 'no_consent' : 'not_configured' }
   const createdAt = Number.isFinite(user.created_at) ? user.created_at : now
   const out = await markRegistration(db, uid, { now, createdAt })
-  if (!out.ok || !out.first) return { ok: true, handled: false, reason: out.reason ?? 'already', task: forget }
-  const sent = emitMeta(env, async () => [await registrationEvent({ uid, eventId: out.eventId, ctx, now })])
-  return { ok: true, handled: true, task: Promise.all([sent, forget]) }
+  if (!out.ok || !out.first) return { ok: true, handled: false, reason: out.reason ?? 'already' }
+  const sent = await emitMeta(env, async () => [await registrationEvent({ uid, eventId: out.eventId, ctx, now })])
+  if (sent) return { ok: true, handled: true }
+  await unmarkRegistration(db, uid, out.eventId)
+  return { ok: false, handled: false, reason: 'meta_failed', retry: true }
 }

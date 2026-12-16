@@ -219,3 +219,11 @@ export async function markRegistration(db, id, { now = Date.now(), createdAt = n
   const kept = first ? null : await db.prepare('SELECT event_id FROM meta_events WHERE user_id = ?1 AND event = ?2').bind(id, REGISTRATION).first()
   return { ok: true, registered: true, first, eventId: kept?.event_id ?? eventId, email }
 }
+
+/**
+ * Rend une inscription de nouveau à signaler (webhook Clerk, quand Meta a refusé ou n'a pas répondu) : la marque posée par
+ * `markRegistration` (même `eventId`) est retirée, pour que le nouvel essai de Clerk l'envoie avec le même identifiant d'événement.
+ */
+export async function unmarkRegistration(db, id, eventId) {
+  await db.prepare('DELETE FROM meta_events WHERE user_id = ?1 AND event = ?2 AND event_id = ?3').bind(id, REGISTRATION, eventId).run()
+}

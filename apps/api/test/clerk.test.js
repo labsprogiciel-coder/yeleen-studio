@@ -29,11 +29,19 @@ function setup(vars = {}) {
   const env = { ENV: 'dev', ALLOWED_ORIGINS: 'https://qreativ.app', DB: db, CLERK_WEBHOOK_SECRET: SECRET, ...META, ...vars }
   const meta = []
   const clerk = []
+  const down = { meta: false, clerk: false } // panne simulée de Meta ou de l'API Clerk (réponse 500)
   const real = globalThis.fetch
   globalThis.fetch = async (url, init) => {
     const u = new URL(String(url))
-    if (u.hostname === 'graph.facebook.com') { meta.push(JSON.parse(init.body)); return new Response('{"events_received":1}') }
-    if (u.hostname === 'api.clerk.com') { clerk.push({ path: u.pathname, method: init.method, auth: init.headers.authorization, body: JSON.parse(init.body) }); return new Response('{}') }
+    if (u.hostname === 'graph.facebook.com') {
+      if (down.meta) return new Response('{"error":{"message":"panne"}}', { status: 500 })
+      meta.push(JSON.parse(init.body))
+      return new Response('{"events_received":1}')
+    }
+    if (u.hostname === 'api.clerk.com') {
+      clerk.push({ path: u.pathname, method: init.method, auth: init.headers.authorization, body: JSON.parse(init.body) })
+      return new Response('{}', { status: down.clerk ? 500 : 200 })
+    }
     return new Response('{}', { status: 404 })
   }
   async function send(event, { secret = SECRET, id = 'msg_1', ts = String(now()), signature } = {}) {
@@ -42,7 +50,7 @@ function setup(vars = {}) {
     const res = await app.fetch(new Request('http://api/webhooks/clerk', { method: 'POST', headers: { 'svix-id': id, 'svix-timestamp': ts, 'svix-signature': sig }, body: raw }), env)
     return { status: res.status, body: await res.json() }
   }
-  return { db, env, meta, clerk, send, restore: () => { globalThis.fetch = real } }
+  return { db, env, meta, clerk, down, send, restore: () => { globalThis.fetch = real } }
 }
 
 test('Clerk, signature Svix : bonne signature acceptée (parmi plusieurs), sinon refusée ; horodatage à 5 min près', async () => {
@@ -150,4 +158,36 @@ test('Clerk, webhook : sans secret 503, mauvaise signature 401, autres types ign
   try {
     assert.deepEqual(await off.send({ type: 'user.created', data: user() }), { status: 503, body: { error: 'clerk_webhook_not_configured' } })
   } finally { off.restore() }
+})
+
+const marks = (db) => db.prepare('SELECT COUNT(*) AS n FROM meta_events').bind().first().then((r) => r.n)
+
+test('Clerk, Meta en panne : 500 sans marque, le nouvel essai de Svix envoie l’inscription avec le même identifiant', async () => {
+  const t = setup()
+  try {
+    t.down.meta = true
+    assert.deepEqual(await t.send({ type: 'user.created', data: user() }), { status: 500, body: { ok: false, handled: false, reason: 'meta_failed' } })
+    assert.equal(await marks(t.db), 0) // rien de gardé : l'inscription reste à signaler
+    t.down.meta = false
+    assert.deepEqual(await t.send({ type: 'user.created', data: user() }, { id: 'msg_1' }), { status: 200, body: { ok: true, handled: true } })
+    assert.equal(t.meta.length, 1)
+    assert.equal(t.meta[0].data[0].event_id, hash('user_2abcDEF'))
+    assert.equal(await marks(t.db), 1)
+  } finally { t.restore() }
+})
+
+test('Clerk, retrait refusé par Clerk : 500, le nouvel essai redemande le retrait sans renvoyer l’inscription', async () => {
+  const t = setup({ CLERK_SECRET_KEY: 'sk_test_secret' })
+  try {
+    t.down.clerk = true
+    assert.deepEqual(await t.send({ type: 'user.created', data: user() }), { status: 500, body: { ok: false, handled: true, reason: 'clerk_cleanup_failed' } })
+    assert.equal(t.meta.length, 1)
+    t.down.clerk = false
+    assert.deepEqual(await t.send({ type: 'user.created', data: user() }), { status: 200, body: { ok: true, handled: false, reason: 'already' } })
+    assert.equal(t.meta.length, 1) // pas renvoyée
+    assert.equal(t.clerk.length, 2) // retrait demandé de nouveau, accepté
+    // Sans accord aussi : un retrait refusé fait renvoyer le message.
+    t.down.clerk = true
+    assert.equal((await t.send({ type: 'user.created', data: user({ id: 'user_refus', unsafe_metadata: { meta: { consent: false } } }) })).status, 500)
+  } finally { t.restore() }
 })

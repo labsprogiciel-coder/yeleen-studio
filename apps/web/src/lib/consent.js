@@ -43,14 +43,32 @@ export const pageViewsAllowed = () => adsConsent() !== 'denied'
 export function setAdsConsent(choice, now = Date.now()) {
   if (!CHOICES.includes(choice)) return
   memory = choice
+  lastSeen = choice
   write(JSON.stringify({ choice, at: now }))
   emit({ type: 'change', choice })
 }
 
+/**
+ * Choix fait dans un autre onglet du site (événement `storage`, qui ne part que vers les autres onglets) : les abonnés de cette page
+ * l'apprennent aussi, avec `remote: true`. Le pixel de cet onglet s'arrête donc dès « Refuser », même s'il était en train d'arriver ;
+ * ce qui ne concerne qu'une fois le navigateur (tentative d'inscription de Clerk, API) reste à l'onglet où la personne a choisi.
+ */
+let lastSeen = adsConsent()
+/** Événement `storage` venu d'un autre onglet : prévient les abonnés si le choix a changé. */
+export function storageChanged(e) {
+  if (e?.key !== KEY && e?.key !== null) return
+  const choice = parseConsent(e.newValue ?? read())
+  if (!choice || choice === lastSeen) return
+  memory = choice
+  lastSeen = choice
+  emit({ type: 'change', choice, remote: true })
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('storage', storageChanged)
+
 /** Rouvre le bandeau pour changer d'avis (pied de page, menu du compte). */
 export const openAdsConsent = () => emit({ type: 'open' })
 
-/** Abonnement : `fn({ type: 'change', choice })` à chaque choix, `fn({ type: 'open' })` pour rouvrir le bandeau. Rend le désabonnement. */
+/** Abonnement : `fn({ type: 'change', choice, remote? })` à chaque choix (`remote` : fait dans un autre onglet), `fn({ type: 'open' })` pour rouvrir le bandeau. Rend le désabonnement. */
 export function onAdsConsent(fn) {
   listeners.add(fn)
   return () => listeners.delete(fn)

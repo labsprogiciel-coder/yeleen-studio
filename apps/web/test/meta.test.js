@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { api } from '../src/lib/api.js'
-import { adsConsent, adsGranted, onAdsConsent, openAdsConsent, pageViewsAllowed, parseConsent, setAdsConsent } from '../src/lib/consent.js'
+import { adsConsent, adsGranted, onAdsConsent, openAdsConsent, pageViewsAllowed, parseConsent, setAdsConsent, storageChanged } from '../src/lib/consent.js'
+import { syncSignupConsent } from '../src/lib/signupConsent.js'
 import { PIXEL_SRC, browserIds, clearMetaCookies, clickOf, cookieOf, createPixel, fbcOf, metaEnabled, metaFields, pageViewOk, pixelId, pixelUrlOk, signupMetadata, trackLead } from '../src/lib/metaPixel.js'
 
 const DAY = 24 * 3600_000
@@ -275,4 +276,105 @@ test('Meta, accord retiré : POST /me/ads-consent avec `consent: false`', async 
     assert.deepEqual(await api.withdrawAdsConsent(), { ok: true })
     assert.deepEqual(calls, [{ path: '/me/ads-consent', method: 'POST', body: { consent: false } }])
   } finally { globalThis.fetch = real }
+})
+
+test('Meta, file du pixel : « Refuser » rend les événements jetés ; une adresse qui ne s’y prête plus vide la file avant le script', () => {
+  const p = fakePage('https://www.qreativ.app/cinema?utm_source=fb')
+  let pending = null
+  const px = createPixel({ id: '1234567890', win: p.win, doc: p.doc, granted: () => true, defer: (fn) => { pending = fn } })
+  assert.equal(px.pageView('/cinema'), true)
+  assert.equal(px.track('Lead', {}, 'lead_sua_1'), true)
+  assert.deepEqual(px.urlChanged(), []) // adresse toujours acceptable : rien de retiré
+  p.win.location.href = 'https://www.qreativ.app/cinema?ref=AWA42' // code de parrainage : le script lirait cette adresse
+  assert.deepEqual(px.urlChanged(), [{ name: 'PageView', eventId: null }, { name: 'Lead', eventId: 'lead_sua_1' }])
+  assert.deepEqual(queued(p.win), [['set', 'autoConfig', false, '1234567890'], ['init', '1234567890']])
+  p.win.location.href = 'https://www.qreativ.app/cinema'
+  assert.equal(px.track('Lead', {}, 'lead_sua_2'), true)
+  assert.deepEqual(px.revoke(), [{ name: 'Lead', eventId: 'lead_sua_2' }])
+  assert.deepEqual(queued(p.win), [['consent', 'revoke'], ['set', 'autoConfig', false, '1234567890'], ['init', '1234567890']])
+  pending()
+  assert.equal(p.scripts.length, 0)
+  // Script déjà exécuté : plus rien à retirer, il a déjà tout pris.
+  const q = fakePage()
+  const px2 = createPixel({ id: '1234567890', win: q.win, doc: q.doc, granted: () => true })
+  px2.pageView('/cinema')
+  q.win.fbq.callMethod = () => {}
+  q.win.location.href = 'https://www.qreativ.app/cinema?ref=AWA42'
+  assert.deepEqual(px2.urlChanged(), [])
+  assert.deepEqual(px2.revoke(), [])
+})
+
+test('Meta, choix fait dans un autre onglet : les abonnés de cette page l’apprennent (remote), une seule fois', () => {
+  const seen = []
+  const off = onAdsConsent((e) => seen.push(e))
+  try {
+    setAdsConsent('granted')
+    storageChanged({ key: 'qv.consent.ads', newValue: JSON.stringify({ choice: 'denied', at: Date.now() }) })
+    storageChanged({ key: 'qv.consent.ads', newValue: JSON.stringify({ choice: 'denied', at: Date.now() }) }) // déjà su
+    storageChanged({ key: 'autre', newValue: JSON.stringify({ choice: 'granted', at: Date.now() }) })
+    storageChanged({ key: 'qv.consent.ads', newValue: 'illisible' })
+    assert.deepEqual(seen, [{ type: 'change', choice: 'granted' }, { type: 'change', choice: 'denied', remote: true }])
+    assert.equal(adsConsent(), 'denied') // sans stockage (Node), retenu pour cette page
+  } finally { off() }
+})
+
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms))
+/** Faux Clerk : tentative d'inscription en cours (`signUp`), mises à jour enregistrées, échecs simulés ; écouteurs de `addListener`. */
+function fakeClerk({ id = 'sua_1', fails = 0 } = {}) {
+  const updates = []
+  const listeners = new Set()
+  const signUp = {
+    id,
+    status: 'missing_requirements',
+    createdUserId: null,
+    unsafeMetadata: { meta: { consent: true, fbp: 'fb.1.1700000000000.1' }, autre: 1 },
+    async update(v) {
+      if (fails > 0) { fails--; throw new Error('réseau') }
+      updates.push(v)
+      signUp.unsafeMetadata = v.unsafeMetadata
+    },
+  }
+  return {
+    clerk: { client: { signUp }, addListener: (fn) => { listeners.add(fn); return () => listeners.delete(fn) } },
+    signUp, updates, emit: () => listeners.forEach((fn) => fn({})),
+  }
+}
+
+test('Meta, inscription en cours : « Refuser » remplace l’accord rangé chez Clerk, redemandé tant que Clerk échoue', async () => {
+  const f = fakeClerk({ fails: 2 })
+  const off = syncSignupConsent(f.clerk, { retry: [1, 1, 1], win: null })
+  try {
+    setAdsConsent('denied')
+    await tick(30)
+    assert.deepEqual(f.updates, [{ unsafeMetadata: { meta: { consent: false }, autre: 1 } }]) // après deux échecs
+    storageChanged({ key: 'qv.consent.ads', newValue: JSON.stringify({ choice: 'granted', at: Date.now() }) }) // autre onglet : pas ici
+    await tick()
+    assert.equal(f.updates.length, 1)
+  } finally { off() }
+})
+
+test('Meta, refus pendant la création de la tentative (pas encore d’identifiant) : appliqué dès qu’elle en a un', async () => {
+  const f = fakeClerk({ id: null })
+  const off = syncSignupConsent(f.clerk, { retry: [1], win: null })
+  try {
+    setAdsConsent('denied')
+    await tick()
+    assert.equal(f.updates.length, 0)
+    f.signUp.id = 'sua_2'
+    f.emit() // Clerk signale la tentative créée
+    await tick()
+    assert.deepEqual(f.updates, [{ unsafeMetadata: { meta: { consent: false }, autre: 1 } }])
+    f.emit()
+    await tick()
+    assert.equal(f.updates.length, 1) // enregistré : rien de plus
+  } finally { off() }
+  // Tentative déjà terminée (compte créé) : rien à corriger.
+  const done = fakeClerk()
+  done.signUp.status = 'complete'
+  const off2 = syncSignupConsent(done.clerk, { retry: [1], win: null })
+  try {
+    setAdsConsent('denied')
+    await tick()
+    assert.equal(done.updates.length, 0)
+  } finally { off2() }
 })

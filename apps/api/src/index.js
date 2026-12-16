@@ -855,9 +855,9 @@ app.post('/webhooks/clerk', async (c) => {
   try { event = JSON.parse(raw) } catch { return c.json({ error: 'invalid_json' }, 400) }
   if (event?.type !== 'user.created') return c.json({ ok: true, ignored: event?.type ?? null })
   if (!c.env.DB) return c.json({ error: 'db_unavailable' }, 503)
-  const { task, ...out } = await handleUserCreated(c.env, c.env.DB, event.data)
-  await background(c, task)
-  return c.json(out, out.ok ? 200 : 400)
+  // Traité avant de répondre : un échec (Meta, retrait chez Clerk) rend 500, et Svix renvoie le message (voir clerk.js).
+  const { retry, ...out } = await handleUserCreated(c.env, c.env.DB, event.data)
+  return c.json(out, out.ok ? 200 : retry ? 500 : 400)
 })
 
 app.post('/webhooks/payments', async (c) => {

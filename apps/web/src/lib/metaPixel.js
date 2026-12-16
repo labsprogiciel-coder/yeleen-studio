@@ -31,8 +31,8 @@
  * `signupMetadata()` les range dans la tentative d'inscription de Clerk (`unsafeMetadata.meta`), que le webhook `user.created` relit :
  * l'inscription est ainsi signalée même quand le lien de connexion s'ouvre dans un autre navigateur ou dans l'application de messagerie.
  *
- * « Refuser » : le pixel est révoqué (`consent revoke`), ses cookies et le dernier clic publicitaire sont effacés, et plus rien ne
- * part, ni d'ici ni de l'API ; connecté, l'API efface aussi le contexte gardé avec les recharges en cours (`withdrawConsent`,
+ * « Refuser » : le pixel est révoqué (`consent revoke`), dans chaque onglet ouvert du site (consent.js), ses cookies et le dernier clic
+ * publicitaire sont effacés, et plus rien ne part, ni d'ici ni de l'API ; connecté, l'API efface aussi le contexte gardé avec les recharges en cours (`withdrawConsent`,
  * POST /me/ads-consent), qui ne seront pas signalées.
  * Les règles (clic publicitaire, `_fbc`, cookies, chargement, niveaux d'accord) sont sans DOM : testées sous Node (test/meta.test.js).
  */
@@ -181,6 +181,21 @@ export function createPixel({ id, win, doc, granted, allowed = granted, saveData
     return fbq
   }
 
+  /** Le script n'a pas encore pris la file (pas ajouté, ou encore en téléchargement) : ce qui y attend peut encore être retiré. */
+  const pending = () => fbq && !fbq.callMethod && Array.isArray(fbq.queue)
+  /** Retire de la file les événements (`track`) qui ne vérifient pas `keep`, et les rend : [{ name, eventId }]. */
+  const drop = (keep = () => false) => {
+    if (!pending()) return []
+    const out = []
+    const left = fbq.queue.filter((a) => {
+      if (a[0] !== 'track' || keep(a)) return true
+      out.push({ name: a[1], eventId: a[3]?.eventID ?? null })
+      return false
+    })
+    fbq.queue.splice(0, fbq.queue.length, ...left)
+    return out
+  }
+
   return {
     /**
      * Événement standard de Meta ; `eventId` : le même que celui envoyé par l'API (dédoublonnage). Rend vrai s'il est parti. Rien
@@ -200,16 +215,30 @@ export function createPixel({ id, win, doc, granted, allowed = granted, saveData
       if (!pageViewOk(path)) return false
       return this.track('PageView')
     },
-    /** « Refuser » : plus rien ne part ; ce qui attendait le script est jeté, et ses cookies sont effacés. */
+    /**
+     * L'adresse a changé : si elle ne peut pas accompagner un événement (`pixelUrlOk`) et que le script n'a pas encore pris la file, les
+     * événements qui y attendent sont retirés (le script lirait la nouvelle adresse en les envoyant). Rend ceux retirés.
+     */
+    urlChanged() {
+      return pixelUrlOk(win?.location?.href) ? [] : drop()
+    },
+    /**
+     * « Refuser » : plus rien ne part ; ce qui attendait le script est jeté (et rendu : [{ name, eventId }], pour pouvoir le renvoyer
+     * si l'accord revient), et ses cookies sont effacés.
+     */
     revoke() {
+      let dropped = []
       if (fbq && !revoked) {
         revoked = true
         // Script pas encore exécuté (pas ajouté, ou encore en téléchargement) : les événements en attente ne partiront jamais, et le
         // refus passe avant le réglage et `init`, pour que le script, s'il arrive, ne pose rien.
-        if (!fbq.callMethod && Array.isArray(fbq.queue)) fbq.queue.splice(0, fbq.queue.length, ['consent', 'revoke'], ...fbq.queue.filter((a) => a[0] === 'set' || a[0] === 'init'))
-        else fbq('consent', 'revoke')
+        if (pending()) {
+          dropped = drop()
+          fbq.queue.splice(0, fbq.queue.length, ['consent', 'revoke'], ...fbq.queue.filter((a) => a[0] === 'set' || a[0] === 'init'))
+        } else fbq('consent', 'revoke')
       }
       clearMetaCookies(doc, win?.location?.hostname)
+      return dropped
     },
   }
 }
@@ -265,15 +294,26 @@ export function metaFields() {
   return { consent: true, ...(fbp ? { fbp } : {}), ...(fbc ? { fbc } : {}), url: bareUrl(location.href) }
 }
 
+const sent = new Set() // un seul événement par recharge et par type dans cette page (Meta dédoublonne aussi par identifiant)
+const leads = new Set() // une saisie d'e-mail signalée par tentative d'inscription dans cette page
+/** Événements retirés de la file avant l'arrivée du script : ils n'ont pas eu lieu, ils pourront repartir (accord revenu, autre page). */
+function forgetDropped(dropped) {
+  for (const { name, eventId } of dropped ?? []) {
+    if (typeof eventId !== 'string') continue
+    if (name === 'Lead' && eventId.startsWith('lead_')) leads.delete(eventId.slice(5))
+    else sent.delete(`${name}:${eventId}`)
+  }
+}
+
 let viewed = null // chemin dont la page vue est partie (pour ne pas la renvoyer quand l'accord arrive sur la même page)
 /** Page vue de l'application (AdsConsent.jsx, à chaque changement d'adresse). */
 export function pageView(path) {
+  forgetDropped(pixel.urlChanged())
   const ok = pixel.pageView(path)
   viewed = ok ? path : null
   return ok
 }
 
-const sent = new Set() // un seul événement par recharge et par type dans cette page (Meta dédoublonne aussi par identifiant)
 const payData = (t) => ({ value: t.amountFcfa, currency: 'XOF', content_ids: [t.pack], content_type: 'product' })
 function trackTopup(name, t) {
   if (!t?.reference || !Number.isInteger(t.amountFcfa) || sent.has(`${name}:${t.reference}`)) return
@@ -313,7 +353,6 @@ export function withdrawConsent() {
   return api.withdrawAdsConsent().catch(() => { /* API absente ou en panne : effacé au plus tard 24 h après */ })
 }
 
-const leads = new Set() // une saisie d'e-mail signalée par tentative d'inscription dans cette page
 /**
  * E-mail saisi pour recevoir le lien de connexion d'un nouveau compte (`Lead`), avec l'accord seulement : identifiant d'événement
  * tiré de la tentative d'inscription de Clerk (`signUpId`), sans l'e-mail. Seulement depuis le navigateur : il montre combien
@@ -342,8 +381,9 @@ export function signupMetadata() {
 }
 
 // Choix changé : « Accepter » envoie la page en cours si elle n'est pas déjà partie (refusée avant) ; « Refuser » arrête le pixel et
-// efface ce qu'il a posé.
+// efface ce qu'il a posé, aussi quand le choix est fait dans un autre onglet (`remote`, voir consent.js), où une page vue n'est pas
+// renvoyée : cet onglet n'a pas changé de page.
 onAdsConsent((e) => {
   if (e.type !== 'change' || !metaEnabled) return
-  if (e.choice === 'granted') { if (hasDom && viewed !== location.pathname) pageView(location.pathname) } else { viewed = null; pixel.revoke(); forget(CLICK_KEY) }
+  if (e.choice === 'granted') { if (!e.remote && hasDom && viewed !== location.pathname) pageView(location.pathname) } else { viewed = null; forgetDropped(pixel.revoke()); forget(CLICK_KEY) }
 })

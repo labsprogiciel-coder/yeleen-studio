@@ -19,7 +19,11 @@ export default function AdsConsent() {
   const back = useRef(null) // élément qui a rouvert le bandeau : le focus y revient après le choix
 
   useEffect(() => { if (metaEnabled) pageView(pathname) }, [pathname])
-  useEffect(() => onAdsConsent((e) => { if (e.type === 'open' && metaEnabled) { back.current = document.activeElement; setOpen(true); setAsked(true) } }), [])
+  useEffect(() => onAdsConsent((e) => {
+    if (!metaEnabled) return
+    if (e.type === 'open') { back.current = document.activeElement; setOpen(true); setAsked(true) }
+    else if (e.type === 'change' && e.remote) { setOpen(false); setAsked(false) } // choisi dans un autre onglet
+  }), [])
   useEffect(() => { if (open && asked) title.current?.focus() }, [open, asked])
 
   if (!metaEnabled || !open) return null
