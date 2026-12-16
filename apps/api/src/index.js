@@ -187,7 +187,7 @@ async function background(c, p) {
 
 // Inscription à signaler à Meta : le site la demande après la connexion, avec l'accord seulement. Envoyée une fois par compte depuis
 // le serveur, dans les 24 h qui suivent sa création (table `meta_events`), par cette demande ou par le webhook Clerk s'il est passé
-// avant ; la réponse donne au pixel du site le même identifiant d'événement (celui du compte) tant que le compte est récent.
+// avant ; la réponse donne au pixel du site le même identifiant d'événement (le compte haché) tant que le compte est récent.
 // Sans API Conversions configurée, rien n'est écrit : l'inscription reste à signaler si elle l'est plus tard, dans les 24 h.
 app.post('/me/registration', async (c) => {
   if (!metaConfig(c.env)) return c.json({ ok: true, registered: false, reason: 'not_configured' })

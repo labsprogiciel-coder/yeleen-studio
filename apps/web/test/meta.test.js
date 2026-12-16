@@ -126,7 +126,7 @@ test('Meta, pixel : le script attend le moment prévu, et « Refuser » avant so
   px.revoke()
   pending()
   assert.equal(p.scripts.length, 0) // refusé entre-temps : jamais chargé
-  assert.deepEqual(queued(p.win).slice(2), [['consent', 'revoke']]) // la page vue en attente est jetée ; le réglage et `init` restent
+  assert.deepEqual(queued(p.win), [['consent', 'revoke'], ['set', 'autoConfig', false, '1234567890'], ['init', '1234567890']]) // page vue jetée ; le refus passe avant `init`
   assert.ok(p.cookies.includes('_fbp=; Max-Age=0; path=/'))
   assert.ok(p.cookies.includes('_fbc=; Max-Age=0; path=/; domain=.qreativ.app'))
   assert.ok(p.cookies.includes('_fbc=; Max-Age=0; path=/; domain=.www.qreativ.app'))
@@ -134,7 +134,7 @@ test('Meta, pixel : le script attend le moment prévu, et « Refuser » avant so
   ok = true // accepté de nouveau
   assert.equal(px.pageView('/'), true)
   assert.deepEqual(queued(p.win), [
-    ['set', 'autoConfig', false, '1234567890'], ['init', '1234567890'], ['consent', 'revoke'], ['consent', 'grant'], ['track', 'PageView', {}, {}],
+    ['consent', 'revoke'], ['set', 'autoConfig', false, '1234567890'], ['init', '1234567890'], ['consent', 'grant'], ['track', 'PageView', {}, {}],
   ])
   pending()
   assert.equal(p.scripts.length, 1) // chargé, une fois, après le nouvel accord
@@ -163,9 +163,23 @@ test('Meta, pixel sans choix : pages vues et script, mais ni Lead, ni inscriptio
   assert.equal(px.track('Lead', {}, 'lead_sua_1'), true)
   assert.deepEqual(queued(p.win).at(-1), ['track', 'Lead', {}, { eventID: 'lead_sua_1' }])
   choice = 'denied'
-  px.revoke()
+  px.revoke() // script ajouté mais pas encore exécuté : la file est vidée, le refus passe avant `init`
   assert.equal(px.pageView('/cinema'), false)
-  assert.deepEqual(queued(p.win).at(-1), ['consent', 'revoke'])
+  assert.deepEqual(queued(p.win), [['consent', 'revoke'], ['set', 'autoConfig', false, '1234567890'], ['init', '1234567890']])
+  p.scripts[0].onload()
+  assert.ok(p.cookies.includes('_fbp=; Max-Age=0; path=/')) // arrivé après le refus : cookies effacés de nouveau
+})
+
+test('Meta, pixel déjà exécuté : « Refuser » passe par le script (consent revoke)', () => {
+  const p = fakePage()
+  const calls = []
+  p.win.fbq = Object.assign((...a) => calls.push(a), { callMethod: () => {}, queue: [] })
+  let ok = true
+  const px = createPixel({ id: '1234567890', win: p.win, doc: p.doc, granted: () => ok })
+  px.pageView('/')
+  ok = false
+  px.revoke()
+  assert.deepEqual(calls.at(-1), ['consent', 'revoke'])
 })
 
 test('Meta, pixel après « Refuser » : rien, pas même une page vue', () => {
@@ -216,6 +230,9 @@ test('Meta, inscription : POST /me/registration avec le champ `meta` dans le cor
 test('Meta, adresses : rien ne part tant que l’adresse porte autre chose que fbclid et utm_*, ni sur connexion, inscription, paiement', () => {
   assert.equal(pixelUrlOk('https://qreativ.app/'), true)
   assert.equal(pixelUrlOk(`https://qreativ.app/?fbclid=${CLIC}&utm_source=facebook&utm_campaign=lancement`), true)
+  assert.equal(pixelUrlOk('https://qreativ.app/sign-up/verify-email-address?redirect_url=%2Fcinema'), true) // retour vers une simple page
+  assert.equal(pixelUrlOk('https://qreativ.app/sign-up?redirect_url=%2Fcinema%3Fp%3Dune%2520id%25C3%25A9e%26m%3Dvideo'), false) // une idée
+  assert.equal(pixelUrlOk('https://qreativ.app/sign-in?redirect_url=%2F%2Fevil.example'), false)
   for (const bad of [
     'https://qreativ.app/?ref=ab12cd', // code de parrainage d'un autre compte
     `https://qreativ.app/?ref=ab12cd&fbclid=${CLIC}`,

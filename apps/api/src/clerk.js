@@ -7,7 +7,8 @@ import { emitMeta, markRegistration, metaConfig, metaConsent, normEmail, registr
  *
  * L'accord vient du navigateur où l'e-mail a été saisi : le site range `meta: { consent: true, fbp?, fbc?, url, ua }` dans les
  * `unsafeMetadata` de la tentative d'inscription (apps/web/src/lib/metaPixel.js, signupMetadata), que Clerk recopie sur le compte
- * créé. Sans `consent: true`, rien ne part. L'événement porte l'identifiant du compte, comme celui du pixel du site et celui de
+ * créé. Sans `consent: true`, rien ne part (le site y met `consent: false` si la personne refuse avant d'ouvrir le lien). L'événement
+ * porte l'identifiant du compte haché, comme celui du pixel du site et celui de
  * POST /me/registration : Meta n'en compte qu'un, et `meta_events` empêche le serveur de l'envoyer deux fois.
  * Ce qui part : l'identifiant du compte et l'e-mail principal hachés (SHA-256), le navigateur et les cookies `_fbp` / `_fbc` rangés par
  * le site, l'adresse de la page sans paramètres. Pas d'adresse IP : Clerk ne la donne pas.

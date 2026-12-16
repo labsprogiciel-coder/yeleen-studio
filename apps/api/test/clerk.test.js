@@ -76,7 +76,7 @@ test('Clerk, user.created avec l’accord : CompleteRegistration envoyé une foi
     assert.equal(t.meta.length, 1)
     const [ev] = t.meta[0].data
     assert.equal(ev.event_name, 'CompleteRegistration')
-    assert.equal(ev.event_id, 'user_2abcDEF') // le même que le pixel du site et que POST /me/registration
+    assert.equal(ev.event_id, hash('user_2abcDEF')) // le même que le pixel du site et que POST /me/registration ; pas en clair
     assert.equal(ev.action_source, 'website')
     assert.equal(ev.event_source_url, 'https://qreativ.app/sign-up/verify-email-address') // sans paramètres
     assert.deepEqual(ev.user_data, { external_id: hash('user_2abcDEF'), em: hash('awa.traore@example.com'), client_user_agent: UA, fbp: FBP, fbc: FBC })
@@ -95,7 +95,7 @@ test('Clerk, user.created puis connexion dans le navigateur : le pixel reçoit l
     assert.equal(t.meta.length, 1)
     // En local (ENV=dev sans CLERK_ISSUER), le compte connecté est `demo`.
     const res = await app.fetch(new Request('http://api/me/registration', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ meta: { consent: true } }) }), t.env)
-    assert.deepEqual(await res.json(), { ok: true, registered: true, eventId: 'demo' })
+    assert.deepEqual(await res.json(), { ok: true, registered: true, eventId: hash('demo') })
     assert.equal(t.meta.length, 1)
   } finally { t.restore() }
 })

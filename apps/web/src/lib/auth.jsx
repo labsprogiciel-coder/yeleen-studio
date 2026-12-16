@@ -61,6 +61,17 @@ function Bridge({ children }) {
     if (isSignedIn) sendTouch() // première source du compte, une fois (voir lib/share.js)
     return () => setTokenGetter(null)
   }, [isSignedIn, getToken])
+  // Mesure publicitaire (Meta) : un choix fait après la saisie de l'e-mail (lien pas encore ouvert) corrige l'accord rangé dans la
+  // tentative d'inscription de Clerk, que relit le webhook `user.created` : « Refuser » l'annule, « Accepter » le donne.
+  const clerk = useClerk()
+  useEffect(() => onAdsConsent((e) => {
+    if (e.type !== 'change') return
+    const su = clerk.client?.signUp
+    if (!su?.id || su.status === 'complete' || su.createdUserId) return
+    const meta = e.choice === 'granted' ? signupMetadata().meta : { consent: false }
+    if (!meta) return
+    su.update({ unsafeMetadata: { ...(su.unsafeMetadata ?? {}), meta } }).catch(() => { /* Clerk injoignable : l'accord rangé reste */ })
+  }), [clerk])
   // Mesure publicitaire (Meta), avec l'accord seulement : inscription signalée une fois par compte, aussi quand l'accord arrive après
   // la connexion ; « Refuser » efface aussi, côté API, ce qui était gardé pour les recharges en cours (voir lib/metaPixel.js).
   useEffect(() => {

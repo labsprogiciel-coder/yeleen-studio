@@ -17,7 +17,7 @@
  * - avec l'accord : le début d'une recharge (`InitiateCheckout`) et une recharge réussie vue par la fenêtre de recharge (`Purchase`) :
  *   montant en FCFA (XOF) et pack, avec la référence de la recharge comme identifiant d'événement ;
  * - avec l'accord : l'inscription (`CompleteRegistration`), une fois, quand l'API confirme que le compte vient d'être créé
- *   (POST /me/registration), avec l'identifiant d'événement qu'elle rend (l'identifiant du compte Clerk) ;
+ *   (POST /me/registration), avec l'identifiant d'événement qu'elle rend (l'identifiant du compte Clerk haché) ;
  * - ce que le script de Meta relève lui-même : l'adresse complète de la page (il la lit dans le navigateur, sans qu'on puisse la
  *   lui retirer) et la page d'origine, le navigateur, et ses cookies `_fbp` / `_fbc` sur notre domaine. Aussi aucun événement ne part
  *   tant que l'adresse porte autre chose que `fbclid` et `utm_*` (`pixelUrlOk` : ni code de parrainage `ref`, ni retour de
@@ -109,12 +109,18 @@ export function clearMetaCookies(doc, host) {
 // autre que ceux d'une publicité (`fbclid`, `utm_*`) ou un fragment. Le reste (code de parrainage `ref`, `redirect_url` et
 // paramètres de Clerk, `tpl`, référence de recharge) peut désigner une personne, un lien de paiement ou un jeton.
 const AD_PARAM = /^(?:fbclid|utm_[a-z_]{1,30})$/
-/** L'adresse peut accompagner un événement du pixel : http(s), sans fragment, sans autre paramètre que `fbclid` et `utm_*`. */
+// Retour de Clerk vers une simple page de l'application (`?redirect_url=/cinema`, posé par Protected) : rien de personnel. Une idée
+// (`/cinema?p=…`, promptLink.js) ou une adresse complète ne passent pas.
+const APP_PATH = /^\/[a-z][a-z0-9-]{0,30}(?:\/[a-z0-9-]{1,30}){0,2}$/
+/**
+ * L'adresse peut accompagner un événement du pixel : http(s), sans fragment, sans autre paramètre que `fbclid`, `utm_*` et un
+ * `redirect_url` vers une simple page de l'application.
+ */
 export function pixelUrlOk(href) {
   let u
   try { u = new URL(href) } catch { return false }
   if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password || u.hash) return false
-  for (const k of u.searchParams.keys()) if (!AD_PARAM.test(k)) return false
+  for (const [k, v] of u.searchParams) if (!AD_PARAM.test(k) && !(k === 'redirect_url' && APP_PATH.test(v))) return false
   return true
 }
 // Pas de page vue sur l'administration (e-mails et numéros des autres comptes), la connexion et l'inscription (champ e-mail, retours
@@ -157,6 +163,7 @@ export function createPixel({ id, win, doc, granted, allowed = granted, saveData
     const s = doc.createElement('script')
     s.async = true
     s.src = PIXEL_SRC
+    s.onload = () => { if (revoked) clearMetaCookies(doc, win?.location?.hostname) } // refusé pendant le téléchargement
     ;(doc.head ?? doc.body).appendChild(s)
   }
 
@@ -197,9 +204,10 @@ export function createPixel({ id, win, doc, granted, allowed = granted, saveData
     revoke() {
       if (fbq && !revoked) {
         revoked = true
-        // Script pas encore là : les événements en attente ne partiront jamais (seuls restent le réglage et `init`, sans envoi).
-        if (!injected && Array.isArray(fbq.queue)) fbq.queue.splice(0, fbq.queue.length, ...fbq.queue.filter((a) => a[0] === 'set' || a[0] === 'init'))
-        fbq('consent', 'revoke')
+        // Script pas encore exécuté (pas ajouté, ou encore en téléchargement) : les événements en attente ne partiront jamais, et le
+        // refus passe avant le réglage et `init`, pour que le script, s'il arrive, ne pose rien.
+        if (!fbq.callMethod && Array.isArray(fbq.queue)) fbq.queue.splice(0, fbq.queue.length, ['consent', 'revoke'], ...fbq.queue.filter((a) => a[0] === 'set' || a[0] === 'init'))
+        else fbq('consent', 'revoke')
       }
       clearMetaCookies(doc, win?.location?.hostname)
     },

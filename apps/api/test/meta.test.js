@@ -212,7 +212,7 @@ test('Meta, inscription : une seule fois par compte, avec l’accord, dans les 2
     assert.equal(t.meta.length, 0)
     const first = await t.json('/me/registration', post({ meta: consent }, who))
     assert.equal(first.status, 200)
-    assert.deepEqual(first.body, { ok: true, registered: true, eventId: 'demo' }) // l'identifiant du compte Clerk
+    assert.deepEqual(first.body, { ok: true, registered: true, eventId: hash('demo') }) // l'identifiant du compte Clerk, haché
     assert.equal(t.meta.length, 1)
     const [ev] = t.meta[0].body.data
     assert.equal(ev.event_name, 'CompleteRegistration')
@@ -221,7 +221,7 @@ test('Meta, inscription : une seule fois par compte, avec l’accord, dans les 2
     assert.equal(ev.custom_data, undefined)
     // Autre navigateur (ou nouvel essai) : le pixel reçoit le même identifiant, le serveur n'envoie plus rien.
     const again = await t.json('/me/registration', post({ meta: consent }, who))
-    assert.deepEqual(again.body, { ok: true, registered: true, eventId: 'demo' })
+    assert.deepEqual(again.body, { ok: true, registered: true, eventId: hash('demo') })
     assert.equal(t.meta.length, 1)
     // Compte créé il y a plus de 24 h : rien.
     assert.deepEqual(await markRegistration(db, 'demo', { now: Date.now() + 25 * 3600_000 }), { ok: true, registered: false, reason: 'too_late' })
@@ -244,7 +244,7 @@ test('Meta, inscription marquée avant le webhook (identifiant `reg_…`) : cet 
   await db.prepare('INSERT INTO meta_events (user_id, event, event_id, created_at) VALUES (?1, ?2, ?3, ?4)').bind('user_ancien', 'CompleteRegistration', 'reg_1234', now - 60_000).run()
   assert.deepEqual(await markRegistration(db, 'user_ancien', { now }), { ok: true, registered: true, first: false, eventId: 'reg_1234', email: null })
   // Date de création donnée par Clerk : la ligne `users` n'est pas nécessaire.
-  assert.deepEqual(await markRegistration(db, 'user_neuf', { now, createdAt: now - 1000 }), { ok: true, registered: true, first: true, eventId: 'user_neuf', email: null })
+  assert.deepEqual(await markRegistration(db, 'user_neuf', { now, createdAt: now - 1000 }), { ok: true, registered: true, first: true, eventId: hash('user_neuf'), email: null })
   assert.deepEqual(await markRegistration(db, 'user_vieux', { now, createdAt: now - 25 * 3600_000 }), { ok: true, registered: false, reason: 'too_late' })
 })
 
