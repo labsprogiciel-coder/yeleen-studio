@@ -319,62 +319,104 @@ test('Meta, choix fait dans un autre onglet : les abonnés de cette page l’app
 })
 
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms))
+/** Attend que `cond()` soit vrai (au plus 2 s) : pas de délai fixe, le test ne dépend pas de la charge de la machine. */
+async function until(cond) {
+  for (let i = 0; i < 400 && !cond(); i++) await tick()
+  assert.ok(cond(), 'condition jamais remplie')
+}
 /** Faux Clerk : tentative d'inscription en cours (`signUp`), mises à jour enregistrées, échecs simulés ; écouteurs de `addListener`. */
-function fakeClerk({ id = 'sua_1', fails = 0 } = {}) {
+function fakeClerk({ id = 'sua_1', fails = 0, meta = { consent: true, fbp: 'fb.1.1700000000000.1' } } = {}) {
   const updates = []
   const listeners = new Set()
+  let reloads = 0
   const signUp = {
     id,
     status: 'missing_requirements',
     createdUserId: null,
-    unsafeMetadata: { meta: { consent: true, fbp: 'fb.1.1700000000000.1' }, autre: 1 },
+    unsafeMetadata: { ...(meta ? { meta } : {}), autre: 1 },
     async update(v) {
       if (fails > 0) { fails--; throw new Error('réseau') }
       updates.push(v)
       signUp.unsafeMetadata = v.unsafeMetadata
     },
   }
+  const client = { signUp, async reload() { reloads++ } }
   return {
-    clerk: { client: { signUp }, addListener: (fn) => { listeners.add(fn); return () => listeners.delete(fn) } },
-    signUp, updates, emit: () => listeners.forEach((fn) => fn({})),
+    clerk: { client, addListener: (fn) => { listeners.add(fn); return () => listeners.delete(fn) } },
+    signUp, updates, reloads: () => reloads, emit: () => listeners.forEach((fn) => fn({})),
   }
 }
+const remote = (choice) => storageChanged({ key: 'qv.consent.ads', newValue: JSON.stringify({ choice, at: Date.now() }) })
 
 test('Meta, inscription en cours : « Refuser » remplace l’accord rangé chez Clerk, redemandé tant que Clerk échoue', async () => {
+  setAdsConsent('granted')
   const f = fakeClerk({ fails: 2 })
   const off = syncSignupConsent(f.clerk, { retry: [1, 1, 1], win: null })
   try {
     setAdsConsent('denied')
-    await tick(30)
+    await until(() => f.updates.length === 1)
     assert.deepEqual(f.updates, [{ unsafeMetadata: { meta: { consent: false }, autre: 1 } }]) // après deux échecs
-    storageChanged({ key: 'qv.consent.ads', newValue: JSON.stringify({ choice: 'granted', at: Date.now() }) }) // autre onglet : pas ici
+    setAdsConsent('denied')
     await tick()
-    assert.equal(f.updates.length, 1)
+    assert.equal(f.updates.length, 1) // déjà refusé chez Clerk : rien de plus
   } finally { off() }
 })
 
-test('Meta, refus pendant la création de la tentative (pas encore d’identifiant) : appliqué dès qu’elle en a un', async () => {
-  const f = fakeClerk({ id: null })
+test('Meta, refus fait dans un autre onglet : l’onglet qui tient l’inscription le recopie chez Clerk', async () => {
+  setAdsConsent('granted')
+  const f = fakeClerk()
   const off = syncSignupConsent(f.clerk, { retry: [1], win: null })
   try {
-    setAdsConsent('denied')
-    await tick()
-    assert.equal(f.updates.length, 0)
-    f.signUp.id = 'sua_2'
-    f.emit() // Clerk signale la tentative créée
-    await tick()
-    assert.deepEqual(f.updates, [{ unsafeMetadata: { meta: { consent: false }, autre: 1 } }])
-    f.emit()
-    await tick()
-    assert.equal(f.updates.length, 1) // enregistré : rien de plus
+    remote('denied')
+    await until(() => f.updates.length === 1)
+    assert.deepEqual(f.updates[0].unsafeMetadata.meta, { consent: false })
   } finally { off() }
-  // Tentative déjà terminée (compte créé) : rien à corriger.
-  const done = fakeClerk()
-  done.signUp.status = 'complete'
-  const off2 = syncSignupConsent(done.clerk, { retry: [1], win: null })
+  // Onglet ouvert avant l'inscription (sa copie de la tentative est vide) : il relit la tentative chez Clerk.
+  setAdsConsent('granted')
+  const g = fakeClerk({ id: null })
+  g.clerk.client.reload = async () => { g.signUp.id = 'sua_9' }
+  const off2 = syncSignupConsent(g.clerk, { retry: [1], win: null })
+  try {
+    setAdsConsent('denied')
+    await until(() => g.updates.length === 1)
+    assert.deepEqual(g.updates[0].unsafeMetadata.meta, { consent: false })
+  } finally { off2() }
+})
+
+test('Meta, choix en attente : toujours le choix actuel, jamais un « Accepter » dépassé ; rien si la tentative le porte déjà', async () => {
+  setAdsConsent('granted') // aucune inscription en cours : rien à écrire
+  const f = fakeClerk({ id: null, meta: null })
+  const off = syncSignupConsent(f.clerk, { retry: [1], win: null })
+  try {
+    setAdsConsent('granted')
+    remote('denied') // refus dans un autre onglet
+    await tick()
+    f.signUp.id = 'sua_3' // inscription commencée ensuite ici, sans accord rangé (formulaire à jour)
+    f.emit()
+    await tick(20)
+    assert.equal(f.updates.length, 0) // l'ancien « Accepter » n'est pas écrit, et le refus est déjà porté
+  } finally { off() }
+  // Refus pendant la création de la tentative (pas encore d'identifiant), accord déjà rangé : appliqué dès l'identifiant connu.
+  setAdsConsent('granted')
+  const g = fakeClerk({ id: null })
+  const off2 = syncSignupConsent(g.clerk, { retry: [1], win: null })
   try {
     setAdsConsent('denied')
     await tick()
-    assert.equal(done.updates.length, 0)
+    assert.equal(g.updates.length, 0)
+    g.signUp.id = 'sua_4'
+    g.emit()
+    await until(() => g.updates.length === 1)
+    assert.deepEqual(g.updates[0].unsafeMetadata, { meta: { consent: false }, autre: 1 })
   } finally { off2() }
+  // Tentative déjà terminée (compte créé) : rien à corriger.
+  setAdsConsent('granted')
+  const done = fakeClerk()
+  done.signUp.status = 'complete'
+  const off3 = syncSignupConsent(done.clerk, { retry: [1], win: null })
+  try {
+    setAdsConsent('denied')
+    await tick(20)
+    assert.equal(done.updates.length, 0)
+  } finally { off3() }
 })

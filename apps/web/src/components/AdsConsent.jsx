@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { adsConsent, onAdsConsent, setAdsConsent } from '../lib/consent.js'
-import { metaEnabled, pageView } from '../lib/metaPixel.js'
+import { metaEnabled, pageView, urlChanged } from '../lib/metaPixel.js'
 
 const PRIVACY = '/privacy#9-cookies-stockage-local-et-statistiques'
 
@@ -12,13 +12,14 @@ const PRIVACY = '/privacy#9-cookies-stockage-local-et-statistiques'
  * rien n'est affiché. Les deux boutons ont le même poids : refuser est aussi simple qu'accepter, et ne change rien au service.
  */
 export default function AdsConsent() {
-  const { pathname } = useLocation()
+  const { pathname, search, hash } = useLocation()
   const [open, setOpen] = useState(() => metaEnabled && adsConsent() === null)
   const [asked, setAsked] = useState(false) // rouvert à la demande : le focus va au bandeau
   const title = useRef(null)
   const back = useRef(null) // élément qui a rouvert le bandeau : le focus y revient après le choix
 
   useEffect(() => { if (metaEnabled) pageView(pathname) }, [pathname])
+  useEffect(() => { if (metaEnabled) urlChanged() }, [search, hash]) // même page, autres paramètres : rien ne part avec eux
   useEffect(() => onAdsConsent((e) => {
     if (!metaEnabled) return
     if (e.type === 'open') { back.current = document.activeElement; setOpen(true); setAsked(true) }

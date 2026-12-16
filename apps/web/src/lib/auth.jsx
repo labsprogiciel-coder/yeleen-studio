@@ -62,15 +62,13 @@ function Bridge({ children }) {
     if (isSignedIn) sendTouch() // première source du compte, une fois (voir lib/share.js)
     return () => setTokenGetter(null)
   }, [isSignedIn, getToken])
-  // Mesure publicitaire (Meta) : un choix fait après la saisie de l'e-mail (lien pas encore ouvert) corrige l'accord rangé dans la
-  // tentative d'inscription de Clerk, que relit le webhook `user.created` : « Refuser » l'annule, « Accepter » le donne.
+  // Mesure publicitaire (Meta) : un choix fait après la saisie de l'e-mail (lien pas encore ouvert), ici ou dans un autre onglet,
+  // corrige l'accord rangé dans la tentative d'inscription de Clerk, que relit le webhook `user.created` (voir lib/signupConsent.js).
   const clerk = useClerk()
   useEffect(() => syncSignupConsent(clerk), [clerk])
   // Mesure publicitaire (Meta), avec l'accord seulement : inscription signalée une fois par compte, aussi quand l'accord arrive après
   // la connexion ; « Refuser » efface aussi, côté API, ce qui était gardé pour les recharges en cours (voir lib/metaPixel.js). Un choix
   // fait dans un autre onglet (`remote`) y a déjà été transmis.
-  // Mesure publicitaire (Meta), avec l'accord seulement : inscription signalée une fois par compte, aussi quand l'accord arrive après
-  // la connexion ; « Refuser » efface aussi, côté API, ce qui était gardé pour les recharges en cours (voir lib/metaPixel.js).
   useEffect(() => {
     if (!isSignedIn || !userId) return undefined
     reportRegistration(userId)

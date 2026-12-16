@@ -29,18 +29,18 @@ function setup(vars = {}) {
   const env = { ENV: 'dev', ALLOWED_ORIGINS: 'https://qreativ.app', DB: db, CLERK_WEBHOOK_SECRET: SECRET, ...META, ...vars }
   const meta = []
   const clerk = []
-  const down = { meta: false, clerk: false } // panne simulée de Meta ou de l'API Clerk (réponse 500)
+  const down = { meta: 0, clerk: 0 } // panne simulée de Meta ou de l'API Clerk : code de la réponse (0 : pas de panne)
   const real = globalThis.fetch
   globalThis.fetch = async (url, init) => {
     const u = new URL(String(url))
     if (u.hostname === 'graph.facebook.com') {
-      if (down.meta) return new Response('{"error":{"message":"panne"}}', { status: 500 })
+      if (down.meta) return new Response('{"error":{"message":"panne"}}', { status: down.meta })
       meta.push(JSON.parse(init.body))
       return new Response('{"events_received":1}')
     }
     if (u.hostname === 'api.clerk.com') {
       clerk.push({ path: u.pathname, method: init.method, auth: init.headers.authorization, body: JSON.parse(init.body) })
-      return new Response('{}', { status: down.clerk ? 500 : 200 })
+      return new Response('{}', { status: down.clerk || 200 })
     }
     return new Response('{}', { status: 404 })
   }
@@ -165,10 +165,10 @@ const marks = (db) => db.prepare('SELECT COUNT(*) AS n FROM meta_events').bind()
 test('Clerk, Meta en panne : 500 sans marque, le nouvel essai de Svix envoie l’inscription avec le même identifiant', async () => {
   const t = setup()
   try {
-    t.down.meta = true
+    t.down.meta = 503
     assert.deepEqual(await t.send({ type: 'user.created', data: user() }), { status: 500, body: { ok: false, handled: false, reason: 'meta_failed' } })
     assert.equal(await marks(t.db), 0) // rien de gardé : l'inscription reste à signaler
-    t.down.meta = false
+    t.down.meta = 0
     assert.deepEqual(await t.send({ type: 'user.created', data: user() }, { id: 'msg_1' }), { status: 200, body: { ok: true, handled: true } })
     assert.equal(t.meta.length, 1)
     assert.equal(t.meta[0].data[0].event_id, hash('user_2abcDEF'))
@@ -179,15 +179,27 @@ test('Clerk, Meta en panne : 500 sans marque, le nouvel essai de Svix envoie l�
 test('Clerk, retrait refusé par Clerk : 500, le nouvel essai redemande le retrait sans renvoyer l’inscription', async () => {
   const t = setup({ CLERK_SECRET_KEY: 'sk_test_secret' })
   try {
-    t.down.clerk = true
+    t.down.clerk = 500
     assert.deepEqual(await t.send({ type: 'user.created', data: user() }), { status: 500, body: { ok: false, handled: true, reason: 'clerk_cleanup_failed' } })
     assert.equal(t.meta.length, 1)
-    t.down.clerk = false
+    t.down.clerk = 0
     assert.deepEqual(await t.send({ type: 'user.created', data: user() }), { status: 200, body: { ok: true, handled: false, reason: 'already' } })
     assert.equal(t.meta.length, 1) // pas renvoyée
     assert.equal(t.clerk.length, 2) // retrait demandé de nouveau, accepté
     // Sans accord aussi : un retrait refusé fait renvoyer le message.
-    t.down.clerk = true
+    t.down.clerk = 500
     assert.equal((await t.send({ type: 'user.created', data: user({ id: 'user_refus', unsafe_metadata: { meta: { consent: false } } }) })).status, 500)
+  } finally { t.restore() }
+})
+
+test('Clerk, refus définitif (Meta 400, Clerk 404) : 200 sans nouvel essai, rien de marqué', async () => {
+  const t = setup({ CLERK_SECRET_KEY: 'sk_test_secret' })
+  try {
+    t.down.meta = 400 // jeton révoqué, événement refusé : un nouvel essai échouerait pareil
+    assert.deepEqual(await t.send({ type: 'user.created', data: user() }), { status: 200, body: { ok: true, handled: false, reason: 'meta_rejected' } })
+    assert.equal(await marks(t.db), 0) // POST /me/registration pourra encore l'envoyer
+    t.down.meta = 0
+    t.down.clerk = 404 // compte supprimé avant le nouvel essai
+    assert.deepEqual(await t.send({ type: 'user.created', data: user({ id: 'user_parti' }) }), { status: 200, body: { ok: true, handled: true } })
   } finally { t.restore() }
 })

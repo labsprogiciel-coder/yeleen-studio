@@ -305,10 +305,16 @@ function forgetDropped(dropped) {
   }
 }
 
+/**
+ * Adresse changée (chemin, paramètres ou fragment ; AdsConsent.jsx) : si elle ne peut pas accompagner un événement, ce qui attend
+ * l'arrivée du script est retiré, pour qu'il ne parte pas avec elle.
+ */
+export const urlChanged = () => forgetDropped(pixel.urlChanged())
+
 let viewed = null // chemin dont la page vue est partie (pour ne pas la renvoyer quand l'accord arrive sur la même page)
 /** Page vue de l'application (AdsConsent.jsx, à chaque changement d'adresse). */
 export function pageView(path) {
-  forgetDropped(pixel.urlChanged())
+  urlChanged()
   const ok = pixel.pageView(path)
   viewed = ok ? path : null
   return ok

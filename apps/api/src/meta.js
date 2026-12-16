@@ -154,6 +154,9 @@ const parse = async (res) => {
   try { return JSON.parse(t) } catch { return t }
 }
 
+/** Échec passager (pas de réponse, délai dépassé, 429, 5xx) : un nouvel essai a des chances d'aboutir ; pas un refus (4xx). */
+export const transientStatus = (status) => status === 0 || status === 429 || status >= 500
+
 /** Client minimal de l'API Conversions : `send(events)` (POST /<pixel>/events), jeton dans le corps, délai court. */
 export function metaClient({ pixelId, token, testCode = null, fetch: f = fetch, timeout = TIMEOUT }) {
   if (!pixelId || !token) throw new Error('META_PIXEL_ID ou META_CAPI_TOKEN manquant')
