@@ -124,7 +124,7 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
   stepNow.current = step
   const refocus = useRef(null)
   const { write, writing, confirming } = useSeasonWriter({
-    prod, step, say, kind,
+    prod, step, say, kind, writes: episodes.view?.writes,
     // Comme le podcast : partie de la première étape sans saisie en cours, l'écriture ouvre la troisième ; sinon l'annonce seule.
     onDone: (n, remaining, from) => {
       const at = document.activeElement

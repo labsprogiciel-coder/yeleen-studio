@@ -8,7 +8,7 @@ import { STILLS_ENGINE, isNarrated } from '@studio/catalog/stills'
 import { confirmable } from '../../lib/seasonWriter.js'
 import { Amount } from '../Cauri.jsx'
 import {
-  SCRIPT_REWRITE_TEXT, SOON, STILLS, confirmText, durationChoices, engineOf, episodeChoice, episodeCta, episodeDefaultModel, episodeErrorText,
+  SCRIPT_LOADING_TEXT, SCRIPT_LOAD_FAILED_TEXT, SCRIPT_REWRITE_TEXT, SOON, STILLS, confirmText, durationChoices, engineOf, episodeChoice, episodeCta, episodeDefaultModel, episodeErrorText,
   episodeModels, episodeQuote, episodeWords, failureText, isReady, isRunning, isStillsRun, launchModelId, launchedText, modelDetail, montageCta,
   narratorVoiceId, progressText, replacedText, resolutionLabel, runDuration, scriptErrorText, scriptMax, scriptStateText, scriptWritingText,
   scriptWrittenText, settledText, staleText, stillsRows, videoAsset, videoSize,
@@ -55,7 +55,7 @@ export function useEpisodeStep({ eps, kind, data, ep, n, say, step }) {
   const [confirming, setConfirming] = useState(false)
   const armed = useRef(0)
   useEffect(() => { setConfirming(false) }, [step, ep, choice.model?.id, choice.resolution, quote.cost, e?.status, voice])
-  const raw = episodeCta({ n, kind, limits: eps.view?.limits ?? null, available: eps.available, episode: e, quote, choice, ratio: data.format.ratio, script, balance, confirming, writing: eps.writing === ep, voice })
+  const raw = episodeCta({ n, kind, limits: eps.view?.limits ?? null, available: eps.available, episode: e, quote, choice, ratio: data.format.ratio, script, balance, confirming, writing: eps.writing === ep, voice, loaded: !eps.available || eps.loaded, loadFailed: eps.load === 'failed' })
   const launching = eps.launching === ep
 
   async function launch() {
@@ -161,6 +161,8 @@ export function EpisodeSettings({ eps, kind, data, models, choice, voice = null,
 /**
  * Le script de l'épisode : écrit par l'utilisateur (enregistré tout seul sur l'API, état à côté du champ) ou par l'IA (« Écrire le
  * script avec l'IA », gratuit, sous quota ; un script déjà là n'est remplacé qu'au second clic). Sans API : champ éteint, message clair.
+ * Tant que les épisodes enregistrés ne sont pas lus (`eps.loaded` faux) : champ fermé et « Chargement du script… », ou l'échec et
+ * « Réessayer » (la lecture repart aussi toute seule) ; un champ vide et ouvert ferait écraser le script enregistré.
  */
 export function EpisodeScript({ eps, kind, ep, n, model, script, say, step }) {
   const s = eps.scripts[ep]
@@ -170,8 +172,10 @@ export function EpisodeScript({ eps, kind, ep, n, model, script, say, step }) {
   const [confirming, setConfirming] = useState(false)
   const armed = useRef(0)
   useEffect(() => { setConfirming(false) }, [ep, step])
+  const loading = eps.available && !eps.loaded // scripts enregistrés pas encore lus
+  const loadFailed = loading && eps.load === 'failed'
   async function write() {
-    if (writing || eps.writing || !eps.available) return
+    if (writing || eps.writing || !eps.available || loading) return
     if (script.trim()) {
       if (!confirming) { armed.current = Date.now(); setConfirming(true); say(SCRIPT_REWRITE_TEXT); return }
       if (!confirmable(armed.current, Date.now())) return
@@ -187,17 +191,20 @@ export function EpisodeScript({ eps, kind, ep, n, model, script, say, step }) {
   const label = writing ? 'Écriture du script…' : confirming ? 'Confirmer\u00a0: réécrire le script' : script.trim() ? 'Réécrire le script avec l’IA' : 'Écrire le script avec l’IA'
   return (
     <Section className="pk-script">
-      <Field label={`Script ${episodeWords(kind).of} ${n}`} multiline rows={9} counter value={script} maxLength={max} readOnly={writing || !eps.available || undefined}
-        disabled={!eps.available || undefined} aria-busy={writing || undefined}
-        placeholder={SCRIPT_PLACEHOLDERS[kind] ?? SCRIPT_PLACEHOLDERS.drama}
+      <Field label={`Script ${episodeWords(kind).of} ${n}`} multiline rows={9} counter value={script} maxLength={max} readOnly={writing || loading || !eps.available || undefined}
+        disabled={!eps.available || undefined} aria-busy={writing || (loading && !loadFailed) || undefined}
+        placeholder={loading ? (loadFailed ? '' : SCRIPT_LOADING_TEXT) : SCRIPT_PLACEHOLDERS[kind] ?? SCRIPT_PLACEHOLDERS.drama}
         hint={stills ? STILLS_SCRIPT_HINT : 'Découpé en une partie par clip («\u00a0[Partie 1]\u00a0», «\u00a0[Partie 2]\u00a0»…), sinon au fil des paragraphes.'}
         onChange={(v) => eps.setScript(ep, v)} />
-      {eps.available && state && (
+      {loading && !loadFailed && <p className="pk-script-state" role="status">{SCRIPT_LOADING_TEXT}</p>}
+      {loadFailed && <p className="pk-script-state err" role="alert">{SCRIPT_LOAD_FAILED_TEXT}</p>}
+      {loadFailed && <DashedButton onClick={() => eps.refresh()}>Réessayer</DashedButton>}
+      {eps.available && !loading && state && (
         <p className={`pk-script-state${state === 'error' ? ' err' : ''}`} data-state={state} role={state === 'error' ? 'alert' : undefined}>
           {state === 'error' ? `${scriptStateText(state)}\u00a0: ${scriptErrorText(s.error, { kind })}` : scriptStateText(state)}
         </p>
       )}
-      <DashedButton onClick={writing ? undefined : write} disabled={!eps.available} aria-disabled={writing || undefined} aria-busy={writing || undefined}>{label}</DashedButton>
+      <DashedButton onClick={writing ? undefined : write} disabled={!eps.available || loading} aria-disabled={writing || undefined} aria-busy={writing || undefined}>{label}</DashedButton>
       <p className="pk-note">Gratuit. Tu peux ensuite relire et modifier le script.</p>
     </Section>
   )

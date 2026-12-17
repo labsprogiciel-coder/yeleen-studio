@@ -256,3 +256,52 @@ test('hold : ni flushAll ni stop ne renvoient un texte retenu pendant la réécr
   assert.deepEqual(await s.flushAll(), [])
   assert.deepEqual(srv.sent.at(-1), ['ep1', 'IA + retouche'])
 })
+
+test('lecture du serveur en retard : partie avant une frappe enregistrée, elle ne remplace pas le script (repère `mark`)', async () => {
+  const c = clock()
+  const srv = server()
+  const s = scriptSaver({ save: srv.save, setTimer: c.setTimer, clearTimer: c.clearTimer })
+  s.server('ep1', 'ancien')
+  s.server('ep2', 'autre')
+  const mark = s.mark() // une lecture part (elle rendra « ancien »)
+  s.edit('ep1', 'nouveau')
+  c.tick()
+  await flushAsync()
+  assert.deepEqual(s.get('ep1'), { text: 'nouveau', state: 'saved', error: null })
+  assert.equal(s.changedSince('ep1', mark), true)
+  assert.equal(s.changedSince('ep2', mark), false)
+  assert.equal(s.changedSince('ep9', mark), false) // jamais vu
+  // La réponse lente arrive : l'épisode modifié garde son texte, l'autre prend celui du serveur.
+  assert.equal(s.server('ep1', 'ancien', { since: mark }), false)
+  assert.equal(s.server('ep2', 'autre, relu', { since: mark }), true)
+  assert.equal(s.get('ep1').text, 'nouveau')
+  assert.equal(s.get('ep2').text, 'autre, relu')
+  // La frappe suivante n'enregistre donc pas l'ancien texte.
+  s.edit('ep1', 'nouveau !')
+  c.tick()
+  await flushAsync()
+  assert.deepEqual(srv.sent, [['ep1', 'nouveau'], ['ep1', 'nouveau !']])
+  // Une lecture partie après l'enregistrement est à jour : elle est prise.
+  assert.equal(s.server('ep1', 'modifié ailleurs', { since: s.mark() }), true)
+  assert.equal(s.get('ep1').text, 'modifié ailleurs')
+})
+
+test('lecture du serveur en retard : elle ne remplace ni un script écrit par l’IA entre-temps, ni un texte dont l’envoi a échoué', async () => {
+  const c = clock()
+  const srv = server({ fail: true })
+  const s = scriptSaver({ save: srv.save, setTimer: c.setTimer, clearTimer: c.clearTimer })
+  s.server('ep1', 'ancien')
+  const mark = s.mark()
+  s.server('ep1', 'écrit par l’IA', { force: true })
+  assert.equal(s.server('ep1', 'ancien', { since: mark }), false)
+  assert.equal(s.get('ep1').text, 'écrit par l’IA')
+  // Sans repère (ancien appel) : le comportement d'avant, le texte du serveur est pris quand rien n'attend.
+  assert.equal(s.server('ep1', 'relu'), true)
+  const later = s.mark()
+  s.edit('ep1', 'tapé hors ligne')
+  c.tick()
+  await flushAsync()
+  assert.equal(s.get('ep1').state, 'error')
+  assert.equal(s.server('ep1', 'relu', { since: later }), false)
+  assert.equal(s.get('ep1').text, 'tapé hors ligne')
+})

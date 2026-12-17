@@ -97,7 +97,7 @@ export function PodcastEditorPanel({ prod, episodes = NO_EPISODES, step, onStep,
   stepNow.current = step
   const refocus = useRef(null)
   const { write, writing, confirming } = useSeasonWriter({
-    prod, step, say,
+    prod, step, say, writes: episodes.view?.writes,
     // Toujours sur l'étape d'où l'écriture est partie (Émission), sans saisie en cours : l'étape Épisodes s'ouvre (ce qui vide le
     // message), puis le succès s'annonce. Sinon (autre étape, champ en cours de saisie, saison arrivée après un départ) : l'annonce
     // seule, rien ne bouge sous les doigts.

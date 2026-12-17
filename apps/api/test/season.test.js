@@ -13,6 +13,7 @@ import {
 } from '../src/season.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
+import { memoryStorage } from './storage.js'
 
 beforeEach(() => resetUserCache())
 
@@ -29,9 +30,10 @@ const answer = (data) => () => ({ body: { output: typeof data === 'string' ? dat
  */
 function setup(fal, vars = {}) {
   const db = testD1()
-  const store = new Map()
-  const storage = { get: async (k) => structuredClone(store.get(k)), put: async (k, v) => { store.set(k, structuredClone(v)) } }
-  const account = new Account({ storage }, { ENV: 'dev' })
+  // L'écriture est faite par le Durable Object du compte (voir writes.js) : il lui faut la clé fal et D1, comme en production. Son
+  // stockage de test n'a pas d'alarme : l'appel est fait dans la demande, la route répond comme avant.
+  const { storage } = memoryStorage()
+  const account = new Account({ storage }, { ENV: 'dev', FAL_KEY: 'test', DB: db })
   const env = {
     FAL_KEY: 'test', ENV: 'dev', ALLOWED_ORIGINS: 'http://localhost:5174', DB: db, ...vars,
     ACCOUNT: { idFromName: (n) => n, get: () => ({ fetch: (url, init) => account.fetch(new Request(url, init)) }) },
@@ -295,9 +297,11 @@ test('route : une écriture en cours occupe le plafond des échecs → 429 busy 
   const t = setup(async () => { await gate; return { body: { output: JSON.stringify(episodes(6)) } } }, { MAX_SEASON_FAILURES_PER_DAY: '1' })
   try {
     const id = await t.create()
+    const other = await t.create({}, { title: 'Le Maquis' })
     const first = t.write(id)
     await new Promise((r) => setTimeout(r, 20)) // la première attend fal
-    assert.deepEqual(await t.write(id), { status: 429, body: { error: 'busy' } })
+    // Une autre production : la même rejoindrait l'écriture en cours au lieu d'être refusée (voir writes.test.js).
+    assert.deepEqual(await t.write(other), { status: 429, body: { error: 'busy' } })
     assert.equal(t.calls.length, 1)
     open()
     assert.equal((await first).status, 200)

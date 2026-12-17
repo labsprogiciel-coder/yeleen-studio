@@ -7,7 +7,6 @@ import { legacyOpen } from './legacy.js'
 import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
 import { REFS_CHARS } from '@studio/catalog/text'
-import { scriptMax } from '@studio/catalog/episodes'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
 import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, cleanExisting, cleanOutput, enhanceInput, parseRefs, parseShots, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today } from './enhance.js'
@@ -19,14 +18,15 @@ import { newReference, recheckTopup, topupView } from './topups.js'
 import { avatarUrl, ensureUser, getUser, markWelcomed } from './users.js'
 import { hasPaid, recordSource, referralCode, sourceOf } from './share.js'
 import { KINDS as PRODUCTION_KINDS, PRODUCTION_ID, createProduction, getProduction, listProductions, updateProduction } from './productions.js'
-import { SEASON_MIN_CONCEPT, SEASON_TIMEOUT, SEASON_WRITERS, parseSeason } from './season.js'
+import { SEASON_MIN_CONCEPT, SEASON_TIMEOUT, SEASON_WRITERS } from './season.js'
+import { WRITE_MARGIN } from './writes.js'
 import { adminApp, admins, isAdmin } from './admin.js'
 import { emitMeta, markRegistration, metaConfig, metaConsent, metaContext, registrationEvent, topupEvent } from './meta.js'
 import { handleUserCreated, verifySvix } from './clerk.js'
 import { templateUploadApp } from './adminTemplates.js'
 import { createJob, jobView, refreshJob } from './createJob.js'
 import {
-  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, listEpisodesView, parseScript, putScript, removeProduction, runningIn, savedScript, scriptInput,
+  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
   scriptParts, scriptScreened,
 } from './episodes.js'
 
@@ -397,10 +397,77 @@ app.delete('/productions/:id', notBlocked, withDb(async (c, db) => {
   return c.json({ ok: true })
 }))
 /**
+ * Écritures par l'IA (saison, script d'épisode) : l'appel à fal dure 90 à 150 s, plus qu'une connexion mobile ne tient. La route
+ * contrôle la demande, la confie au Durable Object du compte (`/write/start` : fiche et quotas d'un bloc, voir writes.js) et répond ;
+ * le réveil du compte fait l'appel, garde le résultat et règle les quotas, que le client soit encore là ou non.
+ * `wait` faux (corps `{ async: true }`) : 202 { write } aussitôt, le site suit la fiche (GET …/writes/:wid) ; aussi quand la demande
+ * rejoint une écriture déjà en cours pour la même cible. `wait` vrai (ancien site encore ouvert dans un onglet, sans `async`) : la
+ * route attend ici la fin de la fiche, relue chaque seconde pendant le délai de l'appel plus WRITE_MARGIN et WRITE_WAIT_EXTRA au plus
+ * (au-delà : 502 provider, l'écriture continue), puis répond exactement comme avant : 200 avec le résultat et `remaining`, ou l'erreur
+ * de la fiche avec son code. Si ce client coupe, l'écriture se termine et se règle quand même, et la fiche n'est pas marquée vue :
+ * elle l'est seulement quand la réponse part (voir `answered`), pour que le site rouvert retrouve le résultat que personne n'a reçu.
+ * Refus du compte : le 429 d'avant, corps compris (`busy` ; `daily_failures { max }` ; `daily_limit { ok: false, max }`).
+ */
+const WRITE_WAIT_EVERY = 1000
+const WRITE_WAIT_EXTRA = 5000
+const WRITE_ID = /^[\w-]{1,64}$/
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+const readAccount = (c, path) => account(c).fetch(`https://account${path}`).then((r) => r.json())
+/**
+ * La réponse de l'attente (même corps JSON, même code, même type qu'avec `c.json`), qui marque la fiche vue (`seen`) au moment où elle
+ * part, pas avant. Marquée avant de répondre, une fiche dont le client venait de couper (réseau mobile) n'était plus reproposée à la
+ * réouverture du projet : la saison, gardée nulle part ailleurs, était perdue. Jamais marquée, une saison bien reçue par l'ancien
+ * site serait intégrée une seconde fois par le site rechargé, par-dessus les retouches faites depuis.
+ * Le corps est donc un flux en deux temps, lu à la demande (`highWaterMark: 0`, rien n'est préparé d'avance) : le runtime prend le
+ * JSON, l'écrit au client, puis revient chercher la suite ; c'est là que la fiche est marquée, puis le flux fermé. Client parti :
+ * la réponse n'est pas lue, ou son écriture échoue et le flux est annulé, et la fiche reste à voir. (Vérifié sur workerd : client
+ * présent → marquée ; client parti pendant l'attente, avec ou sans `waitUntil` en cours → flux annulé, pas marquée.) Reste le cas
+ * qu'aucun serveur ne voit : la connexion morte sans le dire, où les octets partent dans le vide.
+ */
+function answered(c, body, status, seen) {
+  const bytes = new TextEncoder().encode(JSON.stringify(body))
+  let sent = false
+  const stream = new ReadableStream({
+    async pull(controller) {
+      if (!sent) { sent = true; controller.enqueue(bytes); return }
+      try { await seen() } catch (e) { console.error('écriture IA (vue)', e?.message) } // pas marquée : reproposée à la réouverture
+      controller.close()
+    },
+  }, { highWaterMark: 0 })
+  return c.body(stream, status, { 'Content-Type': 'application/json' })
+}
+async function startWrite(c, { wait, ...write }) {
+  const started = await call(c, '/write/start', { ...write, day: today() })
+  if (!started.ok) {
+    const { ok, status, ...body } = started
+    return c.json(body.error === 'daily_limit' ? { ok, ...body } : body, status)
+  }
+  if (!wait) return c.json({ write: started.write }, 202)
+  const read = `/write/get?id=${encodeURIComponent(started.write.id)}&production=${encodeURIComponent(write.production)}`
+  const until = Date.now() + write.task.timeout + WRITE_MARGIN + WRITE_WAIT_EXTRA
+  let w = started.write
+  while (w?.status === 'running' && Date.now() < until) {
+    await sleep(WRITE_WAIT_EVERY)
+    w = await readAccount(c, read)
+  }
+  if (!w || w.status === 'running') return c.json({ error: 'provider' }, 502)
+  // Lue par ce client, elle ne sera pas reproposée à la réouverture ; s'il a coupé avant, elle le sera (voir `answered`).
+  const seen = () => call(c, '/write/seen', { id: w.id, production: write.production })
+  if (w.status === 'failed') {
+    const { error, status, ...extra } = w.error
+    return answered(c, { ...extra, error }, status, seen)
+  }
+  const { id, name, ep, status, startedAt, ...result } = w
+  return answered(c, result, 200, seen) // { season, remaining } ou { episode, script, remaining }
+}
+const wantsAsync = async (c) => (await c.req.json().catch(() => null))?.async === true
+
+/**
  * « Écrire la saison avec l’IA » (podcast, série courte, série faceless ou conte animé, voir SEASON_WRITERS dans season.js) : lit la production enregistrée (le site
- * sauvegarde d'abord) et propose un titre et un résumé pour chacun de ses `format.episodes` épisodes. Réponse { season: [{ id, title,
- * summary }], remaining } ; la saison n'est pas enregistrée ici : le site l'intègre à son document, que la sauvegarde automatique écrit
- * (PATCH), sans conflit de version.
+ * sauvegarde d'abord) et propose un titre et un résumé pour chacun de ses `format.episodes` épisodes. Corps {} ou { async: true }.
+ * Avec `async` : 202 { write } (fiche à suivre, voir startWrite) ; sans : 200 { season: [{ id, title, summary }], remaining }, comme
+ * avant. La saison n'est pas enregistrée dans D1 : le site l'intègre à son document, que la sauvegarde automatique écrit (PATCH), sans
+ * conflit de version ; la fiche la garde WRITE_KEEP, pour le site qui rouvre le projet après une coupure.
  * 404 not_found (absente ou d'un autre compte), 400 not_writable (`kind` sans écriture), 400 concept_too_short { min } (concept ou pitch
  * de moins de SEASON_MIN_CONCEPT caractères), 422 moderation (entrée, avant tout quota ; ou sortie, l'échec reste compté).
  * Quotas communs à tous les `kind` (un seul budget d'écritures de saison par compte et par jour).
@@ -417,18 +484,28 @@ app.post('/productions/:id/season', notBlocked, withDb(async (c, db) => {
   if (d.concept.trim().length < SEASON_MIN_CONCEPT) return c.json({ error: 'concept_too_short', min: SEASON_MIN_CONCEPT }, 400)
   if (isBlocked(writer.screened(production).join('\n'))) return c.json({ error: 'moderation' }, 422)
   const input = writer.input(production, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
-  const n = d.format.episodes
-  return limitedText(c, {
-    name: 'season', label: 'saison', max: Number(c.env.MAX_SEASON_PER_DAY ?? 5), failures: Number(c.env.MAX_SEASON_FAILURES_PER_DAY ?? 5),
-    async ask() {
-      const r = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: SEASON_TIMEOUT })
-      if (r.error) throw new Error(String(r.error))
-      return parseSeason(r.output, { n, partial: r.partial === true, limits: writer.limits, numbered: writer.numbered })
-    },
-    said: (season) => season.flatMap((e) => [e.title, e.summary]).join('\n'),
-    reply: (season) => ({ season }),
+  return startWrite(c, {
+    name: 'season', production: production.id, ep: null, wait: !(await wantsAsync(c)),
+    max: Number(c.env.MAX_SEASON_PER_DAY ?? 5), failures: Number(c.env.MAX_SEASON_FAILURES_PER_DAY ?? 5),
+    task: { input, timeout: SEASON_TIMEOUT, kind: production.kind, n: d.format.episodes },
   })
 }))
+// Suivi d'une écriture par l'IA de cette production (saison ou script) : 200 { write: { id, name, ep, status: 'running'|'done'|'failed',
+// startedAt, …résultat et `remaining` (terminée), error: { error, status, … } (en échec) } } ; 404 write_not_found si elle est inconnue,
+// effacée ou d'une autre production. Une lecture du Durable Object, sans D1 : interrogée toutes les deux secondes par le site. Simple
+// lecture : pas derrière `notBlocked`.
+app.get('/productions/:id/writes/:wid', async (c) => {
+  const { id, wid } = c.req.param()
+  const write = PRODUCTION_ID.test(id) && WRITE_ID.test(wid) ? await readAccount(c, `/write/get?id=${wid}&production=${id}`) : null
+  return write ? c.json({ write }) : c.json({ error: 'write_not_found' }, 404)
+})
+// Le site a vu la fin de l'écriture (résultat intégré ou erreur affichée) : elle ne lui sera plus reproposée à la réouverture du
+// projet. Rejouée, inconnue ou déjà effacée : 200 aussi. Rien n'est créé : pas derrière `notBlocked` non plus.
+app.post('/productions/:id/writes/:wid/seen', async (c) => {
+  const { id, wid } = c.req.param()
+  if (PRODUCTION_ID.test(id) && WRITE_ID.test(wid)) await call(c, '/write/seen', { id: wid, production: id })
+  return c.json({ ok: true })
+})
 
 // ── Épisodes (« Générer l'épisode N », podcast, série courte, vidéo faceless et conte animé) : voir episodes.js et le README (contrat complet) ──
 const ownProduction = async (c, db) => {
@@ -436,12 +513,17 @@ const ownProduction = async (c, db) => {
   return PRODUCTION_ID.test(id) ? getProduction(db, accountId(c), id) : null
 }
 const EP_ID = /^[\w-]{1,40}$/
-// L'état de chaque épisode (les exécutions en cours avancent au passage), les modèles proposés et leur devis pour cette production.
+// L'état de chaque épisode (les exécutions en cours avancent au passage), les modèles proposés et leur devis pour cette production,
+// plus `writes` : ses écritures par l'IA en cours, ou terminées et pas encore vues (saison comprise), pour que le site reprenne leur
+// suivi en rouvrant le projet, sans autre requête. Une lecture du Durable Object, faite AVANT celle de D1 : une écriture de script
+// listée `done` a donc déjà son script dans les épisodes rendus avec elle. Si cette lecture échoue, les épisodes sont rendus sans elle.
 app.get('/productions/:id/episodes', withDb(async (c, db) => {
   const production = await ownProduction(c, db)
   if (!production) return c.json({ error: 'not_found' }, 404)
   if (!generable(production.kind)) return c.json({ error: 'not_generable' }, 400)
-  return reply(c, await listEpisodesView(jobCtx(c), db, production))
+  const writes = await readAccount(c, `/write/list?production=${production.id}`).catch((e) => { console.error('écritures IA (liste)', e.message); return [] })
+  const view = await listEpisodesView(jobCtx(c), db, production)
+  return reply(c, view.status === 200 ? { ...view, body: { ...view.body, writes } } : view)
 }))
 // Le script d'un épisode, écrit ou modifié par l'utilisateur (vide : effacé) : gratuit, scriptMax(kind) caractères au plus.
 app.put('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db) => {
@@ -451,7 +533,9 @@ app.put('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db)
   return reply(c, await putScript(jobCtx(c), db, production, c.req.param('ep'), await c.req.json().catch(() => null)))
 }))
 // « Écrire le script avec l'IA » : gratuit, MAX_SCRIPT_PER_DAY par jour et par compte (30 par défaut), MAX_SCRIPT_FAILURES_PER_DAY
-// échecs (5 par défaut). Le script écrit remplace celui de l'épisode (enregistré) ; refus du modèle : 422 refused { reason }.
+// échecs (5 par défaut). Corps { model? } ou { model?, async: true } : avec `async`, 202 { write } (fiche à suivre, voir startWrite) ;
+// sans, 200 { episode, script, remaining } comme avant. Le script écrit remplace celui de l'épisode : il est enregistré dans D1 par le
+// réveil du compte, même si le client n'est plus là. Refus du modèle : 422 refused { reason }.
 app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db) => {
   const production = await ownProduction(c, db)
   if (!production) return c.json({ error: 'not_found' }, 404)
@@ -466,19 +550,12 @@ app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db
   if (isBlocked(scriptScreened(production, ep).join('\n'))) return c.json({ error: 'moderation' }, 422)
   const n = production.data.season.findIndex((e) => e.id === epId) + 1
   const input = scriptInput(production, ep, n, parts, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL, { engine })
-  const r = await limitedValue(c, {
-    name: 'script', label: 'script', max: Number(c.env.MAX_SCRIPT_PER_DAY ?? 30), failures: Number(c.env.MAX_SCRIPT_FAILURES_PER_DAY ?? 5),
-    async ask() {
-      // « Images + voix off » : un script plus long (blocs d’images et narration), donc plus de temps.
-      const res = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: engine === 'stills' ? SCRIPT_TIMEOUT_STILLS : SCRIPT_TIMEOUT })
-      if (res.error) throw new Error(String(res.error))
-      return parseScript(res.output, { n: parts.length, partial: res.partial === true, max: scriptMax(production.kind) })
-    },
-    refused: (out) => (out.refused ? { error: 'refused', status: 422, reason: out.refused } : null),
-    said: (out) => out.script,
+  return startWrite(c, {
+    name: 'script', production: production.id, ep: epId, wait: body?.async !== true,
+    max: Number(c.env.MAX_SCRIPT_PER_DAY ?? 30), failures: Number(c.env.MAX_SCRIPT_FAILURES_PER_DAY ?? 5),
+    // « Images + voix off » : un script plus long (blocs d’images et narration), donc plus de temps.
+    task: { input, timeout: engine === 'stills' ? SCRIPT_TIMEOUT_STILLS : SCRIPT_TIMEOUT, kind: production.kind, n: parts.length, engine },
   })
-  if (r.response) return r.response
-  return c.json({ ...(await savedScript(jobCtx(c), db, production, epId, r.value.script)), remaining: r.remaining })
 }))
 // Lance (ou reprend après un échec) la génération payante d'un épisode : { requestId, model, resolution, expectedCost, fresh? }.
 app.post('/productions/:id/episodes/:ep', notBlocked, withDb(async (c, db) => {
@@ -566,6 +643,7 @@ async function proposeRefs(c, req) {
   const input = enhanceInput({ text, kind: 'refs', modelId: model.id, room, existing }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
   return limitedText(c, {
     name: 'refs', label: 'références', max: Number(c.env.MAX_REFS_PER_DAY ?? 10), failures: Number(c.env.MAX_REFS_FAILURES_PER_DAY ?? 5),
+    ttl: REFS_TIMEOUT + LEASE_MARGIN,
     async ask() {
       const r = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: REFS_TIMEOUT })
       if (r.error) throw new Error(String(r.error))
@@ -575,48 +653,52 @@ async function proposeRefs(c, req) {
     reply: (out) => out,
   })
 }
-const BUSY_MAX = 1_000_000
+const LEASE_MARGIN = 30_000 // ajouté au délai de l'appel : au-delà, une requête interrompue ne compte plus parmi les appels en cours
 
 /**
- * Appel gratuit au modèle de texte limité par jour et par compte, avec un plafond d'échecs : propositions de références (`refs`),
- * écriture d'une saison (`season`), d'un script d'épisode (`script`). Quotas du Durable Object : `<name>` (succès du jour, `max`),
- * `<name>-fail` (échecs du jour, `failures`) et `<name>-busy` (appels en cours). `ask()` appelle fal et rend la réponse lue, ou null si
- * elle est inutilisable (une exception : panne du fournisseur) ; `refused(out)` (facultatif) : un refus du modèle lui-même ({ error,
- * status, …détails }) ou null ; `said(out)` : le texte contrôlé par la modération.
+ * Appel gratuit au modèle de texte, fait dans la requête, limité par jour et par compte, avec un plafond d'échecs : les propositions de
+ * références (`refs`). (La saison et le script d'épisode, plus longs, passent par le réveil du compte : voir startWrite et writes.js.)
+ * Quotas du Durable Object : `<name>` (succès du jour, `max`) et `<name>-fail` (échecs du jour, `failures`) ; les appels en cours sont
+ * des baux (`/lease/take`, `ttl` : le délai de l'appel plus LEASE_MARGIN). `ask()` appelle fal et rend la réponse lue, ou null si elle
+ * est inutilisable (une exception : panne du fournisseur) ; `said(out)` : le texte contrôlé par la modération.
  * Rend { value, remaining } ou { response } (l'erreur à renvoyer).
- * Un échec (fournisseur, réponse illisible, refus, modération de la sortie) rend le quota du jour mais reste compté dans les échecs : fal
+ * Un échec (fournisseur, réponse illisible, modération de la sortie) rend le quota du jour mais reste compté dans les échecs : fal
  * facture l'appel même quand la réponse est inutilisable.
+ * Tout le travail est confié au runtime (waitUntil) puis attendu : si le client coupe pendant l'appel, ce qui rend le quota et le bail
+ * a encore 30 s pour se faire.
  */
-async function limitedValue(c, { name, label, max, failures, ask, said, refused = () => null }) {
-  const day = today()
-  // Appels en cours (`<name>-busy`) : un plafond d'échecs atteint à cause d'eux n'est pas « revenez demain » mais « en cours ».
-  // Un appel interrompu (Worker arrêté) garde sa place jusqu'au lendemain : le message seul en dépend, jamais un appel de plus.
-  const busy = await call(c, '/quota/use', { name: `${name}-busy`, day, max: BUSY_MAX })
-  const others = busy.ok ? BUSY_MAX - 1 - busy.remaining : 0
-  try {
-    // L'échec est compté d'avance et rendu au succès : le plafond tient même pour des appels simultanés, sans lecture à part.
-    const fails = await call(c, '/quota/use', { name: `${name}-fail`, day, max: failures })
-    if (!fails.ok) return { response: others > 0 ? c.json({ error: 'busy' }, 429) : c.json({ error: 'daily_failures', max: fails.max }, 429) }
-    const quota = await call(c, '/quota/use', { name, day, max })
-    if (!quota.ok) { await call(c, '/quota/use', { name: `${name}-fail`, day, undo: true }); return { response: c.json(quota, 429) } } // { error: 'daily_limit', max }
-    // L'échec reste compté.
-    const failed = async (error, status, extra = {}) => { await call(c, '/quota/use', { name, day, undo: true }); return { response: c.json({ ...extra, error }, status) } }
-    let out
+async function limitedValue(c, { name, label, max, failures, ttl, ask, said }) {
+  const work = (async () => {
+    const day = today()
+    // Appels en cours (baux) : un plafond d'échecs atteint à cause d'eux n'est pas « revenez demain » mais « en cours ».
+    // Le bail d'un appel interrompu (Worker arrêté) expire seul : le message ne dit plus « en cours » jusqu'au lendemain.
+    const lease = await call(c, '/lease/take', { name, ttl })
+    const others = lease.ok ? lease.others : 0
     try {
-      out = await ask()
-    } catch (e) {
-      console.error(label, e.message)
-      return failed('provider', 502)
+      // L'échec est compté d'avance et rendu au succès : le plafond tient même pour des appels simultanés, sans lecture à part.
+      const fails = await call(c, '/quota/use', { name: `${name}-fail`, day, max: failures })
+      if (!fails.ok) return { response: others > 0 ? c.json({ error: 'busy' }, 429) : c.json({ error: 'daily_failures', max: fails.max }, 429) }
+      const quota = await call(c, '/quota/use', { name, day, max })
+      if (!quota.ok) { await call(c, '/quota/use', { name: `${name}-fail`, day, undo: true }); return { response: c.json(quota, 429) } } // { error: 'daily_limit', max }
+      // L'échec reste compté.
+      const failed = async (error, status) => { await call(c, '/quota/use', { name, day, undo: true }); return { response: c.json({ error }, status) } }
+      let out
+      try {
+        out = await ask()
+      } catch (e) {
+        console.error(label, e.message)
+        return failed('provider', 502)
+      }
+      if (!out) return failed('provider', 502)
+      if (isBlocked(said(out))) return failed('moderation', 422)
+      await call(c, '/quota/use', { name: `${name}-fail`, day, undo: true })
+      return { value: out, remaining: quota.remaining }
+    } finally {
+      if (lease.ok) await call(c, '/lease/drop', { name, id: lease.id })
     }
-    if (!out) return failed('provider', 502)
-    const no = refused(out)
-    if (no) { const { error, status, ...extra } = no; return failed(error, status, extra) }
-    if (isBlocked(said(out))) return failed('moderation', 422)
-    await call(c, '/quota/use', { name: `${name}-fail`, day, undo: true })
-    return { value: out, remaining: quota.remaining }
-  } finally {
-    if (busy.ok) await call(c, '/quota/use', { name: `${name}-busy`, day, undo: true })
-  }
+  })()
+  try { c.executionCtx.waitUntil(work) } catch { /* tests, ou pas de contexte d'exécution : attendu ci-dessous */ }
+  return work
 }
 /** limitedValue, puis la réponse : `reply(out)` (le corps rendu), plus `remaining`. */
 async function limitedText(c, { reply, ...opts }) {

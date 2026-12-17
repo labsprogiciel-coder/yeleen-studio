@@ -68,6 +68,24 @@ export const isReady = (e) => e?.status === 'ready' && Boolean(e.video?.url)
  */
 export const pollEvery = (hidden = false) => (hidden ? 60_000 : 15_000)
 
+/**
+ * Lecture des épisodes en échec (réseau coupé à l'ouverture du projet) : délai (ms) avant le nouvel essai automatique, d'après le
+ * nombre d'essais déjà ratés à la suite (2 s, 5 s, 15 s, puis toutes les 30 s tant que le panneau est ouvert).
+ */
+export const LOAD_RETRY = [2_000, 5_000, 15_000, 30_000]
+export const loadRetryDelay = (failed = 0) => LOAD_RETRY[Math.min(Math.max(0, Math.trunc(failed) || 0), LOAD_RETRY.length - 1)]
+/**
+ * Les épisodes enregistrés de la production `id` sont-ils connus ? Oui une fois lus (`load` : 'ready'), et sans attendre pour une
+ * production que le serveur n'a pas encore (`id` nul) ou qu'il vient de recevoir de cette page (`born` : son id) : elle n'a aucun
+ * script enregistré. Tant que c'est non, le champ du script reste fermé : y taper, ou y faire écrire l'IA, remplacerait un script
+ * enregistré que la page n'a pas encore affiché.
+ */
+export const episodesLoaded = ({ load, id = null, born = null }) => load === 'ready' || id == null || born === id
+export const SCRIPT_LOADING_TEXT = 'Chargement du script…'
+export const SCRIPT_LOAD_FAILED_TEXT = 'Le script n’a pas pu être chargé. Vérifie ta connexion ; un nouvel essai part tout seul.'
+export const EPISODES_LOADING_TEXT = 'Chargement…'
+export const EPISODES_LOAD_FAILED_TEXT = 'Chargement impossible : vérifie ta connexion.'
+
 /** Sans API (moteur simulé, repli local) : rien n'est simulé ni facturé. */
 export const NO_API_TEXT = 'La génération des épisodes demande d’être connecté au studio\u00a0: rien n’est lancé ni facturé ici.'
 /** Le même selon le `kind` : « La génération des vidéos… » d'une série faceless, « … des contes » d'un recueil, NO_API_TEXT sinon. */
@@ -467,10 +485,12 @@ export const readyCount = (items, byId) => withRuns(items, byId).filter((it) => 
  * pour que le message d'un devis refusé cite les bonnes durées et le bon plafond, et l'unité des libellés (« Générer la vidéo N »
  * d'une série faceless). Une durée qui ne se génère pas encore n'affiche pas de prix.
  */
-export function episodeCta({ n, kind = 'drama', limits = null, available = true, episode = null, quote = null, choice = null, ratio = null, script = '', balance = null, confirming = false, writing = false, voice = null }) {
+export function episodeCta({ n, kind = 'drama', limits = null, available = true, episode = null, quote = null, choice = null, ratio = null, script = '', balance = null, confirming = false, writing = false, voice = null, loaded = true, loadFailed = false }) {
   const w = episodeWords(kind)
   const gen = `Générer ${w.the} ${n}`
   if (!available) return { action: 'none', label: gen, price: null, note: SOON, disabled: true, why: noApiText(kind) }
+  // Épisodes pas encore lus : ni son état (en cours ? prêt ?) ni son script enregistré ne sont connus, rien ne se lance.
+  if (!loaded) return { action: 'none', label: gen, price: null, disabled: true, why: loadFailed ? EPISODES_LOAD_FAILED_TEXT : EPISODES_LOADING_TEXT }
   if (isRunning(episode)) {
     return { action: 'none', label: episode.status === 'assembling' ? assemblingLabel(episode) : `Génération ${w.of} ${n}…`, price: null, note: progressShort(episode), busy: true }
   }
@@ -718,7 +738,10 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
   }
 }
 
-/** Message d'un échec du script : écriture par l'IA (POST …/script) ou enregistrement (PUT …/script). */
+/**
+ * Message d'un échec du script : écriture par l'IA (POST …/script, ou l'erreur d'une écriture suivie, lib/aiWrites.js `writeError`) ou
+ * enregistrement (PUT …/script).
+ */
 export function scriptErrorText(err, { kind = 'drama' } = {}) {
   const code = codeOf(err)
   const b = bodyOf(err)
@@ -742,7 +765,10 @@ export function scriptErrorText(err, { kind = 'drama' } = {}) {
     case 'busy': return 'Une autre écriture est en cours. Réessaie dans un instant.'
     case 'script_too_long': return `Le script dépasse ${Number.isFinite(b.max) ? `${b.max} caractères` : 'la longueur permise'}\u00a0: raccourcis-le.`
     case 'unavailable': return 'L’écriture et l’enregistrement du script demandent d’être connecté au studio.'
+    case 'not_loaded': return 'Le script enregistré n’est pas encore chargé. Attends un instant, puis réessaie.'
     case 'provider': return 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
+    // La page a cessé d'attendre une écriture qui continue côté serveur (lib/aiWrites.js) : le script enregistré arrivera par la lecture des épisodes.
+    case 'write_pending': return 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
     default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
   }
 }

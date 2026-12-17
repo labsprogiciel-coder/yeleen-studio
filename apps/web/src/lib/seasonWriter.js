@@ -2,8 +2,10 @@
  * « Écrire la saison avec l’IA » (podcast, série courte, série faceless ou conte animé d'une production) : règles et textes du parcours, sans React ni DOM (testés
  * sous Node, test/seasonWriter.test.js). L'API (POST /productions/:id/season, apps/api/src/season.js) lit la production enregistrée et
  * propose un titre et un résumé par épisode ; gratuit, avec des quotas par jour communs à tous (comme « Améliorer »), aucun cauri
- * débité. Rien n'est enregistré par la route : le site intègre la saison à son document (`applySeason`) et la sauvegarde automatique
- * l'écrit. Les textes qui nomment ce qu'on écrit (émission, série, vidéos, contes) dépendent du `kind` (podcast par défaut).
+ * débité. Rien n'est enregistré dans la production : le site intègre la saison à son document (`applySeason`) et la sauvegarde
+ * automatique l'écrit. L'écriture se fait côté serveur, page ouverte ou non, et le site la suit (lib/aiWrites.js) : `write_pending`
+ * quand il cesse d'attendre une écriture qui continue.
+ * Les textes qui nomment ce qu'on écrit (émission, série, vidéos, contes) dépendent du `kind` (podcast par défaut).
  * Textes : espace insécable (\u00a0) avant « : » et « ; ».
  */
 import { normalizePodcast } from './podcastData.js'
@@ -52,6 +54,8 @@ const ERRORS = {
   daily_failures: 'Trop d’écritures ont échoué aujourd’hui. Reviens demain.',
   busy: 'Une autre écriture de saison est en cours. Réessaie dans un instant.',
   provider: 'L’écriture de la saison n’a pas abouti. Réessaie dans un instant.',
+  // La page a cessé d'attendre (relectures sans réponse) : l'écriture continue côté serveur, le panneau la retrouve à sa réouverture.
+  write_pending: 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: tu la retrouveras en rouvrant ce projet.',
   unreachable: 'Impossible de joindre le studio. Vérifie ta connexion, puis réessaie.',
   unavailable: 'L’écriture avec l’IA demande d’être connecté.',
   account_blocked: 'Ton compte est suspendu. Contacte le support.',
@@ -148,28 +152,36 @@ export const confirmable = (armedAt, now) => now - armedAt >= CONFIRM_DELAY
  * Saisons reçues après le départ du panneau (retour aux outils pendant l'écriture) : la sauvegarde de ce panneau est arrêtée et une
  * autre a pu enregistrer depuis, la saison n'y est donc pas appliquée. Elle attend ici, par id de production, que le panneau du
  * projet (podcast, série, faceless ou conte) soit de nouveau ouvert sur cette production, qui l'intègre alors à son propre document. En mémoire seulement (la page).
+ * Une saison attendue porte aussi l'id de son écriture (`write`, absent d'une API d'avant les écritures suivies) et son âge (`at` :
+ * `startedAt`) : le panneau qui la prend ne l'intègre pas si elle l'a déjà été en suivant cette écriture (lib/aiWrites.js
+ * `seasonArrival`, `appliedWrites`).
  * Ordre des demandes : `ticket()` numérote chaque écriture à son départ ; une saison porte son numéro (`token`) et n'est intégrée que si
  * aucune demande plus récente n'a déjà été intégrée à cette production (une réponse lente d'une demande ancienne n'écrase pas la
- * suivante). `claim(id, token)` : la saison reçue par le panneau qui l'a demandée peut-elle être intégrée ? (oui : notée comme la dernière).
- * `put(id, late)` garde la plus récente reçue ({ season, remaining, token }) et prévient ; `take(id)` la rend une fois si elle peut
- * encore être intégrée (null sinon) ; `listen(fn)` rend de quoi se désabonner. Sans `token`, la dernière reçue l'emporte.
+ * suivante). `claim(id, token, write)` : la saison reçue par le panneau qui l'a demandée peut-elle être intégrée ? (oui : notée comme la
+ * dernière). `write` (facultatif) : l'id de son écriture ; la même écriture suivie par deux demandes (un panneau l'a lancée, un autre
+ * l'a reprise) porte la même saison sous deux numéros : celle de la dernière intégrée n'est pas « plus ancienne » qu'elle-même.
+ * `put(id, late)` garde la plus récente reçue ({ season, remaining, token, write, at }) et prévient ; `take(id)` la rend une fois si elle
+ * peut encore être intégrée (null sinon) ; `listen(fn)` rend de quoi se désabonner. Sans `token`, la dernière reçue l'emporte.
  */
 export function seasonInbox() {
   const waiting = new Map()
-  const applied = new Map() // id de production -> numéro de la dernière saison intégrée
+  const applied = new Map() // id de production -> { token, write } de la dernière saison intégrée
   const listeners = new Set()
   let issued = 0
-  const stale = (id, token) => token != null && applied.has(id) && token <= applied.get(id)
-  const claim = (id, token) => {
-    if (id == null || stale(id, token)) return false
-    if (token != null) applied.set(id, token)
+  const stale = (id, token, write) => {
+    const last = applied.get(id)
+    return token != null && last != null && token <= last.token && !(write != null && write === last.write)
+  }
+  const claim = (id, token, write = null) => {
+    if (id == null || stale(id, token, write)) return false
+    if (token != null && !(applied.get(id)?.token >= token)) applied.set(id, { token, write })
     return true
   }
   return {
     ticket: () => ++issued,
     claim,
     put(id, late) {
-      if (id == null || stale(id, late?.token)) return
+      if (id == null || stale(id, late?.token, late?.write)) return
       const prev = waiting.get(id)
       if (prev?.token != null && late?.token != null && prev.token > late.token) return // une plus récente attend déjà
       waiting.set(id, late)
@@ -179,7 +191,7 @@ export function seasonInbox() {
       if (id == null || !waiting.has(id)) return null
       const late = waiting.get(id)
       waiting.delete(id)
-      return claim(id, late?.token) ? late : null
+      return claim(id, late?.token, late?.write) ? late : null
     },
     listen(fn) {
       listeners.add(fn)

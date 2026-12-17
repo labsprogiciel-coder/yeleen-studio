@@ -10,7 +10,8 @@
  *   getProduction(id)                      → production
  *   saveProduction(id, { rev, title, data }) → production (rev + 1)
  *   deleteProduction(id)                   → true
- *   writeSeason(id)                        → { season: [{ id, title, summary }], remaining } (podcast, série, faceless, conte ; avec l'API seulement)
+ *   writeSeason(id)                        → { write } (écriture lancée côté serveur, à suivre : lib/aiWrites.js), ou d'une API plus
+ *                                            ancienne { season: [{ id, title, summary }], remaining } (podcast, série, faceless, conte ; avec l'API seulement)
  * Les refus sont des ApiError, comme ceux de l'API : 400 bad_kind | bad_request, 404 not_found, 409 too_many,
  * 409 conflict (avec `body.production`, la version courante : `rev` n'est plus celui stocké), 413 too_large.
  *
@@ -45,8 +46,9 @@ export const getProduction = (id) => (apiEnabled ? api.production(id).then((r) =
 export const saveProduction = (id, patch, { keepalive = false } = {}) => (apiEnabled ? api.saveProduction(id, { rev: patch?.rev, ...pick(patch) }, { keepalive }).then((r) => r.production) : local().save(id, patch))
 export const deleteProduction = (id) => (apiEnabled ? api.deleteProduction(id).then(() => true) : local().remove(id))
 /**
- * Saison écrite par l'IA (voir lib/seasonWriter.js), non enregistrée. Sans API (moteur simulé), pas de fausse saison : refus
- * `unavailable` (l'écriture demande un compte connecté au studio).
+ * Saison écrite par l'IA (voir lib/seasonWriter.js), non enregistrée : la demande lance l'écriture côté serveur et rend { write }, que
+ * `followWrite` (lib/aiWrites.js) suit jusqu'à la saison. Sans API (moteur simulé), pas de fausse saison : refus `unavailable`
+ * (l'écriture demande un compte connecté au studio).
  */
 export const writeSeason = (id) => (apiEnabled ? api.writeSeason(id) : Promise.reject(new ApiError(0, { error: 'unavailable' })))
 /**
@@ -58,6 +60,13 @@ export const listEpisodes = withApi((id) => api.episodes(id))
 export const saveEpisodeScript = withApi((id, ep, script) => api.saveEpisodeScript(id, ep, script))
 export const writeEpisodeScript = withApi((id, ep, opts) => api.writeEpisodeScript(id, ep, opts))
 export const generateEpisode = withApi((id, ep, spec) => api.generateEpisode(id, ep, spec))
+/**
+ * Écritures de l'IA (saison, script) d'une production, suivies par lib/aiWrites.js : `productionWrite(id, wid, { signal })` → { write }
+ * (son état, puis son résultat ou son erreur ; `signal` annule une relecture restée sans réponse), `seenProductionWrite(id, wid)` :
+ * accusé de réception d'une écriture terminée.
+ */
+export const productionWrite = withApi((id, wid, opts) => api.productionWrite(id, wid, opts))
+export const seenProductionWrite = withApi((id, wid) => api.seenProductionWrite(id, wid))
 export const episodesAvailable = () => apiEnabled
 
 // Champs envoyés : `title` et `data` s'ils sont donnés (absents : inchangés côté API).
