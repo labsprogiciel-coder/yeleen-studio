@@ -644,13 +644,21 @@ test('fiche illisible une fois juste après la réponse de fal : rien n’en est
   const t = setup()
   try {
     const id = await t.drama()
+    let answered = false
     let armed = false
     let thrown = 0
-    t.fal.answer = () => { armed = true; return script() }
+    t.fal.answer = () => { answered = true; return script() }
+    // La relecture de la fiche visée est celle qui suit la relecture de la production, après la réponse de fal.
+    const prepare = t.db.prepare.bind(t.db)
+    t.db.prepare = (sql) => {
+      const st = prepare(sql)
+      if (!/FROM productions/i.test(sql)) return st
+      return { bind: (...a) => { const b = st.bind(...a); return { ...b, first: async () => { const row = await b.first(); if (answered) { answered = false; armed = true } return row } } } }
+    }
     const w = (await t.writeScript(id)).body.write
     const get = t.mem.storage.get
     t.mem.storage.get = async (k) => {
-      if (armed && k === `write:${w.id}`) { armed = false; thrown += 1; throw new Error('stockage indisponible') } // la première relecture de la fiche après l'appel
+      if (armed && k === `write:${w.id}`) { armed = false; thrown += 1; throw new Error('stockage indisponible') }
       return get(k)
     }
     await t.wake()
