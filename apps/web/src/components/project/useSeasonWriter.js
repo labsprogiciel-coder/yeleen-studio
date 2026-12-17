@@ -152,7 +152,7 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
     } catch (e) {
       if (isStopped(e)) return // panneau démonté : rien à dire, l'écriture continue côté serveur
       // Relecture refusée (session perdue), attente abandonnée : l'écriture court peut-être encore, la prochaine liste la reprendra.
-      if (isOutcome(e)) settle()
+      if (isOutcome(e)) { if (alive.current) settle() } // panneau démonté : pas close ici, le prochain panneau ouvert annoncera cet échec
       else if (wid != null && !isPending(e)) refusedWrites.note(wid) // refus qui dure : pas reprise à chaque liste
       if (alive.current) announce(seasonErrorText(e, kind))
     } finally {

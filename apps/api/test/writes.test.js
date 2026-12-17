@@ -118,7 +118,7 @@ test('demande : 202 aussitôt avec une fiche en cours, les deux compteurs pris, 
     assert.ok(w.startedAt >= before && w.startedAt <= Date.now())
     assert.deepEqual(t.quotas('season'), [1, 1]) // l'écriture du jour, et l'échec compté d'avance
     assert.equal(t.fal.calls.length, 0) // rien n'attend fal dans la demande
-    assert.ok(t.mem.alarm() <= Date.now()) // le réveil est demandé pour tout de suite
+    assert.ok(t.mem.alarm() != null && t.mem.alarm() <= Date.now()) // le réveil est demandé pour tout de suite
     const rec = t.rec(w.id)
     assert.deepEqual([rec.status, rec.attempts, rec.settled, rec.production, rec.day, rec.max, rec.failures], ['queued', 0, false, id, today(), 5, 5])
     assert.deepEqual(t.mem.store.get('writes'), [w.id])
@@ -374,7 +374,7 @@ test('fiche lancée puis abandonnée (réveil mort, jamais revenu) : à l’éch
     // Avant l'échéance : toujours en cours pour qui interroge (et le réveil est redemandé).
     t.mem.clearAlarm()
     assert.equal((await t.follow(id, w.id)).body.write.status, 'running')
-    assert.ok(t.mem.alarm() <= Date.now())
+    assert.ok(t.mem.alarm() != null && t.mem.alarm() <= Date.now())
     assert.deepEqual(t.quotas('season'), [1, 1])
     // Échéance passée, toujours pas de réveil : la simple lecture règle la fiche.
     Object.assign(t.rec(w.id), { deadline: Date.now() - 1 })
@@ -526,7 +526,7 @@ test('mort après la réponse de fal mais avant l’écriture de la fiche, scrip
     assert.match((await getEpisode(t.db, 'demo', id, 'ep1')).script, /Premier jet/) // le script est dans D1…
     assert.deepEqual([t.rec(w.id).status, t.rec(w.id).settled, t.rec(w.id).attempts], ['running', false, 1]) // … mais rien n'est réglé
     assert.deepEqual(t.quotas('script'), [1, 1])
-    assert.ok(t.mem.alarm() <= Date.now() + 1000) // encore à faire : le réveil suivant arrive dans la seconde
+    assert.ok(t.mem.alarm() != null && t.mem.alarm() <= Date.now() + 1000) // encore à faire : le réveil suivant arrive dans la seconde
     t.restart()
     await t.wake()
     assert.equal(t.fal.calls.length, 2)
@@ -585,6 +585,91 @@ test('production supprimée pendant l’appel : le script n’est pas enregistr�
   } finally { t.restore() }
 })
 
+test('épisode retiré de la saison pendant l’appel : le script n’est pas enregistré, 404 episode_not_found, l’échec reste compté', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    const gate = held(script())
+    t.fal.answer = gate.answer
+    const w = (await t.writeScript(id, 'ep2')).body.write
+    const alarm = t.wake()
+    await tick()
+    const cur = (await t.req(`/productions/${id}`)).body.production
+    const patch = await t.req(`/productions/${id}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rev: cur.rev, data: { ...cur.data, season: cur.data.season.filter((e) => e.id !== 'ep2') } }),
+    })
+    assert.equal(patch.status, 200)
+    gate.open()
+    await alarm
+    assert.equal(t.fal.calls.length, 1)
+    const got = (await t.follow(id, w.id)).body.write
+    assert.deepEqual([got.status, got.error], ['failed', { error: 'episode_not_found', status: 404 }])
+    assert.ok(!(await getEpisode(t.db, 'demo', id, 'ep2'))?.script) // rien d'enregistré pour un épisode qui n'est plus dans la saison
+    assert.deepEqual(t.quotas('script'), [0, 1]) // fal a été appelé : écriture du jour rendue, échec compté
+  } finally { t.restore() }
+})
+
+test('échéance constatée après la réponse de fal, avant l’enregistrement (D1 lent) : le script d’une fiche déjà en échec n’est plus enregistré', async (ctx) => {
+  const t = setup()
+  ctx.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  try {
+    const id = await t.drama()
+    let armed = false
+    let open
+    const gate = new Promise((r) => { open = r })
+    t.fal.answer = () => { armed = true; return script() }
+    // La relecture de la production qui suit la réponse de fal est retenue : l'appel est fini, l'enregistrement pas encore fait.
+    const prepare = t.db.prepare.bind(t.db)
+    t.db.prepare = (sql) => {
+      const st = prepare(sql)
+      if (!/FROM productions/i.test(sql)) return st
+      return { bind: (...a) => { const b = st.bind(...a); return { ...b, first: async () => { if (armed) { armed = false; await gate } return b.first() } } } }
+    }
+    const w = (await t.writeScript(id)).body.write
+    const alarm = t.wake()
+    await tick(50)
+    assert.equal(t.fal.calls.length, 1)
+    ctx.mock.timers.tick(SCRIPT_TIMEOUT + 2 * WRITE_MARGIN + 1) // échéance et marge passées
+    const late = (await t.follow(id, w.id)).body.write
+    assert.deepEqual([late.status, late.error], ['failed', { error: 'provider', status: 502 }]) // dit au site : il rend le texte tapé
+    open()
+    await alarm
+    assert.equal(t.rec(w.id).status, 'failed')
+    assert.ok(!(await getEpisode(t.db, 'demo', id, 'ep1'))?.script) // l'échec annoncé n'est pas suivi d'un script enregistré
+    assert.deepEqual(t.quotas('script'), [0, 1]) // réglée une seule fois
+  } finally { t.restore() }
+})
+
+test('fiche illisible une fois juste après la réponse de fal : rien n’en est conclu, le script reçu est enregistré et compté comme un succès', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    let answered = false
+    let armed = false
+    let thrown = 0
+    t.fal.answer = () => { answered = true; return script() }
+    // La relecture de la fiche visée est celle qui suit la relecture de la production, après la réponse de fal.
+    const prepare = t.db.prepare.bind(t.db)
+    t.db.prepare = (sql) => {
+      const st = prepare(sql)
+      if (!/FROM productions/i.test(sql)) return st
+      return { bind: (...a) => { const b = st.bind(...a); return { ...b, first: async () => { const row = await b.first(); if (answered) { answered = false; armed = true } return row } } } }
+    }
+    const w = (await t.writeScript(id)).body.write
+    const get = t.mem.storage.get
+    t.mem.storage.get = async (k) => {
+      if (armed && k === `write:${w.id}`) { armed = false; thrown += 1; throw new Error('stockage indisponible') }
+      return get(k)
+    }
+    await t.wake()
+    t.mem.storage.get = get
+    assert.equal(thrown, 1)
+    assert.equal(t.rec(w.id).status, 'done')
+    assert.equal((await getEpisode(t.db, 'demo', id, 'ep1')).script, SCRIPT)
+    assert.deepEqual(t.quotas('script'), [1, 0])
+  } finally { t.restore() }
+})
+
 /* Réveil : plusieurs écritures, demandes pendant un réveil ---------------------------------------------------------------------- */
 
 test('réveil : les écritures partent ensemble, l’échec de l’une ne touche pas l’autre ; une demande arrivée pendant le réveil est prise sans attendre', async () => {
@@ -638,7 +723,7 @@ test('réveil : pendant une écriture, ses autres tâches repassent chaque minut
     await settle()
     assert.deepEqual([t.fal.calls.length, followed, ended, waits.live()], [1, 1, false, 1])
     // Si ce réveil meurt pendant l'appel, le suivant est déjà prévu, et il reprendra l'écriture.
-    assert.ok(t.mem.alarm() <= Date.now() + 15_000)
+    assert.ok(t.mem.alarm() != null && t.mem.alarm() <= Date.now() + 15_000)
     // L'écriture dure : à 59 s rien de plus, à 60 s les autres tâches repassent (la génération est suivie une seconde fois).
     ctx.mock.timers.tick(59_000)
     await settle()
@@ -954,6 +1039,36 @@ test('GET …/episodes : `writes` liste les écritures de la production, en cour
 })
 
 /* Stockage sans alarme, baux des références ------------------------------------------------------------------------------------- */
+
+test('GET …/episodes : liste des écritures illisible → relue une fois ; encore illisible, 503 (jamais `writes: []`, que le site lirait « plus rien en cours »)', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama()
+    const gate = held(script())
+    t.fal.answer = gate.answer
+    const w = (await t.writeScript(id)).body.write
+    const alarm = t.wake()
+    await tick()
+    const real = t.account.fetch.bind(t.account)
+    let fails = 1
+    let reads = 0
+    t.account.fetch = (req) => {
+      if (new URL(req.url).pathname !== '/write/list') return real(req)
+      reads += 1
+      return fails-- > 0 ? Promise.reject(new Error('DO indisponible')) : real(req)
+    }
+    const once = await t.req(`/productions/${id}/episodes`)
+    assert.equal(once.status, 200)
+    assert.deepEqual(once.body.writes.map((x) => [x.id, x.status]), [[w.id, 'running']]) // une panne passagère ne se voit pas
+    assert.equal(reads, 2)
+    fails = 2
+    const twice = await t.req(`/productions/${id}/episodes`)
+    assert.deepEqual([twice.status, twice.body], [503, { error: 'db_unavailable' }]) // le site réessaie, le texte retenu le reste
+    t.account.fetch = real
+    gate.open()
+    await alarm
+  } finally { t.restore() }
+})
 
 test('stockage sans alarme : la demande fait l’appel avant de répondre (fiche déjà terminée dans le 202)', async () => {
   const db = testD1()

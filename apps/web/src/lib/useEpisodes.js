@@ -6,7 +6,7 @@ import {
   byId, episodeSeconds, episodesLoaded, isReady, isRunning, loadRetryDelay, pollEvery, requestIds, scriptErrorText, scriptFields, scriptWrittenText, settledText,
 } from './episodeRun.js'
 import { leaveGate, scriptSaver } from './episodeScripts.js'
-import { awaitedScript, followWrite, isOutcome, isPending, isStopped, refusedWrites, resumeWrite, scriptPlan, settledWrites, writeError } from './aiWrites.js'
+import { awaitedScript, followWrite, isFinished, isOutcome, isPending, isStopped, refusedWrites, resumeWrite, scriptPlan, settledWrites, writeError } from './aiWrites.js'
 
 /**
  * Les épisodes générés d'une production (podcast ou série courte), partagés par le panneau et la scène : état de chaque épisode (script,
@@ -114,6 +114,7 @@ export default function useEpisodes(prod, kind, { say } = {}) {
   const awaiting = useRef(new Map())
   const seq = useRef(0) // numéro de la dernière lecture des épisodes partie
   const [awaited, setAwaited] = useState(false)
+  const moreWrites = useRef(false) // une autre écriture de script court pendant celle qui est suivie (autre onglet, autre épisode)
   const writeIo = useCallback((id) => ({ get: (w, o) => productionWrite(id, w, o), seen: (w) => seenProductionWrite(id, w), active: () => alive.current }), [])
   const trackWrite = useCallback(async (ep, run, known = null) => {
     let wid = known
@@ -136,8 +137,9 @@ export default function useEpisodes(prod, kind, { say } = {}) {
     } catch (error) {
       const stopped = isStopped(error)
       // Relectures sans réponse (réseau, API), ou demande restée sans réponse (réseau coupé : elle a pu arriver quand même) :
-      // l'écriture, si elle existe, continue côté serveur et réécrira le script.
-      const unknown = isPending(error) || error?.body?.error === 'unreachable'
+      // l'écriture, si elle existe, continue côté serveur et réécrira le script. De même pour une écriture connue dont la relecture
+      // est refusée sans rien dire d'elle (session perdue, 5xx) : seuls un échec dit par le serveur ou un 404 la disent close.
+      const unknown = isPending(error) || error?.body?.error === 'unreachable' || (wid != null && !stopped && !isOutcome(error) && error?.status !== 404)
       // Échec dit par le serveur : l'écriture est close. Une relecture refusée (session perdue) ne dit rien d'elle : pas close.
       if (wid != null && isOutcome(error)) { toldFailed.current.add(wid); settledWrites.add(wid) }
       // Refus qui dure : reprise à la lecture suivante, deux refus au plus (pas à chaque lecture, l'erreur redite à chaque fois).
@@ -147,12 +149,14 @@ export default function useEpisodes(prod, kind, { say } = {}) {
         // l'IA. Les épisodes sont relus jusqu'à une lecture réussie, qui reprend l'écriture, ramène son script ou rend le texte.
         awaiting.current.set(ep, { at: base ?? scriptAts.current[ep] ?? 0, mark: saver.mark(), after: seq.current })
         if (alive.current) setAwaited(true)
-      } else saver.release(ep) // échec net : rien n'a été réécrit, le texte tapé peut de nouveau partir (Retour, démontage)
+      } else saver.release(ep) // échec net (dit par le serveur, ou demande refusée) : rien ne sera réécrit, le texte tapé peut repartir
       return { ok: false, error }
     } finally {
       ownWrite.current = null
       busyWrite.current = false
       if (alive.current) setWriting(null)
+      // Une seule écriture est suivie à la fois : s'il en courait une autre, les épisodes sont relus pour la reprendre à son tour.
+      if (alive.current && moreWrites.current) { moreWrites.current = false; refreshRef.current?.() }
     }
   }, [saver, put, noteScript])
 
@@ -188,6 +192,8 @@ export default function useEpisodes(prod, kind, { say } = {}) {
     }
     for (const wid of plan.ack) seenProductionWrite(id, wid).catch(() => { /* au mieux : il repart à la prochaine lecture */ })
     const running = plan.resume
+    const followed = running?.id ?? ownWrite.current
+    moreWrites.current = (busyWrite.current || Boolean(running)) && (Array.isArray(writes) ? writes : []).some((w) => w && w.name === 'script' && !isFinished(w) && w.id !== followed)
     if (running) {
       trackWrite(running.ep, () => resumeWrite({ write: running, ...writeIo(id) }), running.id).then((r) => {
         if (!alive.current || isStopped(r.error)) return
