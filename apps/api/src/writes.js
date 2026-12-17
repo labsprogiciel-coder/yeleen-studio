@@ -30,7 +30,9 @@ import { SEASON_WRITERS, parseSeason } from './season.js'
  * - succès : l'échec compté d'avance est rendu, l'écriture du jour reste comptée ;
  * - échec après l'appel à fal (panne, délai, réponse illisible, refus, modération de la sortie, échéance dépassée) : l'écriture du jour
  *   est rendue, l'échec reste compté (fal facture l'appel même quand la réponse est inutilisable) ;
- * - échec avant l'appel (production ou épisode disparu, pas de clé fal, D1 en panne) : les deux sont rendus.
+ * - échec avant l'appel (production ou épisode disparu, pas de clé fal, D1 en panne) : les deux sont rendus, sauf à la reprise d'une
+ *   fiche dont le réveil est mort en route : la première tentative a pu atteindre fal, l'échec reste compté (comme à l'échéance, où
+ *   l'appel est tenu pour fait dès qu'une tentative a commencé).
  *
  * Où le processus peut mourir, et ce qui s'ensuit :
  * - après `start` : la fiche attend (`queued`) ; le réveil la lance, et sans réveil elle échoue au bout de WRITE_QUEUED_MAX (rien
@@ -41,6 +43,11 @@ import { SEASON_WRITERS, parseSeason } from './season.js'
  * - après l'enregistrement du script dans D1 mais avant le règlement : même cas (relancée une fois, le script est réécrit ; ou échec
  *   à l'échéance, l'écriture du jour rendue alors que le script est là : à l'avantage de l'utilisateur, jamais compté deux fois).
  * L'échéance est constatée par `start`, `get`, `list` et le réveil : les comptes se réparent d'eux-mêmes, même si personne n'interroge.
+ *
+ * Durée d'un réveil. Un seul tourne à la fois par compte : il prend les fiches à écrire, et celles demandées pendant qu'il attend
+ * (`kick`), sans les faire attendre le réveil suivant ; il dure donc tant que des écritures se chevauchent, FLUSH_MAX au plus pour
+ * en prendre de nouvelles (le runtime lui laisse 15 min). Ses autres tâches (suivi des générations, inscription, contexte
+ * publicitaire) n'attendent pas pour autant : le réveil les refait chaque minute pendant cette attente (`alarm` dans account-do.js).
  */
 export const WRITE_KEEP = 24 * 3_600_000 // une fiche terminée est gardée ce temps (le projet rouvert le lendemain la retrouve)
 export const WRITE_SEEN_KEEP = 10 * 60_000 // puis ce temps seulement une fois vue par le client (un second onglet la lit encore)
@@ -241,6 +248,9 @@ export function createWrites({ storage, env, account, wake }) {
   /**
    * Écrit une fiche prise, puis range l'issue. La fiche est relue avant : pendant l'appel le compte a servi d'autres requêtes, elle a pu
    * échouer à son échéance (ou être reprise) ; l'issue d'un appel qui n'est plus le sien est abandonnée. Ne rejette jamais.
+   * Reprise (seconde tentative, le réveil de la première est mort en route) qui échoue avant d'appeler fal (production supprimée
+   * entre-temps, D1 en panne) : la première tentative, elle, a pu atteindre fal, qui facture l'appel. L'échec reste donc compté, comme
+   * le fait `lost` à l'échéance (appel tenu pour fait dès qu'une tentative a commencé) ; sans cela, il ne serait compté nulle part.
    */
   async function run(rec) {
     try {
@@ -248,7 +258,7 @@ export function createWrites({ storage, env, account, wake }) {
       await lock(async () => {
         const cur = await storage.get(keyOf(rec.id))
         if (!cur || finished(cur) || cur.attempts !== rec.attempts) return
-        await settle(cur, outcome, Date.now())
+        await settle(cur, outcome.ok ? outcome : { ...outcome, called: outcome.called || cur.attempts > 1 }, Date.now())
       })
     } catch (e) {
       console.error('écriture IA', rec.id, e?.message) // fiche restée `running` : reprise ou mise en échec par le prochain réveil
@@ -259,7 +269,8 @@ export function createWrites({ storage, env, account, wake }) {
 
   /**
    * Un passage du réveil : lance toutes les fiches à écrire, ensemble, et attend la dernière. Une demande arrivée entre-temps (`kick`)
-   * est prise tout de suite, sans attendre le réveil suivant, qui ne viendrait qu'après la fin de celui-ci.
+   * est prise tout de suite, sans attendre le réveil suivant, qui ne viendrait qu'après la fin de celui-ci (pendant FLUSH_MAX au
+   * plus : ensuite ce passage ne fait plus qu'attendre ses appels en cours ; voir « Durée d'un réveil » en tête de fichier).
    */
   async function pump() {
     const began = Date.now()

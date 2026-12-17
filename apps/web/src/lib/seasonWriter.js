@@ -152,30 +152,36 @@ export const confirmable = (armedAt, now) => now - armedAt >= CONFIRM_DELAY
  * Saisons reçues après le départ du panneau (retour aux outils pendant l'écriture) : la sauvegarde de ce panneau est arrêtée et une
  * autre a pu enregistrer depuis, la saison n'y est donc pas appliquée. Elle attend ici, par id de production, que le panneau du
  * projet (podcast, série, faceless ou conte) soit de nouveau ouvert sur cette production, qui l'intègre alors à son propre document. En mémoire seulement (la page).
- * Une saison attendue porte aussi l'id de son écriture (`write`, absent d'une API d'avant les écritures suivies) : le panneau qui la
- * prend ne l'intègre pas s'il l'a déjà intégrée en suivant lui-même cette écriture (lib/aiWrites.js `appliedWrites`).
+ * Une saison attendue porte aussi l'id de son écriture (`write`, absent d'une API d'avant les écritures suivies) et son âge (`at` :
+ * `startedAt`) : le panneau qui la prend ne l'intègre pas si elle l'a déjà été en suivant cette écriture (lib/aiWrites.js
+ * `seasonArrival`, `appliedWrites`).
  * Ordre des demandes : `ticket()` numérote chaque écriture à son départ ; une saison porte son numéro (`token`) et n'est intégrée que si
  * aucune demande plus récente n'a déjà été intégrée à cette production (une réponse lente d'une demande ancienne n'écrase pas la
- * suivante). `claim(id, token)` : la saison reçue par le panneau qui l'a demandée peut-elle être intégrée ? (oui : notée comme la dernière).
- * `put(id, late)` garde la plus récente reçue ({ season, remaining, token, write }) et prévient ; `take(id)` la rend une fois si elle peut
- * encore être intégrée (null sinon) ; `listen(fn)` rend de quoi se désabonner. Sans `token`, la dernière reçue l'emporte.
+ * suivante). `claim(id, token, write)` : la saison reçue par le panneau qui l'a demandée peut-elle être intégrée ? (oui : notée comme la
+ * dernière). `write` (facultatif) : l'id de son écriture ; la même écriture suivie par deux demandes (un panneau l'a lancée, un autre
+ * l'a reprise) porte la même saison sous deux numéros : celle de la dernière intégrée n'est pas « plus ancienne » qu'elle-même.
+ * `put(id, late)` garde la plus récente reçue ({ season, remaining, token, write, at }) et prévient ; `take(id)` la rend une fois si elle
+ * peut encore être intégrée (null sinon) ; `listen(fn)` rend de quoi se désabonner. Sans `token`, la dernière reçue l'emporte.
  */
 export function seasonInbox() {
   const waiting = new Map()
-  const applied = new Map() // id de production -> numéro de la dernière saison intégrée
+  const applied = new Map() // id de production -> { token, write } de la dernière saison intégrée
   const listeners = new Set()
   let issued = 0
-  const stale = (id, token) => token != null && applied.has(id) && token <= applied.get(id)
-  const claim = (id, token) => {
-    if (id == null || stale(id, token)) return false
-    if (token != null) applied.set(id, token)
+  const stale = (id, token, write) => {
+    const last = applied.get(id)
+    return token != null && last != null && token <= last.token && !(write != null && write === last.write)
+  }
+  const claim = (id, token, write = null) => {
+    if (id == null || stale(id, token, write)) return false
+    if (token != null && !(applied.get(id)?.token >= token)) applied.set(id, { token, write })
     return true
   }
   return {
     ticket: () => ++issued,
     claim,
     put(id, late) {
-      if (id == null || stale(id, late?.token)) return
+      if (id == null || stale(id, late?.token, late?.write)) return
       const prev = waiting.get(id)
       if (prev?.token != null && late?.token != null && prev.token > late.token) return // une plus récente attend déjà
       waiting.set(id, late)
@@ -185,7 +191,7 @@ export function seasonInbox() {
       if (id == null || !waiting.has(id)) return null
       const late = waiting.get(id)
       waiting.delete(id)
-      return claim(id, late?.token) ? late : null
+      return claim(id, late?.token, late?.write) ? late : null
     },
     listen(fn) {
       listeners.add(fn)

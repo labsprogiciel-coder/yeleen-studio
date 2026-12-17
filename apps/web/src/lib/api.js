@@ -97,9 +97,10 @@ export const api = {
   /**
    * Une écriture de l'IA (saison ou script) de la production : { write: { id, name, ep, status: 'running' | 'done' | 'failed', startedAt,
    * … } } ; `done` porte le résultat ({ season } ou { episode, script }) et `remaining`, `failed` porte `error` ({ error, status, … }).
-   * 404 write_not_found : inconnue, effacée, ou d'une autre production.
+   * 404 write_not_found : inconnue, effacée, ou d'une autre production. `signal` (AbortSignal) : le suivi annule une relecture restée
+   * sans réponse (requête bloquée sur un réseau mobile), qui rejette alors avec ApiError(0, { error: 'aborted' }).
    */
-  productionWrite: (id, wid) => request(`/productions/${enc(id)}/writes/${enc(wid)}`),
+  productionWrite: (id, wid, { signal } = {}) => request(`/productions/${enc(id)}/writes/${enc(wid)}`, signal ? { signal } : undefined),
   /** Accusé de réception d'une écriture terminée (son issue a été montrée) : elle ne revient plus dans `writes` de GET …/episodes. */
   seenProductionWrite: (id, wid) => post(`/productions/${enc(id)}/writes/${enc(wid)}/seen`, {}),
   /**

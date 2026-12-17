@@ -14,6 +14,7 @@ const OUTBOX_WARN = 5000 // au-delà, D1 est en panne depuis longtemps : on le s
 const ACCOUNT_ID = /^[\w-]{3,100}$/
 const WAKE_EVERY = 60_000 // tant qu'une génération est active, le compte se réveille pour la faire avancer (voir alarm)
 const WRITE_RETRY = 1000 // une écriture par l'IA encore à faire à la fin d'un réveil : le suivant arrive tout de suite (voir writes.js)
+const WRITE_GUARD = 15_000 // réveil de secours programmé pendant qu'un réveil attend ses écritures : s'il meurt, celui-là les reprend
 const TERMINAL = ['COMPLETED', 'FAILED', 'CANCELED'] // statuts définitifs d'une génération
 const GET_MANY = 200 // générations lues au plus par `/job/get-many`
 const BLOCKED = { ok: false, error: 'account_blocked' }
@@ -227,17 +228,49 @@ export class Account {
    * en INSERT OR IGNORE) : un webhook ou une lecture simultanés ne lancent rien deux fois.
    * Les écritures par l'IA en attente (writes.js) partent dès le début du réveil, pour que l'utilisateur n'attende pas derrière la
    * boucle des générations, et le réveil ne se termine qu'après elles : c'est lui qui les garde en vie (15 min au plus, bien au-delà
-   * des 30 s laissées à une requête coupée). Un seul réveil tourne à la fois : tant qu'une écriture dure, le suivi des générations,
-   * une fois par minute, est retardé d'au plus le délai de cette écriture (90 à 150 s) ; elles avancent aussi par le webhook et par
-   * les lectures du site. `flush` ne rejette jamais. Le réveil prévu avant l'attente passe une fois de plus après une écriture
-   * terminée : il ne trouve rien à écrire et ne se reprogramme pas.
+   * des 30 s laissées à une requête coupée). Une demande arrivée pendant ce temps est prise tout de suite par le même réveil. Un seul
+   * réveil tourne à la fois : pour que le suivi des générations (une fois par minute), l'inscription et le contexte publicitaire
+   * n'attendent pas la fin des écritures, ces autres tâches (`duties`) repassent ici toutes les WAKE_EVERY tant qu'il attend, même
+   * quand des écritures se chevauchent pendant des minutes. Les générations avancent aussi par le webhook et par les lectures du site.
+   * `flush` ne rejette jamais. Pendant l'attente, le réveil suivant est programmé à WRITE_GUARD : si celui-ci est tué pendant un
+   * appel (mise à jour du runtime), c'est lui qui reprend l'écriture restée `running` ; à la fin, s'il reste une écriture à faire
+   * (demandée trop tard, issue pas écrite), le suivant arrive dans la seconde. Le réveil de secours passe une fois de plus après une
+   * écriture terminée : il ne trouve rien à écrire et ne se reprogramme pas.
    */
   async alarm() {
+    const writing = this.writes.flush()
+    let over = false
+    const end = writing.then(() => { over = true })
+    try {
+      for (;;) {
+        await this.duties()
+        if (over) break
+        let timer = null
+        await Promise.race([end, new Promise((resolve) => { timer = setTimeout(resolve, WAKE_EVERY); timer?.unref?.() })]) // (tests sous Node : ne retient pas le processus)
+        clearTimeout(timer)
+        if (over) break
+      }
+    } finally {
+      await writing
+      await this.wakeForWrites(WRITE_RETRY) // demandée pendant ce réveil et pas prise, ou issue pas écrite (stockage en panne)
+    }
+  }
+
+  /** Une écriture par l'IA n'est pas terminée : réveil dans `delay` ms au plus tard. */
+  async wakeForWrites(delay) {
+    if (await this.writes.pending().catch(() => true)) await this.wakeBy(Date.now() + delay)
+  }
+
+  /**
+   * Les tâches du réveil hors écritures par l'IA (voir `alarm`) : contexte publicitaire, inscription en attente, suivi des générations
+   * actives et avancement de leurs épisodes ; puis le prochain réveil est programmé. Rejouable : `alarm` y repasse chaque minute
+   * tant qu'il attend une écriture.
+   */
+  async duties() {
     const storage = this.state.storage
     const acct = async (path, body) => (await this.fetch(new Request(`https://account${path}`, { method: 'POST', body: JSON.stringify(body) }))).json()
     let metaNext = null
     let signupNext = null
-    const writing = this.writes.flush()
     try {
       try {
         metaNext = await this.sweepMeta() // contexte publicitaire trop ancien : effacé, que la recharge ait abouti ou non
@@ -303,20 +336,13 @@ export class Account {
         }
       }
     } finally {
-      // Écriture par l'IA pas terminée : le réveil suivant arrive tout de suite.
-      const writeNext = async () => { if (await this.writes.pending().catch(() => true)) await this.wakeBy(Date.now() + WRITE_RETRY) }
-      try {
-        // Toujours reprogrammé tant qu'il reste une génération : un réveil qui échoue à répétition serait abandonné par le runtime.
-        if (Object.keys((await storage.get('active')) ?? {}).length) await this.wake()
-        if (metaNext != null) await this.wakeBy(metaNext) // puis au prochain contexte publicitaire à effacer
-        if (signupNext != null) await this.wakeBy(signupNext) // et à l'heure de l'inscription en attente
-        // Tout est reprogrammé AVANT d'attendre les écritures : si ce réveil est tué pendant un appel (mise à jour du runtime), le
-        // suivant est déjà prévu, et c'est lui qui reprend l'écriture restée `running`.
-        await writeNext()
-      } finally {
-        await writing
-        await writeNext() // demandée pendant ce réveil et pas prise, ou issue pas écrite (stockage en panne)
-      }
+      // Toujours reprogrammé tant qu'il reste une génération : un réveil qui échoue à répétition serait abandonné par le runtime.
+      if (Object.keys((await storage.get('active')) ?? {}).length) await this.wake()
+      if (metaNext != null) await this.wakeBy(metaNext) // puis au prochain contexte publicitaire à effacer
+      if (signupNext != null) await this.wakeBy(signupNext) // et à l'heure de l'inscription en attente
+      // Tout est reprogrammé AVANT d'attendre les écritures : si ce réveil est tué pendant un appel (mise à jour du runtime), le
+      // suivant est déjà prévu, et c'est lui qui reprend l'écriture restée `running`.
+      await this.wakeForWrites(WRITE_GUARD)
     }
   }
 

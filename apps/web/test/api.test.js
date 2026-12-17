@@ -291,6 +291,29 @@ test('écritures de l’IA : saison et script demandés avec `async`, écriture 
   } finally { g.restore() }
 })
 
+test('relecture d’une écriture : le `signal` du suivi part avec la requête, et l’annulation rejette `aborted` (statut 0, tolérée par le suivi)', async () => {
+  const real = globalThis.fetch
+  const inits = []
+  // Requête bloquée : ni réponse ni échec, jusqu'à l'annulation (comme fetch : rejet quand le signal tombe).
+  globalThis.fetch = (url, init = {}) => {
+    inits.push(init)
+    return new Promise((resolve, reject) => { init.signal?.addEventListener('abort', () => reject(new DOMException('annulée', 'AbortError')), { once: true }) })
+  }
+  try {
+    const ctl = new AbortController()
+    const p = api.productionWrite('p1', 'w1', { signal: ctl.signal }).catch((e) => e)
+    await new Promise((r) => { setImmediate(r) })
+    assert.equal(inits[0].signal, ctl.signal)
+    ctl.abort()
+    const e = await p
+    assert.deepEqual([isAborted(e), e.status, e.body.error], [true, 0, 'aborted'])
+    // Sans signal (accusé, autres appels) : la requête part comme avant, sans rien de plus.
+    api.productionWrite('p1', 'w1').catch(() => {})
+    await new Promise((r) => { setImmediate(r) })
+    assert.equal('signal' in inits[1], false)
+  } finally { globalThis.fetch = real }
+})
+
 test('lancement d’un épisode refusé : l’erreur garde le corps (code, bornes, épisode) pour le message', async () => {
   const f = fakeFetch(() => ({ status: 402, body: { error: 'insufficient', missing: 12, balance: 3 } }))
   try {

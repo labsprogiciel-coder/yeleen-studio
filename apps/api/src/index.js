@@ -404,7 +404,8 @@ app.delete('/productions/:id', notBlocked, withDb(async (c, db) => {
  * rejoint une écriture déjà en cours pour la même cible. `wait` vrai (ancien site encore ouvert dans un onglet, sans `async`) : la
  * route attend ici la fin de la fiche, relue chaque seconde pendant le délai de l'appel plus WRITE_MARGIN et WRITE_WAIT_EXTRA au plus
  * (au-delà : 502 provider, l'écriture continue), puis répond exactement comme avant : 200 avec le résultat et `remaining`, ou l'erreur
- * de la fiche avec son code. Si ce client coupe, l'écriture se termine et se règle quand même.
+ * de la fiche avec son code. Si ce client coupe, l'écriture se termine et se règle quand même, et la fiche n'est pas marquée vue :
+ * elle l'est seulement quand la réponse part (voir `answered`), pour que le site rouvert retrouve le résultat que personne n'a reçu.
  * Refus du compte : le 429 d'avant, corps compris (`busy` ; `daily_failures { max }` ; `daily_limit { ok: false, max }`).
  */
 const WRITE_WAIT_EVERY = 1000
@@ -412,6 +413,29 @@ const WRITE_WAIT_EXTRA = 5000
 const WRITE_ID = /^[\w-]{1,64}$/
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 const readAccount = (c, path) => account(c).fetch(`https://account${path}`).then((r) => r.json())
+/**
+ * La réponse de l'attente (même corps JSON, même code, même type qu'avec `c.json`), qui marque la fiche vue (`seen`) au moment où elle
+ * part, pas avant. Marquée avant de répondre, une fiche dont le client venait de couper (réseau mobile) n'était plus reproposée à la
+ * réouverture du projet : la saison, gardée nulle part ailleurs, était perdue. Jamais marquée, une saison bien reçue par l'ancien
+ * site serait intégrée une seconde fois par le site rechargé, par-dessus les retouches faites depuis.
+ * Le corps est donc un flux en deux temps, lu à la demande (`highWaterMark: 0`, rien n'est préparé d'avance) : le runtime prend le
+ * JSON, l'écrit au client, puis revient chercher la suite ; c'est là que la fiche est marquée, puis le flux fermé. Client parti :
+ * la réponse n'est pas lue, ou son écriture échoue et le flux est annulé, et la fiche reste à voir. (Vérifié sur workerd : client
+ * présent → marquée ; client parti pendant l'attente, avec ou sans `waitUntil` en cours → flux annulé, pas marquée.) Reste le cas
+ * qu'aucun serveur ne voit : la connexion morte sans le dire, où les octets partent dans le vide.
+ */
+function answered(c, body, status, seen) {
+  const bytes = new TextEncoder().encode(JSON.stringify(body))
+  let sent = false
+  const stream = new ReadableStream({
+    async pull(controller) {
+      if (!sent) { sent = true; controller.enqueue(bytes); return }
+      try { await seen() } catch (e) { console.error('écriture IA (vue)', e?.message) } // pas marquée : reproposée à la réouverture
+      controller.close()
+    },
+  }, { highWaterMark: 0 })
+  return c.body(stream, status, { 'Content-Type': 'application/json' })
+}
 async function startWrite(c, { wait, ...write }) {
   const started = await call(c, '/write/start', { ...write, day: today() })
   if (!started.ok) {
@@ -427,13 +451,14 @@ async function startWrite(c, { wait, ...write }) {
     w = await readAccount(c, read)
   }
   if (!w || w.status === 'running') return c.json({ error: 'provider' }, 502)
-  await call(c, '/write/seen', { id: w.id, production: write.production }) // lue par ce client : elle ne sera pas reproposée à la réouverture
+  // Lue par ce client, elle ne sera pas reproposée à la réouverture ; s'il a coupé avant, elle le sera (voir `answered`).
+  const seen = () => call(c, '/write/seen', { id: w.id, production: write.production })
   if (w.status === 'failed') {
     const { error, status, ...extra } = w.error
-    return c.json({ ...extra, error }, status)
+    return answered(c, { ...extra, error }, status, seen)
   }
   const { id, name, ep, status, startedAt, ...result } = w
-  return c.json(result) // { season, remaining } ou { episode, script, remaining }
+  return answered(c, result, 200, seen) // { season, remaining } ou { episode, script, remaining }
 }
 const wantsAsync = async (c) => (await c.req.json().catch(() => null))?.async === true
 

@@ -53,8 +53,10 @@ function setup(vars = {}, { doVars = {} } = {}) {
   const timeouts = []
   const realTimeout = AbortSignal.timeout
   AbortSignal.timeout = (ms) => { timeouts.push(ms); return realTimeout.call(AbortSignal, ms) }
+  /** La réponse telle que le Worker la rend, corps pas encore lu (un client qui a coupé ne le lit jamais). */
+  const raw = (path, init) => app.fetch(new Request(`http://api${path}`, init), env)
   const req = async (path, init) => {
-    const res = await app.fetch(new Request(`http://api${path}`, init), env)
+    const res = await raw(path, init)
     return { status: res.status, body: await res.json() }
   }
   const post = (path, body) => req(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) })
@@ -69,7 +71,7 @@ function setup(vars = {}, { doVars = {} } = {}) {
   })).production.id
   const quotas = (name) => [mem.store.get(`quota:${name}:${today()}`) ?? 0, mem.store.get(`quota:${name}-fail:${today()}`) ?? 0]
   return {
-    db, env, mem, fal, timeouts, req, post, acct, podcast, drama, quotas,
+    db, env, mem, fal, timeouts, raw, req, post, acct, podcast, drama, quotas,
     get account() { return account },
     /** Demande d'écriture d'un site à jour (`async`) : la fiche rendue par le 202. */
     writeSeason: async (id) => post(`/productions/${id}/season`, { async: true }),
@@ -133,8 +135,9 @@ test('succès : le réveil appelle fal (même point d’accès, même entrée, m
     const rec = t.rec(write.id)
     assert.deepEqual([rec.status, rec.settled, rec.attempts, rec.task, rec.seenAt], ['done', true, 1, null, null])
     assert.ok(rec.endedAt >= rec.startedAt && rec.deadline === rec.startedAt + SEASON_TIMEOUT + WRITE_MARGIN)
-    // Le réveil prévu avant l'attente de l'appel (au cas où celui-ci serait tué) passe encore une fois, sans rien trouver : plus de réveil.
-    assert.ok(t.mem.alarm() == null || t.mem.alarm() <= Date.now() + 1000)
+    // Le réveil de secours prévu avant l'attente de l'appel (au cas où celui-ci serait tué, 15 s plus tard au plus) passe encore une
+    // fois, sans rien trouver : plus de réveil.
+    assert.ok(t.mem.alarm() == null || t.mem.alarm() <= Date.now() + 15_000)
     await t.wake()
     assert.equal(t.fal.calls.length, 1)
     assert.equal(t.mem.alarm(), null)
@@ -419,7 +422,7 @@ test('réveil tué pendant l’appel : le suivant relance l’écriture une fois
     const w = (await t.writeSeason(id)).body.write
     t.wake() // mise à jour du runtime pendant l'appel : ce réveil ne finira jamais
     await tick()
-    assert.ok(t.mem.alarm() != null && t.mem.alarm() <= Date.now() + 1000) // le suivant a été programmé avant d'attendre fal
+    assert.ok(t.mem.alarm() != null && t.mem.alarm() <= Date.now() + 15_000) // le réveil de secours a été programmé avant d'attendre fal
     t.restart()
     t.wake() // le runtime relance le réveil : la fiche `running` est reprise (personne d'autre ne peut l'écrire)
     await tick()
@@ -454,6 +457,39 @@ test('réveil tué pendant l’appel puis reprise réussie : un seul succès com
     assert.equal(t.fal.calls.length, 2)
     assert.deepEqual(t.quotas('season'), [1, 0])
   } finally { t.restore() }
+})
+
+test('réveil tué pendant l’appel, puis reprise qui échoue avant d’appeler fal (production supprimée, D1 en panne) : l’échec reste compté', async () => {
+  const t = setup()
+  try {
+    const [a, b] = [await t.podcast(), await t.podcast({}, 'Le Maquis')]
+    t.fal.answer = () => new Promise(() => {})
+    const w = (await t.writeSeason(a)).body.write
+    t.wake() // tué pendant l'appel
+    await tick()
+    assert.equal(t.fal.calls.length, 1) // fal a été appelé (et l'appel facturé)
+    t.restart()
+    t.remove(a) // la production disparaît avant la reprise
+    await t.wake()
+    assert.deepEqual([t.rec(w.id).status, t.rec(w.id).attempts, t.rec(w.id).error], ['failed', 2, { error: 'not_found', status: 404 }])
+    assert.equal(t.fal.calls.length, 1) // la reprise n'a rien appelé…
+    assert.deepEqual(t.quotas('season'), [0, 1]) // … mais la première tentative, si : l'écriture du jour est rendue, pas l'échec
+    // Même chose quand c'est D1 qui ne répond pas au moment de la reprise.
+    const w2 = (await t.writeSeason(b)).body.write
+    t.wake()
+    await tick()
+    assert.equal(t.fal.calls.length, 2)
+    t.restart()
+    t.db.failing = true
+    await t.wake()
+    t.db.failing = false
+    assert.deepEqual([t.rec(w2.id).status, t.rec(w2.id).attempts, t.rec(w2.id).error], ['failed', 2, { error: 'provider', status: 502 }])
+    assert.equal(t.fal.calls.length, 2)
+    assert.deepEqual(t.quotas('season'), [0, 2])
+    // Rejoué : rien n'est rendu ni compté une seconde fois.
+    await t.wake()
+    assert.deepEqual(t.quotas('season'), [0, 2])
+  } finally { t.db.failing = false; t.restore() }
 })
 
 test('mort après la réponse de fal mais avant l’écriture de la fiche, script déjà dans D1 : reprise, réglée une seule fois', async () => {
@@ -560,6 +596,78 @@ test('réveil : les écritures partent ensemble, l’échec de l’une ne touche
     assert.deepEqual([a, b, c].map((w) => t.rec(w.id).status), ['done', 'failed', 'done'])
     assert.deepEqual([t.quotas('season'), t.quotas('script')], [[1, 0], [1, 1]])
     assert.equal((await getEpisode(t.db, 'demo', d2, 'ep1')).script, SCRIPT)
+  } finally { t.restore() }
+})
+
+test('réveil : pendant une écriture, ses autres tâches repassent chaque minute, et une demande arrivée tard est prise sans attendre le réveil suivant', async (ctx) => {
+  // La minuterie du réveil est celle du test ; les attentes du test passent par setImmediate, qui reste réel.
+  ctx.mock.timers.enable({ apis: ['setTimeout'] })
+  const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((r) => { setImmediate(r) }) }
+  const t = setup()
+  try {
+    const [a, b] = [await t.podcast(), await t.podcast({}, 'Le Maquis')]
+    const gates = [held(season()), held(season())]
+    t.fal.answer = (n) => gates[n - 1].answer()
+    // Une génération active : chaque passage des autres tâches la suit (ici, ses lectures sont comptées).
+    t.mem.store.set('active', { job1: Date.now() })
+    let followed = 0
+    const get = t.mem.storage.get
+    t.mem.storage.get = async (k) => { if (k === 'job:job1') followed += 1; return get(k) }
+    const status = (w) => t.rec(w.id).status
+    const wa = (await t.writeSeason(a)).body.write
+    let ended = false
+    const alarm = t.wake().then(() => { ended = true })
+    await settle()
+    assert.deepEqual([t.fal.calls.length, followed, ended], [1, 1, false])
+    // Si ce réveil meurt pendant l'appel, le suivant est déjà prévu, et il reprendra l'écriture.
+    assert.ok(t.mem.alarm() <= Date.now() + 15_000)
+    // L'écriture dure : à 59 s rien de plus, à 60 s les autres tâches repassent (la génération est suivie une seconde fois).
+    ctx.mock.timers.tick(59_000)
+    await settle()
+    assert.equal(followed, 1)
+    ctx.mock.timers.tick(1000)
+    await settle()
+    assert.deepEqual([followed, ended, t.fal.calls.length], [2, false, 1])
+    // Une demande arrivée plus d'une minute après le début du réveil : il la prend tout de suite, sans attendre la fin de la première.
+    const wb = (await t.writeSeason(b)).body.write
+    await settle()
+    assert.deepEqual([t.fal.calls.length, status(wa), status(wb)], [2, 'running', 'running'])
+    // Les écritures se chevauchent, le réveil dure : les autres tâches continuent de passer chaque minute.
+    gates[0].open()
+    await settle()
+    assert.deepEqual([status(wa), ended], ['done', false])
+    ctx.mock.timers.tick(60_000)
+    await settle()
+    assert.deepEqual([followed, ended], [3, false])
+    // La dernière écriture terminée, le réveil s'arrête là, sans passage de plus ni minuterie laissée derrière lui.
+    gates[1].open()
+    await alarm
+    assert.deepEqual([status(wa), status(wb), followed, t.fal.calls.length], ['done', 'done', 3, 2])
+    assert.deepEqual(t.quotas('season'), [2, 0])
+    ctx.mock.timers.tick(10 * 60_000)
+    await settle()
+    assert.equal(followed, 3)
+  } finally { t.restore() }
+})
+
+test('réveil : une tâche qui lève pendant l’attente n’abandonne pas l’écriture (le réveil l’attend, puis échoue pour être rejoué)', async () => {
+  const t = setup()
+  try {
+    const id = await t.podcast()
+    const gate = held(season())
+    t.fal.answer = gate.answer
+    const w = (await t.writeSeason(id)).body.write
+    // Le stockage refuse de lire les générations actives : les autres tâches du réveil lèvent.
+    const get = t.mem.storage.get
+    t.mem.storage.get = async (k) => { if (k === 'active') throw new Error('stockage en panne'); return get(k) }
+    let out = null
+    const alarm = t.wake().then(() => { out = 'ok' }, (e) => { out = e.message })
+    await tick()
+    assert.deepEqual([t.fal.calls.length, out], [1, null]) // l'appel est parti, et le réveil attend toujours
+    gate.open()
+    await alarm
+    assert.equal(out, 'stockage en panne')
+    assert.deepEqual([t.rec(w.id).status, t.quotas('season')], ['done', [1, 0]])
   } finally { t.restore() }
 })
 
@@ -714,24 +822,49 @@ test('ancien site (sans `async`) : la route attend la fiche et répond comme ava
   } finally { t.restore() }
 })
 
-test('ancien site qui coupe pendant l’attente : l’écriture se termine quand même, le script est enregistré et les quotas réglés', async () => {
+test('ancien site qui coupe pendant l’attente : l’écriture se termine, script enregistré, quotas réglés ; la fiche n’est marquée vue que si la réponse est lue', async () => {
   const t = setup()
   try {
     t.fal.answer = () => script()
     const id = await t.drama()
-    // La requête de l'ancien site est abandonnée en route : seul le Durable Object a reçu la demande (comme après une coupure).
-    const started = await t.acct('/write/start', {
-      name: 'script', production: id, ep: 'ep1', day: today(), max: 30, failures: 5,
-      task: { input: { model: ENHANCE_MODEL, prompt: 'p' }, timeout: SCRIPT_TIMEOUT, kind: 'drama', n: 2 },
-    })
-    assert.equal(started.body.write.status, 'running')
+    const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }
+    // La vraie route, sans `async` : elle enregistre la demande, puis attend la fiche. Le client coupe : plus personne n'attend la réponse.
+    const gone = t.raw(`/productions/${id}/episodes/ep1/script`, init)
+    await tick()
+    const [wid] = t.mem.store.get('writes')
+    assert.deepEqual([t.rec(wid).status, t.quotas('script'), t.fal.calls.length], ['queued', [1, 1], 0])
     await t.wake()
+    // Sans lui, tout est fait : fiche terminée, script dans D1, quotas réglés.
+    assert.deepEqual([t.rec(wid).status, t.rec(wid).settled], ['done', true])
     assert.equal((await getEpisode(t.db, 'demo', id, 'ep1')).script, SCRIPT)
     assert.deepEqual(t.quotas('script'), [1, 0])
-    // Revenu, le site (ancien ou nouveau) trouve le script dans les épisodes, et la fiche terminée dans `writes`.
+    // La route finit d'attendre et rend sa réponse, que personne ne lit (le runtime annule le corps d'un client parti) : pas marquée vue.
+    const lost = await gone
+    assert.equal(lost.status, 200)
+    assert.equal(t.rec(wid).seenAt, null)
+    await lost.body.cancel()
+    await tick()
+    assert.equal(t.rec(wid).seenAt, null)
+    // Revenu, le site (ancien ou nouveau) trouve le script dans les épisodes, et la fiche terminée, encore à voir, dans `writes`.
     const eps = (await t.req(`/productions/${id}/episodes`)).body
     assert.equal(eps.episodes[0].script, SCRIPT)
-    assert.deepEqual(eps.writes.map((w) => [w.id, w.status]), [[started.body.write.id, 'done']])
+    assert.deepEqual(eps.writes.map((w) => [w.id, w.status]), [[wid, 'done']])
+    // Client resté là : la fiche est marquée vue quand le runtime, le JSON pris, revient chercher la fin du corps ; ni avant, ni sans lui.
+    const stay = t.raw(`/productions/${id}/episodes/ep2/script`, init)
+    await tick()
+    const [wid2] = t.mem.store.get('writes')
+    assert.notEqual(wid2, wid)
+    await t.wake()
+    const res = await stay
+    assert.deepEqual([res.status, res.headers.get('content-type')], [200, 'application/json'])
+    const reader = res.body.getReader()
+    const first = await reader.read()
+    assert.deepEqual(Object.keys(JSON.parse(new TextDecoder().decode(first.value))).sort(), ['episode', 'remaining', 'script'])
+    await tick() // rien n'est préparé d'avance : tant que la suite n'est pas demandée, la fiche n'est pas marquée
+    assert.equal(t.rec(wid2).seenAt, null)
+    assert.equal((await reader.read()).done, true)
+    assert.ok(t.rec(wid2).seenAt > 0)
+    assert.deepEqual((await t.req(`/productions/${id}/episodes`)).body.writes.map((w) => w.id), [wid]) // seule celle jamais reçue est reproposée
   } finally { t.restore() }
 })
 

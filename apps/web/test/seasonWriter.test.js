@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError } from '../src/lib/api.js'
+import { appliedStore, seasonArrival } from '../src/lib/aiWrites.js'
 import { normalizeDrama } from '../src/lib/dramaData.js'
 import { normalizePodcast } from '../src/lib/podcastData.js'
 import { normalizeFaceless } from '../src/lib/facelessData.js'
@@ -231,7 +232,7 @@ test('conte : applySeason garde 20 contes (titre 70, résumé 220), le reste du 
   assert.deepEqual({ ...out, season: [] }, data)
 })
 
-test('écriture suivie : texte de l’attente dépassée (`write_pending`), le même pour chaque format ; une saison en retard garde l’id de son écriture', () => {
+test('écriture suivie : texte de l’attente dépassée (`write_pending`), le même pour chaque format ; les échecs gardent leurs textes', () => {
   const pending = new ApiError(0, { error: 'write_pending' })
   const text = 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: tu la retrouveras en rouvrant ce projet.'
   assert.equal(seasonErrorText(pending), text)
@@ -244,10 +245,78 @@ test('écriture suivie : texte de l’attente dépassée (`write_pending`), le m
   // L'échec d'une écriture suivie arrive comme celui de l'ancienne route (statut et corps du serveur) : mêmes textes.
   assert.equal(seasonErrorText(new ApiError(422, { error: 'moderation', status: 422 }), 'drama'), seasonErrorText('moderation', 'drama'))
   assert.equal(seasonErrorText(new ApiError(502, { error: 'provider', status: 502 })), seasonErrorText('provider'))
-  // `write` (id de l'écriture) suit la saison confiée au prochain panneau : il ne l'intègre pas s'il l'a déjà intégrée lui-même.
+})
+
+test('saison en retard : elle garde l’id de son écriture, et le panneau qui a déjà intégré cette écriture ne l’intègre pas une seconde fois', () => {
+  const s1 = [{ id: 'ep1', title: 'A', summary: '' }]
+  // Ce que fait le panneau d'une saison prise dans la boîte (components/project/useSeasonWriter.js) : intégrée, sauf si son écriture
+  // l'a déjà été (`applied` : les écritures intégrées, lib/aiWrites.js `appliedWrites`).
+  const panel = (box, applied) => {
+    const doc = []
+    return {
+      doc,
+      take(id) {
+        const late = box.take(id)
+        if (!late) return null
+        const what = seasonArrival({ write: late.write, integrated: (w) => applied.has(w) })
+        if (what === 'apply') { if (late.write != null) applied.add(late.write); doc.push(late.season) }
+        return what
+      },
+    }
+  }
+  // Le premier panneau lance l'écriture w1 puis est fermé ; le second la reprend (même écriture, demande suivante) et l'intègre.
   const box = seasonInbox()
-  const token = box.ticket()
-  box.put('prod-w', { season: [{ id: 'ep1', title: 'A', summary: '' }], remaining: 2, token, write: 'w1' })
-  assert.deepEqual(box.take('prod-w'), { season: [{ id: 'ep1', title: 'A', summary: '' }], remaining: 2, token, write: 'w1' })
+  const applied = appliedStore({ storage: () => null })
+  const first = box.ticket()
+  const second = box.ticket()
+  assert.equal(box.claim('prod-w', second, 'w1'), true)
+  applied.add('w1')
+  // La dernière relecture du premier panneau, déjà partie à sa fermeture, rend la même saison : elle arrive dans la boîte avec l'id de
+  // son écriture (c'est lui qui la fait reconnaître, son numéro de demande étant plus ancien)…
+  const heard = []
+  box.listen((id) => heard.push(id))
+  box.put('prod-w', { season: s1, remaining: 2, token: first, write: 'w1', at: 500 })
+  assert.deepEqual(heard, ['prod-w'])
+  // … et le panneau ouvert ne l'intègre pas une seconde fois (ce qui a été modifié depuis serait écrasé).
+  const open = panel(box, applied)
+  assert.deepEqual([open.take('prod-w'), open.doc, open.take('prod-w')], ['already', [], null])
+  // Dans l'autre ordre (la saison en retard arrive avant la fin du suivi du second panneau) : intégrée par la boîte, une seule fois.
+  const box2 = seasonInbox()
+  const applied2 = appliedStore({ storage: () => null })
+  const [t1, t2] = [box2.ticket(), box2.ticket()]
+  box2.put('prod-w', { season: s1, remaining: 2, token: t1, write: 'w1', at: 500 })
+  const open2 = panel(box2, applied2)
+  assert.deepEqual([open2.take('prod-w'), open2.doc], ['apply', [s1]])
+  // Le suivi du second panneau rend ensuite la même écriture : elle y est déjà, quel que soit le rang de sa demande.
+  assert.equal(seasonArrival({ write: 'w1', integrated: (w) => applied2.has(w), claim: () => box2.claim('prod-w', t2, 'w1') }), 'already')
+  // Une saison en retard d'une AUTRE écriture, plus ancienne que la dernière intégrée, reste ignorée ; sans id (API d'avant les
+  // écritures suivies), seul l'ordre des demandes décide, comme avant.
+  box.put('prod-w', { season: s1, remaining: 1, token: first, write: 'w0' })
   assert.equal(box.take('prod-w'), null)
+  box.put('prod-w', { season: s1, remaining: 1, token: first })
+  assert.equal(box.take('prod-w'), null)
+  const newer = box.ticket()
+  box.put('prod-w', { season: s1, remaining: 1, token: newer })
+  assert.deepEqual([open.take('prod-w'), open.doc], ['apply', [s1]])
+})
+
+test('ordre des demandes : la même écriture suivie par deux demandes n’est pas « plus ancienne » qu’elle-même, son rang ne recule pas', () => {
+  const box = seasonInbox()
+  const [clicked, resumed, next] = [box.ticket(), box.ticket(), box.ticket()]
+  // Un panneau a lancé l'écriture w1 (demande 1), un autre l'a reprise (demande 2) et la reçoit le premier.
+  assert.equal(box.claim('p', resumed, 'w1'), true)
+  // Le premier la reçoit ensuite : c'est la même saison, elle n'est pas dépassée…
+  assert.equal(box.claim('p', clicked, 'w1'), true)
+  // … mais une autre écriture, plus ancienne, l'est toujours (le rang retenu est resté celui de la demande 2),
+  assert.equal(box.claim('p', clicked, 'w0'), false)
+  assert.equal(box.claim('p', clicked), false)
+  // et une demande plus récente passe, puis dépasse w1 à son tour.
+  assert.equal(box.claim('p', next, 'w2'), true)
+  assert.equal(box.claim('p', resumed, 'w1'), false)
+  // Sans rang (saison plus ancienne posée pendant qu'une écriture est suivie) : intégrée sans rien retenir, la suivante passe.
+  const other = seasonInbox()
+  const mine = other.ticket()
+  assert.equal(other.claim('p', null, 'w0'), true)
+  assert.equal(other.claim('p', mine, 'w1'), true)
+  assert.equal(other.claim(null, mine, 'w1'), false)
 })

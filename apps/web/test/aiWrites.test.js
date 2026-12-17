@@ -2,17 +2,33 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError } from '../src/lib/api.js'
 import {
-  APPLIED_KEY, APPLIED_MAX, WRITE_GIVE_UP, WRITE_POLL, WRITE_POLL_SLOW, WRITE_SLOW_AFTER, appliedStore, followWrite, isFinished, isPending, isStopped,
-  resumeWrite, scriptPlan, seasonPlan, writeError, writePollDelay, writeResult, writesOf,
+  APPLIED_KEY, APPLIED_MAX, NEWEST_KEY, WRITE_GIVE_UP, WRITE_POLL, WRITE_POLL_SLOW, WRITE_REPLY_WAIT, WRITE_SLOW_AFTER, appliedStore, awaitedScript,
+  followWrite, isFinished, isOutcome, isPending, isStopped, lastOutcomes, newestStore, recentIds, resumeWrite, scriptPlan, seasonArrival, seasonPlan, settledWrites, writeError,
+  writePollDelay, writeReplyWait, writeResult, writesOf,
 } from '../src/lib/aiWrites.js'
 import { seasonErrorText } from '../src/lib/seasonWriter.js'
 import { scriptErrorText } from '../src/lib/episodeRun.js'
 
-/** Horloge et attente factices : `sleep(ms)` avance l'horloge de `ms` (ou de `jump(ms)` : page gelée) et note chaque attente. */
+/**
+ * Horloge et attente factices : `sleep(ms)` avance l'horloge de `ms` (ou de `jump(ms)` : page gelée) et note chaque attente (`sleeps`).
+ * Appelée avec un `signal`, c'est la minuterie d'une relecture (`writeReplyWait`) : le faux serveur répondant tout de suite, elle ne
+ * tombe jamais (elle rend la main quand la réponse l'annule), n'avance pas l'horloge et se note à part (`waits`). Les relectures
+ * bloquées ont leurs propres horloges, plus bas.
+ */
 function clock({ jump = (ms) => ms } = {}) {
   let t = 1_000
   const sleeps = []
-  return { now: () => t, sleep: async (ms) => { sleeps.push(ms); t += jump(ms) }, sleeps }
+  const waits = []
+  const sleep = async (ms, signal) => {
+    if (signal) {
+      waits.push(ms)
+      await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }) })
+      return
+    }
+    sleeps.push(ms)
+    t += jump(ms)
+  }
+  return { now: () => t, sleep, sleeps, waits }
 }
 /** Faux serveur d'une écriture : `get(id)` rend la vue suivante de `views` (la dernière se répète ; une Error est jetée), et note ses appels. */
 function server(views) {
@@ -92,6 +108,7 @@ test('écriture ratée : ApiError avec le statut et le corps du serveur, les tex
     const s = server([running, { ...running, status: 'failed', error }])
     const e = await followWrite({ start: async () => ({ write: running }), get: s.get, seen: (id) => seen.push(id), ...clock() }).catch((x) => x)
     assert.ok(e instanceof ApiError)
+    assert.ok(isOutcome(e)) // l'issue de l'écriture elle-même : close, elle ne sera pas reprise
     assert.deepEqual(seen, ['w1']) // l'échec a été montré : accusé, pour qu'il ne soit pas annoncé de nouveau à la réouverture
     return e
   }
@@ -135,12 +152,26 @@ test('écriture inconnue du serveur (404 write_not_found, route absente) : provi
     const e = await followWrite({ start: async () => ({ write: running }), get: s.get, ...clock() }).catch((x) => x)
     assert.deepEqual([e.status, e.body.error, s.calls.length], [502, 'provider', 2])
     assert.equal(seasonErrorText(e), seasonErrorText('provider'))
+    assert.ok(isOutcome(e)) // le serveur ne la connaît plus : elle n'aboutira pas
   }
   for (const err of [new ApiError(404, { error: 'not_found' }), new ApiError(401, { error: 'unauthorized' }), new ApiError(403, { error: 'account_blocked' })]) {
     const s = server([err, doneSeason])
     assert.equal(await followWrite({ start: async () => ({ write: running }), get: s.get, ...clock() }).catch((x) => x), err)
     assert.equal(s.calls.length, 1)
+    // La relecture est refusée, l'écriture n'a rien dit : elle court peut-être encore (session perdue), une liste la fera reprendre.
+    assert.equal(isOutcome(err), false)
   }
+})
+
+test('issue de l’écriture ou non : seul l’échec dit par le serveur la clôt (pas un refus de la demande, un abandon, un suivi arrêté)', async () => {
+  const refused = new ApiError(429, { error: 'busy' })
+  assert.equal(isOutcome(await followWrite({ start: async () => { throw refused }, get: async () => ({}), ...clock() }).catch((x) => x)), false)
+  const pending = await followWrite({ start: async () => ({ write: running }), get: server([running]).get, ...clock() }).catch((x) => x)
+  assert.deepEqual([isPending(pending), isOutcome(pending)], [true, false])
+  let on = true
+  const stopped = await followWrite({ start: async () => ({ write: running }), get: async () => { on = false; return { write: running } }, active: () => on, ...clock() }).catch((x) => x)
+  assert.deepEqual([isStopped(stopped), isOutcome(stopped)], [true, false])
+  for (const x of [null, undefined, 'provider', new Error('x'), new ApiError(502, { error: 'provider' })]) assert.equal(isOutcome(x), false)
 })
 
 test('abandon : après 6 min sans issue, `write_pending` (l’écriture continue) ; textes de la saison et du script', async () => {
@@ -209,7 +240,7 @@ test('appelant parti (`active` faux, panneau démonté) : plus aucune relecture 
   let on = true
   const c = clock()
   const s = server([running])
-  const sleep = async (ms) => { await c.sleep(ms); if (c.sleeps.length === 3) on = false }
+  const sleep = async (ms, signal) => { await c.sleep(ms, signal); if (!signal && c.sleeps.length === 3) on = false }
   const e = await followWrite({ start: async () => ({ write: running }), get: s.get, seen: () => assert.fail('aucun accusé'), now: c.now, sleep, active: () => on }).catch((x) => x)
   assert.ok(isStopped(e) && !isPending(e))
   assert.deepEqual([s.calls.length, c.sleeps.length], [2, 3])
@@ -355,3 +386,304 @@ test('saisons déjà intégrées : stockage refusé, plein, abîmé ou absent, l
   plain.add('w1')
   assert.equal(plain.has('w1'), true)
 })
+
+/* Relecture restée sans réponse ------------------------------------------------------------------------------------------------ */
+
+/**
+ * Horloge où la minuterie d'une relecture compte : `sleep(ms, signal)` laisse d'abord arriver ce qui était en route (une réponse déjà
+ * là, le rejet d'une requête annulée), puis avance l'horloge de `ms` ; la minuterie d'une relecture qui a répondu entre-temps
+ * (`signal` annulé) ne fait passer aucun temps. Les attentes entre deux relectures sont notées dans `sleeps`, les minuteries dans
+ * `waits` ({ ms, signal }). Un faux `get` qui ne répond pas laisse donc tomber sa minuterie, comme si `ms` s'étaient écoulées.
+ */
+function stalledClock() {
+  let t = 0
+  const sleeps = []
+  const waits = []
+  const sleep = async (ms, signal) => {
+    if (signal) waits.push({ ms, signal })
+    else sleeps.push(ms)
+    await flush()
+    if (!signal?.aborted) t += ms
+  }
+  return { now: () => t, sleep, sleeps, waits }
+}
+
+test('relecture sans réponse (requête bloquée) : attendue 15 s au plus, annulée, comptée comme une coupure ; le suivi continue', { timeout: 10_000 }, async () => {
+  assert.equal(WRITE_REPLY_WAIT, 15_000)
+  // Le temps laissé : 15 s, moins quand l'abandon approche, jamais moins de 4 s (la relecture du réveil d'une page gelée).
+  assert.deepEqual(
+    [0, 100_000, WRITE_GIVE_UP - 15_000, WRITE_GIVE_UP - 9_000, WRITE_GIVE_UP - 4_000, WRITE_GIVE_UP - 1, WRITE_GIVE_UP + 600_000].map(writeReplyWait),
+    [15_000, 15_000, 15_000, 9_000, 4_000, 4_000, 4_000],
+  )
+  // `get` sait annuler (lib/api.js : la requête rejette `aborted`) : la première relecture reste bloquée, la suivante rend la saison.
+  const c = stalledClock()
+  const signals = []
+  const get = (id, { signal }) => {
+    signals.push(signal)
+    if (signals.length > 1) return Promise.resolve({ write: doneSeason })
+    return new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(new ApiError(0, { error: 'aborted' })), { once: true }) })
+  }
+  const seen = []
+  assert.deepEqual(await followWrite({ start: async () => ({ write: running }), get, seen: (id) => seen.push(id), ...c }), { season, remaining: 4 })
+  assert.deepEqual([signals.length, signals[0].aborted, seen], [2, true, ['w1']])
+  assert.deepEqual([c.sleeps, c.waits.map((w) => w.ms)], [[2_000, 2_000], [15_000, 15_000]])
+  // Suivi terminé : aucune minuterie ne reste armée (chacune est rendue dès que la réponse est là, ou tombée).
+  assert.ok(c.waits.every((w) => w.signal.aborted))
+})
+
+test('relectures toutes bloquées : l’abandon (`write_pending`) tombe à l’heure, sans jamais deux relectures en route', { timeout: 10_000 }, async () => {
+  // `get` ne sait pas annuler et ne répond jamais : c'est la même relecture qui est attendue de tour en tour, aucune autre ne part.
+  const c = stalledClock()
+  let gets = 0
+  const e = await followWrite({ start: async () => ({ write: running }), get: () => { gets++; return new Promise(() => {}) }, seen: () => assert.fail('aucun accusé'), ...c }).catch((x) => x)
+  assert.ok(isPending(e), String(e?.body?.error))
+  assert.equal(gets, 1)
+  // À l'heure : pas avant les 6 min, et au plus une attente et un temps de réponse minimal après.
+  assert.ok(c.now() >= WRITE_GIVE_UP && c.now() <= WRITE_GIVE_UP + 2 * WRITE_POLL_SLOW, String(c.now()))
+  assert.ok(c.waits.every((w) => w.ms <= WRITE_REPLY_WAIT && w.ms >= WRITE_POLL_SLOW))
+  assert.ok(c.waits.at(-1).ms < WRITE_REPLY_WAIT) // la dernière ne dépasse pas l'abandon
+  // `get` sait annuler : chaque relecture bloquée est annulée et la suivante part, jusqu'au même abandon.
+  const d = stalledClock()
+  const signals = []
+  const stuck = (id, { signal }) => {
+    signals.push(signal)
+    return new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(new ApiError(0, { error: 'aborted' })), { once: true }) })
+  }
+  assert.ok(isPending(await resumeWrite({ write: running, get: stuck, ...d }).catch((x) => x)))
+  assert.ok(signals.length > 15 && signals.every((x) => x.aborted), String(signals.length))
+  assert.ok(d.now() >= WRITE_GIVE_UP && d.now() <= WRITE_GIVE_UP + 2 * WRITE_POLL_SLOW, String(d.now()))
+})
+
+test('relecture bloquée qui finit par répondre : sa réponse est prise, aucune relecture en double', { timeout: 10_000 }, async () => {
+  const c = stalledClock()
+  let answer = null
+  let gets = 0
+  const get = () => { gets++; return new Promise((resolve) => { answer = resolve }) } // ne sait pas annuler
+  // Elle répond pendant la troisième attente entre deux relectures.
+  const sleep = async (ms, signal) => { await c.sleep(ms, signal); if (!signal && c.sleeps.length === 3) answer({ write: doneSeason }) }
+  assert.deepEqual(await followWrite({ start: async () => ({ write: running }), get, now: c.now, sleep }), { season, remaining: 4 })
+  assert.deepEqual([gets, c.sleeps.length], [1, 3])
+  // Appelant parti pendant qu'une relecture est bloquée : le suivi s'arrête et l'annule.
+  let on = true
+  const signals = []
+  const d = stalledClock()
+  const hang = (id, { signal }) => { signals.push(signal); on = false; return new Promise(() => {}) }
+  const e = await followWrite({ start: async () => ({ write: running }), get: hang, active: () => on, ...d }).catch((x) => x)
+  assert.ok(isStopped(e))
+  assert.deepEqual([signals.length, signals[0].aborted], [1, true])
+})
+
+test('relecture bornée avec l’horloge de la page : la requête bloquée est annulée à 15 s, la minuterie d’une réponse arrivée est rendue', { timeout: 10_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const tick = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 5; i++) await flush() }
+  const signals = []
+  const get = (id, { signal }) => {
+    signals.push(signal)
+    if (signals.length > 1) return Promise.resolve({ write: doneSeason })
+    return new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(new ApiError(0, { error: 'aborted' })), { once: true }) })
+  }
+  let out = null
+  let now = 0
+  followWrite({ start: async () => ({ write: running }), get, now: () => now }).then((r) => { out = r })
+  const step = async (ms) => { now += ms; await tick(ms) }
+  await step(0)
+  assert.equal(signals.length, 0)
+  await step(WRITE_POLL)
+  assert.deepEqual([signals.length, signals[0].aborted], [1, false])
+  await step(WRITE_REPLY_WAIT - 1)
+  assert.equal(signals[0].aborted, false)
+  await step(1)
+  assert.equal(signals[0].aborted, true)
+  await step(WRITE_POLL)
+  assert.deepEqual([signals.length, out], [2, { season, remaining: 4 }])
+  // La seconde a répondu tout de suite : sa minuterie de 15 s n'attend plus (rien ne retient la page, ni le processus de test).
+  t.mock.timers.reset()
+})
+
+/* Ordre des saisons, écritures déjà suivies ------------------------------------------------------------------------------------ */
+
+test('saisons d’une lecture, par âge : une écriture plus ancienne que la dernière intégrée ou suivie ici est dépassée (retenue, accusée, ni intégrée ni annoncée)', () => {
+  const done = (id, startedAt) => ({ id, name: 'season', status: 'done', startedAt, season, remaining: 2 })
+  const failed = (id, startedAt) => ({ id, name: 'season', status: 'failed', startedAt, error: { error: 'provider', status: 502 } })
+  // A (réponse de sa demande perdue) s'est terminée sans accusé ; B, demandée ensuite, a été suivie et intégrée ici (`floor` : son âge).
+  // La lecture des épisodes qui suit ne liste plus que A : elle ne remplace pas B.
+  assert.deepEqual(seasonPlan([done('A', 1_000)], { floor: 2_000 }), { integrate: null, retire: ['A'], failures: [], ack: ['A'], resume: null })
+  // Même chose si A a échoué : son échec ne s'annonce pas par-dessus le succès de B.
+  assert.deepEqual(seasonPlan([failed('A', 1_000)], { floor: 2_000 }), { integrate: null, retire: [], failures: [], ack: ['A'], resume: null })
+  // Du même âge que le repère (l'écriture suivie ici puis abandonnée, `write_pending`, retrouvée terminée) ou plus récente : intégrée.
+  assert.equal(seasonPlan([done('B', 2_000)], { floor: 2_000 }).integrate.id, 'B')
+  assert.equal(seasonPlan([done('C', 3_000)], { floor: 2_000 }).integrate.id, 'C')
+  assert.deepEqual(seasonPlan([failed('B', 2_000)], { floor: 2_000 }).failures.map((w) => w.id), ['B'])
+  // Dans une même liste : la plus récente l'emporte si elle n'est pas dépassée ; sinon aucune n'est intégrée.
+  const both = seasonPlan([done('A', 1_000), done('C', 3_000)], { floor: 2_000 })
+  assert.deepEqual([both.integrate.id, both.retire, both.ack], ['C', ['A'], ['A', 'C']])
+  assert.deepEqual(seasonPlan([done('A', 1_000), done('A2', 1_500)], { floor: 2_000 }), { integrate: null, retire: ['A', 'A2'], failures: [], ack: ['A', 'A2'], resume: null })
+  // Âge illisible : tenu pour le plus ancien.
+  assert.equal(seasonPlan([{ ...done('X'), startedAt: 'hier' }], { floor: 2_000 }).integrate, null)
+  // Sans repère (rien d'intégré ni de suivi ici pour cette production) : comme avant.
+  assert.equal(seasonPlan([done('A', 1_000)], { floor: null }).integrate.id, 'A')
+})
+
+test('saisons d’une lecture après une demande ratée : son échec fait taire un échec plus ancien, pas une saison réussie plus ancienne', () => {
+  const done = (id, startedAt) => ({ id, name: 'season', status: 'done', startedAt, season, remaining: 2 })
+  const failed = (id, startedAt) => ({ id, name: 'season', status: 'failed', startedAt, error: { error: 'provider', status: 502 } })
+  // A (réponse de sa demande perdue) a réussi sans être montrée ; B, demandée ensuite et suivie ici, a échoué (`quiet` : son âge,
+  // le repère des saisons intégrées n'a pas bougé). La lecture suivante liste A : elle est intégrée, la demande avait coûté une écriture.
+  assert.deepEqual(seasonPlan([done('A', 1_000)], { quiet: 2_000 }), { integrate: done('A', 1_000), retire: [], failures: [], ack: ['A'], resume: null })
+  // L'échec d'une demande plus ancienne que B, lui, ne se dit plus ; celui d'une demande plus récente, si.
+  assert.deepEqual(seasonPlan([failed('A', 1_000)], { quiet: 2_000 }).failures, [])
+  assert.deepEqual(seasonPlan([failed('C', 3_000)], { quiet: 2_000 }).failures.map((w) => w.id), ['C'])
+  assert.deepEqual(seasonPlan([failed('B', 2_000)], { quiet: 2_000 }).failures.map((w) => w.id), ['B'])
+  // Les deux repères ensemble : le plus récent des deux fait taire les échecs, seul celui des saisons dépasse une saison.
+  assert.deepEqual(seasonPlan([failed('A', 1_500)], { floor: 1_000, quiet: 2_000 }).failures, [])
+  assert.deepEqual(seasonPlan([failed('A', 1_500)], { floor: 2_000, quiet: 1_000 }).failures, [])
+  assert.equal(seasonPlan([done('A', 1_500)], { floor: 1_000, quiet: 2_000 }).integrate.id, 'A')
+  // Le repère des issues de la page : en mémoire seulement, jamais abaissé, par production.
+  lastOutcomes.raise('p-quiet', 2_000)
+  lastOutcomes.raise('p-quiet', 1_000)
+  assert.deepEqual([lastOutcomes.get('p-quiet'), lastOutcomes.get('p-autre')], [2_000, null])
+})
+
+test('saisons d’une lecture pendant qu’une écriture est suivie ici : la saison listée ne passe pas devant elle, aucun ancien échec n’est dit', () => {
+  const done = (id, startedAt) => ({ id, name: 'season', status: 'done', startedAt, season, remaining: 2 })
+  const failed = (id, startedAt) => ({ id, name: 'season', status: 'failed', startedAt, error: { error: 'provider', status: 502 } })
+  const mine = { id: 'B', name: 'season', status: 'running', startedAt: 2_000 }
+  // W0 terminée et jamais vue, listée pendant le suivi de B : proposée à l'intégration (le panneau la pose sans rang, B la remplacera),
+  // B elle-même laissée à son suivi, pas de second suivi.
+  const plan = seasonPlan([mine, done('W0', 1_000)], { skip: 'B', busy: true })
+  assert.deepEqual(plan, { integrate: done('W0', 1_000), retire: [], failures: [], ack: ['W0'], resume: null })
+  // L'échec d'une demande plus ancienne ne remplace pas l'annonce de l'attente : seulement accusé.
+  assert.deepEqual(seasonPlan([mine, failed('W0', 1_000)], { skip: 'B', busy: true }), { integrate: null, retire: [], failures: [], ack: ['W0'], resume: null })
+  // Avant que l'id de B soit connu (demande en route) : rien n'est repris non plus.
+  assert.equal(seasonPlan([{ ...mine, id: 'autre' }], { busy: true }).resume, null)
+})
+
+test('liste en retard : une écriture déjà suivie ici jusqu’à son issue n’est pas reprise (saison et script)', () => {
+  const live = { id: 'w9', name: 'season', status: 'running', startedAt: 90 }
+  const settled = (id) => id === 'w9' || id === 's1'
+  // La lecture est partie pendant l'écriture (elle la liste « en cours ») et arrive après la fin du suivi.
+  assert.equal(seasonPlan([live], { settled }).resume, null)
+  assert.equal(seasonPlan([live]).resume, live)
+  assert.equal(seasonPlan([{ ...live, id: 'w10' }], { settled }).resume.id, 'w10')
+  const script = { id: 's1', name: 'script', ep: 'ep2', status: 'running', startedAt: 10 }
+  assert.equal(scriptPlan([script], {}, { settled }).resume, null)
+  assert.equal(scriptPlan([script], {}).resume, script)
+  assert.equal(scriptPlan([{ ...script, id: 's2' }], {}, { settled }).resume.id, 's2')
+  // La mémoire de la page : les derniers ids seulement, rien d'autre qu'un id.
+  const ids = recentIds(3)
+  for (const id of ['a', 'b', 'c', 'a', 'd', '', null, 7]) ids.add(id)
+  assert.deepEqual(['a', 'b', 'c', 'd', '', null].map((id) => ids.has(id)), [true, false, true, true, false, false])
+  assert.deepEqual([typeof settledWrites.has, settledWrites.has('jamais-suivie')], ['function', false])
+})
+
+test('une saison arrive au panneau : déjà intégrée ici → rien ; panneau démonté → confiée au suivant ; dépassée → jamais ; sinon intégrée', () => {
+  const calls = []
+  const claim = (ok) => () => { calls.push('claim'); return ok }
+  const here = new Set(['w1'])
+  const integrated = (id) => here.has(id)
+  // Déjà intégrée par ce panneau (la même écriture lui est arrivée par l'autre chemin) : pas une seconde fois, et son rang n'est pas pris.
+  assert.equal(seasonArrival({ write: 'w1', integrated, claim: claim(true) }), 'already')
+  assert.equal(seasonArrival({ write: 'w1', integrated, alive: false, claim: claim(true) }), 'already')
+  assert.deepEqual(calls, [])
+  // Panneau démonté : la saison attend le prochain panneau, sans prendre de rang ici.
+  assert.equal(seasonArrival({ write: 'w2', integrated, alive: false, claim: claim(true) }), 'later')
+  assert.deepEqual(calls, [])
+  // Une demande plus récente a déjà été intégrée : dépassée. Sinon : intégrée.
+  assert.equal(seasonArrival({ write: 'w2', integrated, claim: claim(false) }), 'passed')
+  assert.equal(seasonArrival({ write: 'w2', integrated, claim: claim(true) }), 'apply')
+  // Deux onglets suivent la même écriture : ce que l'autre a retenu (stockage partagé) ne compte pas pour l'écriture suivie ici,
+  // seul compte ce que ce panneau a intégré ; pour une saison retrouvée (liste, panneau parti), le stockage compte.
+  const shared = appliedStore({ storage: () => ({ getItem: () => JSON.stringify(['w3']), setItem: () => {} }) })
+  assert.equal(seasonArrival({ write: 'w3', integrated }), 'apply')
+  assert.equal(seasonArrival({ write: 'w3', integrated: (id) => shared.has(id) }), 'already')
+  // Réponse directe d'une API d'avant les écritures suivies (pas d'id) : seul l'ordre des demandes décide.
+  assert.equal(seasonArrival({ integrated: () => true }), 'apply')
+  assert.equal(seasonArrival({ write: null, integrated: () => true, claim: claim(false) }), 'passed')
+  assert.equal(seasonArrival(), 'apply')
+})
+
+test('âge de la dernière saison par production : retenu en mémoire et dans le stockage, jamais abaissé, 20 productions au plus', () => {
+  const items = new Map()
+  const storage = { getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => { items.set(k, String(v)) } }
+  assert.equal(NEWEST_KEY, 'qv.writes.newest')
+  const page = newestStore({ storage: () => storage })
+  assert.equal(page.get('p1'), null)
+  page.raise('p1', 2_000)
+  page.raise('p1', 1_000) // plus ancienne : le repère ne recule pas
+  page.raise('p2', '3000') // l'âge tel que la vue le donne
+  assert.deepEqual([page.get('p1'), page.get('p2'), page.get('p3')], [2_000, 3_000, null])
+  assert.deepEqual(JSON.parse(items.get(NEWEST_KEY)), [['p1', 2_000], ['p2', 3_000]])
+  // Page rechargée : le repère est toujours là ; un autre onglet le relève, vu ici sans rechargement.
+  const reloaded = newestStore({ storage: () => storage })
+  assert.equal(reloaded.get('p1'), 2_000)
+  reloaded.raise('p1', 5_000)
+  assert.equal(page.get('p1'), 5_000)
+  // Rien sans production ni âge lisible.
+  for (const [p, at] of [[null, 1], [undefined, 1], ['', 1], ['p9', null], ['p9', undefined], ['p9', 'hier'], ['p9', NaN]]) page.raise(p, at)
+  assert.deepEqual([page.get('p9'), page.get(null), page.get('')], [null, null, null])
+  // Les 20 dernières productions seulement.
+  for (let i = 10; i < 40; i++) page.raise(`q${i}`, i)
+  const kept = JSON.parse(items.get(NEWEST_KEY))
+  assert.deepEqual([kept.length, kept[0], kept.at(-1), page.get('p1'), page.get('q39')], [20, ['q20', 20], ['q39', 39], null, 39])
+  // Stockage refusé, plein, abîmé ou absent : la mémoire seule.
+  const refused = newestStore({ storage: () => { throw new Error('SecurityError') } })
+  refused.raise('p1', 7)
+  assert.equal(refused.get('p1'), 7)
+  const full = newestStore({ storage: () => ({ getItem: () => null, setItem: () => { throw new Error('QuotaExceededError') } }) })
+  full.raise('p1', 7)
+  assert.equal(full.get('p1'), 7)
+  for (const raw of ['{', '"x"', '{"a":1}', '[1,null,["p8"],["p7","x"],["p9",9]]']) {
+    const broken = newestStore({ storage: () => ({ getItem: () => raw, setItem: () => {} }) })
+    assert.deepEqual([broken.get('p1'), broken.get('p7'), broken.get('p8'), broken.get('p9')], [null, null, null, raw.includes('"p9"') ? 9 : null])
+  }
+  const plain = newestStore()
+  plain.raise('p1', 1)
+  assert.equal(plain.get('p1'), 1)
+})
+
+test('script dont l’écriture est restée sans issue connue : la lecture suivante pose le script de l’IA, attend, ou rend le texte tapé', () => {
+  const view = (id, status, more = {}) => ({ id, name: 'script', ep: 'ep1', status, startedAt: 10, ...more })
+  const ai = (id, scriptAt, more = {}) => view(id, 'done', { episode: { id: 'ep1', script: 'Script de l’IA.', scriptAt }, script: 'Script de l’IA.', remaining: 7, ...more })
+  const failed = view('f1', 'failed', { error: { error: 'provider', status: 502 } })
+  // Au clic, la page connaissait le script daté 100 (`base`).
+  // La demande est arrivée et l'écriture a fini (script daté 200) : c'est le script de l'IA, quel que soit le texte retenu.
+  assert.deepEqual(awaitedScript([ai('s1', 200)], 'ep1', { base: 100, scriptAt: 200 }), { write: ai('s1', 200) })
+  // … même si la lecture a précédé son enregistrement.
+  assert.deepEqual(awaitedScript([ai('s1', 200)], 'ep1', { base: 100, scriptAt: 100 }), { write: ai('s1', 200) })
+  // Quelque chose a été tapé ici depuis (envoi raté hors ligne, ou enregistré pendant que cette lecture était en route) : ce texte est
+  // plus récent que la demande, le script de l'IA ne passe pas par-dessus ; le texte tapé redevient envoyable.
+  assert.deepEqual(awaitedScript([ai('s1', 200)], 'ep1', { base: 100, scriptAt: 200, touched: true }), { release: true })
+  assert.deepEqual(awaitedScript([ai('s1', 200)], 'ep1', { base: 100, scriptAt: 100, touched: true }), { release: true })
+  assert.deepEqual(awaitedScript([{ ...ai('s1', 0), episode: { id: 'ep1', script: 'Script de l’IA.' } }], 'ep1', { base: 100, scriptAt: 100, touched: true }), { release: true })
+  // … mais une écriture encore en cours est attendue quand même (elle sera reprise : le serveur réécrira le script de toute façon).
+  assert.deepEqual(awaitedScript([view('s1', 'running')], 'ep1', { base: 100, scriptAt: 100, touched: true }), { wait: true })
+  // Elle court encore : le texte reste retenu, elle sera reprise.
+  assert.deepEqual(awaitedScript([view('s1', 'running')], 'ep1', { base: 100, scriptAt: 100 }), { wait: true })
+  assert.deepEqual(awaitedScript([ai('s0', 150), view('s1', 'queued', { startedAt: 20 })], 'ep1', { base: 100 }), { wait: true })
+  // Échec, ou demande jamais arrivée : rien n'a été réécrit, le texte tapé redevient envoyable (il n'est pas perdu).
+  assert.deepEqual(awaitedScript([failed], 'ep1', { base: 100, scriptAt: 100 }), { release: true })
+  for (const none of [[], null, undefined]) assert.deepEqual(awaitedScript(none, 'ep1', { base: 100, scriptAt: 100 }), { release: true })
+  // Les écritures des autres épisodes, de la saison, ou illisibles ne comptent pas.
+  assert.deepEqual(awaitedScript([{ ...ai('s1', 200), ep: 'ep2' }, { ...view('w1', 'running'), name: 'season', ep: null }, null, 'x', { name: 'script', ep: 'ep1' }], 'ep1', { base: 100, scriptAt: 100 }), { release: true })
+  // Une écriture terminée AVANT le clic, restée sans accusé de réception : pas celle qu'on attend.
+  assert.deepEqual(awaitedScript([ai('s0', 100)], 'ep1', { base: 100, scriptAt: 100 }), { release: true })
+  assert.deepEqual(awaitedScript([ai('s0', 90), failed], 'ep1', { base: 100, scriptAt: 100 }), { release: true })
+  // Nouvel essai en échec alors que la première demande, restée sans réponse, avait abouti : son script est là.
+  assert.deepEqual(awaitedScript([ai('s1', 200), { ...failed, startedAt: 30 }], 'ep1', { base: 100, scriptAt: 200 }), { write: ai('s1', 200) })
+  // Plusieurs depuis le clic : la plus récente.
+  assert.deepEqual(awaitedScript([ai('s2', 300, { startedAt: 30 }), ai('s1', 200)], 'ep1', { base: 100, scriptAt: 300 }).write.id, 's2')
+  // Aucune écriture listée mais le script du serveur a changé depuis le clic (écriture accusée par une autre page) : il est pris,
+  // sauf si le champ a changé ici depuis (le texte est alors celui de l'utilisateur).
+  assert.deepEqual(awaitedScript([], 'ep1', { base: 100, scriptAt: 200 }), { take: true })
+  assert.deepEqual(awaitedScript([], 'ep1', { base: 100, scriptAt: 200, touched: true }), { release: true })
+  // Script encore changé après celui de l'IA (enregistré ailleurs, ou d'ici) : celui de l'IA n'est plus celui du serveur.
+  assert.deepEqual(awaitedScript([ai('s1', 200)], 'ep1', { base: 100, scriptAt: 250 }), { take: true })
+  assert.deepEqual(awaitedScript([ai('s1', 200)], 'ep1', { base: 100, scriptAt: 250, touched: true }), { release: true })
+  // Écriture sans date de script lisible : rien ne la dit ancienne, elle est prise.
+  const undated = view('s1', 'done', { episode: { id: 'ep1', script: 'x' }, script: 'x' })
+  assert.deepEqual(awaitedScript([undated], 'ep1', { base: 100, scriptAt: 100 }), { write: undated })
+  // Épisode sans script au clic (aucune date).
+  assert.deepEqual(awaitedScript([ai('s1', 200)], 'ep1').write.id, 's1')
+  assert.deepEqual(awaitedScript([], 'ep1'), { release: true })
+})
+

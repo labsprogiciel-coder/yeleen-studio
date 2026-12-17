@@ -61,10 +61,11 @@ export const saveEpisodeScript = withApi((id, ep, script) => api.saveEpisodeScri
 export const writeEpisodeScript = withApi((id, ep, opts) => api.writeEpisodeScript(id, ep, opts))
 export const generateEpisode = withApi((id, ep, spec) => api.generateEpisode(id, ep, spec))
 /**
- * Écritures de l'IA (saison, script) d'une production, suivies par lib/aiWrites.js : `productionWrite(id, wid)` → { write } (son état,
- * puis son résultat ou son erreur), `seenProductionWrite(id, wid)` : accusé de réception d'une écriture terminée.
+ * Écritures de l'IA (saison, script) d'une production, suivies par lib/aiWrites.js : `productionWrite(id, wid, { signal })` → { write }
+ * (son état, puis son résultat ou son erreur ; `signal` annule une relecture restée sans réponse), `seenProductionWrite(id, wid)` :
+ * accusé de réception d'une écriture terminée.
  */
-export const productionWrite = withApi((id, wid) => api.productionWrite(id, wid))
+export const productionWrite = withApi((id, wid, opts) => api.productionWrite(id, wid, opts))
 export const seenProductionWrite = withApi((id, wid) => api.seenProductionWrite(id, wid))
 export const episodesAvailable = () => apiEnabled
 
