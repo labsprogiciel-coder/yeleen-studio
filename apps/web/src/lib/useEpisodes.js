@@ -6,7 +6,7 @@ import {
   byId, episodeSeconds, episodesLoaded, isReady, isRunning, loadRetryDelay, pollEvery, requestIds, scriptErrorText, scriptFields, scriptWrittenText, settledText,
 } from './episodeRun.js'
 import { leaveGate, scriptSaver } from './episodeScripts.js'
-import { awaitedScript, followWrite, isOutcome, isPending, isStopped, resumeWrite, scriptPlan, settledWrites, writeError } from './aiWrites.js'
+import { awaitedScript, followWrite, isOutcome, isPending, isStopped, refusedWrites, resumeWrite, scriptPlan, settledWrites, writeError } from './aiWrites.js'
 
 /**
  * Les épisodes générés d'une production (podcast ou série courte), partagés par le panneau et la scène : état de chaque épisode (script,
@@ -140,6 +140,8 @@ export default function useEpisodes(prod, kind, { say } = {}) {
       const unknown = isPending(error) || error?.body?.error === 'unreachable'
       // Échec dit par le serveur : l'écriture est close. Une relecture refusée (session perdue) ne dit rien d'elle : pas close.
       if (wid != null && isOutcome(error)) { toldFailed.current.add(wid); settledWrites.add(wid) }
+      // Refus qui dure : reprise à la lecture suivante, deux refus au plus (pas à chaque lecture, l'erreur redite à chaque fois).
+      else if (wid != null && !stopped && !isPending(error)) refusedWrites.note(wid)
       if (!stopped && (unknown || pendingBefore)) {
         // Issue inconnue (ou celle d'un essai précédent toujours inconnue) : le texte tapé reste retenu, il écraserait le script de
         // l'IA. Les épisodes sont relus jusqu'à une lecture réussie, qui reprend l'écriture, ramène son script ou rend le texte.
@@ -176,7 +178,7 @@ export default function useEpisodes(prod, kind, { say } = {}) {
     }
     const plan = scriptPlan(writes, next, {
       skip: ownWrite.current, busy: busyWrite.current, told: (wid) => toldFailed.current.has(wid), reread: (wid) => reread.current.has(wid),
-      settled: (wid) => settledWrites.has(wid),
+      settled: (wid) => settledWrites.has(wid) || refusedWrites.spent(wid),
     })
     // Lecture faite juste avant que l'écriture n'enregistre son script : il n'y est pas encore, une relecture (l'accusé part après).
     for (const wid of plan.reread) reread.current.add(wid)

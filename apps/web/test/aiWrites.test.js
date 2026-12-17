@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { ApiError } from '../src/lib/api.js'
 import {
   APPLIED_KEY, APPLIED_MAX, NEWEST_KEY, WRITE_GIVE_UP, WRITE_POLL, WRITE_POLL_SLOW, WRITE_REPLY_WAIT, WRITE_SLOW_AFTER, appliedStore, awaitedScript,
-  followWrite, isFinished, isOutcome, isPending, isStopped, lastOutcomes, newestStore, recentIds, resumeWrite, scriptPlan, seasonArrival, seasonPlan, settledWrites, writeError,
+  followWrite, isFinished, isOutcome, isPending, isStopped, lastOutcomes, newestStore, olderThan, recentIds, refusalCount, refusedWrites, resumeWrite, scriptPlan, seasonArrival,
+  seasonPlan, settledWrites, writeError,
   writePollDelay, writeReplyWait, writeResult, writesOf,
 } from '../src/lib/aiWrites.js'
 import { seasonErrorText } from '../src/lib/seasonWriter.js'
@@ -574,6 +575,33 @@ test('liste en retard : une écriture déjà suivie ici jusqu’à son issue n�
   for (const id of ['a', 'b', 'c', 'a', 'd', '', null, 7]) ids.add(id)
   assert.deepEqual(['a', 'b', 'c', 'd', '', null].map((id) => ids.has(id)), [true, false, true, true, false, false])
   assert.deepEqual([typeof settledWrites.has, settledWrites.has('jamais-suivie')], ['function', false])
+})
+
+test('âge des saisons : plus ancienne seulement avec deux âges lisibles ; refus répétés : la reprise s’arrête au second', () => {
+  assert.deepEqual([olderThan(2000, 3000), olderThan(3000, 3000), olderThan(3000, 2000), olderThan('2000', 3000)], [true, false, false, true])
+  // Sans âge (API d'avant) ou sans saison déjà intégrée : jamais dépassée.
+  for (const [age, newest] of [[null, 3000], [undefined, 3000], ['x', 3000], [2000, null], [2000, undefined], [2000, NaN]]) {
+    assert.equal(olderThan(age, newest), false)
+  }
+  // Un refus (session perdue) : l'écriture est encore reprise ; au second, plus pour cette page. Chaque écriture a son compte.
+  const refused = refusalCount()
+  const running = { id: 'w1', name: 'season', status: 'running', startedAt: 10 }
+  const settled = (id) => refused.spent(id)
+  assert.equal(seasonPlan([running], { settled }).resume, running)
+  refused.note('w1')
+  assert.deepEqual([refused.spent('w1'), seasonPlan([running], { settled }).resume], [false, running])
+  refused.note('w1')
+  assert.deepEqual([refused.spent('w1'), refused.spent('w2'), seasonPlan([running], { settled }).resume], [true, false, null])
+  const script = { id: 'w1', name: 'script', ep: 'ep1', status: 'running', startedAt: 10 }
+  assert.deepEqual([scriptPlan([script], {}, { settled }).resume, scriptPlan([{ ...script, id: 'w2' }], {}, { settled }).resume.id], [null, 'w2'])
+  // Terminée, elle n'est pas cachée pour autant : la liste l'intègre encore.
+  const done = { ...running, status: 'done', season: [{ id: 'e1' }], remaining: 1 }
+  assert.equal(seasonPlan([done], { settled }).integrate?.id, 'w1')
+  // Rien d'autre qu'un id, et les plus anciens comptes s'effacent.
+  const few = refusalCount({ limit: 1, max: 2 })
+  for (const id of ['a', 'b', '', null, 7, 'c']) few.note(id)
+  assert.deepEqual(['a', 'b', 'c', '', null].map((id) => few.spent(id)), [false, true, true, false, false])
+  assert.deepEqual([typeof refusedWrites.note, refusedWrites.spent('jamais-suivie')], ['function', false])
 })
 
 test('une saison arrive au panneau : déjà intégrée ici → rien ; panneau démonté → confiée au suivant ; dépassée → jamais ; sinon intégrée', () => {

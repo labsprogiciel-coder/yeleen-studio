@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../lib/api.js'
 import { productionWrite, seenProductionWrite, writeSeason } from '../../lib/productions.js'
 import {
-  appliedWrites, followWrite, isOutcome, isStopped, lastOutcomes, newestSeasons, resumeWrite, seasonArrival, seasonPlan, settledWrites, writeError,
+  appliedWrites, followWrite, isOutcome, isPending, isStopped, lastOutcomes, newestSeasons, olderThan, refusedWrites, resumeWrite, seasonArrival, seasonPlan,
+  settledWrites, writeError,
 } from '../../lib/aiWrites.js'
 import { REWRITE_CONFIRM_TEXT, applySeason, confirmable, lateSeasons, seasonBlocker, seasonErrorText, writingText } from '../../lib/seasonWriter.js'
 
@@ -28,17 +29,21 @@ import { REWRITE_CONFIRM_TEXT, applySeason, confirmable, lateSeasons, seasonBloc
  * jamais montrée est encore intégrée ; seul l'échec d'une demande plus ancienne se tait (`lastOutcomes`). Pendant qu'une écriture
  * est suivie ici, une saison terminée trouvée dans la liste est intégrée sans rang : si elle est plus ancienne, celle qui est suivie
  * la remplacera ; si elle est plus récente (demandée ailleurs pendant que les relectures d'ici n'aboutissaient pas), c'est la saison
- * suivie qui est dépassée à son arrivée (`land`). L'échec d'une ancienne demande ne se dit pas pendant ce suivi.
+ * suivie qui est dépassée à son arrivée (`land` : plus ancienne que la dernière saison que ce panneau a intégrée, `landed`). L'échec
+ * d'une ancienne demande ne se dit pas pendant ce suivi.
  * Une saison n'est intégrée qu'une fois (elle écraserait ce qui a été modifié depuis) : les écritures intégrées sont retenues
  * (`appliedWrites` : mémoire et stockage du navigateur, l'accusé de réception pouvant se perdre) pour les saisons retrouvées dans la
  * liste ou confiées par un panneau parti. L'écriture que ce panneau suit, elle, est intégrée à son document quoi qu'un autre onglet
- * ait retenu (lui a intégré la saison au sien) : seul compte ce que ce panneau a déjà intégré (`integrated`).
+ * ait retenu ou intégré (lui a intégré la saison au sien) : seul compte ce que ce panneau a déjà intégré (`integrated`, `landed`).
+ * Une écriture dont le suivi se termine par une relecture refusée (session perdue) est reprise à la liste suivante, deux refus au
+ * plus (`refusedWrites`) : un refus qui dure ne la fait pas reprendre, ni redire l'erreur, à chaque lecture.
  * L'accusé de réception et « intégrée » ne sont donnés qu'à une saison vraiment intégrée, ou dépassée par une plus récente.
  *
  * Panneau démonté pendant l'écriture : plus aucune relecture (l'écriture continue côté serveur, le prochain panneau ouvert sur la
  * production la retrouve dans `writes`), aucun état touché. Une saison reçue malgré tout après le démontage (réponse d'une API
  * d'avant ce changement, dernière relecture déjà partie) n'est pas appliquée ici, sa sauvegarde étant arrêtée et une autre ayant pu
- * enregistrer depuis : elle est confiée à `lateSeasons`, que le prochain panneau ouvert sur la même production intègre à son document.
+ * enregistrer depuis : elle est confiée à `lateSeasons`, que le prochain panneau ouvert sur la même production intègre à son document,
+ * sauf si une saison plus récente y a été intégrée entre-temps (`newestSeasons`).
  * Chaque demande est numérotée (`lateSeasons.ticket()`) : la réponse d'une demande plus ancienne que la dernière saison intégrée à la
  * production (panneau rouvert et saison réécrite entre-temps) est ignorée, sur les deux chemins.
  * L'annonce de l'attente (« Écriture de la saison… ») ne reste jamais quand plus rien ne s'écrit : un suivi qui se termine sans rien
@@ -68,11 +73,14 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
   const said = useRef(null)
   const announce = (text) => { said.current = text; tell.current(text) }
   const integrated = useRef(new Set()) // écritures dont ce panneau a intégré la saison à son document
+  const landed = useRef(new Map()) // par production, l'âge (`startedAt`) de la saison la plus récente que ce panneau a intégrée
 
   // La saison entre dans le document : retenue comme intégrée (son écriture `wid`, son âge `age` : `startedAt`), puis annoncée.
   function integrate(pid, { season, remaining, wid = null, age = null }, from) {
     if (wid != null) { appliedWrites.add(wid); integrated.current.add(wid) }
     newestSeasons.raise(pid, age)
+    const at = age == null ? NaN : Number(age)
+    if (Number.isFinite(at) && !(landed.current.get(pid) >= at)) landed.current.set(pid, at)
     update((x) => ({ ...x, data: applySeason(x.data, season, kind) }))
     said.current = null
     done.current(season.length, remaining, from)
@@ -86,8 +94,14 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
     if (load !== 'ready' || id == null) return
     const late = lateSeasons.take(id)
     if (!late) return
-    const what = seasonArrival({ write: late.write, integrated: (wid) => appliedWrites.has(wid) })
-    if (late.write != null) acknowledge(id, late.write)
+    // Une saison plus récente a été intégrée à cette production depuis (trouvée dans la liste avant le départ du panneau, ou dans un
+    // autre onglet) : celle-ci est dépassée, elle ne la remplace pas.
+    const passed = olderThan(late.at, newestSeasons.get(id))
+    const what = passed ? 'passed' : seasonArrival({ write: late.write, integrated: (wid) => appliedWrites.has(wid) })
+    if (late.write != null) {
+      if (passed) appliedWrites.add(late.write)
+      acknowledge(id, late.write)
+    }
     if (what === 'apply') integrate(id, { season: late.season, remaining: late.remaining, wid: late.write, age: late.at }, null)
   }, [load, id, update, arrivals, kind]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -97,9 +111,9 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
   function land(pid, r, { token, from, wid, age }) {
     const season = Array.isArray(r?.season) ? r.season : []
     if (!season.length) throw new ApiError(502, { error: 'provider' })
-    // Plus ancienne qu'une saison déjà intégrée ici (trouvée dans la liste pendant ce suivi) : dépassée, quel que soit son numéro.
-    const at = age == null ? NaN : Number(age)
-    const older = Number.isFinite(at) && (newestSeasons.get(pid) ?? -Infinity) > at
+    // Plus ancienne qu'une saison que ce panneau a déjà intégrée (trouvée dans la liste pendant ce suivi) : dépassée, quel que soit
+    // son numéro. Ce qu'un autre onglet a intégré à son propre document ne compte pas ici.
+    const older = olderThan(age, landed.current.get(pid))
     const what = seasonArrival({
       write: wid, integrated: (w) => integrated.current.has(w), alive: alive.current, claim: () => !older && lateSeasons.claim(pid, token, wid),
     })
@@ -139,6 +153,7 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
       if (isStopped(e)) return // panneau démonté : rien à dire, l'écriture continue côté serveur
       // Relecture refusée (session perdue), attente abandonnée : l'écriture court peut-être encore, la prochaine liste la reprendra.
       if (isOutcome(e)) settle()
+      else if (wid != null && !isPending(e)) refusedWrites.note(wid) // refus qui dure : pas reprise à chaque liste
       if (alive.current) announce(seasonErrorText(e, kind))
     } finally {
       own.current = null
@@ -160,7 +175,8 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
     const following = busy.current
     const plan = seasonPlan(writes, {
       skip: own.current, busy: following, floor: newestSeasons.get(id), quiet: lastOutcomes.get(id),
-      applied: (wid) => appliedWrites.has(wid), told: (wid) => settledWrites.has(wid), settled: (wid) => settledWrites.has(wid),
+      applied: (wid) => appliedWrites.has(wid), told: (wid) => settledWrites.has(wid),
+      settled: (wid) => settledWrites.has(wid) || refusedWrites.spent(wid),
     })
     // Saisons terminées qu'une plus récente dépasse (dans la liste, ou déjà intégrée ici) : elles ne seront jamais intégrées.
     for (const wid of plan.retire) appliedWrites.add(wid)

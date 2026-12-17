@@ -410,3 +410,31 @@ export function recentIds(max = 100) {
  */
 export const settledWrites = recentIds()
 
+/** `age` (un `startedAt`) est plus ancien que `newest` (l'âge d'une saison déjà intégrée). Faux sans âge lisible (API d'avant). */
+export function olderThan(age, newest) {
+  const at = age == null ? NaN : Number(age)
+  return Number.isFinite(at) && Number.isFinite(newest) && newest > at
+}
+
+export const WRITE_REFUSALS = 2
+/**
+ * Compte, par écriture, les suivis terminés par une relecture refusée qui ne dit rien d'elle (ni son échec ni sa disparition :
+ * `isOutcome` faux, attente abandonnée à part). Une session perdue se retrouve et la reprise suivante aboutit ; un refus qui dure
+ * ferait reprendre l'écriture et redire l'erreur à chaque lecture des épisodes. Passé `limit` refus, la page ne la reprend plus
+ * (`spent(id)`) ; terminée, elle est encore intégrée ou annoncée depuis la liste. En mémoire seulement : `note(id)`, `spent(id)`.
+ */
+export function refusalCount({ limit = WRITE_REFUSALS, max = 100 } = {}) {
+  const counts = new Map()
+  return {
+    spent: (id) => (counts.get(id) ?? 0) >= limit,
+    note(id) {
+      if (typeof id !== 'string' || !id) return
+      const n = (counts.get(id) ?? 0) + 1
+      counts.delete(id)
+      counts.set(id, n)
+      if (counts.size > max) counts.delete(counts.keys().next().value)
+    },
+  }
+}
+export const refusedWrites = refusalCount()
+

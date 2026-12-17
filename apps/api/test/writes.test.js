@@ -21,6 +21,23 @@ const script = (parts = ['Awa : Je ne peux pas.', 'Koffi : Attends !']) => ({ ou
 const SCRIPT = '[Partie 1]\nAwa : Je ne peux pas.\n\n[Partie 2]\nKoffi : Attends !'
 const tick = (ms = 20) => new Promise((r) => { setTimeout(r, ms) })
 /** Une réponse de fal retenue jusqu'à `open()` : l'appel est en cours tant qu'elle n'est pas ouverte. */
+/**
+ * Compte les minuteries d'une minute (l'attente du réveil entre deux passages) posées et pas encore retirées ni échues. À créer
+ * après `mock.timers.enable` ; `restore()` avant la fin du test.
+ */
+function minuteTimers() {
+  const { setTimeout: set, clearTimeout: clear } = globalThis
+  const pending = new Set()
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    if (ms !== 60_000) return set(fn, ms, ...args)
+    const h = set(() => { pending.delete(h); fn(...args) }, ms)
+    pending.add(h)
+    return h
+  }
+  globalThis.clearTimeout = (h) => { pending.delete(h); return clear(h) }
+  return { live: () => pending.size, restore() { globalThis.setTimeout = set; globalThis.clearTimeout = clear } }
+}
+
 function held(reply) {
   let open
   const gate = new Promise((r) => { open = r })
@@ -600,9 +617,10 @@ test('réveil : les écritures partent ensemble, l’échec de l’une ne touche
 })
 
 test('réveil : pendant une écriture, ses autres tâches repassent chaque minute, et une demande arrivée tard est prise sans attendre le réveil suivant', async (ctx) => {
-  // La minuterie du réveil est celle du test ; les attentes du test passent par setImmediate, qui reste réel.
-  ctx.mock.timers.enable({ apis: ['setTimeout'] })
+  // La minuterie et l'horloge du réveil sont celles du test ; les attentes du test passent par setImmediate, qui reste réel.
+  ctx.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
   const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((r) => { setImmediate(r) }) }
+  const waits = minuteTimers()
   const t = setup()
   try {
     const [a, b] = [await t.podcast(), await t.podcast({}, 'Le Maquis')]
@@ -618,7 +636,7 @@ test('réveil : pendant une écriture, ses autres tâches repassent chaque minut
     let ended = false
     const alarm = t.wake().then(() => { ended = true })
     await settle()
-    assert.deepEqual([t.fal.calls.length, followed, ended], [1, 1, false])
+    assert.deepEqual([t.fal.calls.length, followed, ended, waits.live()], [1, 1, false, 1])
     // Si ce réveil meurt pendant l'appel, le suivant est déjà prévu, et il reprendra l'écriture.
     assert.ok(t.mem.alarm() <= Date.now() + 15_000)
     // L'écriture dure : à 59 s rien de plus, à 60 s les autres tâches repassent (la génération est suivie une seconde fois).
@@ -628,7 +646,8 @@ test('réveil : pendant une écriture, ses autres tâches repassent chaque minut
     ctx.mock.timers.tick(1000)
     await settle()
     assert.deepEqual([followed, ended, t.fal.calls.length], [2, false, 1])
-    // Une demande arrivée plus d'une minute après le début du réveil : il la prend tout de suite, sans attendre la fin de la première.
+    // Une demande arrivée plus d'une minute après le début du réveil (à son horloge) : il la prend tout de suite, sans attendre la
+    // fin de la première.
     const wb = (await t.writeSeason(b)).body.write
     await settle()
     assert.deepEqual([t.fal.calls.length, status(wa), status(wb)], [2, 'running', 'running'])
@@ -644,9 +663,43 @@ test('réveil : pendant une écriture, ses autres tâches repassent chaque minut
     await alarm
     assert.deepEqual([status(wa), status(wb), followed, t.fal.calls.length], ['done', 'done', 3, 2])
     assert.deepEqual(t.quotas('season'), [2, 0])
+    assert.equal(waits.live(), 0)
     ctx.mock.timers.tick(10 * 60_000)
     await settle()
     assert.equal(followed, 3)
+  } finally { waits.restore(); t.restore() }
+})
+
+test('réveil : un passage de ses autres tâches qui lève n’arrête pas les suivants, et le réveil n’échoue que si le dernier a levé', async (ctx) => {
+  ctx.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
+  const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((r) => { setImmediate(r) }) }
+  const t = setup()
+  try {
+    const id = await t.podcast()
+    const gate = held(season())
+    t.fal.answer = gate.answer
+    t.mem.store.set('active', { job1: Date.now() })
+    // Le stockage refuse de lire les générations actives pendant le premier passage, puis se remet.
+    let broken = true
+    let followed = 0
+    const get = t.mem.storage.get
+    t.mem.storage.get = async (k) => {
+      if (k === 'active' && broken) throw new Error('stockage en panne')
+      if (k === 'job:job1') followed += 1
+      return get(k)
+    }
+    const w = (await t.writeSeason(id)).body.write
+    let out = null
+    const alarm = t.wake().then(() => { out = 'ok' }, (e) => { out = e.message })
+    await settle()
+    assert.deepEqual([t.fal.calls.length, followed, out], [1, 0, null]) // le passage a levé, le réveil attend toujours son écriture
+    broken = false
+    ctx.mock.timers.tick(60_000)
+    await settle()
+    assert.deepEqual([followed, out], [1, null]) // une minute plus tard, le passage suivant a bien lieu
+    gate.open()
+    await alarm
+    assert.deepEqual([out, t.rec(w.id).status, followed], ['ok', 'done', 1]) // dernier passage réussi : rien à rejouer
   } finally { t.restore() }
 })
 

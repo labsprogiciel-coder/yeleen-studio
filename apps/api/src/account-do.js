@@ -228,10 +228,12 @@ export class Account {
    * en INSERT OR IGNORE) : un webhook ou une lecture simultanés ne lancent rien deux fois.
    * Les écritures par l'IA en attente (writes.js) partent dès le début du réveil, pour que l'utilisateur n'attende pas derrière la
    * boucle des générations, et le réveil ne se termine qu'après elles : c'est lui qui les garde en vie (15 min au plus, bien au-delà
-   * des 30 s laissées à une requête coupée). Une demande arrivée pendant ce temps est prise tout de suite par le même réveil. Un seul
+   * des 30 s laissées à une requête coupée). Une demande arrivée pendant qu'il écrit est prise tout de suite par le même réveil. Un seul
    * réveil tourne à la fois : pour que le suivi des générations (une fois par minute), l'inscription et le contexte publicitaire
    * n'attendent pas la fin des écritures, ces autres tâches (`duties`) repassent ici toutes les WAKE_EVERY tant qu'il attend, même
    * quand des écritures se chevauchent pendant des minutes. Les générations avancent aussi par le webhook et par les lectures du site.
+   * Un passage de ces tâches qui lève (stockage en panne) n'arrête ni l'attente ni les passages suivants ; si c'est le dernier qui a
+   * levé, le réveil échoue après ses écritures, pour être rejoué par le runtime.
    * `flush` ne rejette jamais. Pendant l'attente, le réveil suivant est programmé à WRITE_GUARD : si celui-ci est tué pendant un
    * appel (mise à jour du runtime), c'est lui qui reprend l'écriture restée `running` ; à la fin, s'il reste une écriture à faire
    * (demandée trop tard, issue pas écrite), le suivant arrive dans la seconde. Le réveil de secours passe une fois de plus après une
@@ -241,9 +243,11 @@ export class Account {
     const writing = this.writes.flush()
     let over = false
     const end = writing.then(() => { over = true })
+    let failed = null // ce qu'a levé le dernier passage des autres tâches
     try {
       for (;;) {
-        await this.duties()
+        failed = null
+        try { await this.duties() } catch (e) { failed = e }
         if (over) break
         let timer = null
         await Promise.race([end, new Promise((resolve) => { timer = setTimeout(resolve, WAKE_EVERY); timer?.unref?.() })]) // (tests sous Node : ne retient pas le processus)
@@ -254,6 +258,7 @@ export class Account {
       await writing
       await this.wakeForWrites(WRITE_RETRY) // demandée pendant ce réveil et pas prise, ou issue pas écrite (stockage en panne)
     }
+    if (failed) throw failed
   }
 
   /** Une écriture par l'IA n'est pas terminée : réveil dans `delay` ms au plus tard. */
