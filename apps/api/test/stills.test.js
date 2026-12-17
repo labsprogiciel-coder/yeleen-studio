@@ -11,6 +11,7 @@ import { STILLS_NARRATION_MAX, composePayload, stillsPlan, stillsSeed } from '@s
 import { normalizeConte, normalizeFaceless } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
+import { memoryStorage } from './storage.js'
 
 beforeEach(() => resetUserCache())
 
@@ -84,11 +85,12 @@ test('script « Images + voix off » : une partie par minute, 6 blocs, narration
  * images Nano Banana, voix ElevenLabs en MP3 de `fal.voiceSecs` secondes, assemblage { video_url } ; `fal.result(req)` remplace le
  * résultat d'une demande ; appel direct pour le script).
  */
-function setup(vars = {}) {
+function setup(vars = {}, { writer = false } = {}) {
   const db = testD1()
-  const store = new Map()
-  const storage = { get: async (k) => structuredClone(store.get(k)), put: async (k, v) => { store.set(k, structuredClone(v)) } }
-  const account = new Account({ storage }, { ENV: 'dev' })
+  const { storage, store } = memoryStorage()
+  // `writer` : la clé fal et D1 pour le Durable Object, qui fait lui-même « Écrire le script avec l'IA » (voir writes.js ; sans alarme
+  // dans ce stockage, l'appel est fait dans la demande et la route répond comme avant).
+  const account = new Account({ storage }, writer ? { ENV: 'dev', FAL_KEY: 'test', DB: db } : { ENV: 'dev' })
   let queue = Promise.resolve()
   const acc = { fetch: (request) => { const run = queue.then(() => account.fetch(request)); queue = run.catch(() => {}); return run } }
   const objects = new Map()
@@ -216,7 +218,7 @@ test('GET épisodes faceless : « Images + voix off » d’abord et par défaut,
 })
 
 test('POST script avec `stills` : une partie par minute, prompt et temps du moteur, script enregistré', async () => {
-  const t = setup()
+  const t = setup({}, { writer: true })
   try {
     const id = await t.faceless(3)
     t.fal.script = () => ({ output: JSON.stringify({ refus: '', parties: [1, 2, 3].map((k) => part(k).replace(/^\[Partie \d+\]\n/, '')) }) })

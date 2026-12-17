@@ -738,7 +738,10 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
   }
 }
 
-/** Message d'un échec du script : écriture par l'IA (POST …/script) ou enregistrement (PUT …/script). */
+/**
+ * Message d'un échec du script : écriture par l'IA (POST …/script, ou l'erreur d'une écriture suivie, lib/aiWrites.js `writeError`) ou
+ * enregistrement (PUT …/script).
+ */
 export function scriptErrorText(err, { kind = 'drama' } = {}) {
   const code = codeOf(err)
   const b = bodyOf(err)
@@ -764,6 +767,8 @@ export function scriptErrorText(err, { kind = 'drama' } = {}) {
     case 'unavailable': return 'L’écriture et l’enregistrement du script demandent d’être connecté au studio.'
     case 'not_loaded': return 'Le script enregistré n’est pas encore chargé. Attends un instant, puis réessaie.'
     case 'provider': return 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
+    // La page a cessé d'attendre une écriture qui continue côté serveur (lib/aiWrites.js) : le script enregistré arrivera par la lecture des épisodes.
+    case 'write_pending': return 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
     default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
   }
 }

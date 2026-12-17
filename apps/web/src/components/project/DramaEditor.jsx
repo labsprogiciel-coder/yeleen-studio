@@ -108,7 +108,7 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
   stepNow.current = step
   const refocus = useRef(null)
   const { write, writing, confirming } = useSeasonWriter({
-    prod, step, say, kind: 'drama',
+    prod, step, say, kind: 'drama', writes: episodes.view?.writes,
     // Comme le podcast : partie de la Bible sans saisie en cours, l'écriture ouvre l'étape Épisodes ; sinon l'annonce seule.
     onDone: (n, remaining, from) => {
       const at = document.activeElement

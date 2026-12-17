@@ -85,20 +85,38 @@ export const api = {
   saveProduction: (id, patch, { keepalive = false } = {}) => request(`/productions/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(patch), ...(keepalive ? { keepalive: true } : {}) }),
   deleteProduction: (id) => request(`/productions/${enc(id)}`, { method: 'DELETE' }),
   /**
-   * « Écrire la saison avec l’IA » d'un podcast ou d'une série enregistrés : { season: [{ id, title, summary }], remaining } ; rien n'est enregistré
-   * (le site l'intègre à son document). Gratuit, quota par jour (429 daily_limit | daily_failures | busy), 400 concept_too_short { min },
-   * 422 moderation, 502 provider.
+   * « Écrire la saison avec l’IA » d'un podcast ou d'une série enregistrés. L'écriture dure une à deux minutes et se fait côté serveur,
+   * page ouverte ou non : la route répond tout de suite 202 { write: { id, name: 'season', ep: null, status: 'running', startedAt } }
+   * (`async: true`), et l'écriture se suit par `productionWrite` (voir lib/aiWrites.js `followWrite`, qui rend à la fin l'ancienne
+   * réponse : { season: [{ id, title, summary }], remaining }). Une API d'avant ce changement ignore `async` et répond 200 avec cette
+   * réponse directement. Rien n'est enregistré dans la production (le site intègre la saison à son document). Gratuit, quota par jour
+   * (429 daily_limit | daily_failures | busy), 400 concept_too_short { min }, 422 moderation ; une écriture ratée porte son erreur
+   * dans `write.error` ({ error, status } : moderation 422, provider 502…).
    */
-  writeSeason: (id) => post(`/productions/${enc(id)}/season`, {}),
+  writeSeason: (id) => post(`/productions/${enc(id)}/season`, { async: true }),
+  /**
+   * Une écriture de l'IA (saison ou script) de la production : { write: { id, name, ep, status: 'running' | 'done' | 'failed', startedAt,
+   * … } } ; `done` porte le résultat ({ season } ou { episode, script }) et `remaining`, `failed` porte `error` ({ error, status, … }).
+   * 404 write_not_found : inconnue, effacée, ou d'une autre production.
+   */
+  productionWrite: (id, wid) => request(`/productions/${enc(id)}/writes/${enc(wid)}`),
+  /** Accusé de réception d'une écriture terminée (son issue a été montrée) : elle ne revient plus dans `writes` de GET …/episodes. */
+  seenProductionWrite: (id, wid) => post(`/productions/${enc(id)}/writes/${enc(wid)}/seen`, {}),
   /**
    * « Générer l'épisode » d'un podcast ou d'une série enregistrés (voir lib/episodeRun.js) : l'état des épisodes (script, génération,
    * vidéo), les modèles proposés et leur devis pour la durée de la production ; lire fait avancer les générations en cours.
+   * `writes` : les écritures de l'IA de la production en cours, ou terminées sans accusé de réception (mêmes vues que
+   * `productionWrite`) : le site reprend d'ici une écriture lancée avant une coupure ou dans une autre page.
    */
   episodes: (id) => request(`/productions/${enc(id)}/episodes`),
   /** Script d'un épisode écrit par l'utilisateur (vide : effacé), gardé par l'API : { episode }. 400 script_too_long { max }. */
   saveEpisodeScript: (id, ep, script) => request(`/productions/${enc(id)}/episodes/${enc(ep)}/script`, { method: 'PUT', body: JSON.stringify({ script }) }),
-  /** « Écrire le script avec l'IA » (gratuit, quota par jour) : { episode, script, remaining }, script enregistré par l'API. */
-  writeEpisodeScript: (id, ep, { model } = {}) => post(`/productions/${enc(id)}/episodes/${enc(ep)}/script`, model ? { model } : {}),
+  /**
+   * « Écrire le script avec l'IA » (gratuit, quota par jour), comme `writeSeason` : 202 { write } tout de suite (`name: 'script'`, `ep`),
+   * à suivre par `productionWrite` jusqu'à { episode, script, remaining } ; le script est enregistré par l'API, page ouverte ou non.
+   * API d'avant ce changement : 200 { episode, script, remaining } directement.
+   */
+  writeEpisodeScript: (id, ep, { model } = {}) => post(`/productions/${enc(id)}/episodes/${enc(ep)}/script`, { ...(model ? { model } : {}), async: true }),
   /**
    * Lance (ou reprend après un échec) la génération payante d'un épisode : { requestId, model, resolution, expectedCost, fresh? } →
    * { episode, balance, cost, mode }. La même `requestId` rejouée rend l'exécution déjà lancée, sans second débit.

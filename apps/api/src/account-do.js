@@ -5,6 +5,7 @@ import { applyPayment, isOpen } from './topups.js'
 import { META_KEEP, emitMeta, metaFresh, topupEvent } from './meta.js'
 import { credit, debit, emptyWallet, refund } from './wallet.js'
 import { SIGNUP_RETRY, sendRegistration } from './clerk.js'
+import { createWrites } from './writes.js'
 
 const DEV_SEED = 240 // jetons offerts à un compte neuf, en développement seulement
 const TOPUP_INDEX = 200 // recharges gardées dans l'historique du compte
@@ -12,6 +13,7 @@ const OPEN_WINDOW = 20 * 60_000 // une recharge ouverte depuis plus longtemps ne
 const OUTBOX_WARN = 5000 // au-delà, D1 est en panne depuis longtemps : on le signale (rien n'est jeté)
 const ACCOUNT_ID = /^[\w-]{3,100}$/
 const WAKE_EVERY = 60_000 // tant qu'une génération est active, le compte se réveille pour la faire avancer (voir alarm)
+const WRITE_RETRY = 1000 // une écriture par l'IA encore à faire à la fin d'un réveil : le suivant arrive tout de suite (voir writes.js)
 const TERMINAL = ['COMPLETED', 'FAILED', 'CANCELED'] // statuts définitifs d'une génération
 const GET_MANY = 200 // générations lues au plus par `/job/get-many`
 const BLOCKED = { ok: false, error: 'account_blocked' }
@@ -44,6 +46,8 @@ const HOLD_KEY = /^ephold\.[\w.-]{1,200}$/
  * génération. Le réveil fait échouer et rembourse celle qui n'a jamais été envoyée ou que le fournisseur ne termine pas (voir jobs.js).
  * Le réveil efface aussi le contexte publicitaire (`topup.meta`, voir meta.js) des recharges ouvertes depuis plus de META_KEEP, et
  * envoie l'inscription mise en attente par le webhook de Clerk (`signup`, voir flushSignup et clerk.js).
+ * Le réveil fait aussi les écritures par l'IA (saison, script d'épisode) : l'appel à fal, long, ne dépend plus de la requête du client
+ * ni de sa connexion (`/write/…`, voir writes.js, qui tient les fiches, leurs quotas et leurs échéances).
  */
 export class Account {
   constructor(state, env) {
@@ -51,6 +55,11 @@ export class Account {
     this.env = env
     this.accountId = null
     this.flushing = null
+    this.writes = createWrites({
+      storage: state.storage, env,
+      account: async () => this.accountId ?? (this.accountId = (await state.storage.get('account')) ?? null),
+      wake: (at) => this.wakeBy(at),
+    })
   }
 
   /** Met des éléments dans la file vers D1, puis tente de la vider (en tâche de fond quand le runtime le permet). */
@@ -216,12 +225,19 @@ export class Account {
    * ensuite avancer son épisode, exactement comme le webhook de fal (episodeHook : fusion suivante, vidéo prête ou échec) : sans
    * cela, l'épisode n'avancerait qu'à la prochaine lecture du site. L'avancement est rejouable (écritures conditionnées, tentatives
    * en INSERT OR IGNORE) : un webhook ou une lecture simultanés ne lancent rien deux fois.
+   * Les écritures par l'IA en attente (writes.js) partent dès le début du réveil, pour que l'utilisateur n'attende pas derrière la
+   * boucle des générations, et le réveil ne se termine qu'après elles : c'est lui qui les garde en vie (15 min au plus, bien au-delà
+   * des 30 s laissées à une requête coupée). Un seul réveil tourne à la fois : tant qu'une écriture dure, le suivi des générations,
+   * une fois par minute, est retardé d'au plus le délai de cette écriture (90 à 150 s) ; elles avancent aussi par le webhook et par
+   * les lectures du site. `flush` ne rejette jamais. Le réveil prévu avant l'attente passe une fois de plus après une écriture
+   * terminée : il ne trouve rien à écrire et ne se reprogramme pas.
    */
   async alarm() {
     const storage = this.state.storage
     const acct = async (path, body) => (await this.fetch(new Request(`https://account${path}`, { method: 'POST', body: JSON.stringify(body) }))).json()
     let metaNext = null
     let signupNext = null
+    const writing = this.writes.flush()
     try {
       try {
         metaNext = await this.sweepMeta() // contexte publicitaire trop ancien : effacé, que la recharge ait abouti ou non
@@ -287,10 +303,20 @@ export class Account {
         }
       }
     } finally {
-      // Toujours reprogrammé tant qu'il reste une génération : un réveil qui échoue à répétition serait abandonné par le runtime.
-      if (Object.keys((await storage.get('active')) ?? {}).length) await this.wake()
-      if (metaNext != null) await this.wakeBy(metaNext) // puis au prochain contexte publicitaire à effacer
-      if (signupNext != null) await this.wakeBy(signupNext) // et à l'heure de l'inscription en attente
+      // Écriture par l'IA pas terminée : le réveil suivant arrive tout de suite.
+      const writeNext = async () => { if (await this.writes.pending().catch(() => true)) await this.wakeBy(Date.now() + WRITE_RETRY) }
+      try {
+        // Toujours reprogrammé tant qu'il reste une génération : un réveil qui échoue à répétition serait abandonné par le runtime.
+        if (Object.keys((await storage.get('active')) ?? {}).length) await this.wake()
+        if (metaNext != null) await this.wakeBy(metaNext) // puis au prochain contexte publicitaire à effacer
+        if (signupNext != null) await this.wakeBy(signupNext) // et à l'heure de l'inscription en attente
+        // Tout est reprogrammé AVANT d'attendre les écritures : si ce réveil est tué pendant un appel (mise à jour du runtime), le
+        // suivant est déjà prévu, et c'est lui qui reprend l'écriture restée `running`.
+        await writeNext()
+      } finally {
+        await writing
+        await writeNext() // demandée pendant ce réveil et pas prise, ou issue pas écrite (stockage en panne)
+      }
     }
   }
 
@@ -394,6 +420,24 @@ export class Account {
       await this.state.storage.put(key, used + 1)
       return Response.json({ ok: true, remaining: max - used - 1 })
     }
+
+    // Écritures par l'IA (saison, script d'épisode), voir writes.js : la route les demande (`start` : quotas et fiche d'un bloc, 429
+    // rendu tel quel), le réveil les fait, le client les suit (`get`, `list` à la réouverture du projet) puis dit les avoir vues (`seen`).
+    // `production` (facultatif) : une fiche d'une autre production est rendue comme inconnue.
+    if (pathname === '/write/start') {
+      const out = await this.writes.start(await request.json().catch(() => null))
+      return Response.json(out, { status: out.ok ? 200 : out.status })
+    }
+    if (pathname === '/write/get') return Response.json(await this.writes.get(url.searchParams.get('id'), { production: url.searchParams.get('production') }))
+    if (pathname === '/write/list') return Response.json(await this.writes.list(url.searchParams.get('production')))
+    if (pathname === '/write/seen') {
+      const { id, production = null } = (await request.json().catch(() => null)) ?? {}
+      return Response.json(await this.writes.seen(id, { production }))
+    }
+    // Appels en cours d'une fonction limitée qui répond dans sa requête (`refs`) : baux qui expirent, à la place d'un compteur qu'une
+    // requête interrompue ne rendait jamais (voir writes.js et limitedValue dans index.js).
+    if (pathname === '/lease/take') return Response.json(await this.writes.takeLease((await request.json().catch(() => null)) ?? {}))
+    if (pathname === '/lease/drop') return Response.json(await this.writes.dropLease((await request.json().catch(() => null)) ?? {}))
 
     // Fichiers téléversés mesurés (durée, plus petit côté) : `media:<adresse fal>`, lus avant le débit d'un outil limité.
     if (pathname === '/media/put') {

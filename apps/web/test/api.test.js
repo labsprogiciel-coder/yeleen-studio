@@ -263,11 +263,32 @@ test('épisodes d’une production : lecture, script (enregistrement, écriture 
     assert.deepEqual(f.calls.map((c) => [c.method, c.url.pathname, c.body]), [
       ['GET', '/productions/p%2F1/episodes', undefined],
       ['PUT', '/productions/p%2F1/episodes/ep%201/script', { script: 'Karim : Non.' }],
-      ['POST', '/productions/p%2F1/episodes/ep1/script', {}],
-      ['POST', '/productions/p%2F1/episodes/ep1/script', { model: 'happy-wan' }],
+      // L'écriture par l'IA demande toujours la réponse immédiate (`async`) : elle se fait côté serveur et se suit (lib/aiWrites.js).
+      ['POST', '/productions/p%2F1/episodes/ep1/script', { async: true }],
+      ['POST', '/productions/p%2F1/episodes/ep1/script', { model: 'happy-wan', async: true }],
       ['POST', '/productions/p%2F1/episodes/ep1', spec],
     ])
   } finally { f.restore() }
+})
+
+test('écritures de l’IA : saison et script demandés avec `async`, écriture relue et accusée par son id (encodés)', async () => {
+  const f = fakeFetch((c) => (c.method === 'POST' && /\/season$/.test(c.url.pathname) ? { status: 202, body: { write: { id: 'w1', name: 'season', ep: null, status: 'running', startedAt: 5 } } } : { body: { ok: true } }))
+  try {
+    // 202 : la réponse immédiate est rendue comme un succès, avec l'écriture à suivre.
+    assert.deepEqual(await api.writeSeason('p/1'), { write: { id: 'w1', name: 'season', ep: null, status: 'running', startedAt: 5 } })
+    await api.productionWrite('p/1', 'w/1')
+    await api.seenProductionWrite('p/1', 'w/1')
+    assert.deepEqual(f.calls.map((c) => [c.method, c.url.pathname, c.body]), [
+      ['POST', '/productions/p%2F1/season', { async: true }],
+      ['GET', '/productions/p%2F1/writes/w%2F1', undefined],
+      ['POST', '/productions/p%2F1/writes/w%2F1/seen', {}],
+    ])
+  } finally { f.restore() }
+  // Écriture inconnue ou d'une autre production : le refus garde son code.
+  const g = fakeFetch(() => ({ status: 404, body: { error: 'write_not_found' } }))
+  try {
+    await assert.rejects(api.productionWrite('p1', 'w9'), (e) => e.status === 404 && e.body.error === 'write_not_found')
+  } finally { g.restore() }
 })
 
 test('lancement d’un épisode refusé : l’erreur garde le corps (code, bornes, épisode) pour le message', async () => {

@@ -14,6 +14,7 @@ import { EPISODE_SECONDS, episodePlan } from '@studio/catalog/episodes'
 import { normalizeConte, normalizeDrama, normalizeFaceless, normalizePodcast } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
+import { memoryStorage } from './storage.js'
 
 beforeEach(() => resetUserCache())
 
@@ -189,11 +190,12 @@ const SCRIPT = '(Mairie, matin.) Awa : Je ne peux pas.\nKoffi : Pourquoi ?\n\n(D
  * L'API en local (compte `demo`) : vrai Account (mémoire), vraie D1 (SQLite), faux R2 et faux fal (file : envoi, état, résultat ;
  * appel direct pour le script). `fal.reqs` : les demandes reçues (état réglable), `fal.runs` : les appels directs.
  */
-function setup(vars = {}, { files = true, alarm = false } = {}) {
+function setup(vars = {}, { files = true, alarm = false, writer = false } = {}) {
   const db = testD1()
-  const store = new Map()
-  const storage = { get: async (k) => structuredClone(store.get(k)), put: async (k, v) => { store.set(k, structuredClone(v)) } }
+  const { storage, store } = memoryStorage()
   // `alarm` : le Durable Object a l'environnement complet (fal, R2, D1), pour que son réveil (`account.alarm()`) suive les générations.
+  // `writer` : la clé fal et D1 seulement, pour « Écrire le script avec l'IA », que le Durable Object fait lui-même (voir writes.js ;
+  // sans alarme dans ce stockage, l'appel est fait dans la demande et la route répond comme avant).
   const doEnv = { ENV: 'dev' }
   const account = new Account({ storage }, doEnv)
   const acc = { fetch: gated(account) }
@@ -210,6 +212,7 @@ function setup(vars = {}, { files = true, alarm = false } = {}) {
     ACCOUNT: { idFromName: (n) => n, get: () => ({ fetch: (url, init) => acc.fetch(new Request(url, init)) }) },
   }
   if (alarm) Object.assign(doEnv, env)
+  else if (writer) Object.assign(doEnv, { FAL_KEY: env.FAL_KEY, DB: db })
   const fal = { n: 0, reqs: new Map(), runs: [], script: () => ({ output: JSON.stringify({ refus: '', parties: ['Awa : Je ne peux pas.', 'Koffi : Attends !'] }) }), submitFails: () => false }
   const real = globalThis.fetch
   globalThis.fetch = async (url, init = {}) => {
@@ -331,7 +334,7 @@ test('PUT script : enregistré, relu par GET ; trop long, épisode inconnu, corp
 })
 
 test('POST script (IA) : gratuit, parties marquées et enregistrées, refus 422, modération, quota', async () => {
-  const t = setup({ MAX_SCRIPT_PER_DAY: '2' })
+  const t = setup({ MAX_SCRIPT_PER_DAY: '2' }, { writer: true })
   try {
     const id = await t.drama()
     const start = await t.balance()
@@ -1736,7 +1739,7 @@ test('POST épisode faceless : 8 min en 480p → 11 clips réservés, 863,7 déb
 })
 
 test('POST script (IA) faceless : prompt faceless, 11 parties pour 8 min, enregistré', async () => {
-  const t = setup()
+  const t = setup({}, { writer: true })
   try {
     const id = await t.faceless()
     t.fal.script = () => ({ output: JSON.stringify({ refus: '', parties: Array.from({ length: 11 }, (_, i) => `(Image.)\nNarrateur : partie ${i + 1}.`) }) })
@@ -1869,7 +1872,7 @@ test('GET épisodes conte : « Images + voix off » d’abord et par défaut (3 
 })
 
 test('POST script (IA) et épisode conte en clips : prompt du conte, 5 min en 480p → 7 clips réservés, 540,1 débités', async () => {
-  const t = setup()
+  const t = setup({}, { writer: true })
   try {
     await t.acct('/credit', { paymentId: 'pay-conte', amount: 400 })
     const id = await t.conte()

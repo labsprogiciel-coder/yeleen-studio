@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from './api.js'
 import { useJobs } from './jobs.jsx'
-import { episodesAvailable, generateEpisode, listEpisodes, saveEpisodeScript, writeEpisodeScript } from './productions.js'
-import { byId, episodeSeconds, episodesLoaded, isReady, isRunning, loadRetryDelay, pollEvery, requestIds, scriptFields, settledText } from './episodeRun.js'
+import { episodesAvailable, generateEpisode, listEpisodes, productionWrite, saveEpisodeScript, seenProductionWrite, writeEpisodeScript } from './productions.js'
+import {
+  byId, episodeSeconds, episodesLoaded, isReady, isRunning, loadRetryDelay, pollEvery, requestIds, scriptErrorText, scriptFields, scriptWrittenText, settledText,
+} from './episodeRun.js'
 import { leaveGate, scriptSaver } from './episodeScripts.js'
+import { followWrite, isPending, isStopped, resumeWrite, scriptPlan, writeError } from './aiWrites.js'
 
 /**
  * Les épisodes générés d'une production (podcast ou série courte), partagés par le panneau et la scène : état de chaque épisode (script,
  * génération, vidéo) lu sur l'API, devis des modèles, scripts en cours d'écriture, lancement. Les règles et les textes sont dans
  * lib/episodeRun.js (pur) et l'envoi différé des scripts dans lib/episodeScripts.js.
  *
- * `prod` : l'objet de useProduction ; `kind` : 'podcast' | 'drama' | 'faceless' | 'conte' ; `say(texte)` : annonces (vidéo prête, échec d'une génération suivie).
+ * `prod` : l'objet de useProduction ; `kind` : 'podcast' | 'drama' | 'faceless' | 'conte' ; `say(texte)` : annonces (vidéo prête, échec d'une
+ * génération suivie, issue d'une écriture de script reprise).
  * Rend { available, load, loaded, view, byId, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave }.
  * - Lecture : à l'ouverture, puis quand la durée, le cadre ou la saison enregistrés changent (le devis du serveur suit la production
  *   enregistrée), et toutes les 15 s (60 s onglet masqué) tant qu'un épisode est en cours ; plus rien quand rien ne tourne.
@@ -20,6 +24,12 @@ import { leaveGate, scriptSaver } from './episodeScripts.js'
  *   30 s), au retour du réseau et au retour sur l'onglet ; `refresh()` la relance à la main.
  * - Une lecture partie avant une frappe ou un enregistrement arrive avec l'ancien script : il ne remplace pas le champ (voir
  *   `mark`/`since` dans lib/episodeScripts.js), sinon la frappe suivante enregistrerait l'ancien texte.
+ * - « Écrire le script avec l'IA » se fait côté serveur et se suit (lib/aiWrites.js) : une coupure du réseau pendant l'attente ne
+ *   perd plus le script. Chaque lecture rend aussi les écritures de la production (`view.writes`) : une écriture de script en cours
+ *   que cette page ne suit pas (lancée avant une coupure, un rechargement, ou ailleurs) est reprise comme si elle était partie d'ici
+ *   (`writing` : champ fermé, lancement éteint ; script posé dans le champ et annoncé à la fin) ; une écriture terminée sans accusé
+ *   de réception a déjà son script dans la lecture : seul l'accusé part (un échec est annoncé une fois). Démontage : plus aucune
+ *   relecture, l'écriture continue côté serveur.
  * - Sans API (moteur simulé) : `available` faux, rien n'est lu, envoyé ni facturé ; le panneau le dit.
  */
 export default function useEpisodes(prod, kind, { say } = {}) {
@@ -73,6 +83,65 @@ export default function useEpisodes(prod, kind, { say } = {}) {
   }), [put])
   useEffect(() => () => saver.stop(), [saver])
 
+  /*
+   * Écriture du script de `ep` par l'IA, suivie jusqu'à son issue (lib/aiWrites.js), champ fermé pendant ce temps (`writing`) : celle
+   * lancée ici (`run` envoie la demande) ou une écriture en cours retrouvée dans `view.writes` (`run` la reprend ; `known` : son id).
+   * Rend { ok, remaining } ou { ok: false, error }. Le script écrit remplace celui du champ.
+   */
+  const busyWrite = useRef(false) // une écriture est suivie ici : un seul envoi, une seule reprise
+  const ownWrite = useRef(null) // son id, une fois connu : les lectures ne la font pas reprendre une seconde fois
+  const toldFailed = useRef(new Set()) // écritures dont l'échec a déjà été annoncé ici (l'accusé de réception peut se perdre)
+  const reread = useRef(new Set()) // écritures terminées pour lesquelles une lecture plus ancienne a déjà été refaite
+  const [awaited, setAwaited] = useState(false) // une écriture continue peut-être sans que la page la suive : les épisodes sont relus
+  const writeIo = useCallback((id) => ({ get: (w) => productionWrite(id, w), seen: (w) => seenProductionWrite(id, w), active: () => alive.current }), [])
+  const trackWrite = useCallback(async (ep, run, known = null) => {
+    let wid = known
+    busyWrite.current = true
+    ownWrite.current = known
+    setWriting(ep)
+    try {
+      await saver.hold(ep) // aucun enregistrement en retard ne doit écraser le script de l'IA
+      const r = await run((w) => { wid = w.id; ownWrite.current = w.id })
+      saver.server(ep, r.script ?? r.episode?.script ?? '', { force: true })
+      if (alive.current) put(r.episode, scriptFields(r.episode))
+      return { ok: true, remaining: r.remaining }
+    } catch (error) {
+      saver.release(ep) // échec : le texte tapé peut de nouveau partir (Retour, démontage)
+      if (wid != null && !isPending(error) && !isStopped(error)) toldFailed.current.add(wid)
+      // Relectures sans réponse (réseau, API), ou demande restée sans réponse (réseau coupé : elle a pu arriver quand même) :
+      // l'écriture, si elle existe, continue côté serveur. Les épisodes sont relus jusqu'à une lecture réussie, qui la reprend ou
+      // ramène son script.
+      if ((isPending(error) || error?.body?.error === 'unreachable') && alive.current) setAwaited(true)
+      return { ok: false, error }
+    } finally {
+      ownWrite.current = null
+      busyWrite.current = false
+      if (alive.current) setWriting(null)
+    }
+  }, [saver, put])
+
+  // Écritures de script rendues par une lecture des épisodes (`next` : les épisodes de cette lecture). Rend vrai s'il faut relire.
+  const heedWrites = useCallback((id, writes, next) => {
+    const plan = scriptPlan(writes, next, {
+      skip: ownWrite.current, busy: busyWrite.current, told: (wid) => toldFailed.current.has(wid), reread: (wid) => reread.current.has(wid),
+    })
+    // Lecture faite juste avant que l'écriture n'enregistre son script : il n'y est pas encore, une relecture (l'accusé part après).
+    for (const wid of plan.reread) reread.current.add(wid)
+    for (const w of plan.failures) {
+      toldFailed.current.add(w.id)
+      announce.current?.(scriptErrorText(writeError(w), { kind }))
+    }
+    for (const wid of plan.ack) seenProductionWrite(id, wid).catch(() => { /* au mieux : il repart à la prochaine lecture */ })
+    const running = plan.resume
+    if (running) {
+      trackWrite(running.ep, () => resumeWrite({ write: running, ...writeIo(id) }), running.id).then((r) => {
+        if (!alive.current || isStopped(r.error)) return
+        announce.current?.(r.ok ? scriptWrittenText(r.remaining) : scriptErrorText(r.error, { kind }))
+      })
+    }
+    return plan.reread.length > 0
+  }, [kind, trackWrite, writeIo])
+
   // Lecture : la plus récente l'emporte ; annonce les générations suivies qui viennent de finir et relit le solde (remboursements).
   const seq = useRef(0)
   const refresh = useCallback(async () => {
@@ -108,10 +177,12 @@ export default function useEpisodes(prod, kind, { say } = {}) {
       }
       known.current = next
       if (settled) wallet.current.reloadWallet?.()
+      setAwaited(false) // cette lecture dit où en sont les écritures : celle qu'on n'attendait plus est reprise, ou son script est là
+      if (heedWrites(id, rest.writes, next)) refreshRef.current?.()
     } catch {
       if (alive.current && my === seq.current) setLoad((l) => (l === 'ready' ? l : 'failed'))
     }
-  }, [available, saver, kind])
+  }, [available, saver, kind, heedWrites])
   refreshRef.current = refresh
   useEffect(() => { known.current = episodes }, [episodes])
 
@@ -142,8 +213,9 @@ export default function useEpisodes(prod, kind, { say } = {}) {
     return () => { clearTimeout(t); window.removeEventListener('online', onBack); document.removeEventListener('visibilitychange', onBack) }
   }, [load, refresh])
 
-  // Suivi tant qu'un épisode tourne : relecture régulière, et tout de suite au retour sur l'onglet.
-  const running = Object.values(episodes).some(isRunning)
+  // Suivi tant qu'un épisode tourne, ou qu'une écriture de script continue peut-être sans que la page la suive (`awaited`, jusqu'à
+  // la prochaine lecture réussie) : relecture régulière, et tout de suite au retour sur l'onglet.
+  const running = awaited || Object.values(episodes).some(isRunning)
   useEffect(() => {
     if (!running) return
     let t = null
@@ -158,29 +230,22 @@ export default function useEpisodes(prod, kind, { say } = {}) {
   /** Le script tapé dans le champ : affiché tout de suite, enregistré après un court calme. Rien tant que les épisodes ne sont pas lus. */
   const setScript = useCallback((ep, text) => { if (available && loadedRef.current) saver.edit(ep, text) }, [available, saver])
 
-  /** « Écrire le script avec l'IA » : { ok, remaining } ou { ok: false, error }. Le script écrit remplace celui du champ. */
-  const busyWrite = useRef(false)
+  /**
+   * « Écrire le script avec l'IA » : { ok, remaining } ou { ok: false, error }. Le script écrit remplace celui du champ. `error`
+   * `write_pending` : la page a cessé d'attendre, l'écriture continue et son script arrivera par la lecture des épisodes (de même
+   * après une demande restée sans réponse, `unreachable`, si elle était arrivée au serveur).
+   */
   const writeScript = useCallback(async (ep, { model } = {}) => {
     if (busyWrite.current) return { ok: false, error: 'busy_local' }
     if (!loadedRef.current) return { ok: false, error: 'not_loaded' } // le script enregistré n'est pas encore connu : rien ne le remplace
-    busyWrite.current = true
-    setWriting(ep)
-    try {
-      await saver.hold(ep) // aucun enregistrement en retard ne doit écraser le script de l'IA
+    const r = await trackWrite(ep, async (onWrite) => {
       const id = await prodRef.current.sync()
       if (!id) throw new ApiError(0, { error: 'not_saved' })
-      const r = await writeEpisodeScript(id, ep, { model })
-      saver.server(ep, r.script ?? r.episode?.script ?? '', { force: true })
-      if (alive.current) put(r.episode, scriptFields(r.episode))
-      return { ok: true, remaining: r.remaining }
-    } catch (error) {
-      saver.release(ep) // échec : le texte tapé peut de nouveau partir (Retour, démontage)
-      return { ok: false, error }
-    } finally {
-      busyWrite.current = false
-      if (alive.current) setWriting(null)
-    }
-  }, [saver, put])
+      return followWrite({ start: () => writeEpisodeScript(id, ep, { model }), onWrite, ...writeIo(id) })
+    })
+    // Panneau fermé pendant l'attente : rien à annoncer (comme un clic ignoré), l'écriture continue côté serveur.
+    return !r.ok && isStopped(r.error) ? { ok: false, error: 'busy_local' } : r
+  }, [trackWrite, writeIo])
 
   /**
    * Lance (ou relance) la génération : { model, resolution, expectedCost, fresh } ; le script en attente est enregistré d'abord. Rend

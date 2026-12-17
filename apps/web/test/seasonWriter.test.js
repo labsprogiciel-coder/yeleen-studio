@@ -31,7 +31,7 @@ test('messages d’échec : chaque code de la route, avec les bornes du corps, e
   assert.equal(seasonErrorText(new Error('boom')), seasonErrorText('provider'))
   // Typographie : apostrophe typographique, espace insécable avant « : » et « ; » (jamais une espace ordinaire).
   const texts = [
-    'daily_limit', 'daily_failures', 'busy', 'moderation', 'provider', 'unreachable', 'unavailable', 'not_saved', 'account_blocked', 'concept_too_short',
+    'daily_limit', 'daily_failures', 'busy', 'moderation', 'provider', 'unreachable', 'unavailable', 'not_saved', 'account_blocked', 'concept_too_short', 'write_pending',
   ].map(seasonErrorText).concat(seasonErrorText(new ApiError(429, { error: 'daily_limit', max: 5 })), WRITING_TEXT, REWRITE_CONFIRM_TEXT,
     writtenText(12, 3), mismatchText(12, 6), ...Object.values(seasonLabels({ episodes: 12, written: 12, confirming: true })))
   for (const t of texts) { assert.doesNotMatch(t, /'/, t); assert.doesNotMatch(t, / [:;?!]/, t) }
@@ -229,4 +229,25 @@ test('conte : applySeason garde 20 contes (titre 70, résumé 220), le reste du 
   assert.equal(out.season.length, 20)
   assert.deepEqual([out.season[19].id, [...out.season[0].title].length, [...out.season[0].summary].length], ['ep20', 70, 220])
   assert.deepEqual({ ...out, season: [] }, data)
+})
+
+test('écriture suivie : texte de l’attente dépassée (`write_pending`), le même pour chaque format ; une saison en retard garde l’id de son écriture', () => {
+  const pending = new ApiError(0, { error: 'write_pending' })
+  const text = 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: tu la retrouveras en rouvrant ce projet.'
+  assert.equal(seasonErrorText(pending), text)
+  assert.equal(seasonErrorText('write_pending'), text)
+  for (const kind of ['drama', 'faceless', 'conte']) assert.equal(seasonErrorText(pending, kind), text)
+  // Pas « Impossible de joindre le studio » : le statut 0 de cette erreur n'est pas une coupure, l'écriture continue.
+  assert.notEqual(text, seasonErrorText(new ApiError(0, { error: 'unreachable' })))
+  assert.doesNotMatch(text, /'/)
+  assert.doesNotMatch(text, / [:;?!]/)
+  // L'échec d'une écriture suivie arrive comme celui de l'ancienne route (statut et corps du serveur) : mêmes textes.
+  assert.equal(seasonErrorText(new ApiError(422, { error: 'moderation', status: 422 }), 'drama'), seasonErrorText('moderation', 'drama'))
+  assert.equal(seasonErrorText(new ApiError(502, { error: 'provider', status: 502 })), seasonErrorText('provider'))
+  // `write` (id de l'écriture) suit la saison confiée au prochain panneau : il ne l'intègre pas s'il l'a déjà intégrée lui-même.
+  const box = seasonInbox()
+  const token = box.ticket()
+  box.put('prod-w', { season: [{ id: 'ep1', title: 'A', summary: '' }], remaining: 2, token, write: 'w1' })
+  assert.deepEqual(box.take('prod-w'), { season: [{ id: 'ep1', title: 'A', summary: '' }], remaining: 2, token, write: 'w1' })
+  assert.equal(box.take('prod-w'), null)
 })

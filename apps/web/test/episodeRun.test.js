@@ -300,12 +300,20 @@ test('messages du script : écriture par l’IA et enregistrement', () => {
   assert.match(scriptErrorText(new ApiError(0, { error: 'unavailable' })), /connecté au studio/)
   assert.match(scriptErrorText(new ApiError(502, { error: 'provider' })), /n’a pas abouti/)
   assert.match(scriptErrorText(new ApiError(500, {})), /n’a pas abouti/)
+  // Écriture suivie (lib/aiWrites.js) : la page a cessé d'attendre, l'écriture continue ; le même texte pour chaque format.
+  const pending = 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
+  assert.equal(scriptErrorText(new ApiError(0, { error: 'write_pending' })), pending)
+  for (const kind of ['podcast', 'drama', 'faceless', 'conte']) assert.equal(scriptErrorText('write_pending', { kind }), pending)
+  assert.notEqual(pending, scriptErrorText(new ApiError(0, { error: 'unreachable' })))
+  // L'échec d'une écriture suivie garde le statut et le corps du serveur (`status` compris) : mêmes textes que l'ancienne route.
+  assert.equal(scriptErrorText(new ApiError(422, { error: 'refused', status: 422, reason: 'violence explicite' })), 'L’IA refuse d’écrire ce script\u00a0: violence explicite')
+  assert.equal(scriptErrorText(new ApiError(404, { error: 'episode_not_found', status: 404 })), scriptErrorText('episode_not_found'))
   assert.equal(scriptWrittenText(3), 'Script écrit par l’IA : relis-le et modifie-le si besoin. Encore 3 écritures aujourd’hui.')
   assert.equal(scriptWrittenText(1), 'Script écrit par l’IA : relis-le et modifie-le si besoin. Encore 1 écriture aujourd’hui.')
   assert.match(scriptWrittenText(0), /Plus d’écriture possible aujourd’hui\.$/)
   assert.equal(scriptWrittenText(undefined), 'Script écrit par l’IA : relis-le et modifie-le si besoin.')
   assert.deepEqual(['pending', 'saving', 'saved', 'error', 'x'].map(scriptStateText), ['Modifié', 'Enregistrement…', 'Enregistré', 'Non enregistré', ''])
-  for (const c of ['episode_empty', 'duration_not_allowed', 'moderation', 'refused', 'daily_limit', 'daily_failures', 'busy', 'script_too_long', 'unavailable', 'provider', 'unreachable']) {
+  for (const c of ['episode_empty', 'duration_not_allowed', 'moderation', 'refused', 'daily_limit', 'daily_failures', 'busy', 'script_too_long', 'unavailable', 'provider', 'unreachable', 'write_pending']) {
     typo(scriptErrorText(new ApiError(400, { error: c })))
   }
 })
