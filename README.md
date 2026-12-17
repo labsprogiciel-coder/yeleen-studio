@@ -26,7 +26,7 @@ docs/
 
 ## Démarrer
 
-Prérequis : Node 20 ou plus, [pnpm](https://pnpm.io) 10.
+Prérequis : Node 20 ou plus (22.13 ou plus pour lancer les tests), [pnpm](https://pnpm.io) 10.
 
 ```bash
 pnpm install

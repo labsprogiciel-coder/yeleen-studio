@@ -715,3 +715,76 @@ test('script dont l’écriture est restée sans issue connue : la lecture suiva
   assert.deepEqual(awaitedScript([], 'ep1'), { release: true })
 })
 
+test('mémoires du navigateur à plusieurs onglets : l’ordre est celui du stockage partagé, une page restée ouverte ne chasse pas les ajouts récents d’un autre onglet', () => {
+  const items = new Map()
+  const storage = { getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => { items.set(k, String(v)) } }
+  // Saisons intégrées : l'onglet A en a noté trois il y a longtemps, l'onglet B vingt depuis.
+  const a = appliedStore({ storage: () => storage })
+  for (const id of ['a1', 'a2', 'a3']) a.add(id)
+  const b = appliedStore({ storage: () => storage })
+  const recent = Array.from({ length: 20 }, (_, i) => `b${i + 1}`)
+  for (const id of recent) b.add(id)
+  assert.deepEqual(JSON.parse(items.get(APPLIED_KEY)), recent)
+  assert.deepEqual(recent.map((id) => a.has(id)), recent.map(() => true)) // A les connaît toutes, ses trois anciennes ne passent pas devant
+  a.add('a4')
+  assert.deepEqual(JSON.parse(items.get(APPLIED_KEY)), [...recent.slice(1), 'a4']) // seule la plus ancienne sort
+  assert.equal(appliedStore({ storage: () => storage }).has('b2'), true)
+  // Stockage plein (lecture possible, écriture refusée) : ce que la page vient d'ajouter reste le plus récent, pas chassé par la lecture.
+  const full = appliedStore({ storage: () => ({ getItem: () => JSON.stringify(recent), setItem: () => { throw new Error('QuotaExceededError') } }) })
+  full.add('m1')
+  full.add('m2')
+  assert.deepEqual([full.has('m1'), full.has('m2'), full.has('b1'), full.has('b2'), full.has('b3')], [true, true, false, false, true])
+  // Âge de la dernière saison : même règle, et l'âge le plus récent des deux onglets est gardé.
+  const pa = newestStore({ storage: () => storage })
+  pa.raise('p0', 1_000)
+  const pb = newestStore({ storage: () => storage })
+  for (let i = 1; i <= 20; i++) pb.raise(`p${i}`, 2_000 + i)
+  assert.equal(JSON.parse(items.get(NEWEST_KEY)).length, 20)
+  assert.deepEqual([pa.get('p1'), pa.get('p20')], [2_001, 2_020]) // la vieille production de A ne chasse pas celles de B
+  pa.raise('p5', 9_000)
+  assert.deepEqual([pb.get('p5'), pb.get('p1'), pb.get('p2')], [9_000, 2_001, 2_002]) // p5 relevée (la plus récente désormais), rien d'autre ne sort
+  pb.raise('p5', 8_000)
+  assert.equal(pa.get('p5'), 9_000) // jamais abaissé par l'autre onglet
+  const shared = JSON.stringify(Array.from({ length: 20 }, (_, i) => [`q${i + 1}`, 100 + i]))
+  const pfull = newestStore({ storage: () => ({ getItem: () => shared, setItem: () => { throw new Error('QuotaExceededError') } }) })
+  pfull.raise('mine', 5_000)
+  pfull.raise('q3', 7_000)
+  assert.deepEqual([pfull.get('mine'), pfull.get('q3'), pfull.get('q20'), pfull.get('q1')], [5_000, 7_000, 119, null])
+})
+
+test('mémoires du navigateur : la page n’oublie pas ses propres ajouts si le stockage les perd (vidé, ou réécrit par un onglet qui ne les connaissait pas)', () => {
+  const items = new Map()
+  const storage = { getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => { items.set(k, String(v)) } }
+  const full = Array.from({ length: 20 }, (_, i) => `s${i + 1}`)
+  // Stockage vidé pendant que deux onglets sont ouverts, puis réécrit par l'autre onglet depuis sa mémoire.
+  items.set(APPLIED_KEY, JSON.stringify(full))
+  const a = appliedStore({ storage: () => storage })
+  const b = appliedStore({ storage: () => storage })
+  b.has('s1')
+  a.add('x')
+  items.delete(APPLIED_KEY)
+  b.add('b1')
+  assert.equal(JSON.parse(items.get(APPLIED_KEY)).includes('x'), false)
+  assert.equal(a.has('x'), true) // la saison que A vient d'intégrer ne lui sera pas reproposée
+  assert.equal(a.has('b1'), true)
+  // Course entre onglets : A avait lu avant l'ajout de B, et écrit après.
+  items.set(APPLIED_KEY, JSON.stringify(full))
+  const c = appliedStore({ storage: () => storage })
+  c.add('c1')
+  items.set(APPLIED_KEY, JSON.stringify([...full.slice(1), 'autre']))
+  assert.equal(c.has('c1'), true)
+  // Même chose pour l'âge de la dernière saison, jamais abaissé par ce que le stockage rend.
+  items.set(NEWEST_KEY, JSON.stringify(Array.from({ length: 20 }, (_, i) => [`q${i + 1}`, 100 + i])))
+  const na = newestStore({ storage: () => storage })
+  const nb = newestStore({ storage: () => storage })
+  nb.get('q1')
+  na.raise('mine', 9_000)
+  items.delete(NEWEST_KEY)
+  nb.raise('other', 50)
+  assert.equal(na.get('mine'), 9_000)
+  items.set(NEWEST_KEY, JSON.stringify([['mine', 4_000]])) // un onglet plus ancien a réécrit un âge plus bas
+  assert.equal(na.get('mine'), 9_000)
+  items.set(NEWEST_KEY, JSON.stringify([['mine', 9_500]]))
+  assert.equal(na.get('mine'), 9_500)
+})
+

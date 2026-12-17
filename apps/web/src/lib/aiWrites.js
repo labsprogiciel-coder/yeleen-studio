@@ -316,25 +316,31 @@ function browserStorage() {
  * écraserait ce qui a été modifié depuis. Or une écriture terminée revient dans `writes` tant que son accusé de réception n'est pas
  * arrivé au serveur (réseau coupé juste après), y compris après un rechargement de la page : les ids sont donc gardés en mémoire et
  * dans le stockage du navigateur (`qv.writes.applied`, les `max` derniers ; chaque accès protégé : stockage refusé ou plein, la
- * mémoire seule). `storage()` : rend le stockage (relu à chaque fois, un autre onglet a pu y écrire), ou null.
+ * mémoire seule). `storage()` : rend le stockage (relu à chaque fois, un autre onglet a pu y écrire), ou null. L'ordre est celui du
+ * stockage partagé : ce que seule cette page connaît encore (sorti du stockage depuis) passe pour le plus ancien, ses ajouts refusés
+ * par le stockage pour les plus récents. Une page restée ouverte ne chasse donc pas les ajouts récents d'un autre onglet.
+ * À part, la page retient ses propres ajouts (`own`, les `max` derniers) : elle ne les oublie pas si le stockage les perd.
  */
 export function appliedStore({ storage = browserStorage, key = APPLIED_KEY, max = APPLIED_MAX } = {}) {
   let mem = [] // du plus ancien au plus récent
+  let unsaved = [] // ajoutés ici, que le stockage n'a pas pris
+  let own = [] // les derniers ajouts de cette page : elle les connaît quoi que devienne le stockage (vidé, réécrit par un autre onglet)
   const read = () => {
     let stored = []
     try {
       const v = JSON.parse(storage()?.getItem(key) ?? 'null')
       if (Array.isArray(v)) stored = v.filter((x) => typeof x === 'string' && x)
     } catch { /* illisible ou refusé : la mémoire */ }
-    mem = [...stored.filter((x) => !mem.includes(x)), ...mem].slice(-max)
+    mem = [...mem.filter((x) => !stored.includes(x) && !unsaved.includes(x)), ...stored.filter((x) => !unsaved.includes(x)), ...unsaved].slice(-max)
     return mem
   }
   return {
-    has: (id) => typeof id === 'string' && read().includes(id),
+    has: (id) => typeof id === 'string' && (read().includes(id) || own.includes(id)),
     add(id) {
       if (typeof id !== 'string' || !id) return
       mem = [...read().filter((x) => x !== id), id].slice(-max)
-      try { storage()?.setItem(key, JSON.stringify(mem)) } catch { /* plein ou refusé : en mémoire seulement */ }
+      own = [...own.filter((x) => x !== id), id].slice(-max)
+      try { storage()?.setItem(key, JSON.stringify(mem)); unsaved = [] } catch { unsaved = [...unsaved.filter((x) => x !== id), id].slice(-max) } // plein ou refusé : en mémoire seulement
     },
   }
 }
@@ -347,27 +353,34 @@ export const NEWEST_KEY = 'qv.writes.newest'
  * Par production, l'âge (`startedAt`) de la saison la plus récente que ce navigateur a intégrée ou suivie jusqu'à son issue : le
  * `floor` de `seasonPlan`, en dessous duquel une écriture retrouvée dans `writes` est dépassée. Gardé comme `appliedStore` (mémoire et
  * stockage, `qv.writes.newest` : [production, startedAt] des `max` dernières productions, chaque accès protégé), pour qu'une page
- * rechargée juste après une saison ne se voie pas proposer une écriture plus ancienne restée sans accusé de réception.
+ * rechargée juste après une saison ne se voie pas proposer une écriture plus ancienne restée sans accusé de réception. Même ordre
+ * partagé et même mémoire propre à la page que `appliedStore`.
  * `get(production)` : l'âge retenu, ou null ; `raise(production, startedAt)` : le retient s'il est plus récent.
  */
 export function newestStore({ storage = browserStorage, key = NEWEST_KEY, max = APPLIED_MAX } = {}) {
   let mem = [] // [production, startedAt], de la production notée le plus anciennement à la plus récente
+  let unsaved = [] // productions notées ici, que le stockage n'a pas prises
+  const own = new Map() // production → âge noté par cette page (les `max` dernières), gardé quoi que devienne le stockage
   const read = () => {
     let stored = []
     try {
       const v = JSON.parse(storage()?.getItem(key) ?? 'null')
       if (Array.isArray(v)) stored = v.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && x[0] && Number.isFinite(x[1])).map(([p, at]) => [p, at])
     } catch { /* illisible ou refusé : la mémoire */ }
-    const all = new Map(stored)
-    for (const [p, at] of mem) {
-      const other = all.get(p)
-      all.delete(p)
-      all.set(p, other > at ? other : at) // un autre onglet a pu noter une saison plus récente
-    }
-    mem = [...all].slice(-max)
+    const mine = new Map(mem)
+    const theirs = new Map(stored)
+    const newer = (p) => (mine.has(p) && !(theirs.get(p) >= mine.get(p)) ? mine.get(p) : theirs.get(p)) // un autre onglet a pu noter une saison plus récente
+    // L'ordre du stockage partagé, comme `appliedStore` : ce que seule cette page connaît encore passe pour le plus ancien.
+    const order = [...mem.map(([p]) => p).filter((p) => !theirs.has(p) && !unsaved.includes(p)), ...stored.map(([p]) => p).filter((p) => !unsaved.includes(p)), ...unsaved]
+    mem = order.map((p) => [p, newer(p)]).slice(-max)
     return mem
   }
-  const get = (production) => (production == null ? null : read().find(([p]) => p === String(production))?.[1] ?? null)
+  const get = (production) => {
+    if (production == null) return null
+    const shared = read().find(([p]) => p === String(production))?.[1] ?? null
+    const mine = own.get(String(production))
+    return mine != null && !(shared >= mine) ? mine : shared
+  }
   return {
     get,
     raise(production, startedAt) {
@@ -376,7 +389,10 @@ export function newestStore({ storage = browserStorage, key = NEWEST_KEY, max = 
       const prev = get(production)
       if (prev != null && prev >= at) return
       mem = [...mem.filter(([p]) => p !== String(production)), [String(production), at]].slice(-max)
-      try { storage()?.setItem(key, JSON.stringify(mem)) } catch { /* plein ou refusé : en mémoire seulement */ }
+      own.delete(String(production))
+      own.set(String(production), at)
+      if (own.size > max) own.delete(own.keys().next().value)
+      try { storage()?.setItem(key, JSON.stringify(mem)); unsaved = [] } catch { unsaved = [...unsaved.filter((p) => p !== String(production)), String(production)].slice(-max) } // plein ou refusé : en mémoire seulement
     },
   }
 }

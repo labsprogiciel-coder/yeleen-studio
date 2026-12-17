@@ -516,12 +516,14 @@ const EP_ID = /^[\w-]{1,40}$/
 // L'état de chaque épisode (les exécutions en cours avancent au passage), les modèles proposés et leur devis pour cette production,
 // plus `writes` : ses écritures par l'IA en cours, ou terminées et pas encore vues (saison comprise), pour que le site reprenne leur
 // suivi en rouvrant le projet, sans autre requête. Une lecture du Durable Object, faite AVANT celle de D1 : une écriture de script
-// listée `done` a donc déjà son script dans les épisodes rendus avec elle. Si cette lecture échoue, les épisodes sont rendus sans elle.
+// listée `done` a donc déjà son script dans les épisodes rendus avec elle. Si cette lecture échoue, elle est refaite une fois ; encore
+// en échec, 503 : `writes: []` voudrait dire « plus rien en cours » au site, qui laisserait partir le texte retenu pendant une écriture.
 app.get('/productions/:id/episodes', withDb(async (c, db) => {
   const production = await ownProduction(c, db)
   if (!production) return c.json({ error: 'not_found' }, 404)
   if (!generable(production.kind)) return c.json({ error: 'not_generable' }, 400)
-  const writes = await readAccount(c, `/write/list?production=${production.id}`).catch((e) => { console.error('écritures IA (liste)', e.message); return [] })
+  const listed = () => readAccount(c, `/write/list?production=${production.id}`)
+  const writes = await listed().catch((e) => { console.error('écritures IA (liste)', e.message); return listed() })
   const view = await listEpisodesView(jobCtx(c), db, production)
   return reply(c, view.status === 200 ? { ...view, body: { ...view.body, writes } } : view)
 }))

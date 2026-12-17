@@ -42,7 +42,8 @@ import { SEASON_WRITERS, parseSeason } from './season.js'
  *   relancée une fois (WRITE_MAX_ATTEMPTS), puis échoue ; sans réveil, elle échoue à son échéance (`deadline`) ;
  * - après l'enregistrement du script dans D1 mais avant le règlement : même cas (relancée une fois, le script est réécrit ; ou échec
  *   à l'échéance, l'écriture du jour rendue alors que le script est là : à l'avantage de l'utilisateur, jamais compté deux fois).
- * L'échéance est constatée par `start`, `get`, `list` et le réveil : les comptes se réparent d'eux-mêmes, même si personne n'interroge.
+ * L'échéance est constatée par `start`, `get`, `list` et le réveil : les comptes se réparent d'eux-mêmes dès que quelque chose
+ * touche aux écritures du compte (sans réveil ni lecture, une fiche reste « en cours » jusque-là : rien d'autre n'est bloqué).
  *
  * Durée d'un réveil. Un seul tourne à la fois par compte : il prend les fiches à écrire, et celles demandées pendant qu'il attend
  * (`kick`), sans les faire attendre le réveil suivant ; il dure donc tant que des écritures se chevauchent, FLUSH_MAX au plus pour
@@ -238,6 +239,15 @@ export function createWrites({ storage, env, account, wake }) {
       // Relue après l'appel (90 à 150 s) : supprimée entre-temps, le script n'est pas enregistré ; fal a été appelé, l'échec compte.
       const production = await getProduction(db, uid, rec.production)
       if (!production) return failure('not_found', 404, { called: true })
+      // Épisode retiré de la saison entre-temps : rien à enregistrer pour lui.
+      const left = episodeOf(production, rec.ep).error
+      if (left) return failure(left.body.error, left.status, { called: true })
+      // Fiche close pendant l'appel (échéance constatée par une lecture) ou reprise par un autre réveil : cette tentative n'enregistre
+      // plus rien, son issue serait abandonnée de toute façon (`run`). Fiche illisible à cet instant : rien à en conclure, le script
+      // reçu est enregistré comme avant. Reste le cas où l'échéance est constatée pendant l'enregistrement lui-même (D1 lent de plus
+      // d'une minute) : le script est alors dans D1 malgré l'échec annoncé.
+      const mine = await storage.get(keyOf(rec.id)).catch(() => rec)
+      if (!mine || finished(mine) || mine.attempts !== rec.attempts) return failure('provider', 502, { called: true })
       return { ok: true, result: await savedScript({ uid }, db, production, rec.ep, out.script) }
     } catch (e) {
       console.error(label, e?.message)
