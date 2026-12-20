@@ -150,7 +150,8 @@ export const FACELESS_OUTLINE = [
   { id: 'recit', title: 'Le récit', duration: '≈ 5 min' },
   { id: 'lecon', title: 'La leçon et la suite', duration: '1 min' },
 ]
-// Le narrateur (la voix off) : prénom de 40 caractères et description de la voix de 60 au plus, sur une ligne.
+// Le narrateur (la voix off) : description de la voix de 60 caractères au plus, sur une ligne. `name` (40 au plus) : l'ancien prénom, gardé
+// tel qu'enregistré mais plus saisi ni repris dans les prompts.
 export const FACELESS_NARRATOR = { name: 40, voice: 60 }
 // Voix ElevenLabs du narrateur (vidéos « Images + voix off ») : l'identifiant d'une voix de @studio/catalog/voices, '' pour celle par
 // défaut (FACELESS_VOICE_DEFAULT, Brian). Une voix inconnue redevient ''.
@@ -162,7 +163,7 @@ export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: 220 }
  * Forme d'une série racontée par une voix off sur des images (faceless, conte animé) : une seule normalisation, ses choix et ses
  * défauts donnés par `cfg` ({ format, formatDefault, styles, music, subtitles, subtitlesDefault, outline, narrator, voices, season }).
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
- * narrator: { name ≤ 40, voice ≤ 60, voiceId (`voices` ou '') }, style, music, subtitles, options: { id: booléen } (20 au plus),
+ * narrator: { name ≤ 40 (ancien prénom : gardé, plus saisi ni repris), voice ≤ 60, voiceId (`voices` ou '') }, style, music, subtitles, options: { id: booléen } (20 au plus),
  * exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus) }. Un déroulé absent (pas une liste)
  * prend celui par défaut ; une liste vide reste vide. Un narrateur absent est vide. Une saison absente est vide : pas encore écrite. Mêmes noms de champs que
  * le podcast pour ce qui est commun (l'unité s'appelle « vidéo » ou « conte » à l'écran, `season` et `format.episodes` ici).

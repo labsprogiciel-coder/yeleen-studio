@@ -9,7 +9,7 @@
  * `narratorTile`, `narratedFinishes` et `narratedExports`.
  *
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
- *   narrator: { name ≤ 40, voice ≤ 60, voiceId (FACELESS_VOICES ou '' : Brian, la voix par défaut) }, style, music, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen }
+ *   narrator: { name ≤ 40 (ancien prénom : gardé, plus saisi ni affiché), voice ≤ 60, voiceId (FACELESS_VOICES ou '' : Brian, la voix par défaut) }, style, music, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen }
  *   (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus ; vide : série pas encore écrite) } ;
  *   le nom de la série est le `title` de la production (80 au plus). Mêmes noms de champs que le podcast : l'unité s'appelle « vidéo »
  *   à l'écran, mais `format.episodes` et `season` dans les données.
@@ -139,16 +139,14 @@ export const narratorVoice = (voiceId, def = FACELESS_VOICE_DEFAULT) => VOICES.f
 export const voiceLine = (v) => `${v.label} · ${v.trait.charAt(0).toLowerCase()}${v.trait.slice(1)}`
 
 /**
- * Tuile du narrateur (VoiceList) : « @Narrateur », son prénom en second, et sa voix : celle d'ElevenLabs choisie (« Brian · grave,
- * profond », Brian par défaut, `voiceId` : son identifiant) pour les vidéos « Images + voix off » (`engine` 'stills', par défaut) ;
- * pour les clips vidéo animés (`engine` 'clips'), la voix décrite (« à décrire » tant qu'elle est vide), que suit le modèle vidéo.
- * `whose` pour les libellés des boutons : « Écouter la voix d’Ibrahim », « … du narrateur » sans prénom. `label`, `fallback` et
- * `voiceDefault` : le nom de la tuile, le `whose` sans prénom et la voix par défaut (« Conteur », « du conteur », George d'un conte).
+ * Tuile du narrateur (VoiceList) : « @Narrateur » et sa voix : celle d'ElevenLabs choisie (« Brian · grave, profond », Brian par
+ * défaut, `voiceId` : son identifiant) pour les vidéos « Images + voix off » (`engine` 'stills', par défaut) ; pour les clips vidéo
+ * animés (`engine` 'clips'), la voix décrite (« à décrire » tant qu'elle est vide), que suit le modèle vidéo. `whose` pour les
+ * libellés des boutons : « Écouter la voix du narrateur ». `label`, `fallback` et `voiceDefault` : le nom de la tuile, son `whose` et
+ * la voix par défaut (« Conteur », « du conteur », George d'un conte). L'ancien prénom du narrateur (`name`) n'est plus affiché.
  */
 export function narratorTile(narrator, { engine = 'stills', label = 'Narrateur', fallback = 'du narrateur', voiceDefault = FACELESS_VOICE_DEFAULT } = {}) {
-  const name = String(narrator?.name ?? '').trim()
-  const whose = !name ? fallback : /^[aeiouyhàâäéèêëîïôöûüÿæœ]/i.test(name) ? `d’${name}` : `de ${name}`
-  const tile = { id: 'narrator', name: label, role: name || undefined, whose }
+  const tile = { id: 'narrator', name: label, whose: fallback }
   if (engine === 'clips') {
     const voice = String(narrator?.voice ?? '').trim()
     return { ...tile, voice: voice || 'à décrire' }

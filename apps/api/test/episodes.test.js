@@ -1587,7 +1587,7 @@ test('clipPrompt faceless : aucun visage, style, voix du narrateur, musique, « 
   assert.match(p, /Vidéo documentaire faceless au format horizontal \(16:9\), une séquence de 44 secondes/)
   assert.match(p, /aucun visage à l'écran/)
   assert.match(p, /Style visuel : gravure ancienne animée : encre et papier jauni, traits fins\./)
-  assert.match(p, /Voix off en français : Ibrahim, voix grave de conteur, la même dans toutes les parties\./)
+  assert.match(p, /Voix off en français : une voix grave de conteur, la même dans toutes les parties\./)
   assert.match(p, /Musique de fond discrète sous la voix : balafon doux et léger\./)
   assert.match(p, /Suite directe de la partie précédente/)
   assert.match(p, /Script :\n\(Une caravane dans le désert\.\)\nNarrateur : En 1324/)
@@ -1611,13 +1611,14 @@ test('scriptInput faceless : son propre prompt, « Vidéo N », narrateur, style
   assert.equal(i.max_tokens, 4000)
   assert.match(i.prompt, /^Série : Empires d’Afrique\.\nVidéo 1 : « Mansa Musa »\. Le pèlerinage de 1324\.\n/)
   assert.match(i.prompt, /Durée : 480 secondes, au format horizontal \(16:9\), en 11 parties \(partie 1 : 44 s, environ 440 caractères en tout ;/)
-  assert.match(i.prompt, /\nVoix off : Ibrahim, voix grave de conteur\.\n/)
+  assert.match(i.prompt, /\nVoix off : une voix grave de conteur\.\n/)
   assert.match(i.prompt, /\nStyle visuel : gravure ancienne animée/)
   assert.match(i.prompt, /\nDéroulé de la série : L’accroche \(30 s\) ; Le contexte \(1 min 30\) ; Le récit \(≈ 5 min\) ; La leçon et la suite \(1 min\)\.\n/)
   assert.match(i.prompt, /\nConcept :\nLes grands empires d’Afrique\.\nÉcris les 11 parties de la vidéo\.$/)
   for (const re of [/aucun visage/, /Narrateur : texte/, /tout compris : ligne d'images et « Narrateur : »/, /Personnages historiques/, /personne vivante/, /"refus"/, /"parties"/]) assert.match(SYSTEM_FACELESS_SCRIPT, re)
   const screened = scriptScreened(FACELESS, FACELESS.data.season[0]).join('\n')
-  for (const w of ['Empires d’Afrique', 'Mansa Musa', 'Le pèlerinage de 1324.', 'Ibrahim', 'grave de conteur', 'L’accroche', '1 min 30']) assert.ok(screened.includes(w), w)
+  for (const w of ['Empires d’Afrique', 'Mansa Musa', 'Le pèlerinage de 1324.', 'grave de conteur', 'L’accroche', '1 min 30']) assert.ok(screened.includes(w), w)
+  assert.ok(!screened.includes('Ibrahim')) // l'ancien prénom du narrateur ne part plus dans le prompt : il n'est plus relu
   // Podcast et série gardent « Épisode ».
   const drama = { kind: 'drama', title: 'Feu Ami', data: normalizeDrama({}) }
   assert.match(scriptInput(drama, { title: 'T', summary: '' }, 2, [30], 'm').prompt, /\nÉpisode 2 : « T »\.[\s\S]*de l'épisode\.$/)
@@ -1725,7 +1726,8 @@ test('POST épisode faceless : 8 min en 480p → 11 clips réservés, 863,7 déb
     const prompt = t.clips().map((c) => c.input.prompt).find((p) => p.includes('— partie 1 sur 11.'))
     assert.match(prompt, /^« Empires d’Afrique », vidéo 1 « Le secret » — partie 1 sur 11\./)
     assert.match(prompt, /aucun visage à l'écran/)
-    assert.match(prompt, /Voix off en français : Ibrahim, voix grave de conteur/)
+    assert.match(prompt, /Voix off en français : une voix grave de conteur/)
+    assert.doesNotMatch(prompt, /Ibrahim/)
     assert.doesNotMatch(prompt, /lèvres/)
     // 10 minutes : refusée (le script dépasserait la borne), rien de débité.
     const long = await t.faceless({ format: { episodes: 6, minutes: 10 } })
@@ -1752,7 +1754,7 @@ test('POST script (IA) faceless : prompt faceless, 11 parties pour 8 min, enregi
     assert.match(t.fal.runs[0].prompt, /en 11 parties/)
     // Narrateur bloqué par la modération : refusé avant fal.
     const runs = t.fal.runs.length
-    const bad = await t.faceless({ narrator: { name: 'nsfw', voice: '' } })
+    const bad = await t.faceless({ narrator: { name: '', voice: 'nsfw' } })
     assert.deepEqual((await t.req(`/productions/${bad}/episodes/ep1/script`, t.json('POST', {}))).body, { error: 'moderation' })
     assert.equal(t.fal.runs.length, runs)
   } finally { t.restore() }
@@ -1789,7 +1791,7 @@ test('clipPrompt conte : « conte N », conteur, style illustré, musique, rien 
   assert.match(p, /^« Contes de la savane », conte 1 « Leuk et le puits » — partie 2 sur 7\.\n/)
   assert.match(p, /\nConte animé illustré au format horizontal \(16:9\), une séquence de 43 secondes : un conteur raconte en voix off, personnages dessinés/)
   assert.match(p, /\nStyle visuel : album illustré animé : personnages dessinés aux traits ronds/)
-  assert.match(p, /\nVoix du conteur en français : Vieux Moussa, voix chaleureuse de conteur, la même dans toutes les parties\./)
+  assert.match(p, /\nVoix du conteur en français : une voix chaleureuse de conteur, la même dans toutes les parties\./)
   assert.match(p, /\nMusique de fond discrète sous la voix : djembé doux et chants de veillée, très léger\./)
   assert.match(p, /Rien d’effrayant\. Aucun texte ni sous-titre à l'écran\./)
   assert.match(p, /Suite directe de la partie précédente/)
@@ -1815,7 +1817,7 @@ test('scriptInput conte : son propre prompt, « Recueil », « Conte N », conte
   assert.equal(i.max_tokens, 4000)
   assert.match(i.prompt, /^Recueil : Contes de la savane\.\nConte 1 : « Leuk et le puits »\. Leuk apprend à partager l’eau\.\n/)
   assert.match(i.prompt, /Durée : 300 secondes, au format horizontal \(16:9\), en 7 parties \(partie 1 : 43 s, environ 430 caractères en tout ;/)
-  assert.match(i.prompt, /\nConteur : Vieux Moussa, voix chaleureuse de conteur\.\n/)
+  assert.match(i.prompt, /\nConteur : une voix chaleureuse de conteur\.\n/)
   assert.match(i.prompt, /\nStyle visuel : album illustré animé/)
   assert.match(i.prompt, /\nDéroulé de chaque conte : Il était une fois \(20 s\) ; Les personnages \(1 min\) ; L’épreuve \(≈ 2 min\) ; Le dénouement \(1 min\) ; La morale \(20 s\)\.\n/)
   assert.match(i.prompt, /\nConcept :\nDes contes de la savane, chacun avec sa morale\.\nÉcris les 7 parties du conte\.$/)
@@ -1831,7 +1833,8 @@ test('scriptInput conte : son propre prompt, « Recueil », « Conte N », conte
   assert.match(SYSTEM_CONTE_SCRIPT, /tout compris : ligne d'images et « Conteur : »/)
   for (const sys of [SYSTEM_FACELESS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT]) assert.ok(![SYSTEM_CONTE_SCRIPT, SYSTEM_CONTE_STILLS_SCRIPT].includes(sys))
   const screened = scriptScreened(CONTE, CONTE.data.season[0]).join('\n')
-  for (const w of ['Contes de la savane', 'Leuk et le puits', 'Leuk apprend à partager l’eau.', 'Vieux Moussa', 'chaleureuse de conteur', 'L’épreuve', '≈ 2 min']) assert.ok(screened.includes(w), w)
+  for (const w of ['Contes de la savane', 'Leuk et le puits', 'Leuk apprend à partager l’eau.', 'chaleureuse de conteur', 'L’épreuve', '≈ 2 min']) assert.ok(screened.includes(w), w)
+  assert.ok(!screened.includes('Vieux Moussa')) // l'ancien prénom du conteur ne part plus dans le prompt : il n'est plus relu
 })
 
 test('scriptParts conte : 3 ou 5 min pour les deux moteurs ; au-delà, duration_not_allowed avec les durées du conte', () => {
@@ -1898,11 +1901,12 @@ test('POST script (IA) et épisode conte en clips : prompt du conte, 5 min en 48
     const prompt = t.clips().map((c) => c.input.prompt).find((p) => p.includes('— partie 1 sur 7.'))
     assert.match(prompt, /^« Contes de la savane », conte 1 « Le secret » — partie 1 sur 7\./)
     assert.match(prompt, /Conte animé illustré/)
-    assert.match(prompt, /Voix du conteur en français : Vieux Moussa, voix chaleureuse de conteur/)
+    assert.match(prompt, /Voix du conteur en français : une voix chaleureuse de conteur/)
+    assert.doesNotMatch(prompt, /Vieux Moussa/)
     assert.doesNotMatch(prompt, /lèvres|aucun visage/)
     // Conteur bloqué par la modération : script refusé avant fal.
     const runs = t.fal.runs.length
-    const bad = await t.conte({ narrator: { name: 'nsfw', voice: '' } })
+    const bad = await t.conte({ narrator: { name: '', voice: 'nsfw' } })
     assert.deepEqual((await t.req(`/productions/${bad}/episodes/ep1/script`, t.json('POST', {}))).body, { error: 'moderation' })
     assert.equal(t.fal.runs.length, runs)
   } finally { t.restore() }

@@ -564,7 +564,8 @@ test('script « Images + voix off » du conte : son prompt, « Conteur », une p
   assert.equal(i.max_tokens, SCRIPT_TOKENS_STILLS)
   assert.match(i.prompt, /^Recueil : Contes de la savane\.\nConte 1 : « Leuk et le puits »\./)
   assert.match(i.prompt, /en 5 parties \(partie 1 : 60 s, environ 1200 caractères en tout, dont environ 800 de narration \(1000 au plus\) ;/)
-  assert.match(i.prompt, /\nConteur : Vieux Moussa\.\n/)
+  assert.match(i.prompt, /\nConteur : une voix chaleureuse de conteur\.\n/) // l'ancien prénom (Vieux Moussa) n'est plus repris
+  assert.doesNotMatch(i.prompt, /Vieux Moussa/)
   assert.match(i.prompt, /\nStyle visuel des images fixes : dessin aux craies pastel/)
   assert.match(i.prompt, /\nDéroulé de chaque conte : Il était une fois \(20 s\) ;/)
   assert.match(i.prompt, /Écris les 5 parties du conte\.$/)

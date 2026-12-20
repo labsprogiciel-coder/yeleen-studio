@@ -122,11 +122,9 @@ const FACELESS_STYLE_NAMES = {
   papier: 'Papier découpé (collages en couches, motifs bogolan)',
 }
 
-/** Le narrateur en une ligne : « Ibrahim, voix grave de conteur », « une voix grave de conteur », ou « une voix de conteur ». */
+/** Le narrateur en une ligne : sa voix décrite (« une voix grave de conteur »), ou « une voix de conteur ». Son ancien prénom (`name`) n'est plus repris. */
 export function narratorLine(narrator = {}) {
-  const name = String(narrator.name ?? '').trim()
   const voice = String(narrator.voice ?? '').trim()
-  if (name) return voice ? `${name}, voix ${voice}` : name
   return voice ? `une voix ${voice}` : 'une voix de conteur'
 }
 
@@ -270,8 +268,8 @@ export function parseSeason(output, { n, partial = false, limits = SEASON_LIMITS
  * textes relus par la modération avant tout envoi (nom, concept et tout ce que l'utilisateur a écrit et qui part dans le prompt) ;
  * `limits`, les bornes de la saison et `numbered`, les numéros retirés en tête (parseSeason). Un `kind` absent ne s'écrit pas (400 not_writable).
  */
-// Série racontée par une voix off (faceless, conte) : nom, concept, déroulé et narrateur (ou conteur).
-const narratedScreened = ({ title, data: d }) => [title, d.concept, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.name, d.narrator.voice]
+// Série racontée par une voix off (faceless, conte) : nom, concept, déroulé et voix décrite du narrateur (ou du conteur).
+const narratedScreened = ({ title, data: d }) => [title, d.concept, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.voice]
 export const SEASON_WRITERS = {
   podcast: {
     input: seasonInput,
