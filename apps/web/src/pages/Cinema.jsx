@@ -146,6 +146,11 @@ export default function Cinema() {
   const [crumb, setCrumb] = useState({ tool: null, text: '', name: '' })
   const onCrumb = useCallback((text, name = '') => setCrumb({ tool, text, name }), [tool])
   const crumbText = ProjectView && crumb.tool === tool ? (phone ? crumb.name : crumb.text) : ''
+  // Téléphone, projet à en-tête compact (formats racontés, NarratedEditor.jsx) : son retour, son icône et son titre montent sur la
+  // ligne de « Créer / Créations » (`onHead`), qui reste visible dans les deux vues ; gardés avec l'outil qui les a donnés, comme le fil.
+  const [phead, setPhead] = useState({ tool: null })
+  const onHead = useCallback((h) => setPhead(h ? { tool, ...h } : { tool: null }), [tool])
+  const head = phone && ProjectView && phead.tool === tool && phead.title ? phead : null
   // Les modèles se montrent dans la zone principale : un projet ouvert la cache, il se ferme d'abord (volet « Modèles » sur téléphone).
   const showTemplates = () => { if (ProjectView) setTool(null); setView('templates'); setPview('creations') }
   // La barre latérale : « Modèles » ouvre l'onglet Modèles de la zone principale (on y choisit) ; les autres, leur onglet d'outils.
@@ -646,6 +651,17 @@ export default function Cinema() {
   )
 
   const runBusy = recipe && Boolean(run)
+  // « Créer / Créations » (téléphone et tablette) : seul sous la barre du projet, ou à droite du titre d'un projet à en-tête compact.
+  const seg = (
+    <div className="cx-seg" role="tablist" aria-label="Vue" onKeyDown={onTabKeys}>
+      {PVIEWS.map((v) => (
+        <button key={v.id} type="button" role="tab" id={`cx-pv-${v.id}`} aria-selected={pview === v.id} aria-controls="cx-vue" tabIndex={pview === v.id ? 0 : -1}
+          aria-label={v.id === 'creations' && busy > 0 ? `Créations, ${busy} génération${busy > 1 ? 's' : ''} en cours` : undefined} onClick={() => setPview(v.id)}>
+          {v.label}{v.id === 'creations' && busy > 0 && <i className="cx-seg-n" aria-hidden="true">{busy}</i>}
+        </button>
+      ))}
+    </div>
+  )
   return (
     <div className="cx-page">
       {shield && <div className="cx-shield" aria-hidden="true" />}
@@ -677,14 +693,21 @@ export default function Cinema() {
         {phone && <RailBalance />}
       </header>
 
+      {/* Projet à en-tête compact : une seule ligne, le retour rond, l'icône et le titre du projet, puis « Créer / Créations » à droite.
+          La même enveloppe porte « Créer / Créations » seul (`cx-pseg`, sans boîte) : ses onglets restent montés, et gardent le focus,
+          quand l'en-tête arrive ou repart. Le retour montre d'abord le panneau : le projet peut refuser de quitter (script pas
+          encore enregistré) et le dit dans son panneau, caché dans la vue « Créations ». Sous 375 px, où le fil d'Ariane s'efface,
+          le nom du projet passe sous le titre. */}
       {phone && (
-        <div className="cx-seg" role="tablist" aria-label="Vue" onKeyDown={onTabKeys}>
-          {PVIEWS.map((v) => (
-            <button key={v.id} type="button" role="tab" id={`cx-pv-${v.id}`} aria-selected={pview === v.id} aria-controls="cx-vue" tabIndex={pview === v.id ? 0 : -1}
-              aria-label={v.id === 'creations' && busy > 0 ? `Créations, ${busy} génération${busy > 1 ? 's' : ''} en cours` : undefined} onClick={() => setPview(v.id)}>
-              {v.label}{v.id === 'creations' && busy > 0 && <i className="cx-seg-n" aria-hidden="true">{busy}</i>}
-            </button>
-          ))}
+        <div className={head ? 'cx-phead' : 'cx-pseg'}>
+          {head && <button type="button" className="cx-pback" aria-label="Retour aux projets vidéo" onClick={() => { setPview('creer'); head.onBack() }}><Icon name="chevL" size={18} /></button>}
+          {head && (
+            <div className="cx-phead-tt">
+              <h2 className="cx-phead-t">{head.icon}<span>{head.title}</span></h2>
+              {crumb.tool === tool && crumb.name && <p className="cx-phead-n" title={crumb.name}>{crumb.name}</p>}
+            </div>
+          )}
+          {seg}
         </div>
       )}
 
@@ -694,7 +717,7 @@ export default function Cinema() {
           Son état (étape, épisode…) vit tant qu'il est ouvert ; « Vidéo » ramène à la liste des formats. */}
       {ProjectView ? (
         <Suspense fallback={null}>
-          <ProjectView key={tool} onBack={backFromProject} onCrumb={onCrumb}
+          <ProjectView key={tool} onBack={backFromProject} onCrumb={onCrumb} onHead={onHead}
             panel={{ id: 'cx-outils', tabIndex: -1, className: 'cx-project', backName: 'Retour aux projets vidéo' }}
             stage={{ as: 'main', id: 'main', tabIndex: -1, className: 'cx-main' }} />
         </Suspense>

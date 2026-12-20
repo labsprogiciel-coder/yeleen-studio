@@ -19,7 +19,7 @@ import '../../styles/project-kit.css'
  *
  * <ConteProject onBack={() => openTool(null)} onCrumb={setCrumb} panel={{ id: 'cx-outils' }} stage={{ as: 'main', id: 'main' }} />
  */
-export default function ConteProject({ onBack, onCrumb, panel = {}, stage = {} }) {
+export default function ConteProject({ onBack, onCrumb, onHead, panel = {}, stage = {} }) {
   const [step, setStepRaw] = useState('concept')
   const [notice, setNotice] = useState('')
   const [open, setOpen] = useState('') // liste ouverte : 'unit' | 'model' (modèles vidéo) | 'style' | 'music' | 'voice' | ''
@@ -39,7 +39,7 @@ export default function ConteProject({ onBack, onCrumb, panel = {}, stage = {} }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <ConteEditorPanel prod={prod} episodes={episodes} step={step} onStep={setStep} ep={ep} onEp={setEp} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} {...panel} />
+      <ConteEditorPanel prod={prod} episodes={episodes} step={step} onStep={setStep} ep={ep} onEp={setEp} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} onHead={onHead} {...panel} />
       <ConteEditorStage prod={prod} episodes={episodes} ep={ep} onEp={pick} {...stage} />
     </>
   )

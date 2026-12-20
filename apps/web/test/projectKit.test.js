@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { durationLabel, initials, itemLabel, mentionNames, mentionOf, mentionParts, mmss, seasonEpisodes, proChecked, projectCrumb, rangeLabel, readySummary, readyText, statusLabel, timelineSegments, timelineTail, unitWords, withProDefaults } from '../src/lib/projectKit.js'
+import { durationLabel, initials, itemLabel, mentionNames, mentionOf, mentionParts, mmss, seasonEpisodes, proChecked, projectCrumb, rangeLabel, readySummary, readyText, statusLabel, stepNav, timelineSegments, timelineTail, unitWords, withProDefaults } from '../src/lib/projectKit.js'
 
 test('les mentions @ sont isolées, lettres accentuées comprises', () => {
   assert.deepEqual(mentionParts('@Inès parle à @Gaïndé.'), [
@@ -238,4 +238,13 @@ test('fil d’Ariane d’un projet : « nom · format », le format seul sans no
   assert.equal(projectCrumb('  Le Grin ', 'Podcast'), 'Le Grin · Podcast')
   assert.equal(projectCrumb('   ', 'Faceless'), 'Faceless')
   assert.equal(projectCrumb(undefined, 'Short drama'), 'Short drama')
+})
+
+test('étapes voisines : précédente et suivante, rien au bord ni pour une étape inconnue', () => {
+  const steps = [{ key: 'concept', label: 'Recueil' }, { key: 'cast', label: 'Style' }, { key: 'units', label: 'Contes' }, { key: 'edit', label: 'Montage' }]
+  assert.deepEqual(stepNav(steps, 'cast'), { prev: steps[0], next: steps[2] })
+  assert.deepEqual(stepNav(steps, 'concept'), { prev: null, next: steps[1] })
+  assert.deepEqual(stepNav(steps, 'edit'), { prev: steps[2], next: null })
+  assert.deepEqual(stepNav(steps, 'ailleurs'), { prev: null, next: null })
+  assert.deepEqual(stepNav(undefined, 'cast'), { prev: null, next: null })
 })

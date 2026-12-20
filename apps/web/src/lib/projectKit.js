@@ -193,6 +193,17 @@ export function statusLabel(status, unit = {}) {
 }
 
 /**
+ * Étapes voisines de `step` dans `steps` ([{ key, label }], les onglets du panneau) : `{ prev, next }`, chacune `null` au bord ou si
+ * l'étape n'existe pas. Sert au pied de navigation d'une étape sans action (« ← Recueil », « Suivant : Contes → »).
+ */
+export function stepNav(steps, step) {
+  const list = Array.isArray(steps) ? steps : []
+  const i = list.findIndex((s) => s?.key === step)
+  if (i < 0) return { prev: null, next: null }
+  return { prev: list[i - 1] ?? null, next: list[i + 1] ?? null }
+}
+
+/**
  * Fil d'Ariane d'un projet ouvert, après le projet de la barre du haut (pages/Cinema.jsx) : « Empires d’Afrique · Faceless » ; le format
  * seul tant que la production n'a pas de nom (comme la ligne sous le titre du panneau sur téléphone, absente sans nom).
  */
