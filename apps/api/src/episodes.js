@@ -143,11 +143,9 @@ const CONTE_MUSIC_TEXT = {
   djembe: 'djembé doux et chants de veillée, très léger',
   none: null, // pas de musique : la voix du conteur seule
 }
-/** Le narrateur (ou le conteur) d'une série racontée en une ligne : « Ibrahim, voix grave de conteur », « une voix grave… », null sans rien. */
+/** Le narrateur (ou le conteur) d'une série racontée en une ligne : sa voix décrite (« une voix grave de conteur »), null sans elle. Son ancien prénom (`name`) n'est plus repris. */
 function narrator(n = {}) {
-  const name = one(n.name)
   const voice = one(n.voice)
-  if (name) return voice ? `${name}, voix ${voice}` : name
   return voice ? `une voix ${voice}` : null
 }
 const listed = (items, detail) => items.map((it) => ({ name: one(it.name), more: one(detail(it)) })).filter((it) => it.name).map((it) => (it.more ? `${it.name} (${it.more})` : it.name))
@@ -311,7 +309,7 @@ const outlineOf = (outline) => outline.map((o) => ({ t: one(o.title), du: one(o.
 export function scriptScreened({ kind, title, data: d }, ep) {
   const common = [title, d.concept, ep.title, ep.summary]
   if (kind === 'podcast') return [...common, ...d.outline.flatMap((o) => [o.title, o.duration]), ...d.hosts.flatMap((h) => [h.name, h.voice])]
-  if (isNarrated(kind)) return [...common, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.name, d.narrator.voice]
+  if (isNarrated(kind)) return [...common, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.voice]
   return [...common, ...d.cast.flatMap((c) => [c.name, c.role]), ...d.sets.flatMap((s) => [s.name, s.desc])]
 }
 

@@ -90,9 +90,6 @@ function NarratorVoice({ ui, data, narrator, onChange, onPlay, open, onOpenChang
 
 const EPISODES_SHOWN = 6 // la grille de la scène : six unités, sans ligne « + 14 vidéos à écrire » (la maquette n'en montre pas)
 
-// « voix d’Ibrahim », « voix de Moussa » (prénom du narrateur, s'il est donné).
-const voiceOf = (name) => (/^[aeiouyhàâäéèêëîïôöûüÿæœ]/i.test(name) ? `voix d’${name}` : `voix de ${name}`)
-
 /**
  * Panneau à quatre étapes (Chaîne ou Recueil, Style, Vidéos ou Contes, Montage) d'un format raconté. Mêmes props que
  * PodcastEditorPanel : `prod` (objet de useProduction), `step`/`onStep`, `ep`/`onEp` (unité choisie, partagée avec la scène),
@@ -101,7 +98,7 @@ const voiceOf = (name) => (/^[aeiouyhàâäéèêëîïôöûüÿæœ]/i.test(na
  * accessible du retour, voir ProjectPanel) ; plus `kind`, `kit` et `data` (voir plus haut).
  * Première étape : nom, concept, format (nombre d'unités, durée, cadre) et déroulé ; l'écriture des unités part du bouton en pointillé
  * et de l'action tangerine (première étape, et troisième tant que rien n'est écrit). Style : la voix ElevenLabs du narrateur (liste des
- * voix, écoute bientôt), son prénom et la voix décrite (que suit le modèle vidéo des clips animés), le style visuel et la musique de fond
+ * voix, écoute bientôt) et la voix décrite (que suit le modèle vidéo des clips animés), le style visuel et la musique de fond
  * (clips animés seulement pour l'instant), repris dans le prompt de chaque image ou clip. Troisième étape : réglages (« Images + voix
  * off » ou un modèle vidéo, la résolution, la durée), même pour une unité pas encore écrite (comme la maquette), puis, une fois écrite,
  * l'état de sa génération et son script ; rien d'autre sous la durée. « Générer la vidéo N » (« le conte N ») à son prix réel
@@ -208,11 +205,8 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
           {/* Voix ElevenLabs du narrateur : choisie dans la liste (par défaut celle du format) ; seule l'écoute d'un extrait est « bientôt ». */}
           <NarratorVoice ui={ui} data={data} narrator={d.narrator} onChange={(v) => setNarrator('voiceId', v)}
             onPlay={() => say(engine === STILLS ? ui.voiceSoon : ui.voiceSoonClips)} open={open === 'voice'} onOpenChange={(v) => onOpen?.(v ? 'voice' : '')} />
-          <div className="pk-narrator">
-            <Field label={ui.narratorNameLabel} value={d.narrator.name} maxLength={L.narratorName} placeholder={ui.narratorNamePlaceholder} autoComplete="off" onChange={(v) => setNarrator('name', v)} />
-            <Field label={ui.narratorVoiceLabel} value={d.narrator.voice} maxLength={L.narratorVoice} placeholder={ui.narratorVoicePlaceholder} autoComplete="off"
-              hint={ui.narratorVoiceHint} onChange={(v) => setNarrator('voice', v)} />
-          </div>
+          <Field label={ui.narratorVoiceLabel} value={d.narrator.voice} maxLength={L.narratorVoice} placeholder={ui.narratorVoicePlaceholder} autoComplete="off"
+            hint={ui.narratorVoiceHint} onChange={(v) => setNarrator('voice', v)} />
           <SwatchPicker title={ui.styleTitle} options={kit.styles} value={d.style} onChange={(v) => setData((x) => ({ ...x, style: v }))}
             listLabel={ui.styleListLabel} open={open === 'style'} onOpenChange={(v) => onOpen?.(v ? 'style' : '')} />
           <SwatchPicker title={ui.musicTitle} options={kit.music} value={d.music} onChange={(v) => setData((x) => ({ ...x, music: v }))}
@@ -293,8 +287,6 @@ export function NarratedEditorStage({ kind, kit, data, prod, episodes = NO_EPISO
   const at = { name, n: index + 1, total }
   const video = useEpisodeVideo(e, fill(ui.file, at))
   const running = progressText(e)
-  const narrator = d.narrator.name.trim()
-  const voixDe = narrator ? ` · ${voiceOf(narrator)}` : ''
   const ready = isReady(e)
   // Chapitres : seulement une unité prête, et ceux qui commencent avant sa fin (le déroulé peut être plus long que la vidéo).
   const chapters = ready ? chaptersWithin(data.chapters(d.outline), e.run?.seconds) : []
@@ -303,7 +295,7 @@ export function NarratedEditorStage({ kind, kit, data, prod, episodes = NO_EPISO
       <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={style.stage} ready={ready} noun={kit.player.noun} badge={kit.player.badge}
         video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
         label={fill(ui.playerLabel, at)} eyebrow={fill(ui.eyebrow, at)} title={cur?.title}
-        meta={`${stageMeta(e, cur?.status === 'written' ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}${voixDe}` : ui.todoMeta, kind)}${ready ? voixDe : ''}`}
+        meta={`${stageMeta(e, cur?.status === 'written' ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta, kind)}`}
         emptyText={running || <EmptyVideo ui={ui} n={index + 1} summary={cur?.summary} written={d.season.length} />} />
       <EpisodeGrid title={ui.gridTitle} unit={kit.unit} items={tiles} value={cur?.id} onChange={onEp} meta={shown.meta}
         renderThumb={(it) => <span className="pk-thumb-t">{shortTitle(it.title)}</span>} />

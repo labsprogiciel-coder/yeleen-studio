@@ -246,7 +246,7 @@ export const FACELESS = {
     aiLabel: 'Écrire les 20 vidéos avec l’IA',
   },
   // `voice` : la description, sans le mot « Voix » (VoiceList l'ajoute).
-  narrator: { name: 'Ibrahim', voice: 'grave de conteur, accent d’Afrique de l’Ouest' },
+  narrator: { voice: 'grave de conteur, accent d’Afrique de l’Ouest' },
   // Styles visuels : `swatch` pour la pastille, `stage` pour le décor du lecteur tant que la vidéo n'est pas générée.
   styles: [
     { id: 'peinture', name: 'Peinture historique', desc: 'Tableaux animés, lumière dorée', swatch: 'linear-gradient(135deg, #c98a2b, #3a1456)', stage: 'linear-gradient(160deg, #8a5a1f 0%, #4a2a10 45%, #160d20 100%)' },
@@ -295,7 +295,7 @@ export const FACELESS = {
     { id: 'thumb', label: 'Miniature YouTube', meta: '1280 × 720', still: true },
   ],
   chapters: [{ t: 0, label: 'L’accroche' }, { t: 30, label: 'L’empire du Mali' }, { t: 120, label: 'Le pèlerinage de 1324' }, { t: 424, label: 'Tombouctou, la ville du savoir' }],
-  player: { aspect: '16:9', noun: 'la vidéo', badge: { label: 'Voix off', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '8 min 04 · prête · voix d’Ibrahim', subtitle: 'En 1324, Mansa Musa quitte Niani avec 60 000 hommes… et 12 tonnes d’or.' },
+  player: { aspect: '16:9', noun: 'la vidéo', badge: { label: 'Voix off', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '8 min 04 · prête', subtitle: 'En 1324, Mansa Musa quitte Niani avec 60 000 hommes… et 12 tonnes d’or.' },
   cta: { concept: 'Écrire les 20 vidéos', cast: 'Créer la voix et le style', unitsReady: 'Régénérer la vidéo {n}', unitsTodo: 'Écrire et générer la vidéo {n}', edit: 'Monter la vidéo 1' },
   ui: {
     soon: 'La création du style avec l’IA arrive bientôt\u00a0: rien n’est lancé ni facturé. Ta série et tes réglages, eux, sont gardés.',
@@ -314,8 +314,6 @@ export const FACELESS = {
     writing: 'Écriture des vidéos…',
     voiceTitle: 'Voix off',
     voiceListLabel: 'Choisir la voix du narrateur',
-    narratorNameLabel: 'Prénom du narrateur',
-    narratorNamePlaceholder: 'Ex. Ibrahim',
     narratorVoiceLabel: 'Voix',
     narratorVoicePlaceholder: 'Ex. grave de conteur, accent d’Afrique de l’Ouest',
     narratorVoiceHint: 'Pour les clips vidéo animés seulement.',
@@ -370,7 +368,7 @@ export const CONTE = {
     aiLabel: 'Écrire les 10 contes avec l’IA',
   },
   // `voice` : la description, sans le mot « Voix » (VoiceList l'ajoute).
-  narrator: { name: 'Vieux Moussa', voice: 'chaleureuse de conteur, accent d’Afrique de l’Ouest' },
+  narrator: { voice: 'chaleureuse de conteur, accent d’Afrique de l’Ouest' },
   // Styles des illustrations : `swatch` pour la pastille, `stage` pour le décor du lecteur tant que le conte n'est pas généré.
   styles: [
     { id: 'aquarelle', name: 'Aquarelle', desc: 'Livre illustré, couleurs chaudes', swatch: 'linear-gradient(135deg, #ffb26b, #5b8ac9)', stage: 'linear-gradient(160deg, #c9774a 0%, #6a4a6b 50%, #1d1a2e 100%)' },
@@ -418,7 +416,7 @@ export const CONTE = {
     { id: 'thumb', label: 'Miniature YouTube', meta: '1280 × 720', still: true },
   ],
   chapters: [{ t: 0, label: 'Il était une fois' }, { t: 20, label: 'Leuk et le lion' }, { t: 80, label: 'Le secret du puits' }, { t: 230, label: 'L’eau pour tous' }, { t: 290, label: 'La morale' }],
-  player: { aspect: '16:9', noun: 'le conte', badge: { label: 'Voix du conteur', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '5 min 02 · prêt · voix de Vieux Moussa', subtitle: 'Il était une fois, au bord de la grande savane, un petit lièvre que tout le monde appelait Leuk…' },
+  player: { aspect: '16:9', noun: 'le conte', badge: { label: 'Voix du conteur', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '5 min 02 · prêt', subtitle: 'Il était une fois, au bord de la grande savane, un petit lièvre que tout le monde appelait Leuk…' },
   cta: { concept: 'Écrire les 10 contes', cast: 'Créer la voix et le style', unitsReady: 'Régénérer le conte {n}', unitsTodo: 'Écrire et générer le conte {n}', edit: 'Monter le conte 1' },
   ui: {
     soon: 'La création du style avec l’IA arrive bientôt\u00a0: rien n’est lancé ni facturé. Ton recueil et tes réglages, eux, sont gardés.',
@@ -437,8 +435,6 @@ export const CONTE = {
     writing: 'Écriture des contes…',
     voiceTitle: 'Voix du conteur',
     voiceListLabel: 'Choisir la voix du conteur',
-    narratorNameLabel: 'Prénom du conteur',
-    narratorNamePlaceholder: 'Ex. Vieux Moussa',
     narratorVoiceLabel: 'Voix',
     narratorVoicePlaceholder: 'Ex. chaleureuse de conteur, accent d’Afrique de l’Ouest',
     narratorVoiceHint: 'Pour les clips vidéo animés seulement.',

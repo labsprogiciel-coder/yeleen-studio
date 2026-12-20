@@ -36,7 +36,7 @@ export default function PlayerFrame({ aspect = '16:9', frame, width, background,
       {ready && children && <div className="pk-pl-layer">{children}</div>}
       {!ready && emptyText && <p className="pk-pl-empty">{emptyText}</p>}
       {badged && (
-        // Onde « Voix off » : décorative (aria-hidden, comme la maquette), la voix est déjà dite dans la méta (« voix d’Ibrahim »).
+        // Onde « Voix off » : décorative (aria-hidden, comme la maquette).
         <span className={`pk-pl-badge${badge.wave ? ' wave' : ''}`} aria-hidden={badge.wave ? 'true' : undefined}>
           {badge.wave
             ? <span className="pk-pl-bars" aria-hidden="true">{badge.wave.map((h, i) => <i key={i} style={{ height: h }} />)}</span>

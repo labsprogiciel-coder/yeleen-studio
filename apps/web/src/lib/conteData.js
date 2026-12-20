@@ -8,7 +8,7 @@
  * près (le test les compare quand l'API est dans le même dépôt).
  *
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
- *   narrator: { name ≤ 40, voice ≤ 60, voiceId (CONTE_VOICES ou '' : George, la voix par défaut) }, style, music, subtitles,
+ *   narrator: { name ≤ 40 (ancien prénom : gardé, plus saisi ni affiché), voice ≤ 60, voiceId (CONTE_VOICES ou '' : George, la voix par défaut) }, style, music, subtitles,
  *   options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus ;
  *   vide : recueil pas encore écrit) } ; le nom du recueil est le `title` de la production (80 au plus). Mêmes noms de champs que la série
  *   faceless : l'unité s'appelle « conte » à l'écran, le narrateur « conteur », mais `format.episodes`, `narrator` et `season` dans les données.
@@ -80,7 +80,7 @@ export const conteChapters = (outline = []) => podcastChapters(outline)
 
 /** La voix ElevenLabs du conteur (entrée de VOICES) : celle choisie si elle est connue, sinon George (CONTE_VOICE_DEFAULT). */
 export const conteNarratorVoice = (voiceId) => narratorVoice(voiceId, CONTE_VOICE_DEFAULT)
-/** Tuile du conteur (VoiceList, voir narratorTile) : « Conteur », « … du conteur » sans prénom, George par défaut. */
+/** Tuile du conteur (VoiceList, voir narratorTile) : « Conteur », « … du conteur », George par défaut. */
 export const conteNarratorTile = (narrator, opts = {}) => narratorTile(narrator, { ...opts, label: 'Conteur', fallback: 'du conteur', voiceDefault: CONTE_VOICE_DEFAULT })
 
 /** « Habillage » (OptionList) : cochés par défaut (sauf le logo, PRO) tant que l'utilisateur n'y a pas touché. */

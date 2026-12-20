@@ -162,13 +162,14 @@ test('vidéos : une vidéo écrite garde l’identifiant enregistré (celui de l
 test('chapitres du déroulé par défaut : 0:00, 0:30, 2:00, 7:00 ; narrateur, style, musique, nom de la série', () => {
   assert.deepEqual(facelessChapters(FACELESS_OUTLINE).map((c) => c.t), [0, 30, 120, 420])
   assert.deepEqual(facelessChapters(FACELESS_OUTLINE).map((c) => c.label), OUTLINE.map((o) => o.title))
-  // « Images + voix off » (par défaut) : la voix ElevenLabs choisie, Brian sans choix ; clips animés : la voix décrite.
-  assert.deepEqual(narratorTile({ name: ' Ibrahim ', voice: 'grave de conteur', voiceId: 'George' }), { id: 'narrator', name: 'Narrateur', role: 'Ibrahim', whose: 'd’Ibrahim', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
-  assert.deepEqual(narratorTile({ name: '', voice: ' ', voiceId: '' }), { id: 'narrator', name: 'Narrateur', role: undefined, whose: 'du narrateur', voice: 'Brian · grave, profond', voiceId: 'Brian' })
-  assert.deepEqual(narratorTile(undefined), { id: 'narrator', name: 'Narrateur', role: undefined, whose: 'du narrateur', voice: 'Brian · grave, profond', voiceId: 'Brian' })
-  assert.deepEqual(narratorTile({ name: ' Ibrahim ', voice: 'grave de conteur', voiceId: 'George' }, { engine: 'clips' }), { id: 'narrator', name: 'Narrateur', role: 'Ibrahim', whose: 'd’Ibrahim', voice: 'grave de conteur' })
-  assert.deepEqual(narratorTile({ name: '', voice: ' ' }, { engine: 'clips' }), { id: 'narrator', name: 'Narrateur', role: undefined, whose: 'du narrateur', voice: 'à décrire' })
-  assert.equal(narratorTile({ name: 'Moussa' }).whose, 'de Moussa') // libellés « Écouter la voix de Moussa »
+  // « Images + voix off » (par défaut) : la voix ElevenLabs choisie, Brian sans choix ; clips animés : la voix décrite. Un ancien prénom
+  // enregistré (`name`) n'est plus affiché : ni en second sur la tuile (`role`), ni dans les libellés (`whose`).
+  assert.deepEqual(narratorTile({ name: ' Ibrahim ', voice: 'grave de conteur', voiceId: 'George' }), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
+  assert.deepEqual(narratorTile({ name: '', voice: ' ', voiceId: '' }), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'Brian · grave, profond', voiceId: 'Brian' })
+  assert.deepEqual(narratorTile(undefined), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'Brian · grave, profond', voiceId: 'Brian' })
+  assert.deepEqual(narratorTile({ name: ' Ibrahim ', voice: 'grave de conteur', voiceId: 'George' }, { engine: 'clips' }), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'grave de conteur' })
+  assert.deepEqual(narratorTile({ name: '', voice: ' ' }, { engine: 'clips' }), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'à décrire' })
+  assert.equal(narratorTile({ name: 'Moussa' }).whose, 'du narrateur') // libellés « Écouter la voix du narrateur »
   assert.equal(facelessStyle('gravure').name, 'Gravure ancienne')
   assert.equal(facelessStyle('x').id, 'peinture')
   assert.match(facelessStyle('papier').stage, /^linear-gradient\(/)

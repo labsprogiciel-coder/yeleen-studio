@@ -112,14 +112,14 @@ test('voix ElevenLabs du conteur : une voix du catalogue, sinon vide (George, ch
   assert.equal(conteNarratorVoice('inconnue').id, 'George')
   assert.equal(conteNarratorVoice('Brian').id, 'Brian')
   assert.equal(voiceLine(conteNarratorVoice('')), 'George · chaleureux, narrateur')
-  // Tuile : « Conteur », « du conteur » sans prénom, George par défaut ; clips animés : la voix décrite.
-  assert.deepEqual(conteNarratorTile({ name: ' Moussa ', voice: 'chaleureuse', voiceId: '' }), { id: 'narrator', name: 'Conteur', role: 'Moussa', whose: 'de Moussa', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
-  assert.deepEqual(conteNarratorTile(undefined), { id: 'narrator', name: 'Conteur', role: undefined, whose: 'du conteur', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
-  assert.deepEqual(conteNarratorTile({ name: 'Awa', voiceId: 'Sarah' }).whose, 'd’Awa')
+  // Tuile : « Conteur », « du conteur », George par défaut ; clips animés : la voix décrite. Un ancien prénom enregistré n'est plus affiché.
+  assert.deepEqual(conteNarratorTile({ name: ' Moussa ', voice: 'chaleureuse', voiceId: '' }), { id: 'narrator', name: 'Conteur', whose: 'du conteur', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
+  assert.deepEqual(conteNarratorTile(undefined), { id: 'narrator', name: 'Conteur', whose: 'du conteur', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
+  assert.deepEqual(conteNarratorTile({ name: 'Awa', voiceId: 'Sarah' }).whose, 'du conteur')
   assert.equal(conteNarratorTile({ voiceId: 'Laura' }).voiceId, 'Laura')
-  assert.deepEqual(conteNarratorTile({ name: '', voice: ' ' }, { engine: 'clips' }), { id: 'narrator', name: 'Conteur', role: undefined, whose: 'du conteur', voice: 'à décrire' })
+  assert.deepEqual(conteNarratorTile({ name: '', voice: ' ' }, { engine: 'clips' }), { id: 'narrator', name: 'Conteur', whose: 'du conteur', voice: 'à décrire' })
   // Le narrateur de la faceless ne change pas (Brian, « Narrateur »).
-  assert.deepEqual(narratorTile(undefined), { id: 'narrator', name: 'Narrateur', role: undefined, whose: 'du narrateur', voice: 'Brian · grave, profond', voiceId: 'Brian' })
+  assert.deepEqual(narratorTile(undefined), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'Brian · grave, profond', voiceId: 'Brian' })
 })
 
 /* Parité avec l'API --------------------------------------------------------------------------------------------------------- */
@@ -240,19 +240,21 @@ test('libellés du kit : onglet « Recueil », titre « Conte animé », conteur
   assert.deepEqual(Object.keys(CONTE.ui), Object.keys(FACELESS.ui))
   for (const [k, v] of Object.entries(CONTE.ui)) assert.ok(typeof v === 'string' && v.trim(), k)
   assert.equal(CONTE.ui.nameLabel, 'Nom du recueil')
-  assert.equal(CONTE.ui.narratorNameLabel, 'Prénom du conteur')
+  assert.ok(!('narratorNameLabel' in CONTE.ui) && !('narratorNamePlaceholder' in CONTE.ui)) // plus de prénom du conteur à saisir
+  assert.equal(CONTE.ui.narratorVoiceLabel, 'Voix')
   assert.equal(CONTE.ui.file, '{name} · Conte {n}.mp4')
   // Ni « vidéo » au féminin ni « série » dans les libellés du conte (tout est accordé au conte, masculin, et au recueil).
   for (const [k, v] of Object.entries(CONTE.ui)) assert.doesNotMatch(v, /\bsérie\b|génère-la|écrite\b/, k)
   for (const t of [CONTE.unitsFootnote, CONTE.cta.unitsTodo, CONTE.ui.emptyWrite]) assert.doesNotMatch(t, /'/, t) // apostrophes typographiques
 })
 
-test('kit faceless : libellés `ui` de l’éditeur, inchangés', () => {
+test('kit faceless : libellés `ui` de l’éditeur', () => {
   assert.equal(FACELESS.ui.nameLabel, 'Nom de la série')
   assert.equal(FACELESS.ui.episodesLabel, 'Vidéos par série')
   assert.equal(FACELESS.ui.durationLabel, 'Durée d’une vidéo')
   assert.equal(FACELESS.ui.outlineTitle, 'Déroulé de chaque vidéo')
-  assert.equal(FACELESS.ui.narratorNameLabel, 'Prénom du narrateur')
+  assert.ok(!('narratorNameLabel' in FACELESS.ui) && !('narratorNamePlaceholder' in FACELESS.ui)) // plus de prénom du narrateur à saisir
+  assert.equal(FACELESS.ui.narratorVoiceLabel, 'Voix')
   assert.equal(FACELESS.ui.voiceListLabel, 'Choisir la voix du narrateur')
   assert.equal(FACELESS.ui.file, '{name} · Vidéo {n}.mp4')
   assert.equal(FACELESS.ui.emptyRewrite, 'Réécris les vidéos dans l’onglet Chaîne (toute la série est réécrite), puis génère-la.')

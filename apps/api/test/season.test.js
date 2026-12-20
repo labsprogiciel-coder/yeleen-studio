@@ -439,7 +439,7 @@ test('facelessSeasonInput : nom, vidéos, minutes et cadre, narrateur, style vis
   assert.equal(i.prompt, [
     'Série : Empires d’Afrique.',
     '20 vidéos d\'environ 8 minutes chacune, en 16:9, pour YouTube.',
-    'Voix off : Ibrahim, voix grave de conteur, accent d’Afrique de l’Ouest.',
+    'Voix off : une voix grave de conteur, accent d’Afrique de l’Ouest.',
     'Style visuel : Gravure ancienne (encre et papier jauni, traits fins).',
     'Déroulé de chaque vidéo : L’accroche (30 s) ; Le contexte (1 min 30) ; Le récit (≈ 5 min) ; La leçon et la suite (1 min).',
     `Concept :\n${EMPIRES}`,
@@ -452,7 +452,8 @@ test('facelessSeasonInput : nom, vidéos, minutes et cadre, narrateur, style vis
   assert.match(bare, /Style visuel : Peinture historique \(tableaux animés, lumière dorée\)\./)
   assert.match(bare, /Déroulé de chaque vidéo : libre\./)
   assert.equal(narratorLine({ name: '', voice: 'grave' }), 'une voix grave')
-  assert.equal(narratorLine({ name: 'Awa', voice: '' }), 'Awa')
+  assert.equal(narratorLine({ name: 'Awa', voice: '' }), 'une voix de conteur') // l'ancien prénom n'est plus repris
+  assert.equal(narratorLine({ name: 'Awa', voice: 'douce' }), 'une voix douce')
   // Ses propres règles : personnages historiques permis (Mansa Musa), personnes vivantes non ; pas celles du podcast ni de la série.
   for (const re of [/Afrique de l'Ouest francophone/, /aucun visage/, /Personnages historiques/, /personne vivante/, /uniquement par un objet JSON/, /emoji/, /diffamatoire/, /"episodes"/, /70 caractères/, /220 caractères/]) assert.match(SYSTEM_FACELESS_SEASON, re)
   assert.doesNotMatch(SYSTEM_FACELESS_SEASON, /personnes réelles/)
@@ -464,7 +465,8 @@ test('SEASON_WRITERS.faceless : bornes de 20 vidéos (titre 70, résumé 220), m
   assert.equal(w.input, facelessSeasonInput)
   assert.equal(w.limits, FACELESS_SEASON_LIMITS)
   const screened = w.screened({ title: 'Empires', data: normalizeFaceless({ concept: EMPIRES, narrator: { name: 'Ibrahim', voice: 'grave de conteur' }, outline: [{ title: 'Le récit', duration: '5 min' }] }) }).join('\n')
-  for (const x of ['Empires', EMPIRES, 'Ibrahim', 'grave de conteur', 'Le récit', '5 min']) assert.ok(screened.includes(x), x)
+  for (const x of ['Empires', EMPIRES, 'grave de conteur', 'Le récit', '5 min']) assert.ok(screened.includes(x), x)
+  assert.ok(!screened.includes('Ibrahim')) // l'ancien prénom du narrateur ne part plus dans le prompt : il n'est plus relu
   const long = { episodes: Array.from({ length: 30 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })) }
   const season = parseSeason(JSON.stringify(long), { n: 20, limits: FACELESS_SEASON_LIMITS })
   assert.deepEqual([season.length, [...season[0].title].length, [...season[0].summary].length, season[19].id], [20, 70, 220, 'ep20'])
@@ -487,7 +489,7 @@ test('route : série faceless écrite avec son propre prompt (narrateur, style),
     assert.equal(t.calls.length, 1)
     assert.equal(t.calls[0].url, 'https://fal.run/openrouter/router')
     assert.equal(t.calls[0].body.system_prompt, SYSTEM_FACELESS_SEASON)
-    assert.match(t.calls[0].body.prompt, /^Série : Empires d’Afrique\.\n6 vidéos d'environ 8 minutes chacune, en 16:9, pour YouTube\.\nVoix off : Ibrahim, voix grave de conteur\./)
+    assert.match(t.calls[0].body.prompt, /^Série : Empires d’Afrique\.\n6 vidéos d'environ 8 minutes chacune, en 16:9, pour YouTube\.\nVoix off : une voix grave de conteur\./)
     assert.deepEqual(t.timeouts, [SEASON_TIMEOUT])
     const stored = await getProduction(t.db, 'demo', id)
     assert.deepEqual([stored.rev, stored.data.season], [1, []])
@@ -502,7 +504,6 @@ test('route : série faceless, concept trop court → 400 ; nom, concept, dérou
       t.createFaceless({}, { title: 'Empires nsfw' }),
       t.createFaceless({ concept: `${EMPIRES} nsfw` }),
       t.createFaceless({ outline: [{ title: 'nsfw', duration: '1 min' }] }),
-      t.createFaceless({ narrator: { name: 'nsfw', voice: '' } }),
       t.createFaceless({ narrator: { name: 'Ibrahim', voice: 'nsfw' } }),
     ]
     for (const id of await Promise.all(blocked)) assert.deepEqual(await t.write(id), { status: 422, body: { error: 'moderation' } })
@@ -523,7 +524,7 @@ test('conteSeasonInput : nom du recueil, contes, minutes et cadre, conteur, styl
   assert.equal(i.prompt, [
     'Recueil : Contes de la savane.',
     '10 contes d\'environ 5 minutes chacun, en 16:9, pour YouTube.',
-    'Conteur : Vieux Moussa, voix chaleureuse de conteur.',
+    'Conteur : une voix chaleureuse de conteur.',
     'Style des illustrations : Théâtre d’ombres (silhouettes devant un ciel orangé).',
     'Déroulé de chaque conte : Il était une fois (20 s) ; Les personnages (1 min) ; L’épreuve (≈ 2 min) ; Le dénouement (1 min) ; La morale (20 s).',
     `Concept :\n${SAVANE}`,
@@ -547,7 +548,8 @@ test('SEASON_WRITERS.conte : bornes de 20 contes (titre 70, résumé 220), modé
   assert.equal(w.limits, CONTE_SEASON_LIMITS)
   assert.equal(w.screened, SEASON_WRITERS.faceless.screened) // mêmes champs relus que la série faceless
   const screened = w.screened({ title: 'Contes', data: normalizeConte({ concept: SAVANE, narrator: { name: 'Vieux Moussa', voice: 'chaleureuse' }, outline: [{ title: 'La morale', duration: '20 s' }] }) }).join('\n')
-  for (const x of ['Contes', SAVANE, 'Vieux Moussa', 'chaleureuse', 'La morale', '20 s']) assert.ok(screened.includes(x), x)
+  for (const x of ['Contes', SAVANE, 'chaleureuse', 'La morale', '20 s']) assert.ok(screened.includes(x), x)
+  assert.ok(!screened.includes('Vieux Moussa')) // l'ancien prénom du conteur n'est plus relu
   const long = { episodes: Array.from({ length: 30 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })) }
   const season = parseSeason(JSON.stringify(long), { n: 20, limits: CONTE_SEASON_LIMITS })
   assert.deepEqual([season.length, [...season[0].title].length, [...season[0].summary].length, season[19].id], [20, 70, 220, 'ep20'])
@@ -575,7 +577,7 @@ test('route : recueil de contes écrit avec son propre prompt (conteur, style), 
     assert.equal(t.calls.length, 1)
     assert.equal(t.calls[0].url, 'https://fal.run/openrouter/router')
     assert.equal(t.calls[0].body.system_prompt, SYSTEM_CONTE_SEASON)
-    assert.match(t.calls[0].body.prompt, /^Recueil : Contes de la savane\.\n6 contes d'environ 5 minutes chacun, en 16:9, pour YouTube\.\nConteur : Vieux Moussa, voix chaleureuse de conteur\.\nStyle des illustrations : Album illustré/)
+    assert.match(t.calls[0].body.prompt, /^Recueil : Contes de la savane\.\n6 contes d'environ 5 minutes chacun, en 16:9, pour YouTube\.\nConteur : une voix chaleureuse de conteur\.\nStyle des illustrations : Album illustré/)
     assert.deepEqual(t.timeouts, [SEASON_TIMEOUT])
     const stored = await getProduction(t.db, 'demo', id)
     assert.deepEqual([stored.rev, stored.data.season], [1, []])
@@ -590,7 +592,6 @@ test('route : recueil de contes, concept trop court → 400 ; nom, concept, dér
       t.createConte({}, { title: 'Contes nsfw' }),
       t.createConte({ concept: `${SAVANE} nsfw` }),
       t.createConte({ outline: [{ title: 'nsfw', duration: '1 min' }] }),
-      t.createConte({ narrator: { name: 'nsfw', voice: '' } }),
       t.createConte({ narrator: { name: 'Vieux Moussa', voice: 'nsfw' } }),
     ]
     for (const id of await Promise.all(blocked)) assert.deepEqual(await t.write(id), { status: 422, body: { error: 'moderation' } })
