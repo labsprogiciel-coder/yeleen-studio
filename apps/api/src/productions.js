@@ -1,6 +1,6 @@
 /**
  * Productions (D1) : les créations en plusieurs étapes d'un compte — un podcast (`podcast`), une série courte (`drama`), une série
- * faceless (`faceless`), un recueil de contes animés (`conte`), plus tard une pub, un clip — gardées ici pour suivre l'utilisateur
+ * faceless (`faceless`), une série d’épisodes animés (`conte`, « Animation » à l’écran), plus tard une pub, un clip — gardées ici pour suivre l'utilisateur
  * d'un appareil à l'autre. Sans rapport avec les « projets » du site (dossiers locaux de Créations).
  * - Chaque `kind` a sa forme (`SHAPES`) : une fonction pure qui force les types, borne les longueurs, retire les champs inconnus et
  *   remplit les défauts. Le site exporte la même normalisation pour son état initial (apps/web/src/lib/podcastData.js, dramaData.js,
@@ -17,7 +17,7 @@
 import { VOICES } from '@studio/catalog/voices'
 
 export const MAX_PRODUCTIONS = 50
-export const MAX_DATA_BYTES = 32 * 1024 // JSON de `data` après normalisation, en octets (saison pleine écrite, accents compris : 24 épisodes du podcast, 30 de la série courte, 20 vidéos faceless ou 20 contes)
+export const MAX_DATA_BYTES = 32 * 1024 // JSON de `data` après normalisation, en octets (saison pleine écrite, accents compris : 24 épisodes du podcast, 30 de la série courte, 20 vidéos faceless ou 20 épisodes animés)
 export const PRODUCTION_ID = /^[\w-]{1,80}$/
 const TITLE_MAX = 80
 
@@ -166,9 +166,12 @@ export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: 220 }
  * narrator: { name ≤ 40 (ancien prénom : gardé, plus saisi ni repris), voice ≤ 60, voiceId (`voices` ou '') }, style, music, subtitles, options: { id: booléen } (20 au plus),
  * exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus) }. Un déroulé absent (pas une liste)
  * prend celui par défaut ; une liste vide reste vide. Un narrateur absent est vide. Une saison absente est vide : pas encore écrite. Mêmes noms de champs que
- * le podcast pour ce qui est commun (l'unité s'appelle « vidéo » ou « conte » à l'écran, `season` et `format.episodes` ici).
+ * le podcast pour ce qui est commun (l'unité s'appelle « vidéo » ou « épisode » à l'écran, `season` et `format.episodes` ici).
+ * `cfg.recits` (animation seulement) : { récit: déroulé par défaut }, le premier par défaut ; la forme a alors une clé `recit` de plus,
+ * en dernier, et le déroulé par défaut suit le récit (`cfg.outline` sert sinon). Sans lui (faceless), ni clé ni changement.
  */
 function narratedShape(cfg) {
+  const recits = cfg.recits ? Object.keys(cfg.recits) : null
   return (v) => {
     const d = isObject(v) ? v : {}
     const f = isObject(d.format) ? d.format : {}
@@ -176,11 +179,15 @@ function narratedShape(cfg) {
     const S = cfg.season
     const F = cfg.formatDefault
     const list = (x, max) => (Array.isArray(x) ? x.filter(isObject).slice(0, max) : [])
-    const outline = Array.isArray(d.outline)
+    const recit = recits ? oneOf(d.recit, recits, recits[0]) : null
+    const def = recit ? cfg.recits[recit] : cfg.outline
+    const given = Array.isArray(d.outline)
       ? ids(d.outline.filter(isObject).slice(0, 8).map((o) => ({ id: o.id, title: text(o.title, 60), duration: text(o.duration, 12) })), 24, (i) => `o${i + 1}`)
-      : cfg.outline.map((o) => ({ ...o }))
+      : null
+    // Le déroulé par défaut d'un autre récit, jamais retouché, devient celui du récit choisi (voir NARRATED_RECITS).
+    const outline = given && !(recit && recits.some((r) => r !== recit && sameOutline(given, cfg.recits[r]))) ? given : def.map((o) => ({ ...o }))
     const n = isObject(d.narrator) ? d.narrator : {}
-    return {
+    const shape = {
       concept: text(d.concept, 600, { lines: true }),
       format: { episodes: oneOf(f.episodes, cfg.format.episodes, F.episodes), minutes: oneOf(f.minutes, cfg.format.minutes, F.minutes), ratio: oneOf(f.ratio, cfg.format.ratio, F.ratio) },
       outline,
@@ -192,8 +199,11 @@ function narratedShape(cfg) {
       exports: flags(d.exports, 10),
       season: ids(list(d.season, S.episodes).map((e) => ({ id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary) })), 24, (i) => `ep${i + 1}`),
     }
+    return recit ? { ...shape, recit } : shape
   }
 }
+// Deux déroulés identiques : mêmes lignes, dans le même ordre (identifiant, titre et durée).
+const sameOutline = (a, b) => a.length === b.length && a.every((o, i) => o.id === b[i].id && o.title === b[i].title && o.duration === b[i].duration)
 
 /** Série faceless : voir narratedShape (20 vidéos de 8 min en 16:9 par défaut). */
 export const normalizeFaceless = narratedShape({
@@ -202,10 +212,11 @@ export const normalizeFaceless = narratedShape({
   voices: FACELESS_VOICES, season: FACELESS_SEASON_LIMITS,
 })
 
-/* Conte animé --------------------------------------------------------------------------------------------------------------- */
+/* Animation (`kind: 'conte'`) ------------------------------------------------------------------------------------------------ */
 
-// Un recueil de contes pour enfants (Afrique de l'Ouest francophone), raconté par un conteur sur des illustrations : la forme de la
-// série faceless (narratedShape), ses propres choix. Format : nombre de contes, durée d'un conte (3 ou 5 min), cadre (16:9 par défaut).
+// Une série d'épisodes animés racontés en voix off sur des illustrations (« Animation » à l'écran ; l'identifiant `conte` reste celui
+// des données) : la forme de la série faceless (narratedShape), ses propres choix. Format : nombre d'épisodes, durée d'un épisode (3 ou
+// 5 min), cadre (16:9 par défaut).
 export const CONTE_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5], ratio: ['16:9', '9:16'] }
 export const CONTE_FORMAT_DEFAULT = { episodes: 10, minutes: 5, ratio: '16:9' }
 // Styles d'illustration et musiques : identifiants de CONTE.styles et CONTE.music (apps/web/src/components/project/examples.js), le
@@ -222,17 +233,30 @@ export const CONTE_OUTLINE = [
   { id: 'denouement', title: 'Le dénouement', duration: '1 min' },
   { id: 'morale', title: 'La morale', duration: '20 s' },
 ]
-// Le conteur : mêmes bornes et mêmes voix ElevenLabs que le narrateur faceless ('' : la voix par défaut du conte, George).
+// Récit « Libre » : une histoire animée neutre, sans « Il était une fois » ni morale ; même durée totale (5 min), même forme.
+export const LIBRE_OUTLINE = [
+  { id: 'ouverture', title: 'L’ouverture', duration: '20 s' },
+  { id: 'personnage', title: 'Le personnage', duration: '1 min' },
+  { id: 'probleme', title: 'Le problème', duration: '≈ 2 min' },
+  { id: 'tournant', title: 'Le tournant', duration: '1 min' },
+  { id: 'fin', title: 'La fin', duration: '20 s' },
+]
+// Style de récit (`recit`) de toute la production : 'conte' (par défaut : un conte raconté par un conteur, « Il était une fois »,
+// une morale ; les productions d'avant gardent exactement ce comportement) ou 'libre' (une histoire racontée par un narrateur). Chacun
+// a son déroulé par défaut ; un déroulé resté celui par défaut d'un récit suit le récit choisi (voir narratedShape).
+export const NARRATED_RECITS = { conte: CONTE_OUTLINE, libre: LIBRE_OUTLINE }
+export const CONTE_RECITS = Object.keys(NARRATED_RECITS)
+// Le narrateur : mêmes bornes et mêmes voix ElevenLabs que celui de la faceless ('' : la voix par défaut de l'animation, George).
 export const CONTE_NARRATOR = FACELESS_NARRATOR
 export const CONTE_VOICES = FACELESS_VOICES
-// Recueil écrit : 20 contes au plus, titre de 70 caractères et résumé de 220 au plus (ceux de la série faceless), sur une ligne.
+// Série écrite : 20 épisodes au plus, titre de 70 caractères et résumé de 220 au plus (ceux de la série faceless), sur une ligne.
 export const CONTE_SEASON_LIMITS = { episodes: 20, title: 70, summary: 220 }
 
-/** Conte animé : voir narratedShape (10 contes de 5 min en 16:9 par défaut). */
+/** Animation : voir narratedShape (10 épisodes de 5 min en 16:9 par défaut, récit « conte »), plus `recit`. */
 export const normalizeConte = narratedShape({
   format: CONTE_FORMAT, formatDefault: CONTE_FORMAT_DEFAULT, styles: CONTE_STYLES, music: CONTE_MUSIC,
   subtitles: CONTE_SUBTITLES, subtitlesDefault: CONTE_SUBTITLES_DEFAULT, outline: CONTE_OUTLINE, narrator: CONTE_NARRATOR,
-  voices: CONTE_VOICES, season: CONTE_SEASON_LIMITS,
+  voices: CONTE_VOICES, season: CONTE_SEASON_LIMITS, recits: NARRATED_RECITS,
 })
 
 /* Toutes les productions ---------------------------------------------------------------------------------------------------- */
@@ -298,7 +322,12 @@ export async function updateProduction(db, account, id, { rev, title, data } = {
   const current = await getProduction(db, account, id)
   if (!current) return { error: 'not_found' }
   if (current.rev !== rev) return { error: 'conflict', production: current }
-  const norm = normalizeProduction(current.kind, title, data)
+  // Un onglet ouvert avant l'arrivée du récit enregistre des données sans `recit` : on garde celui déjà enregistré, pour qu'une
+  // sauvegarde de cet onglet ne ramène pas en silence une série « Libre » au récit « Conte » (et à son déroulé).
+  const kept = current.kind === 'conte' && data && typeof data === 'object' && !Array.isArray(data) && !('recit' in data) && current.data?.recit
+    ? { ...data, recit: current.data.recit }
+    : data
+  const norm = normalizeProduction(current.kind, title, kept)
   if (data != null && dataBytes(norm.data) > maxBytes) return { error: 'too_large' }
   const row = await db.prepare(`UPDATE productions SET title = COALESCE(?4, title), data = COALESCE(?5, data), rev = rev + 1, updated_at = MAX(?6, updated_at)
     WHERE id = ?1 AND user_id = ?2 AND rev = ?3 RETURNING ${COLUMNS}`)

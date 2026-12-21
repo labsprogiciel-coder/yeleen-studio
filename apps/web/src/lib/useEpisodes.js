@@ -3,10 +3,15 @@ import { ApiError } from './api.js'
 import { useJobs } from './jobs.jsx'
 import { episodesAvailable, generateEpisode, listEpisodes, productionWrite, saveEpisodeScript, seenProductionWrite, writeEpisodeScript } from './productions.js'
 import {
-  byId, episodeSeconds, episodesLoaded, isReady, isRunning, loadRetryDelay, pollEvery, requestIds, scriptErrorText, scriptFields, scriptWrittenText, settledText,
+  byId, episodeSeconds, episodesLoaded, isReady, isRunning, loadRetryDelay, pollEvery, requestIds, savedFields, scriptErrorText, scriptFields, scriptWrittenText, settledText,
 } from './episodeRun.js'
 import { leaveGate, scriptSaver } from './episodeScripts.js'
-import { awaitedScript, followWrite, isFinished, isOutcome, isPending, isStopped, refusedWrites, resumeWrite, scriptPlan, settledWrites, writeError } from './aiWrites.js'
+import {
+  ackTitles, awaitedScript, followWrite, isFinished, isOutcome, isPending, isStopped, recentIds, refusedWrites, resumeWrite, scriptPlan, settledWrites, writeError,
+} from './aiWrites.js'
+
+// Écritures de script dont le titre a déjà été remis au panneau (pour la page : un panneau rouvert ne le remet pas une seconde fois).
+const titledWrites = recentIds()
 
 /**
  * Les épisodes générés d'une production (podcast ou série courte), partagés par le panneau et la scène : état de chaque épisode (script,
@@ -14,7 +19,8 @@ import { awaitedScript, followWrite, isFinished, isOutcome, isPending, isStopped
  * lib/episodeRun.js (pur) et l'envoi différé des scripts dans lib/episodeScripts.js.
  *
  * `prod` : l'objet de useProduction ; `kind` : 'podcast' | 'drama' | 'faceless' | 'conte' ; `say(texte)` : annonces (vidéo prête, échec d'une
- * génération suivie, issue d'une écriture de script reprise).
+ * génération suivie, issue d'une écriture de script reprise). `onTitle(ep, titre)` (formats racontés, lib/tales.js) : le titre que
+ * l'IA propose avec un script qu'elle vient d'écrire (écriture lancée ici, reprise, ou retrouvée terminée), à poser sur l'épisode.
  * Rend { available, load, loaded, view, byId, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave }.
  * - Lecture : à l'ouverture, puis quand la durée, le cadre ou la saison enregistrés changent (le devis du serveur suit la production
  *   enregistrée), et toutes les 15 s (60 s onglet masqué) tant qu'un épisode est en cours ; plus rien quand rien ne tourne.
@@ -40,13 +46,17 @@ import { awaitedScript, followWrite, isFinished, isOutcome, isPending, isStopped
  *   est reprise comme toute écriture en cours : le serveur réécrira le script de toute façon).
  * - Sans API (moteur simulé) : `available` faux, rien n'est lu, envoyé ni facturé ; le panneau le dit.
  */
-export default function useEpisodes(prod, kind, { say } = {}) {
+export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
   const available = episodesAvailable()
   const jobs = useJobs() ?? {}
   const wallet = useRef(jobs)
   wallet.current = jobs
   const announce = useRef(say)
   announce.current = say
+  const titled = useRef(onTitle)
+  titled.current = onTitle
+  // Titre proposé avec le script (`title`, absent quand il n'est pas utilisable) : remis au panneau, qui décide de le poser.
+  const giveTitle = (ep, title) => { if (typeof title === 'string' && title.trim()) titled.current?.(ep, title) }
   const prodRef = useRef(prod)
   prodRef.current = prod
   const alive = useRef(true)
@@ -91,18 +101,18 @@ export default function useEpisodes(prod, kind, { say } = {}) {
       if (!id) throw new ApiError(0, { error: 'not_saved' })
       const r = await saveEpisodeScript(id, ep, text)
       noteScript(ep, r.episode)
-      if (alive.current) put(r.episode, scriptFields(r.episode))
+      if (alive.current) put(r.episode, savedFields(r.episode, kind))
       // Relance refusée tant qu'une partie refusée pour son contenu n'a pas changé : le serveur relit le script enregistré.
       if (alive.current && known.current[ep]?.resume?.refused?.length) refreshRef.current?.()
     },
     onChange: (ep, s) => { if (alive.current) setScripts((m) => ({ ...m, [ep]: s })) },
-  }), [put, noteScript])
+  }), [put, noteScript, kind])
   useEffect(() => () => saver.stop(), [saver])
 
   /*
    * Écriture du script de `ep` par l'IA, suivie jusqu'à son issue (lib/aiWrites.js), champ fermé pendant ce temps (`writing`) : celle
    * lancée ici (`run` envoie la demande) ou une écriture en cours retrouvée dans `view.writes` (`run` la reprend ; `known` : son id).
-   * Rend { ok, remaining } ou { ok: false, error }. Le script écrit remplace celui du champ.
+   * Rend { ok, remaining, title? } ou { ok: false, error }. Le script écrit remplace celui du champ.
    */
   const busyWrite = useRef(false) // une écriture est suivie ici : un seul envoi, une seule reprise
   const ownWrite = useRef(null) // son id, une fois connu : les lectures ne la font pas reprendre une seconde fois
@@ -132,8 +142,12 @@ export default function useEpisodes(prod, kind, { say } = {}) {
       if (wid != null) settledWrites.add(wid)
       saver.server(ep, r.script ?? r.episode?.script ?? '', { force: true })
       noteScript(ep, r.episode)
-      if (alive.current) put(r.episode, scriptFields(r.episode))
-      return { ok: true, remaining: r.remaining }
+      if (alive.current) put(r.episode, savedFields(r.episode, kind))
+      if (alive.current) {
+        giveTitle(ep, r.title)
+        if (wid != null) titledWrites.add(wid)
+      }
+      return { ok: true, remaining: r.remaining, title: typeof r.title === 'string' ? r.title : undefined }
     } catch (error) {
       const stopped = isStopped(error)
       // Relectures sans réponse (réseau, API), ou demande restée sans réponse (réseau coupé : elle a pu arriver quand même) :
@@ -175,7 +189,9 @@ export default function useEpisodes(prod, kind, { say } = {}) {
         reread.current.add(w.id) // le script vient de l'écriture elle-même : aucune relecture à refaire pour lui
         saver.server(ep, w.script ?? w.episode?.script ?? '', { force: true })
         noteScript(ep, w.episode)
-        put({ id: ep, ...w.episode }, scriptFields(w.episode))
+        put({ id: ep, ...w.episode }, savedFields(w.episode, kind))
+        giveTitle(ep, w.title)
+        titledWrites.add(w.id)
         announce.current?.(scriptWrittenText(w.remaining))
       } else if (out.take) saver.server(ep, next[ep]?.script ?? '', { force: true })
       else saver.release(ep)
@@ -190,7 +206,13 @@ export default function useEpisodes(prod, kind, { say } = {}) {
       toldFailed.current.add(w.id)
       announce.current?.(scriptErrorText(writeError(w), { kind }))
     }
-    for (const wid of plan.ack) seenProductionWrite(id, wid).catch(() => { /* au mieux : il repart à la prochaine lecture */ })
+    // Terminée sans que la page la suive (fermée, « Retour », rechargée) : son titre est remis comme celui d'une écriture suivie,
+    // avant l'accusé (le panneau ne le pose que sur un conte sans titre ni génération).
+    for (const t of ackTitles(writes, plan.ack, { episodes: next, given: (wid) => titledWrites.has(wid) })) giveTitle(t.ep, t.title)
+    for (const wid of plan.ack) {
+      titledWrites.add(wid)
+      seenProductionWrite(id, wid).catch(() => { /* au mieux : il repart à la prochaine lecture */ })
+    }
     const running = plan.resume
     const followed = running?.id ?? ownWrite.current
     moreWrites.current = (busyWrite.current || Boolean(running)) && (Array.isArray(writes) ? writes : []).some((w) => w && w.name === 'script' && !isFinished(w) && w.id !== followed)
@@ -304,7 +326,7 @@ export default function useEpisodes(prod, kind, { say } = {}) {
   }, [available, saver])
 
   /**
-   * « Écrire le script avec l'IA » : { ok, remaining } ou { ok: false, error }. Le script écrit remplace celui du champ. `error`
+   * « Écrire le script avec l'IA » : { ok, remaining, title? } ou { ok: false, error }. Le script écrit remplace celui du champ. `error`
    * `write_pending` : la page a cessé d'attendre, l'écriture continue et son script arrivera par la lecture des épisodes (de même
    * après une demande restée sans réponse, `unreachable`, si elle était arrivée au serveur).
    */

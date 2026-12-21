@@ -1,5 +1,5 @@
 /**
- * Calculs purs du kit de panneau « projet » (série, podcast, faceless, explicatif, contes, mockumentaire, pub, clip) :
+ * Calculs purs du kit de panneau « projet » (série, podcast, faceless, explicatif, animation, mockumentaire, pub, clip) :
  * mentions @ à surligner, durées, frise proportionnelle, numéros ou lettres des unités, accords (prêt / prête…).
  * Sans React ni import d'asset : testé par `node --test` (test/projectKit.test.js), importé par components/project/.
  */
@@ -178,6 +178,26 @@ export function unitWords(unit = {}) {
 }
 
 /**
+ * Formes d'une unité dans une phrase, accordées en genre et élidées devant une voyelle : « l’épisode » / « la vidéo » / « le clip »
+ * (`the`), « de l’épisode » / « de la vidéo » / « du clip » (`of`), « cet épisode » / « cette vidéo » / « ce clip » (`this`),
+ * « d’épisode » / « de vidéo » (`de`, sans article : « Changer d’épisode »), « un épisode » / « une vidéo » (`a`), « tout l’épisode » /
+ * « toute la vidéo » (`all`), « Nouvel épisode » / « Nouvelle vidéo » / « Nouveau clip » (`New`), les capitales (`Cap`, `The`, `This`),
+ * la marque du féminin (`e`) et le pronom (`he` : « il » / « elle »). `unit` : comme `unitWords`.
+ */
+export function nounForms(unit = {}) {
+  const noun = unit.noun ?? 'épisode'
+  const f = Boolean(unit.feminine)
+  const elide = VOWEL.test(noun)
+  const the = elide ? `l’${noun}` : `${f ? 'la' : 'le'} ${noun}`
+  const that = f ? `cette ${noun}` : `${elide ? 'cet' : 'ce'} ${noun}`
+  return {
+    noun, Cap: cap(noun), the, The: cap(the), of: elide ? `de l’${noun}` : f ? `de la ${noun}` : `du ${noun}`, this: that, This: cap(that),
+    de: elide ? `d’${noun}` : `de ${noun}`, a: `${f ? 'une' : 'un'} ${noun}`, all: `${f ? 'toute' : 'tout'} ${the}`,
+    New: `${f ? 'Nouvelle' : elide ? 'Nouvel' : 'Nouveau'} ${noun}`, e: f ? 'e' : '', he: f ? 'elle' : 'il',
+  }
+}
+
+/**
  * États d'une unité. 'ready' : générée ; 'busy' : en cours ; 'written' : texte écrit, pas encore généré ; 'todo' : rien encore (à
  * écrire ou à générer, selon l'outil).
  */
@@ -245,8 +265,8 @@ export const proChecked = (items) => (Array.isArray(items) ? items : []).filter(
  * réécrite) ; ceux à écrire prennent `ep` et leur rang (`ep7`), sans reprendre un identifiant déjà pris. Rend aussi `written` (épisodes écrits), `meta` (« 12 écrits », « 12 à écrire », « 6 écrits · 6 à écrire ») et `more` (la
  * case finale de la grille : « + 12 épisodes à écrire », « + 12 épisodes écrits », null s'il n'en reste pas).
  * `unit` (voir `unitWords`) : l'unité affichée, l'épisode par défaut ; une vidéo faceless donne « Vidéo 3 », « 6 écrites · 14 à écrire »,
- * « + 14 vidéos à écrire » (un conte, au masculin : « Conte 3 », « 6 écrits · 4 à écrire »). `ready` (nombre d'unités générées,
- * facultatif) : `meta` dit alors « 1 prête sur 20 » (série faceless), « 1 prêt sur 10 » (conte animé).
+ * « + 14 vidéos à écrire » (un épisode, au masculin : « Épisode 3 », « 6 écrits · 4 à écrire »). `ready` (nombre d'unités générées,
+ * facultatif) : `meta` dit alors « 1 prête sur 20 » (série faceless), « 1 prêt sur 10 » (animation).
  */
 export function seasonEpisodes(n, shown = 12, season = [], { todoTitle = 'À venir', unit = {}, ready } = {}) {
   const written = Array.isArray(season) ? season : []

@@ -1,5 +1,6 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
@@ -7,9 +8,11 @@ import { createJob } from '../src/createJob.js'
 import { sealWebhook } from '../src/jobs.js'
 import { createProduction } from '../src/productions.js'
 import {
-  SCRIPT_MAX, SYSTEM_CONTE_SCRIPT, SYSTEM_CONTE_STILLS_SCRIPT, SYSTEM_DRAMA_SCRIPT, SYSTEM_FACELESS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT, SYSTEM_PODCAST_SCRIPT,
-  cleanScript, clipPrompt, parseScript, scriptChars, scriptInput, scriptParts, scriptScreened, splitScript,
+  MIXED, SCRIPT_MAX, SCRIPT_TITLE_MAX, SYSTEM_CONTE_SCRIPT, SYSTEM_CONTE_STILLS_SCRIPT, SYSTEM_DRAMA_SCRIPT, SYSTEM_FACELESS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT,
+  SYSTEM_LIBRE_SCRIPT, SYSTEM_LIBRE_STILLS_SCRIPT,
+  SYSTEM_PODCAST_SCRIPT, cleanScript, clipPrompt, label, parseScript, scriptChars, scriptInput, scriptParts, scriptScreened, splitScript,
 } from '../src/episodes.js'
+import { NUMBERED_CONTE } from '../src/season.js'
 import { EPISODE_SECONDS, episodePlan } from '@studio/catalog/episodes'
 import { normalizeConte, normalizeDrama, normalizeFaceless, normalizePodcast } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
@@ -1822,7 +1825,7 @@ test('scriptInput conte : son propre prompt, « Recueil », « Conte N », conte
   assert.match(i.prompt, /\nDéroulé de chaque conte : Il était une fois \(20 s\) ; Les personnages \(1 min\) ; L’épreuve \(≈ 2 min\) ; Le dénouement \(1 min\) ; La morale \(20 s\)\.\n/)
   assert.match(i.prompt, /\nConcept :\nDes contes de la savane, chacun avec sa morale\.\nÉcris les 7 parties du conte\.$/)
   const bare = scriptInput({ ...CONTE, title: '', data: normalizeConte({ concept: 'x' }) }, { title: 'T', summary: '' }, 2, [60], 'm').prompt
-  assert.match(bare, /^Recueil : sans nom pour l’instant\.\nConte 2 : « T »\./)
+  assert.match(bare, /^Conte 2 : « T »\.\nDurée : /) // sans nom de recueil : pas de ligne « Recueil », ni « sans nom pour l’instant »
   assert.match(bare, /\nConteur : une voix chaleureuse de conteur\.\n/)
   assert.match(bare, /\nStyle visuel : aquarelle animée pour enfants/)
   // Ses règles : conte pour enfants, morale, une seule voix « Conteur : », dialogues rapportés ; ni documentaire ni « Narrateur : ».
@@ -1835,6 +1838,57 @@ test('scriptInput conte : son propre prompt, « Recueil », « Conte N », conte
   const screened = scriptScreened(CONTE, CONTE.data.season[0]).join('\n')
   for (const w of ['Contes de la savane', 'Leuk et le puits', 'Leuk apprend à partager l’eau.', 'chaleureuse de conteur', 'L’épreuve', '≈ 2 min']) assert.ok(screened.includes(w), w)
   assert.ok(!screened.includes('Vieux Moussa')) // l'ancien prénom du conteur ne part plus dans le prompt : il n'est plus relu
+})
+
+test('animation au récit « Libre » : ses propres prompts (narrateur, ni « Il était une fois » ni morale ni enfants), même contrat ; « Conte » inchangé', () => {
+  const libre = { ...CONTE, data: normalizeConte({ ...CONTE.data, recit: 'libre' }) }
+  const parts = [43, 43, 43, 43, 43, 43, 42]
+  // Récit « conte » (par défaut, ou donné) : exactement les prompts d'avant.
+  for (const conte of [CONTE, { ...CONTE, data: normalizeConte({ ...CONTE.data, recit: 'conte' }) }]) {
+    assert.equal(scriptInput(conte, conte.data.season[0], 1, parts, 'm').system_prompt, SYSTEM_CONTE_SCRIPT)
+    assert.equal(scriptInput(conte, conte.data.season[0], 1, [60, 60], 'm', { engine: 'stills' }).system_prompt, SYSTEM_CONTE_STILLS_SCRIPT)
+    assert.equal(scriptInput(conte, conte.data.season[0], 1, parts, 'm').prompt, scriptInput(CONTE, CONTE.data.season[0], 1, parts, 'm').prompt)
+  }
+  const i = scriptInput(libre, libre.data.season[0], 1, parts, 'modele/test')
+  assert.equal(i.system_prompt, SYSTEM_LIBRE_SCRIPT)
+  assert.equal(i.max_tokens, 4000)
+  assert.match(i.prompt, /^Série : Contes de la savane\.\nÉpisode 1 : « Leuk et le puits »\. Leuk apprend à partager l’eau\.\n/)
+  assert.match(i.prompt, /\nNarrateur : une voix chaleureuse de conteur\.\n/) // la voix décrite par la personne, telle quelle
+  assert.match(i.prompt, /\nStyle visuel : album illustré animé/) // le même style visuel
+  assert.match(i.prompt, /\nDéroulé de chaque épisode : L’ouverture \(20 s\) ; Le personnage/) // le déroulé par défaut du conte, jamais retouché, suit le récit
+  const own = { ...libre, data: normalizeConte({ ...libre.data, outline: [{ id: 'a', title: 'Le marché', duration: '5 min' }] }) }
+  assert.match(scriptInput(own, own.data.season[0], 1, parts, 'm').prompt, /\nDéroulé de chaque épisode : Le marché \(5 min\)\.\n/) // un déroulé retouché reste le sien
+  assert.match(i.prompt, /\nÉcris les 7 parties de l'épisode\.$/)
+  assert.doesNotMatch(i.prompt, /Recueil|Conte 1|Conteur :|du conte/)
+  const bare = { kind: 'conte', title: '', data: normalizeConte({ recit: 'libre' }) }
+  const b = scriptInput(bare, { title: '', summary: 'Awa cherche son frère au marché.' }, 2, [60], 'm').prompt
+  assert.match(b, /^Épisode 2 : Awa cherche son frère au marché\.\nDurée : /)
+  assert.match(b, /\nNarrateur : une voix chaleureuse de narrateur\.\n/)
+  assert.match(b, /\nDéroulé de chaque épisode : L’ouverture \(20 s\) ; Le personnage \(1 min\) ; Le problème \(≈ 2 min\) ; Le tournant \(1 min\) ; La fin \(20 s\)\.\n/)
+  const st = scriptInput(bare, { title: 'T', summary: '' }, 1, [60, 60, 60, 60, 60], 'm', { engine: 'stills' })
+  assert.equal(st.system_prompt, SYSTEM_LIBRE_STILLS_SCRIPT)
+  assert.equal(st.max_tokens, 12000)
+  // Ses règles : une seule voix « Narrateur : », dialogues rapportés, même contrat (titre, parties, refus) ; rien du conte pour enfants.
+  for (const sys of [SYSTEM_LIBRE_SCRIPT, SYSTEM_LIBRE_STILLS_SCRIPT]) {
+    for (const re of [/narrateur/, /original/, /« Narrateur : texte »/, /jamais sur une ligne à leur nom/, /sans morale/, /personne réelle/, /mot pour mot/, /"refus"/, /"titre"/, /"parties"/, /titre de l'épisode/, /\{"refus": "", "titre": "…", "parties": \["…", "…"\]\}$/]) assert.match(sys, re)
+    for (const re of [/Il était une fois/, /[Cc]onteur/, /enfant/, /effrayant/, /veillée/, /aucun visage/, /documentaire/, /Personnages historiques/]) assert.doesNotMatch(sys, re)
+  }
+  assert.match(SYSTEM_LIBRE_SCRIPT, /tout compris : ligne d'images et « Narrateur : »/)
+  assert.match(SYSTEM_LIBRE_STILLS_SCRIPT, /Pas de crochets/)
+  // Le titre rendu avec le script : même lecture (« Épisode 3 : » en tête retiré).
+  assert.equal(parseScript('{"refus": "", "titre": "Épisode 3 : Le marché", "parties": ["a"]}', { n: 1, numbered: NUMBERED_CONTE }).title, 'Le marché')
+  // Clips animés : un narrateur, pas de conteur ni d'enfants ; le style visuel reste le même texte.
+  const c = clipPrompt({ production: libre, ep: libre.data.season[0], epNumber: 3, index: 0, count: 2, secs: 45, text: 'Narrateur : Awa part.' })
+  assert.match(c, /^« Contes de la savane », épisode 3 « Leuk et le puits » — partie 1 sur 2\.\nHistoire animée illustrée au format horizontal \(16:9\), une séquence de 45 secondes : un narrateur raconte en voix off, personnages dessinés\.\n/)
+  assert.match(c, /\nStyle visuel : album illustré animé : personnages dessinés aux traits ronds/)
+  assert.match(c, /\nVoix du narrateur en français : une voix chaleureuse de conteur, la même dans toutes les parties\.\n/)
+  assert.doesNotMatch(c, /Conte animé|un conteur|enfants du village|effrayant/)
+  const quiet = clipPrompt({ production: { ...bare, data: { ...bare.data, music: 'none' } }, ep: { title: '' }, epNumber: 2, index: 0, count: 1, secs: 30, text: 'x' })
+  assert.match(quiet, /^Épisode 2\.\n/)
+  assert.match(quiet, /\nVoix du narrateur en français : une voix posée et chaleureuse de narrateur, /)
+  assert.match(quiet, /\nPas de musique : la voix du narrateur seule\.\n/)
+  // Le nom dans Créations ne dépend pas du récit.
+  assert.equal(label({ ...bare, data: normalizeConte({ recit: 'libre', season: [{ id: 'a', title: '' }] }) }, { ep_id: 'a' }), 'Épisode 1')
 })
 
 test('scriptParts conte : 3 ou 5 min pour les deux moteurs ; au-delà, duration_not_allowed avec les durées du conte', () => {
@@ -1927,5 +1981,307 @@ test('« Images + voix off » réservé à la vidéo faceless et au conte animé
     }
     assert.equal(t.fal.reqs.size, 0)
     assert.equal((await t.episodes(await t.conte())).body.defaultModel, 'stills')
+  } finally { t.restore() }
+})
+
+/* Départ express (vidéo faceless et conte animé faits un par un, à partir d'une idée) ------------------------------------------ */
+
+const IDEA = 'Leuk le lièvre malin rend l’eau du puits à tout le village.'
+
+test('Départ express, scriptInput : une idée seule (ni nom, ni titre, ni concept) → rien de vide dans le prompt ; podcast et série inchangés', () => {
+  for (const [kind, normalize, unit, of] of [['conte', normalizeConte, 'Conte', 'du conte'], ['faceless', normalizeFaceless, 'Vidéo', 'de la vidéo']]) {
+    const production = { kind, title: '  ', data: normalize({ season: [{ id: 'c1', title: '', summary: IDEA }] }) }
+    for (const engine of ['clips', 'stills']) {
+      const p = scriptInput(production, production.data.season[0], 1, [60, 60, 60], 'm', { engine }).prompt
+      assert.ok(p.startsWith(`${unit} 1 : ${IDEA}\nDurée : 180 secondes, `), p)
+      assert.ok(p.endsWith(`.\nÉcris les 3 parties ${of}.`), p) // la dernière ligne avant : le déroulé, pas un « Concept : » vide
+      assert.doesNotMatch(p, /«\s*»|Concept|sans nom|Sans titre|(^|\n)(Recueil|Série) :/)
+      assert.ok(p.split('\n').every((l) => l.trim() && !/:\s*$/.test(l)), p) // aucune ligne vide ni terminée par « : »
+    }
+    // Titre seul, titre et idée, nom et concept donnés : chacun à sa place, comme avant.
+    const named = { kind, title: 'Ma collection', data: normalize({ concept: 'Un concept.', season: [{ id: 'c1', title: 'Le titre', summary: IDEA }] }) }
+    assert.match(scriptInput(production, { title: 'Le titre', summary: '' }, 2, [60], 'm').prompt, new RegExp(`^${unit} 2 : « Le titre »\\.\\nDurée : `))
+    const full = scriptInput(named, named.data.season[0], 1, [60], 'm').prompt
+    assert.ok(full.startsWith(`${kind === 'conte' ? 'Recueil' : 'Série'} : Ma collection.\n${unit} 1 : « Le titre ». ${IDEA}\nDurée : `), full)
+    assert.ok(full.endsWith(`\nConcept :\nUn concept.\nÉcris les 1 partie ${of}.`), full)
+  }
+  // Podcast et série courte : mot pour mot comme avant, même sans nom, sans titre ni concept.
+  const drama = scriptInput({ kind: 'drama', title: '', data: normalizeDrama({}) }, { title: '', summary: 'Awa part.' }, 1, [30], 'm').prompt
+  assert.ok(drama.startsWith('Série : sans nom pour l’instant.\nÉpisode 1 : «  ». Awa part.\nDurée : '), drama)
+  assert.match(drama, /\nPitch :\n\nÉcris les 1 partie de l'épisode\.$/)
+  const podcast = scriptInput({ kind: 'podcast', title: '', data: normalizePodcast({}) }, { title: 'Le riz', summary: '' }, 1, [45], 'm').prompt
+  assert.ok(podcast.startsWith('Émission : sans nom pour l’instant.\nÉpisode 1 : « Le riz ». \nDurée : '), podcast)
+  assert.match(podcast, /\nConcept :\n\nÉcris les 1 partie de l'épisode\.$/)
+})
+
+test('Départ express, titre proposé avec le script : demandé par les quatre prompts racontés seulement ; parseScript le rend nettoyé, 70 caractères au plus', () => {
+  assert.equal(SCRIPT_TITLE_MAX, 70)
+  for (const sys of [SYSTEM_FACELESS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT, SYSTEM_CONTE_SCRIPT, SYSTEM_CONTE_STILLS_SCRIPT]) {
+    assert.match(sys, /\n- "titre" : le titre d[eu] (la vidéo|conte), [^\n]*70 caractères au plus[^\n]*reprends-le tel quel\.\n/)
+    assert.ok(sys.endsWith('{"refus": "", "titre": "…", "parties": ["…", "…"]}'), sys.slice(-80))
+  }
+  for (const sys of [SYSTEM_PODCAST_SCRIPT, SYSTEM_DRAMA_SCRIPT]) {
+    assert.doesNotMatch(sys, /titre/)
+    assert.ok(sys.endsWith('{"refus": "", "parties": ["…", "…"]}'))
+  }
+  const out = (titre, extra = {}) => JSON.stringify({ refus: '', titre, parties: ['A', 'B'], ...extra })
+  const script = '[Partie 1]\nA\n\n[Partie 2]\nB'
+  // Une ligne, sans « @ », sans guillemets d'encadrement, sans numéro en tête (ceux du conte avec `numbered`).
+  assert.deepEqual(parseScript(out(' « Conte 3 : Leuk et\nle puits @magique » '), { n: 2, numbered: NUMBERED_CONTE }), { script, title: 'Leuk et le puits magique' })
+  assert.deepEqual(parseScript(out('Vidéo 2 - "Mansa Musa, l’or du Mali"'), { n: 2 }), { script, title: 'Mansa Musa, l’or du Mali' })
+  assert.deepEqual(parseScript(out('Histoire 2 : la suite'), { n: 2 }), { script, title: 'Histoire 2 : la suite' }) // hors du conte, pas un numéro
+  const long = parseScript(out(`Le très long titre ${'du conte de la savane '.repeat(6)}`), { n: 2 }).title
+  assert.ok([...long].length <= 70 && long.endsWith('…') && !long.includes('\n'), long)
+  // Rien d'utilisable : pas de clé `title` (les corps d'avant, mot pour mot).
+  for (const titre of ['', '   ', '« »', '@', null, 12, ['Leuk'], { t: 'Leuk' }]) assert.deepEqual(parseScript(out(titre), { n: 2 }), { script }, JSON.stringify(titre))
+  assert.deepEqual(parseScript(JSON.stringify({ parties: ['A', 'B'] }), { n: 2 }), { script })
+  assert.deepEqual(parseScript(JSON.stringify({ refus: 'Personne réelle.', titre: 'Un titre', parties: [] }), { n: 2 }), { refused: 'Personne réelle.' })
+})
+
+test('Départ express, sans nom de série : clipPrompt et nom dans Créations prennent l’unité et son titre, jamais « Sans titre » ni « » vides ; podcast et série inchangés', () => {
+  const tales = { kind: 'conte', title: ' ', data: normalizeConte({ season: [{ id: 'c1', title: 'Leuk et le puits', summary: IDEA }, { id: 'c2', title: '', summary: 'Bouki a faim.' }] }) }
+  const [one, two] = tales.data.season
+  const clip = (production, ep, epNumber, count) => clipPrompt({ production, ep, epNumber, index: 0, count, secs: 45, text: 'Conteur : Écoutez.' })
+  assert.match(clip(tales, one, 1, 4), /^Conte 1 « Leuk et le puits » — partie 1 sur 4\.\nConte animé illustré/)
+  assert.match(clip(tales, two, 2, 1), /^Conte 2\.\nConte animé illustré/)
+  const videos = { kind: 'faceless', title: '', data: normalizeFaceless({ season: [{ id: 'v1', title: 'Mansa Musa', summary: 'x' }, { id: 'v2', title: '', summary: 'y' }] }) }
+  assert.match(clip(videos, videos.data.season[0], 1, 1), /^Vidéo 1 « Mansa Musa »\.\nVidéo documentaire faceless/)
+  assert.match(clip(videos, videos.data.season[1], 2, 3), /^Vidéo 2 — partie 1 sur 3\.\n/)
+  for (const p of [clip(tales, one, 1, 4), clip(tales, two, 2, 1), clip(videos, videos.data.season[1], 2, 3)]) assert.doesNotMatch(p, /Sans titre|«\s*»/)
+  assert.equal(label(tales, { ep_id: 'c1' }), 'Leuk et le puits · Épisode 1')
+  assert.equal(label(tales, { ep_id: 'c2' }), 'Épisode 2')
+  assert.equal(label(videos, { ep_id: 'v1' }), 'Mansa Musa · Vidéo 1')
+  assert.equal(label(videos, { ep_id: 'v2' }), 'Vidéo 2')
+  // Série nommée, podcast et série courte : comme avant.
+  assert.match(clip({ ...tales, title: 'Contes de la savane' }, one, 1, 4), /^« Contes de la savane », conte 1 « Leuk et le puits » — partie 1 sur 4\.\n/)
+  assert.equal(label({ ...tales, title: 'Contes de la savane' }, { ep_id: 'c1' }), 'Contes de la savane · Épisode 1')
+  const drama = { kind: 'drama', title: '', data: normalizeDrama({ season: [{ id: 'ep1', title: 'Le secret', summary: 's' }] }) }
+  assert.match(clipPrompt({ production: drama, ep: drama.data.season[0], epNumber: 1, index: 0, count: 1, secs: 30, text: 'Awa : Non !' }), /^« Sans titre », épisode 1 « Le secret »\.\n/)
+  assert.equal(label(drama, { ep_id: 'ep1' }), 'Sans titre · Épisode 1')
+  const podcast = { kind: 'podcast', title: '', data: normalizePodcast({ season: [{ id: 'ep1', title: '', summary: 's' }] }) }
+  assert.match(clipPrompt({ production: podcast, ep: podcast.data.season[0], epNumber: 1, index: 0, count: 1, secs: 45, text: 'Awa : Bonjour.' }), /^« Sans titre », épisode 1\.\n/)
+  assert.equal(label(podcast, { ep_id: 'ep1' }), 'Sans titre · Épisode 1')
+  assert.equal(label(null, { ep_id: 'ep1' }), 'Sans titre · Épisode ep1')
+})
+
+test('Départ express, POST script (IA) : unité vide → 400 episode_empty ; une idée seule suffit ; titre rendu avec le script, jamais enregistré dans la production', async () => {
+  const t = setup({}, { writer: true })
+  try {
+    const made = await createProduction(t.db, 'demo', { kind: 'conte', title: '', data: { season: [{ id: 'c-a1', title: '', summary: IDEA }, { id: 'c-a2', title: '   ', summary: '' }] } })
+    const id = made.production.id
+    const write = (ep, body = {}, pid = id) => t.req(`/productions/${pid}/episodes/${ep}/script`, t.json('POST', body))
+    // Ni titre ni idée : rien à écrire, refusé avant fal et avant tout quota.
+    const empty = await write('c-a2', { model: 'stills' })
+    assert.deepEqual([empty.status, empty.body], [400, { error: 'episode_empty' }])
+    assert.deepEqual((await write('c-a2', { async: true })).body, { error: 'episode_empty' })
+    assert.equal(t.fal.runs.length, 0)
+    // Une idée seule (ni nom, ni titre, ni concept) : écrit ; le titre proposé revient avec le script.
+    const parts = Array.from({ length: 5 }, (_, i) => `(Leuk au bord du puits.)\nConteur : partie ${i + 1}.`)
+    t.fal.script = () => ({ output: JSON.stringify({ refus: '', titre: '« Conte 1 : Leuk et le puits du village »', parties: parts }) })
+    const r = await write('c-a1', { model: 'stills' })
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    assert.deepEqual(Object.keys(r.body).sort(), ['episode', 'remaining', 'script', 'title'])
+    assert.equal(r.body.title, 'Leuk et le puits du village')
+    assert.equal(r.body.remaining, 29) // la demande vide n'a rien compté
+    assert.match(r.body.script, /^\[Partie 1\]\n\(Leuk au bord du puits\.\)\nConteur : partie 1\./)
+    assert.equal(r.body.episode.script, r.body.script)
+    const sent = t.fal.runs[0]
+    assert.equal(sent.system_prompt, SYSTEM_CONTE_STILLS_SCRIPT)
+    assert.ok(sent.prompt.startsWith(`Conte 1 : ${IDEA}\nDurée : 300 secondes`), sent.prompt)
+    assert.doesNotMatch(sent.prompt, /«\s*»|Concept|sans nom|Recueil/)
+    // Le serveur n'écrit pas le titre : la production est telle quelle (le site le met dans sa saison).
+    const kept = (await t.req(`/productions/${id}`)).body.production
+    assert.deepEqual([kept.rev, kept.data.season[0].title, kept.data.season[0].summary], [made.production.rev, '', IDEA])
+    // Pas de titre utilisable (absent, vide, ou refusé par la modération) : le corps d'avant, sans clé `title` ; le script est gardé.
+    for (const titre of [undefined, '  ', 'nsfw']) {
+      t.fal.script = () => ({ output: JSON.stringify({ refus: '', ...(titre === undefined ? {} : { titre }), parties: parts }) })
+      const plain = await write('c-a1', { model: 'stills' })
+      assert.deepEqual([plain.status, Object.keys(plain.body).sort()], [200, ['episode', 'remaining', 'script']], String(titre))
+    }
+    // Vidéo faceless en clips : le titre aussi. Podcast et série courte : jamais, même si le modèle en glisse un.
+    const titled = (n) => () => ({ output: JSON.stringify({ refus: '', titre: 'Vidéo 3 : L’or du Mali', parties: Array.from({ length: n }, (_, i) => `Narrateur : partie ${i + 1}.`) }) })
+    t.fal.script = titled(11)
+    const f = await t.faceless()
+    assert.equal((await write('ep1', {}, f)).body.title, 'L’or du Mali')
+    t.fal.script = titled(2)
+    const d = await write('ep1', {}, await t.drama())
+    assert.deepEqual([d.status, Object.keys(d.body).sort()], [200, ['episode', 'remaining', 'script']])
+    t.fal.script = titled(4)
+    const p = await write('ep1', {}, await t.podcast())
+    assert.deepEqual([p.status, Object.keys(p.body).sort()], [200, ['episode', 'remaining', 'script']])
+  } finally { t.restore() }
+})
+
+/* `stale` par le script (vidéo faceless et conte animé) ------------------------------------------------------------------------ */
+
+const TALE = Array.from({ length: 8 }, (_, i) => `(Image ${i + 1}.)\nConteur : phrase ${i + 1}.`).join('\n\n')
+const PLAN3 = episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds: 180 }) // conte de 3 min en clips : 4 clips, une fusion
+const hashRow = (t, id) => t.db.raw.prepare('SELECT source_hash FROM episodes WHERE production_id = ?').get(id).source_hash
+const oldHash = (ep) => createHash('sha256').update(`${ep.title}\n${ep.summary}`).digest('hex').slice(0, 16) // la formule d'avant
+/**
+ * Conte de 3 min lancé en clips ; `fail` : indice (ou indices) des clips qui échouent, `detail` : la raison donnée par fal
+ * (« content_policy_violation » : refus du contenu). Rend l'épisode après la fin des clips.
+ */
+async function launchTale(t, { fail = null, detail, requestId = 'conte-stale-1' } = {}) {
+  await t.acct('/credit', { paymentId: `pay-${requestId}`, amount: 1000 })
+  const id = await t.conte({ format: { episodes: 6, minutes: 3 } })
+  await t.setScript(id, TALE)
+  const r = await t.generate(id, { ...GO, requestId, expectedCost: PLAN3.cost })
+  assert.equal(r.status, 202, JSON.stringify(r.body))
+  assert.equal(r.body.episode.stale, false)
+  const failing = [fail].flat()
+  for (const [i, p] of r.body.episode.parts.entries()) await t.finish(p.jobId, ...(failing.includes(i) ? ['FAILED', detail] : ['COMPLETED']))
+  return { id, episode: await t.episode(id) }
+}
+/** Le conte dont les phrases des rangs donnés (1 à 8, deux par clip) sont réécrites ; même longueur : le découpage ne bouge pas. */
+const taleWith = (...ranks) => ranks.reduce((s, k) => s.replace(`phrase ${k}.`, `parole ${k}.`), TALE)
+/** Reprise à prix réduit d'un épisode en échec, menée jusqu'à la vidéo prête. */
+async function resumeTale(t, id, requestId) {
+  const failed = await t.episode(id)
+  const r = await t.generate(id, { ...GO, requestId, expectedCost: failed.resume.cost })
+  assert.deepEqual([r.status, r.body.mode], [202, 'resume'], JSON.stringify(r.body))
+  for (const p of r.body.episode.parts.filter((x) => x.status !== 'done')) await t.finish(p.jobId)
+  await t.finish((await t.episode(id)).merges[0].jobId)
+  const now = await t.episode(id)
+  assert.equal(now.status, 'ready')
+  return now
+}
+
+test('stale par le script (conte en clips) : vidéo prête à jour ; script modifié après le lancement → stale ; remis ou relancé en entier → à jour', async () => {
+  const t = setup()
+  try {
+    const { id, episode } = await launchTale(t)
+    assert.match(hashRow(t, id), /^v2:[0-9a-f]{32}$/)
+    await t.finish(episode.merges[0].jobId)
+    let now = await t.episode(id)
+    assert.deepEqual([now.status, now.stale], ['ready', false])
+    // Le même script enregistré de nouveau (retours à la ligne Windows, espaces au bord) : toujours à jour.
+    assert.equal((await t.setScript(id, `${TALE.replace(/\n/g, '\r\n')}\n  `)).body.episode.stale, false)
+    // Script modifié après le lancement : la vidéo vient d'une version précédente, dès la réponse du PUT.
+    assert.equal((await t.setScript(id, `${TALE}\n\nConteur : Et mon conte s’arrête là.`)).body.episode.stale, true)
+    now = await t.episode(id)
+    assert.deepEqual([now.status, now.stale], ['ready', true])
+    // Remis tel qu'il était : de nouveau à jour. Titre ou idée changés : stale, comme avant.
+    assert.equal((await t.setScript(id, TALE)).body.episode.stale, false)
+    t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].summary', 'Une autre idée.') WHERE id = ?").run(id)
+    assert.equal((await t.episode(id)).stale, true)
+    // Relance complète avec le script modifié : l'empreinte est celle de ce qui est lancé.
+    await t.setScript(id, `${TALE}\n\nConteur : Et mon conte s’arrête là.`)
+    const before = hashRow(t, id)
+    const fresh = await t.generate(id, { ...GO, requestId: 'conte-stale-2', expectedCost: PLAN3.cost, fresh: true })
+    assert.deepEqual([fresh.status, fresh.body.mode, fresh.body.episode.stale], [202, 'fresh', false], JSON.stringify(fresh.body))
+    assert.match(hashRow(t, id), /^v2:[0-9a-f]{32}$/)
+    assert.notEqual(hashRow(t, id), before)
+  } finally { t.restore() }
+})
+
+test('stale par le script (conte en clips) : une reprise n’est stale que si elle garde des clips faits d’un autre texte', async () => {
+  const t = setup()
+  try {
+    // Clip refusé pour son contenu, seule sa partie modifiée (le chemin qu'impose part_refused) : tous les clips de la vidéo viennent
+    // du texte actuel, elle est à jour.
+    const refused = await launchTale(t, { fail: 2, detail: 'content_policy_violation' })
+    assert.deepEqual(refused.episode.resume.refused, [2])
+    assert.equal((await t.generate(refused.id, { ...GO, requestId: 'conte-stale-2', expectedCost: refused.episode.resume.cost })).body.error, 'part_refused')
+    await t.setScript(refused.id, taleWith(5, 6))
+    const edited = await t.episode(refused.id)
+    assert.deepEqual([edited.resume.refused, edited.stale], [undefined, true]) // en échec, script modifié : stale jusqu'à la reprise
+    let now = await resumeTale(t, refused.id, 'conte-stale-3')
+    assert.deepEqual([now.status, now.stale], ['ready', false])
+    assert.match(hashRow(t, refused.id), /^v2:[0-9a-f]{32}$/)
+    // Script modifié entre l'échec et la reprise, clips gardés faits de l'ancien texte : la vidéo mêle deux versions.
+    const mixed = await launchTale(t, { fail: 2, requestId: 'conte-stale-4' })
+    assert.deepEqual([mixed.episode.status, mixed.episode.stale], ['failed', false])
+    await t.setScript(mixed.id, taleWith(1, 2, 3, 4, 5, 6, 7, 8))
+    assert.equal((await resumeTale(t, mixed.id, 'conte-stale-5')).stale, true)
+    assert.match(hashRow(t, mixed.id), /^v2:mixed:[0-9a-f]{16}$/)
+    // Relance complète d'une vidéo mêlée : à jour.
+    const fresh = await t.generate(mixed.id, { ...GO, requestId: 'conte-stale-6', expectedCost: PLAN3.cost, fresh: true })
+    assert.deepEqual([fresh.status, fresh.body.mode, fresh.body.episode.stale], [202, 'fresh', false], JSON.stringify(fresh.body))
+    for (const p of fresh.body.episode.parts) await t.finish(p.jobId)
+    await t.finish((await t.episode(mixed.id)).merges[0].jobId)
+    assert.deepEqual([(await t.episode(mixed.id)).status, (await t.episode(mixed.id)).stale], ['ready', false])
+    // Idée (résumé) modifiée entre l'échec et la reprise, clips gardés : stale aussi.
+    const idea = await launchTale(t, { fail: 0, requestId: 'conte-stale-7' })
+    t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].summary', 'Une autre idée.') WHERE id = ?").run(idea.id)
+    assert.equal((await resumeTale(t, idea.id, 'conte-stale-8')).stale, true)
+    assert.equal(hashRow(t, idea.id), MIXED)
+    // Tous les clips en échec (panne, tous remboursés), script modifié : la reprise refait tout du texte actuel, à jour.
+    const all = await launchTale(t, { fail: [0, 1, 2, 3], requestId: 'conte-stale-9' })
+    assert.equal(all.episode.resume.parts, 4)
+    await t.setScript(all.id, taleWith(1, 8))
+    t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].summary', 'Une autre idée.') WHERE id = ?").run(all.id)
+    assert.equal((await resumeTale(t, all.id, 'conte-stale-10')).stale, false)
+    // Rien de changé : la reprise rend une vidéo à jour.
+    const same = await launchTale(t, { fail: 2, requestId: 'conte-stale-11' })
+    assert.equal((await resumeTale(t, same.id, 'conte-stale-12')).stale, false)
+  } finally { t.restore() }
+})
+
+test('stale par le script (conte en clips) : script remis tel qu’il était après une reprise partielle → toujours stale', async () => {
+  const t = setup()
+  try {
+    // Lancé avec S1, clips 2 et 3 en échec ; script S2 ; reprise : le clip 2 réussit (fait de S2), le 3 échoue de nouveau.
+    const { id, episode } = await launchTale(t, { fail: [2, 3] })
+    await t.setScript(id, taleWith(5, 6, 7, 8))
+    const r = await t.generate(id, { ...GO, requestId: 'conte-stale-13', expectedCost: episode.resume.cost })
+    assert.deepEqual([r.status, r.body.mode], [202, 'resume'], JSON.stringify(r.body))
+    const redo = r.body.episode.parts.filter((x) => x.status !== 'done')
+    assert.deepEqual(redo.map((x) => x.index), [2, 3])
+    await t.finish(redo[0].jobId)
+    await t.finish(redo[1].jobId, 'FAILED')
+    // Les clips 0 et 1, gardés, ont le même texte dans S1 et S2 : rien n'est mêlé, l'exécution est celle de S2.
+    let now = await t.episode(id)
+    assert.deepEqual([now.status, now.stale], ['failed', false])
+    // S1 remis, seconde reprise : le clip 3 est refait de S1, mais le clip 2 (gardé) vient de S2. La vidéo mêle deux versions.
+    assert.equal((await t.setScript(id, TALE)).body.episode.stale, true)
+    now = await resumeTale(t, id, 'conte-stale-14')
+    assert.deepEqual([now.status, now.stale], ['ready', true])
+    assert.equal((await t.setScript(id, taleWith(5, 6, 7, 8))).body.episode.stale, true) // aucun des deux textes ne l'efface
+  } finally { t.restore() }
+})
+
+test('stale : une ligne d’avant (empreinte sans préfixe, titre et résumé seuls) ne devient pas stale ; podcast et série courte inchangés', async () => {
+  const t = setup()
+  try {
+    // Conte généré avant ce code : son empreinte est celle du titre et du résumé, sans préfixe.
+    const { id, episode } = await launchTale(t)
+    await t.finish(episode.merges[0].jobId)
+    const old = oldHash(SEASON[0])
+    t.db.raw.prepare('UPDATE episodes SET source_hash = ? WHERE production_id = ?').run(old, id)
+    assert.deepEqual([(await t.episode(id)).status, (await t.episode(id)).stale], ['ready', false])
+    // Comparée avec l'ancienne formule : le script ne compte pas pour elle ; le titre, si, comme avant.
+    assert.equal((await t.setScript(id, `${TALE}\n\nConteur : Fin.`)).body.episode.stale, false)
+    t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].title', 'Autre titre') WHERE id = ?").run(id)
+    assert.equal((await t.episode(id)).stale, true)
+    // En échec avant ce code, reprise après sans rien changer : à jour (l'empreinte devient celle du script actuel).
+    const failed = await launchTale(t, { fail: 1, requestId: 'conte-stale-20' })
+    t.db.raw.prepare('UPDATE episodes SET source_hash = ? WHERE production_id = ?').run(old, failed.id)
+    assert.equal((await t.episode(failed.id)).stale, false)
+    assert.equal((await resumeTale(t, failed.id, 'conte-stale-21')).stale, false)
+    assert.match(hashRow(t, failed.id), /^v2:[0-9a-f]{32}$/)
+    // En échec avant ce code, script modifié, reprise : les clips gardés (empreinte de leur texte, la même formule qu'avant) viennent
+    // de l'ancien script, la vidéo mêle deux versions. Pas de stale avant la reprise (ancienne formule), stale après.
+    for (const [k, was] of [[22, old], [24, null]]) {
+      const before = await launchTale(t, { fail: 1, requestId: `conte-stale-${k}` })
+      t.db.raw.prepare('UPDATE episodes SET source_hash = ? WHERE production_id = ?').run(was, before.id)
+      await t.setScript(before.id, taleWith(1, 3, 4, 5))
+      assert.equal((await t.episode(before.id)).stale, false, String(was))
+      assert.equal((await resumeTale(t, before.id, `conte-stale-${k + 1}`)).stale, true, String(was))
+    }
+
+    // Série courte : empreinte sans préfixe ; un script modifié après le lancement ne rend pas la vidéo stale ; la reprise la recalcule.
+    const d = await t.drama()
+    await t.setScript(d, SCRIPT)
+    const ep = (await t.generate(d, { ...GO, requestId: 'drama-stale-1' })).body.episode
+    assert.equal(hashRow(t, d), oldHash(SEASON[0]))
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId, 'FAILED')
+    assert.equal((await t.setScript(d, `${SCRIPT}\nAwa : Adieu.`)).body.episode.stale, false)
+    t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].title', 'Le grand secret') WHERE id = ?").run(d)
+    assert.equal((await t.episode(d)).stale, true)
+    assert.equal((await resumeTale(t, d, 'drama-stale-2')).stale, false) // comme avant : la reprise reprend l'empreinte du moment
+    assert.equal(hashRow(t, d), oldHash({ ...SEASON[0], title: 'Le grand secret' }))
+    assert.equal((await t.setScript(d, SCRIPT)).body.episode.stale, false)
   } finally { t.restore() }
 })

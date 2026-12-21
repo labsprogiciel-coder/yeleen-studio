@@ -6,8 +6,9 @@ import { CONTE, FACELESS } from '../src/components/project/examples.js'
 import { VOICES } from '@studio/catalog/voices'
 import {
   CONTE_FORMAT, CONTE_FORMAT_DEFAULT, CONTE_LIMITS, CONTE_MUSIC, CONTE_OUTLINE, CONTE_STYLES, CONTE_SUBTITLES, CONTE_SUBTITLES_DEFAULT, CONTE_VOICES,
-  CONTE_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, collectionName, conteChapters, conteEpisodes, conteExports, conteFinishes, conteMusic,
-  conteNarratorTile, conteNarratorVoice, conteStyle, conteTodoText, dataBytes, minutesLabel, normalizeConte, normalizeTitle, shortTitle, voiceLine,
+  CONTE_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, collectionName, conteChapters, conteExports, conteFinishes, conteMusic,
+  conteNarratorTile, conteNarratorVoice, conteStyle, dataBytes, minutesLabel, normalizeConte, normalizeTitle, shortTitle, voiceLine,
+  CONTE_RECITS, LIBRE_OUTLINE, withRecit,
 } from '../src/lib/conteData.js'
 import { FACELESS_LIMITS, normalizeFaceless, narratorTile } from '../src/lib/facelessData.js'
 import { PRODUCTION_KINDS, isProductionKind, normalizeProductionData } from '../src/lib/productions.js'
@@ -21,15 +22,15 @@ const OUTLINE = [
 ]
 const EMPTY = {
   concept: '', format: { episodes: 10, minutes: 5, ratio: '16:9' }, outline: OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'aquarelle', music: 'kora',
-  subtitles: 'bold', options: {}, exports: {}, season: [],
+  subtitles: 'bold', options: {}, exports: {}, season: [], recit: 'conte',
 }
 
 /* Normalisation ------------------------------------------------------------------------------------------------------------- */
 
-test('recueil vide : 10 contes de 5 min en 16:9, aquarelle, kora, déroulé « Il était une fois… la morale », rien d’inventé', () => {
+test('série vide : 10 épisodes de 5 min en 16:9, aquarelle, kora, déroulé « Il était une fois… la morale », rien d’inventé', () => {
   for (const v of [undefined, null, 'x', [1], 3]) assert.deepEqual(normalizeConte(v), EMPTY, String(v))
   assert.equal(JSON.stringify(Object.keys(normalizeConte())), JSON.stringify(Object.keys(EMPTY))) // ordre des clés
-  assert.equal(JSON.stringify(Object.keys(normalizeConte())), JSON.stringify(Object.keys(normalizeFaceless()))) // la même forme que la faceless
+  assert.equal(JSON.stringify(Object.keys(normalizeConte())), JSON.stringify([...Object.keys(normalizeFaceless()), 'recit'])) // la forme de la faceless, plus le récit en dernier
   assert.deepEqual(CONTE_FORMAT_DEFAULT, EMPTY.format)
   assert.deepEqual(CONTE_FORMAT, { episodes: [6, 10, 12, 20], minutes: [3, 5], ratio: ['16:9', '9:16'] })
   assert.deepEqual(CONTE_STYLES, ['aquarelle', 'album', 'decoupage', 'pastel', 'ombres'])
@@ -103,7 +104,7 @@ test('taille : un recueil plein (accents, puis emoji), 20 contes compris, reste 
   }
 })
 
-test('voix ElevenLabs du conteur : une voix du catalogue, sinon vide (George, chaleureux, la voix par défaut du conte)', () => {
+test('voix ElevenLabs du narrateur : une voix du catalogue, sinon vide (George, chaleureux, la voix par défaut de l’animation)', () => {
   assert.deepEqual(CONTE_VOICES, VOICES.map((v) => v.id))
   assert.equal(CONTE_VOICE_DEFAULT, 'George')
   for (const id of CONTE_VOICES) assert.equal(normalizeConte({ narrator: { voiceId: id } }).narrator.voiceId, id)
@@ -112,14 +113,42 @@ test('voix ElevenLabs du conteur : une voix du catalogue, sinon vide (George, ch
   assert.equal(conteNarratorVoice('inconnue').id, 'George')
   assert.equal(conteNarratorVoice('Brian').id, 'Brian')
   assert.equal(voiceLine(conteNarratorVoice('')), 'George · chaleureux, narrateur')
-  // Tuile : « Conteur », « du conteur », George par défaut ; clips animés : la voix décrite. Un ancien prénom enregistré n'est plus affiché.
-  assert.deepEqual(conteNarratorTile({ name: ' Moussa ', voice: 'chaleureuse', voiceId: '' }), { id: 'narrator', name: 'Conteur', whose: 'du conteur', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
-  assert.deepEqual(conteNarratorTile(undefined), { id: 'narrator', name: 'Conteur', whose: 'du conteur', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
-  assert.deepEqual(conteNarratorTile({ name: 'Awa', voiceId: 'Sarah' }).whose, 'du conteur')
+  // Tuile : « Narrateur », « du narrateur », George par défaut ; clips animés : la voix décrite. Un ancien prénom enregistré n'est plus affiché.
+  assert.deepEqual(conteNarratorTile({ name: ' Moussa ', voice: 'chaleureuse', voiceId: '' }), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
+  assert.deepEqual(conteNarratorTile(undefined), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
+  assert.deepEqual(conteNarratorTile({ name: 'Awa', voiceId: 'Sarah' }).whose, 'du narrateur')
   assert.equal(conteNarratorTile({ voiceId: 'Laura' }).voiceId, 'Laura')
-  assert.deepEqual(conteNarratorTile({ name: '', voice: ' ' }, { engine: 'clips' }), { id: 'narrator', name: 'Conteur', whose: 'du conteur', voice: 'à décrire' })
+  assert.deepEqual(conteNarratorTile({ name: '', voice: ' ' }, { engine: 'clips' }), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'à décrire' })
   // Le narrateur de la faceless ne change pas (Brian, « Narrateur »).
   assert.deepEqual(narratorTile(undefined), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'Brian · grave, profond', voiceId: 'Brian' })
+})
+
+test('récit : « conte » par défaut, « libre » au choix ; le déroulé par défaut suit le récit, un déroulé retouché reste', () => {
+  assert.deepEqual(CONTE_RECITS, ['conte', 'libre'])
+  for (const recit of [undefined, null, '', 'Libre', 'fable', 3, ['libre'], { x: 1 }]) assert.equal(normalizeConte({ recit }).recit, 'conte', String(recit))
+  assert.equal(normalizeConte({ recit: 'libre' }).recit, 'libre')
+  // Déroulé neutre en cinq parties, même durée totale que celui du conte (0:00, 0:20, 1:20, 3:20, 4:20).
+  assert.deepEqual(LIBRE_OUTLINE.map((o) => o.id), ['ouverture', 'personnage', 'probleme', 'tournant', 'fin'])
+  assert.deepEqual(LIBRE_OUTLINE.map((o) => o.title), ['L’ouverture', 'Le personnage', 'Le problème', 'Le tournant', 'La fin'])
+  assert.deepEqual(LIBRE_OUTLINE.map((o) => o.duration), OUTLINE.map((o) => o.duration))
+  assert.deepEqual(conteChapters(LIBRE_OUTLINE).map((c) => c.t), [0, 20, 80, 200, 260])
+  assert.deepEqual(normalizeConte({ recit: 'libre' }).outline, LIBRE_OUTLINE)
+  // Pas retouché : le déroulé de l'autre récit devient celui du récit choisi, dans les deux sens.
+  assert.deepEqual(normalizeConte({ recit: 'libre', outline: OUTLINE }).outline, LIBRE_OUTLINE)
+  assert.deepEqual(normalizeConte({ recit: 'conte', outline: LIBRE_OUTLINE }).outline, OUTLINE)
+  // Retouché : il reste tel quel.
+  const edited = [{ id: 'ouverture', title: 'Au marché', duration: '20 s' }, ...OUTLINE.slice(1)]
+  assert.deepEqual(normalizeConte({ recit: 'libre', outline: edited }).outline, edited)
+  assert.deepEqual(normalizeConte({ recit: 'libre', outline: OUTLINE.slice(0, 4) }).outline, OUTLINE.slice(0, 4))
+  // Le choix du récit dans l'Idée : withRecit garde le reste et applique la même règle.
+  const d = normalizeConte({ concept: 'Contes', style: 'ombres' })
+  const l = withRecit(d, 'libre')
+  assert.deepEqual([l.recit, l.concept, l.style, l.outline], ['libre', 'Contes', 'ombres', LIBRE_OUTLINE])
+  assert.deepEqual(withRecit(l, 'conte'), d)
+  assert.equal(withRecit(d, 'autre').recit, 'conte')
+  // La faceless n'a pas de récit : sa forme ne change pas.
+  assert.ok(!('recit' in normalizeFaceless({ recit: 'libre' })))
+  assert.equal(JSON.stringify(normalizeFaceless({ recit: 'libre' })), JSON.stringify(normalizeFaceless()))
 })
 
 /* Parité avec l'API --------------------------------------------------------------------------------------------------------- */
@@ -143,6 +172,8 @@ test('même normalisation du conte que l’API (apps/api/src/productions.js)', {
     { concept: '😀'.repeat(700) },
     { season: [{ id: 'ep1', title: 'a\nb', summary: 'é'.repeat(300), x: 1 }, null, { id: 'ep1', title: 3 }, ...Array.from({ length: 30 }, () => ({ title: '😀'.repeat(90), summary: 's' }))] },
     { season: 'pas une liste', outline: { a: 1 } },
+    { recit: 'libre' }, { recit: 'Libre' }, { recit: ['libre'] }, { recit: 'libre', outline: OUTLINE }, { recit: 'conte', outline: LIBRE_OUTLINE },
+    { recit: 'libre', outline: [{ id: 'ouverture', title: 'Au marché', duration: '20 s' }] },
   ]
   for (const v of inputs) {
     assert.deepEqual(normalizeConte(v), server.normalizeConte(v))
@@ -155,6 +186,8 @@ test('même normalisation du conte que l’API (apps/api/src/productions.js)', {
   assert.deepEqual(server.CONTE_SUBTITLES, CONTE_SUBTITLES)
   assert.equal(server.CONTE_SUBTITLES_DEFAULT, CONTE_SUBTITLES_DEFAULT)
   assert.deepEqual(server.CONTE_OUTLINE, CONTE_OUTLINE)
+  assert.deepEqual(server.LIBRE_OUTLINE, LIBRE_OUTLINE)
+  assert.deepEqual(server.CONTE_RECITS, CONTE_RECITS)
   assert.deepEqual(server.CONTE_NARRATOR, { name: CONTE_LIMITS.narratorName, voice: CONTE_LIMITS.narratorVoice })
   assert.deepEqual(server.CONTE_VOICES, CONTE_VOICES)
   assert.deepEqual(server.CONTE_SEASON_LIMITS, { episodes: CONTE_LIMITS.season, title: CONTE_LIMITS.episodeTitle, summary: CONTE_LIMITS.episodeSummary })
@@ -165,31 +198,13 @@ test('même normalisation du conte que l’API (apps/api/src/productions.js)', {
 
 /* Affichage ----------------------------------------------------------------------------------------------------------------- */
 
-test('contes : « Conte à venir », compte au masculin, « + 4 contes à écrire », « Conte 3 » sans titre, « 1 prêt sur 10 »', () => {
-  const none = conteEpisodes(EMPTY.format)
-  assert.equal(none.items.length, 6)
-  assert.equal(none.total, 10)
-  assert.equal(none.meta, '10 à écrire')
-  assert.equal(none.more, '+ 4 contes à écrire')
-  assert.deepEqual(none.items[0], { id: 'ep1', title: 'Conte à venir', status: 'todo' })
-  const season = [{ title: 'Leuk et le puits magique', summary: ' Leuk ' }, { title: 'Bouki', summary: '' }, { title: ' ', summary: '' }, ...Array.from({ length: 3 }, (_, i) => ({ title: `C${i}`, summary: '' }))]
-  const some = conteEpisodes(EMPTY.format, 6, season)
-  assert.equal(some.meta, '6 écrits · 4 à écrire')
-  assert.deepEqual(some.items[0], { id: 'ep1', title: 'Leuk et le puits magique', summary: 'Leuk', status: 'written' })
-  assert.equal(some.items[2].title, 'Conte 3')
-  assert.equal(conteEpisodes({ episodes: 6 }, 6, season.slice(0, 1)).meta, '1 écrit · 5 à écrire')
-  assert.equal(conteEpisodes({ episodes: 7 }).total, 10) // format inconnu : le défaut
-  assert.equal(conteEpisodes(EMPTY.format, 6, season.slice(0, 1), { ready: 1 }).meta, '1 prêt sur 10')
-  assert.equal(conteEpisodes(EMPTY.format, 6, season.slice(0, 2), { ready: 2 }).meta, '2 prêts sur 10')
-  assert.equal(conteTodoText(6, 10), 'Contes 7 à 10 : à écrire dans l’onglet Recueil')
-  assert.equal(conteTodoText(9, 10), 'Conte 10 : à écrire dans l’onglet Recueil')
-  assert.equal(conteTodoText(10, 10), null)
-  assert.equal(CONTE.unitsFootnote, conteTodoText(6, 10))
-  assert.equal(CONTE.more, none.more)
+test('contes : plus de liste complétée jusqu’au nombre du format (un conte à la fois, lib/tales.js) ; le kit garde son total d’exemple', () => {
   assert.equal(CONTE.unitsTotal, CONTE_FORMAT_DEFAULT.episodes)
+  for (const k of ['unitsFootnote', 'more', 'cta', 'styleAiLabel']) assert.ok(!(k in CONTE) && !(k in FACELESS), k) // libellés des anciens onglets
+  assert.ok(!('aiLabel' in CONTE.concept) && !('aiLabel' in FACELESS.concept)) // plus d'écriture de tout le recueil
 })
 
-test('chapitres du déroulé par défaut : 0:00, 0:20, 1:20, 3:20, 4:20 ; style, musique, nom du recueil, titre court', () => {
+test('chapitres du déroulé par défaut : 0:00, 0:20, 1:20, 3:20, 4:20 ; style, musique, nom de la série, titre court', () => {
   assert.deepEqual(conteChapters(CONTE_OUTLINE).map((c) => c.t), [0, 20, 80, 200, 260])
   assert.deepEqual(conteChapters(CONTE_OUTLINE).map((c) => c.label), OUTLINE.map((o) => o.title))
   assert.equal(conteStyle('ombres').name, 'Ombres chinoises')
@@ -197,7 +212,7 @@ test('chapitres du déroulé par défaut : 0:00, 0:20, 1:20, 3:20, 4:20 ; style,
   assert.match(conteStyle('pastel').stage, /^linear-gradient\(/)
   assert.equal(conteMusic('none').name, 'Sans musique')
   assert.equal(conteMusic('orchestre').id, 'kora')
-  assert.equal(collectionName('  '), 'Ton recueil')
+  assert.equal(collectionName('  '), 'Ta série')
   assert.equal(collectionName(' Contes de la savane '), 'Contes de la savane')
   assert.equal(shortTitle('Leuk et le puits magique'), 'Leuk et le puits magique')
   assert.equal(shortTitle('Kacou Ananzè, l’araignée'), 'Kacou Ananzè')
@@ -222,40 +237,61 @@ test('montage : habillage coché par défaut (morale à l’écran, logo PRO dé
   assert.equal(CONTE.exports[0].meta, '1920 × 1080') // l'exemple n'est pas modifié
 })
 
-test('libellés du kit : onglet « Recueil », titre « Conte animé », conteur, unité masculine, mêmes clés `ui` que la faceless', () => {
+test('libellés du kit : onglets « Idée, Script, Montage », titre « Animation », narrateur, épisode au masculin, mêmes clés `ui` que la faceless', () => {
   assert.equal(CONTE.id, 'conte')
-  assert.equal(CONTE.title, 'Conte animé')
-  assert.equal(CONTE.panelTitle, 'Conte')
-  assert.equal(CONTE.crumb, 'Conte')
+  assert.equal(CONTE.title, 'Animation')
+  assert.equal(CONTE.panelTitle, 'Animation')
+  assert.equal(CONTE.crumb, 'Animation')
   assert.deepEqual(CONTE.icon, { name: 'book', bg: '#ff5a1f', ink: '#ffffff' })
-  assert.deepEqual(CONTE.steps.map((s) => [s.key, s.label]), [['concept', 'Recueil'], ['cast', 'Style'], ['units', 'Contes'], ['edit', 'Montage']])
-  assert.equal(CONTE.stepsLabel, 'Étapes du recueil')
-  assert.deepEqual(CONTE.unit, { noun: 'conte', feminine: false, plural: 'Contes', todo: 'À écrire' })
-  assert.deepEqual(CONTE.concept.format, ['10 contes', '≈ 5 min', '16:9'])
-  assert.equal(CONTE.concept.aiLabel, 'Écrire les 10 contes avec l’IA')
+  assert.deepEqual(CONTE.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Montage']])
+  assert.equal(CONTE.stepsLabel, 'Étapes de l’épisode')
+  assert.notEqual(CONTE.steps, FACELESS.steps) // chaque kit a sa liste
+  assert.deepEqual(CONTE.unit, { noun: 'épisode', feminine: false, plural: 'Épisodes', todo: 'À écrire' })
+  assert.deepEqual(CONTE.concept.format, ['10 épisodes', '≈ 5 min', '16:9'])
   assert.equal(CONTE.units.length, 6)
   assert.equal(CONTE.price, null)
   assert.equal(CONTE.subtitles.options.find((o) => o.id === CONTE_SUBTITLES_DEFAULT).label, 'Jaune gras')
   // L'éditeur partagé lit les mêmes clés dans les deux kits ; chaque libellé du conte est rempli.
   assert.deepEqual(Object.keys(CONTE.ui), Object.keys(FACELESS.ui))
   for (const [k, v] of Object.entries(CONTE.ui)) assert.ok(typeof v === 'string' && v.trim(), k)
-  assert.equal(CONTE.ui.nameLabel, 'Nom du recueil')
-  assert.ok(!('narratorNameLabel' in CONTE.ui) && !('narratorNamePlaceholder' in CONTE.ui)) // plus de prénom du conteur à saisir
-  assert.equal(CONTE.ui.narratorVoiceLabel, 'Voix')
-  assert.equal(CONTE.ui.file, '{name} · Conte {n}.mp4')
-  // Ni « vidéo » au féminin ni « série » dans les libellés du conte (tout est accordé au conte, masculin, et au recueil).
-  for (const [k, v] of Object.entries(CONTE.ui)) assert.doesNotMatch(v, /\bsérie\b|génère-la|écrite\b/, k)
-  for (const t of [CONTE.unitsFootnote, CONTE.cta.unitsTodo, CONTE.ui.emptyWrite]) assert.doesNotMatch(t, /'/, t) // apostrophes typographiques
+  assert.equal(CONTE.ui.nameLabel, 'Nom de la série')
+  assert.equal(CONTE.ui.nameEmpty, 'Sans nom')
+  assert.equal(CONTE.ui.conceptEmpty, 'Aucun')
+  assert.equal(CONTE.ui.voiceTitle, 'Voix du narrateur')
+  assert.equal(CONTE.ui.outlineTitle, 'Déroulé de chaque épisode')
+  assert.ok(!('narratorNameLabel' in CONTE.ui) && !('narratorNamePlaceholder' in CONTE.ui)) // plus de prénom du narrateur à saisir
+  assert.equal(CONTE.ui.narratorVoiceLabel, 'Voix décrite')
+  assert.equal(CONTE.ui.musicTitle, 'Musique')
+  assert.equal(CONTE.ui.styleTitle, 'Style')
+  assert.equal(CONTE.ui.modelTitle, 'Modèle')
+  assert.equal(CONTE.ui.file, '{name} · Épisode {n}.mp4')
+  assert.equal(CONTE.ui.eyebrow, '{name} · Épisode {n}') // plus de « sur 10 » : les épisodes se font un par un
+  // Le format s'appelle « Animation » : ni « recueil » ni « conteur », ni « le conte » comme unité ; tout est accordé à l'épisode (masculin) et à la série.
+  for (const [k, v] of Object.entries(CONTE.ui)) assert.doesNotMatch(v, /recueil|conteur|Conte animé|\b(le|du|ce|un|Le|Ce|Un) conte\b|génère-la|(?<!d)écrite\b/, k) // « Voix décrite » : la voix
+  // Le récit, à côté du style visuel : « Conte » ou « Libre ».
+  assert.equal(CONTE.recitTitle, 'Récit')
+  assert.deepEqual(CONTE.recits, [{ id: 'conte', label: 'Conte' }, { id: 'libre', label: 'Libre' }])
+  assert.ok(!('recits' in FACELESS) && !('recitTitle' in FACELESS))
+  // Plus aucun libellé des anciens onglets (Recueil, Chaîne, Contes, Vidéos) ni de l'écriture de tout le recueil, dans les deux kits.
+  for (const kit of [CONTE, FACELESS]) {
+    for (const [k, v] of Object.entries(kit.ui)) {
+      assert.doesNotMatch(v, /onglet (Recueil|Chaîne|Style|Contes|Vidéos)|bientôt|sur \{total\}/, `${kit.id}.${k}`)
+      assert.doesNotMatch(v, /'/, `${kit.id}.${k}`) // apostrophes typographiques
+      assert.doesNotMatch(v, /[^\u00a0\s] ?[?!;]|[^\u00a0] :(?!\/)/, `${kit.id}.${k}`) // espace insécable avant « ? », « ! », « ; », « : »
+    }
+  }
+  for (const k of ['soon', 'voiceSoon', 'voiceSoonClips', 'episodesLabel', 'durationLabel', 'writing', 'styleListLabel', 'pickerListLabel', 'emptyRewrite']) assert.ok(!(k in CONTE.ui), k)
 })
 
 test('kit faceless : libellés `ui` de l’éditeur', () => {
-  assert.equal(FACELESS.ui.nameLabel, 'Nom de la série')
-  assert.equal(FACELESS.ui.episodesLabel, 'Vidéos par série')
-  assert.equal(FACELESS.ui.durationLabel, 'Durée d’une vidéo')
+  assert.deepEqual(FACELESS.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Montage']])
+  assert.equal(FACELESS.stepsLabel, 'Étapes de la vidéo')
+  assert.equal(FACELESS.ui.nameLabel, 'Nom de la chaîne')
   assert.equal(FACELESS.ui.outlineTitle, 'Déroulé de chaque vidéo')
+  assert.equal(FACELESS.ui.voiceTitle, 'Voix du narrateur')
   assert.ok(!('narratorNameLabel' in FACELESS.ui) && !('narratorNamePlaceholder' in FACELESS.ui)) // plus de prénom du narrateur à saisir
-  assert.equal(FACELESS.ui.narratorVoiceLabel, 'Voix')
+  assert.equal(FACELESS.ui.narratorVoiceLabel, 'Voix décrite')
   assert.equal(FACELESS.ui.voiceListLabel, 'Choisir la voix du narrateur')
   assert.equal(FACELESS.ui.file, '{name} · Vidéo {n}.mp4')
-  assert.equal(FACELESS.ui.emptyRewrite, 'Réécris les vidéos dans l’onglet Chaîne (toute la série est réécrite), puis génère-la.')
+  assert.equal(FACELESS.ui.emptyWrite, 'Écris quelques mots dans l’onglet Idée.')
 })

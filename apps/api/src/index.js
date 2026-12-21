@@ -18,7 +18,7 @@ import { newReference, recheckTopup, topupView } from './topups.js'
 import { avatarUrl, ensureUser, getUser, markWelcomed } from './users.js'
 import { hasPaid, recordSource, referralCode, sourceOf } from './share.js'
 import { KINDS as PRODUCTION_KINDS, PRODUCTION_ID, createProduction, getProduction, listProductions, updateProduction } from './productions.js'
-import { SEASON_MIN_CONCEPT, SEASON_TIMEOUT, SEASON_WRITERS } from './season.js'
+import { IDEA_TIMEOUT, IDEA_WRITERS, SEASON_MIN_CONCEPT, SEASON_TIMEOUT, SEASON_WRITERS, parseIdea } from './season.js'
 import { WRITE_MARGIN } from './writes.js'
 import { adminApp, admins, isAdmin } from './admin.js'
 import { emitMeta, markRegistration, metaConfig, metaConsent, metaContext, registrationEvent, topupEvent } from './meta.js'
@@ -458,7 +458,7 @@ async function startWrite(c, { wait, ...write }) {
     return answered(c, { ...extra, error }, status, seen)
   }
   const { id, name, ep, status, startedAt, ...result } = w
-  return answered(c, result, 200, seen) // { season, remaining } ou { episode, script, remaining }
+  return answered(c, result, 200, seen) // { season, remaining } ou { episode, script, remaining, title? }
 }
 const wantsAsync = async (c) => (await c.req.json().catch(() => null))?.async === true
 
@@ -488,6 +488,38 @@ app.post('/productions/:id/season', notBlocked, withDb(async (c, db) => {
     name: 'season', production: production.id, ep: null, wait: !(await wantsAsync(c)),
     max: Number(c.env.MAX_SEASON_PER_DAY ?? 5), failures: Number(c.env.MAX_SEASON_FAILURES_PER_DAY ?? 5),
     task: { input, timeout: SEASON_TIMEOUT, kind: production.kind, n: d.format.episodes },
+  })
+}))
+/**
+ * « Proposer une idée avec l’IA » (vidéo faceless ou conte animé, voir IDEA_WRITERS dans season.js) : lit la production enregistrée (le
+ * site sauvegarde d'abord) et propose UNE idée de vidéo ou de conte, différente de celles déjà dans sa saison (leurs titres et leurs
+ * résumés partent dans le prompt). Corps {} (rien n'en est lu). 200 { idea: { title, summary }, remaining } : une ligne chacun, titre de
+ * 70 caractères au plus, résumé de 220 au plus. Rien n'est enregistré : le site met l'idée dans son document (le résumé d'une unité de
+ * la saison), que la sauvegarde automatique écrit (PATCH).
+ * 404 not_found (absente ou d'un autre compte), 400 not_writable (autre `kind`), 422 moderation (entrée, avant tout quota ; ou sortie,
+ * l'échec reste compté). Appel court (IDEA_TIMEOUT), fait dans la requête comme les références (voir limitedValue).
+ * Gratuit, aucun débit, avec ses propres compteurs (`idea`, `idea-fail`), jamais ceux de la saison ni du script : MAX_IDEA_PER_DAY idées
+ * par jour et par compte (30 par défaut, 429 daily_limit), MAX_IDEA_FAILURES_PER_DAY échecs (5 par défaut, 429 daily_failures, ou 429
+ * busy si d'autres propositions du compte sont en cours) ; panne ou réponse illisible : 502 provider.
+ */
+app.post('/productions/:id/idea', notBlocked, withDb(async (c, db) => {
+  const id = c.req.param('id')
+  const production = PRODUCTION_ID.test(id) ? await getProduction(db, accountId(c), id) : null
+  if (!production) return c.json({ error: 'not_found' }, 404)
+  const writer = Object.hasOwn(IDEA_WRITERS, production.kind) ? IDEA_WRITERS[production.kind] : null
+  if (!writer) return c.json({ error: 'not_writable' }, 400)
+  if (isBlocked(writer.screened(production).join('\n'))) return c.json({ error: 'moderation' }, 422)
+  const input = writer.input(production, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
+  return limitedText(c, {
+    name: 'idea', label: 'idée', max: Number(c.env.MAX_IDEA_PER_DAY ?? 30), failures: Number(c.env.MAX_IDEA_FAILURES_PER_DAY ?? 5),
+    ttl: IDEA_TIMEOUT + LEASE_MARGIN,
+    async ask() {
+      const r = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: IDEA_TIMEOUT })
+      if (r.error) throw new Error(String(r.error))
+      return parseIdea(r.output, { partial: r.partial === true, limits: writer.limits, numbered: writer.numbered }) // `partial` : sortie coupée
+    },
+    said: (idea) => `${idea.title}\n${idea.summary}`,
+    reply: (idea) => ({ idea }),
   })
 }))
 // Suivi d'une écriture par l'IA de cette production (saison ou script) : 200 { write: { id, name, ep, status: 'running'|'done'|'failed',
@@ -537,7 +569,10 @@ app.put('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db)
 // « Écrire le script avec l'IA » : gratuit, MAX_SCRIPT_PER_DAY par jour et par compte (30 par défaut), MAX_SCRIPT_FAILURES_PER_DAY
 // échecs (5 par défaut). Corps { model? } ou { model?, async: true } : avec `async`, 202 { write } (fiche à suivre, voir startWrite) ;
 // sans, 200 { episode, script, remaining } comme avant. Le script écrit remplace celui de l'épisode : il est enregistré dans D1 par le
-// réveil du compte, même si le client n'est plus là. Refus du modèle : 422 refused { reason }.
+// réveil du compte, même si le client n'est plus là. Refus du modèle : 422 refused { reason }. Unité sans titre ni résumé : 400
+// episode_empty (une idée seule, dans le résumé, suffit). Vidéo faceless et conte animé : le modèle propose aussi un titre, rendu avec
+// le script (`title`, une ligne de 70 caractères au plus, absent s'il n'y en a pas d'utilisable) dans le corps 200 comme dans la fiche ;
+// il n'est pas enregistré dans la production : le site le met dans sa saison.
 app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db) => {
   const production = await ownProduction(c, db)
   if (!production) return c.json({ error: 'not_found' }, 404)
@@ -659,7 +694,7 @@ const LEASE_MARGIN = 30_000 // ajouté au délai de l'appel : au-delà, une requ
 
 /**
  * Appel gratuit au modèle de texte, fait dans la requête, limité par jour et par compte, avec un plafond d'échecs : les propositions de
- * références (`refs`). (La saison et le script d'épisode, plus longs, passent par le réveil du compte : voir startWrite et writes.js.)
+ * références (`refs`) et d'idée de vidéo ou de conte (`idea`). (La saison et le script d'épisode, plus longs, passent par le réveil du compte : voir startWrite et writes.js.)
  * Quotas du Durable Object : `<name>` (succès du jour, `max`) et `<name>-fail` (échecs du jour, `failures`) ; les appels en cours sont
  * des baux (`/lease/take`, `ttl` : le délai de l'appel plus LEASE_MARGIN). `ask()` appelle fal et rend la réponse lue, ou null si elle
  * est inutilisable (une exception : panne du fournisseur) ; `said(out)` : le texte contrôlé par la modération.

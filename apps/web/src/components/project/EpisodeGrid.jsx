@@ -11,7 +11,8 @@ import '../../styles/project-kit.css'
  * sous-ligne `sub`, pastille d'état) ; `layout="rows"` : lignes compactes de la série verticale, étroite vignette 9:16 à gauche,
  * légende « n · titre » et état coloré dessous (comme la grille).
  * Vignette : `thumb` (valeur CSS `background`) quand l'unité est prête, ou `renderThumb(item)` ; sinon le repère en gris.
- * `more` : case finale « + 24 épisodes à écrire ». `meta` remplace le résumé « 1 prêt sur 12 ».
+ * `more` : case finale « + 24 épisodes à écrire ». `meta` remplace le résumé « 1 prêt sur 12 ». `caption` (par unité, facultatif) :
+ * la légende entière, à la place de « n · titre » (un épisode sans titre s'appelle « Épisode 3 », pas « 3 · Épisode 3 »).
  *
  * <EpisodeGrid title="Épisodes" unit={{ noun: 'épisode' }} items={eps} value={ep} onChange={setEp} />
  */
@@ -33,7 +34,7 @@ export default function EpisodeGrid({ title, meta, items = [], value, onChange, 
                   {custom ?? ((!ready || !it.thumb || list) && badge)}
                 </span>
                 <span className="pk-ep-cap">
-                  <b title={it.title}>{list ? <><span className="sr-only">{badge} · </span>{it.title}</> : `${badge} · ${it.title}`}</b>
+                  <b title={it.title}>{it.caption ?? (list ? <><span className="sr-only">{badge} · </span>{it.title}</> : `${badge} · ${it.title}`)}</b>
                   {list && it.sub && <small>{it.sub}</small>}
                   {!list && <StatusPill status={it.status} tone={it.tone} label={st} plain />}
                 </span>

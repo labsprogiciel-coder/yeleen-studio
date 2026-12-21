@@ -636,3 +636,212 @@ dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
 .pk-dash[data-row]>.pk-ell{flex:1 1 auto;text-align:left}
 .pk-dash[data-row]>.pk-dash-soon{flex:none;padding:3px 10px;border-radius:999px;background:var(--fill);font-size:12px;text-transform:capitalize}
 @media (max-width:359px){.pk-dash.pk-dash[data-row]{gap:8px;padding:0 10px;font-size:13px}}
+
+/* ── « Départ express » des formats racontés (NarratedEditor.jsx, maquettes Express-Depart, Express-Reglages, Ep-*, Etat-*) ──────────
+   Trois onglets (Idée, Script, Montage) au téléphone comme au bureau ; à leur droite, après un trait fin, le bouton « Réglages »
+   (44 px, hors de la liste d'onglets). Sur téléphone la barre va d'un bord à l'autre du panneau et porte le trait du bas. */
+.pk-tabsbar{flex:none;display:flex;align-items:center;gap:8px;min-width:0}
+.pk-tabsbar .pk-tabs{flex:1 1 auto;min-width:0}
+.pk-tabsbar-sep{flex:none;width:1px;height:20px;background:var(--line)}
+.pk-tabsbar .pk-tabs-set{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:1px solid transparent;border-radius:50%;background:none;color:var(--ink-3);cursor:pointer;transition:background-color .15s,color .15s}
+.pk-tabsbar .pk-tabs-set:hover:not(:disabled){background:var(--wash);color:var(--ink)}
+.pk-tabsbar .pk-tabs-set:disabled{color:var(--ink-4);opacity:.6;cursor:default}
+.pk-compact .pk-tabsbar{gap:0;margin:0 -12px;padding:0 6px;border-bottom:1px solid var(--line-soft)}
+.pk-compact .pk-tabsbar .pk-tabs{margin:0;padding:0;border-bottom:0}
+.pk-compact .pk-tabsbar-sep{margin:0 2px 0 6px}
+@media (max-width:359px){.pk-compact .pk-tabsbar{padding:0 2px}.pk-compact .pk-tabsbar-sep{margin:0 0 0 2px}}
+@media (prefers-reduced-motion:reduce){.pk-tabsbar .pk-tabs-set{transition:none}}
+/* Champ d'un onglet (l'idée, le script) : l'intitulé en clair, le compteur à chasse fixe à droite, le champ arrondi dessous. */
+.pk-nfield .pk-field-head label{font-size:14px;font-weight:600;letter-spacing:0;line-height:1.3;text-transform:none;color:var(--ink)}
+.pk-nfield-count{flex:none;font-family:var(--font-mono);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink-3)}
+.pk-nfield textarea.pk-input{min-height:88px;padding:12px 14px;border-radius:14px}
+.pk-nfield .pk-input[readonly]{cursor:default}
+.pk-nfield .pk-input[aria-busy="true"]{color:var(--ink-3);cursor:progress}
+.pk-nfield .pk-input:is(:disabled,[aria-disabled="true"]){opacity:.6;cursor:not-allowed}
+/* Style visuel : vignettes sur leur dégradé, le nom dessous sur une ligne. La rangée défile de côté sans barre, le bord où il en reste
+   s'estompe (data-fade, lib/useEdgeFade.js). Le style choisi : bord et teinte d'accent, coche ronde en haut à droite, nom en gras. */
+.pk-styles{display:flex;gap:6px;margin:0 -6px;padding:2px 6px;overflow-x:auto;overscroll-behavior-x:contain;scroll-behavior:smooth;scroll-padding:0 6px;scrollbar-width:none}
+.pk-styles::-webkit-scrollbar{display:none}
+.pk-styles[data-fade="r"]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
+.pk-styles[data-fade="l"]{-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(270deg,#000 calc(100% - 40px),transparent)}
+.pk-styles[data-fade="lr"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
+.pk-styles .pk-style{flex:0 0 auto;box-sizing:border-box;display:flex;flex-direction:column;min-width:104px;max-width:160px;margin:0;padding:3px 3px 0;border:1.5px solid transparent;border-radius:14px;background:none;color:var(--ink-2);font:inherit;cursor:pointer;transition:border-color .15s,background-color .15s}
+.pk-style-tile{position:relative;display:block;height:64px;border-radius:10px}
+.pk-style-n{display:block;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500;line-height:28px;text-align:center}
+.pk-styles .pk-style:hover:not([aria-checked="true"]){background:var(--wash)}
+.pk-styles .pk-style[aria-checked="true"]{border-color:var(--focus);background:var(--tint-image-bg);color:var(--ink)}
+.pk-style[aria-checked="true"] .pk-style-n{font-weight:700}
+.pk-style-on{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--focus);color:var(--surface)}
+.pk-style-on>svg{stroke-width:3}
+@media (forced-colors:active){.pk-styles .pk-style[aria-checked="true"]{border:2px solid Highlight}.pk-style-tile{forced-color-adjust:none}}
+@media (prefers-reduced-motion:reduce){.pk-styles{scroll-behavior:auto}.pk-styles .pk-style{transition:none}}
+/* Section « Modèle » titrée : elle reprend l'écart des autres sections (sans titre, les réglages remontent sous le script). */
+.pk-settings.titled{margin-top:0}
+/* Résolution et durée côte à côte (téléphone), chacune sous son intitulé : un choix segmenté bordé de 52 px, l'option choisie bordée
+   et teintée d'accent. Plus de trois durées (faceless) : la durée prend les deux tiers. Le détail sous la résolution (« Standard »)
+   n'a pas la place : il reste dans le nom lu et l'infobulle. */
+.pk-set2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:4px}
+.pk-set2.wide{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.pk-set2 .pk-setting{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:6px}
+.pk-set2 .pk-setting-l{flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:500;color:var(--ink-2)}
+.pk-set2 .pk-segc,.pk-set-row .pk-segc,.pk-recit.boxed .pk-segc{--segc-y:0px}
+.pk-set2 .pk-segc::before,.pk-set-row .pk-segc::before,.pk-recit.boxed .pk-segc::before{border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.pk-set2 .pk-segc .pk-segc-opt{min-width:0;min-height:52px;padding:0 4px;color:var(--ink-2);font-size:15px}
+.pk-set2 .pk-segc-opt::before,.pk-set-row .pk-segc-opt::before,.pk-recit.boxed .pk-segc-opt::before{inset:4px;border-radius:10px}
+.pk-set2 .pk-segc .pk-segc-opt[aria-checked="true"],.pk-set-row .pk-segc .pk-segc-opt[aria-checked="true"],.pk-recit.boxed .pk-segc .pk-segc-opt[aria-checked="true"]{color:var(--ink);font-weight:700}
+.pk-set2 .pk-segc .pk-segc-opt[aria-checked="true"]::before,.pk-set-row .pk-segc .pk-segc-opt[aria-checked="true"]::before,.pk-recit.boxed .pk-segc .pk-segc-opt[aria-checked="true"]::before{border:1.5px solid var(--focus);background:var(--tint-image-bg);box-shadow:none}
+.pk-set2 .pk-segc-sub{display:none}
+.pk-set2.wide .pk-segc .pk-segc-opt{font-size:14px}
+@media (max-width:359px){.pk-set2{gap:8px}.pk-set2 .pk-segc .pk-segc-opt{font-size:14px}.pk-set2.wide .pk-segc .pk-segc-opt{font-size:12.5px}}
+@media (forced-colors:active){.pk-set2 .pk-segc .pk-segc-opt[aria-checked="true"]::before,.pk-set-row .pk-segc .pk-segc-opt[aria-checked="true"]::before,.pk-recit.boxed .pk-segc .pk-segc-opt[aria-checked="true"]::before{border:2px solid Highlight}}
+/* Récit d'une animation (« Conte » / « Libre ») : sous les vignettes du style, sur une seule ligne, l'intitulé à gauche et le choix
+   segmenté à droite, comme la résolution et la durée (au bureau, leur choix compact ; au téléphone, `boxed` : leur choix bordé). */
+.pk-recit{margin-top:12px}
+.pk-recit .pk-setting{flex-wrap:nowrap}
+.pk-recit .pk-setting-l{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-recit .pk-segc{flex:0 0 auto;min-width:148px}
+.pk-recit.boxed .pk-setting-l{font-size:13.5px;font-weight:500;color:var(--ink-2)}
+.pk-recit.boxed .pk-segc{flex-basis:184px}
+.pk-recit.boxed .pk-segc .pk-segc-opt{min-width:0;min-height:44px;padding:0 4px;color:var(--ink-2);font-size:15px}
+@media (max-width:359px){.pk-recit.boxed .pk-segc{flex-basis:156px}.pk-recit.boxed .pk-segc .pk-segc-opt{font-size:14px}}
+/* « Proposer une idée avec l'IA » : l'étincelle en accent, « Gratuit » discret à droite. */
+.pk-narrated .pk-dash[data-row]:not(.pk-tnew)>svg{color:var(--focus)}
+.pk-narrated .pk-dash[data-row]{gap:8px;font-size:14px;font-weight:700}
+.pk-narrated .pk-dash[data-row]:is(:disabled,[aria-disabled="true"])>svg{color:inherit}
+.pk-dash[data-row]>.pk-dash-note,.pk-dash[data-row].pk-tnew>small{flex:none;font-size:13.5px;font-weight:500;color:var(--ink-3)}
+@media (max-width:359px){.pk-narrated .pk-dash[data-row]{font-size:13px}.pk-dash[data-row]>.pk-dash-note{font-size:12.5px}}
+/* Pied : l'action tangerine de 52 px ; dessous, le lien « Écrire le script moi-même » ; la raison d'une action éteinte, centrée. */
+.pk-narrated .pk-foot .pk-cta{min-height:52px;border-radius:14px}
+.pk-narrated .pk-foot .pk-why{text-align:center}
+.pk-narrated .pk-flink{min-height:44px;margin:0;padding:0 4px;border:0;border-radius:8px;background:none;color:var(--focus);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.pk-narrated .pk-flink:hover:not(:disabled,[aria-disabled="true"]){text-decoration:underline;text-underline-offset:3px}
+.pk-narrated .pk-flink:is(:disabled,[aria-disabled="true"]){color:var(--ink-3);cursor:not-allowed}
+.pk-narrated .pk-flink[aria-busy="true"]{cursor:progress}
+.pk-narrated .pk-foot .pk-flink{display:block;width:100%;margin-top:4px;text-align:center}
+.pk-narrated .pk-foot:has(.pk-flink){padding-bottom:4px}
+/* Action en cours (« Génération du conte 3… ») : tangerine pâle, éteinte, la roue à droite. */
+.pk-cta.pk-cta.pk-cta-run[aria-disabled="true"]{background:var(--lime-tint);color:var(--ink);box-shadow:none;cursor:progress}
+.pk-spin{flex:none;box-sizing:border-box;width:20px;height:20px;border:2.5px solid var(--line);border-top-color:var(--focus);border-radius:50%;animation:pk-spin .8s linear infinite}
+.pk-cta-run .pk-spin{border-color:var(--wash-2);border-top-color:var(--lime)}
+@keyframes pk-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.pk-spin{animation-duration:2.4s}}
+@media (forced-colors:active){.pk-spin{border-color:GrayText;border-top-color:Highlight}}
+/* « Conte suivant » : à droite, le conte qui s'ouvre et sa flèche. */
+.pk-cta .pk-cta-to{display:inline-flex;align-items:center;gap:6px;opacity:1;font-size:14px}
+/* Ligne « Conte » : le rang dans sa tuile, le nom sur une ligne, l'état en pastille, le chevron. */
+.pk-talesec .pk-tale{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0;padding:9px 12px 9px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s}
+.pk-talesec .pk-tale:hover{border-color:var(--ink-4)}
+.pk-tale-n{flex:none;display:grid;place-items:center;width:36px;height:36px;border:1px solid transparent;border-radius:10px;background:var(--fill);color:var(--ink-2);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.pk-tale>b{flex:1 1 auto;font-size:15px;font-weight:700}
+.pk-tale>svg{flex:none;color:var(--ink-3)}
+.pk-tale .pk-pill,.pk-trow .pk-pill{padding:3px 10px;font-size:12.5px}
+.pk-talesec .pk-meta{font-size:13px}
+@media (max-width:359px){.pk-talesec .pk-tale{gap:8px;padding:9px 8px}.pk-tale>b{font-size:14px}.pk-tale .pk-pill,.pk-trow .pk-pill{padding:3px 8px;font-size:11.5px}}
+@media (prefers-reduced-motion:reduce){.pk-talesec .pk-tale{transition:none}}
+/* Rappel de l'idée (onglet Script) : le titre en gras puis l'idée, trois lignes au plus, le crayon à droite. */
+.pk-recap{display:flex;align-items:center;gap:4px;padding:8px 4px 8px 14px;border-radius:14px;background:var(--wash)}
+.pk-recap p{flex:1 1 auto;min-width:0;margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;overflow-wrap:anywhere;font-size:14px;line-height:1.4;color:var(--ink-2)}
+.pk-recap p b{font-weight:700;color:var(--ink)}
+.pk-recap .pk-recap-edit{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:1px solid transparent;border-radius:50%;background:none;color:var(--ink);cursor:pointer}
+.pk-recap .pk-recap-edit:hover{background:var(--wash-2)}
+@media (forced-colors:active){.pk-recap{border:1px solid CanvasText}}
+/* Sous le script : « Réécrire avec l'IA » à gauche, l'état de l'enregistrement à droite. */
+.pk-script-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;min-height:44px}
+.pk-script-foot .pk-script-state{margin:0 0 0 auto}
+/* Onglet qui n'a encore rien à montrer : un encart en pointillé au format d'une vidéo, une icône, un titre, une ligne. */
+.pk-hole{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:190px;padding:20px 12px;border:1.5px dashed var(--line-strong);border-radius:14px;background:var(--field);text-align:center}
+.pk-hole>svg{flex:none;margin-bottom:8px;color:var(--ink-3)}
+.pk-hole>b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700;color:var(--ink)}
+.pk-hole>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--ink-3)}
+@media (max-width:359px){.pk-hole>b{font-size:14px}.pk-hole>span{font-size:13px}}
+/* Cartes d'état du Montage : en cours (la roue), en échec (alerte rouge), vidéo périmée (grise). Un titre en gras, une ligne dessous. */
+.pk-card{display:flex;align-items:flex-start;gap:10px;padding:14px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.pk-card>svg,.pk-card>.pk-spin{flex:none;margin-top:1px}
+.pk-card p{flex:1 1 auto;min-width:0;margin:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+.pk-card p b{font-size:15px;font-weight:700;line-height:1.35}
+.pk-card p span{font-size:13.5px;line-height:1.4;color:var(--ink-2)}
+.pk-card-fail{border-color:var(--danger-line);background:var(--danger-bg)}
+.pk-card-fail>svg,.pk-card-fail p b{color:var(--danger-ink)}
+.pk-card-stale{border-color:var(--line);background:var(--fill)}
+.pk-card-stale>svg{color:var(--ink-3)}
+/* Ce qui a été payé et remboursé après un échec : deux lignes dans un cadre, l'intitulé à gauche, le montant à chasse fixe à droite. */
+.pk-ledger{margin:0;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.pk-ledger>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 14px}
+.pk-ledger>div+div{border-top:1px solid var(--line-soft)}
+.pk-ledger dt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--ink-2)}
+.pk-ledger dd{flex:none;margin:0;font-family:var(--font-mono);font-size:14px;font-weight:700;white-space:nowrap}
+@media (max-width:359px){.pk-ledger>div{padding:6px 12px}.pk-ledger dt{white-space:normal;font-size:13.5px;line-height:1.3}}
+/* « Télécharger », « Partager » : deux boutons bordés de même largeur. */
+.pk-acts2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pk-acts2 .pk-act{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:48px;margin:0;padding:0 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:14.5px;font-weight:700;cursor:pointer;transition:border-color .15s}
+.pk-acts2 .pk-act:hover{border-color:var(--ink-4)}
+@media (max-width:359px){.pk-acts2 .pk-act{gap:6px;padding:0 6px;font-size:13.5px}}
+.pk-act>svg{flex:none}
+.pk-act>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Lignes d'action du Montage, dans un seul cadre : l'intitulé (et sa sous-ligne), un prix, le chevron. */
+.pk-lrows{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.pk-lrows>li+li{border-top:1px solid var(--line-soft)}
+.pk-lrows .pk-linkrow{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:0;padding:8px 12px 8px 14px;border:0;border-radius:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.pk-lrows>li:first-child .pk-linkrow{border-radius:13px 13px 0 0}
+.pk-lrows>li:last-child .pk-linkrow{border-radius:0 0 13px 13px}
+.pk-lrows>li:only-child .pk-linkrow{border-radius:13px}
+.pk-lrows .pk-linkrow:hover:not(:disabled){background:var(--wash)}
+.pk-lrows .pk-linkrow:focus-visible{outline-offset:-2px}
+.pk-lrows .pk-linkrow:disabled{color:var(--ink-3);cursor:not-allowed}
+.pk-linkrow .pk-tx b{font-size:15px;font-weight:700}
+.pk-linkrow .pk-tx small{font-size:13px}
+.pk-linkrow-price{flex:none;font-family:var(--font-mono);font-size:13.5px;font-weight:600;white-space:nowrap}
+.pk-linkrow>svg{flex:none;color:var(--ink-3)}
+/* Feuille « Contes du recueil » (TaleSheet.jsx) : une ligne par conte commencé (rang, nom, sous-ligne, état), le conte ouvert teinté
+   et coché ; dessous, « Nouveau conte » en pointillé avec le rang qu'il prendra. */
+.pk-tsheet-list{display:flex;flex-direction:column;gap:2px;margin:6px 0 8px;padding:0;list-style:none}
+.pk-msheet .pk-trow{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0;padding:8px 10px;border:1px solid transparent;border-radius:12px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.pk-msheet .pk-trow:hover:not([aria-current="true"]){background:var(--wash)}
+.pk-msheet .pk-trow[aria-current="true"]{background:var(--tint-image-bg)}
+.pk-trow[aria-current="true"] .pk-tale-n{border-color:var(--line);background:var(--surface)}
+.pk-trow .pk-tx b{font-size:15px;font-weight:700}
+.pk-trow .pk-tx small{font-size:13px}
+.pk-trow .pk-tx small.failed{color:var(--danger-ink)}
+.pk-msheet .pk-tnew{margin-top:2px}
+.pk-msheet .pk-tnew>.pk-ell{font-size:15px;font-weight:700}
+.pk-msheet-tt p{font-variant-numeric:tabular-nums}
+@media (max-width:359px){.pk-msheet .pk-trow{gap:8px;padding:8px 6px}.pk-trow .pk-tx b{font-size:14px}}
+@media (forced-colors:active){.pk-msheet .pk-trow[aria-current="true"]{border:2px solid Highlight}}
+/* Feuille « Réglages » (NarratedSettings.jsx) : une seule liste bordée de lignes d'une ligne (l'intitulé en gras, la valeur à droite,
+   un chevron) ; une ligne dépliée montre son éditeur dessous, le chevron tourné vers le bas. « Cadre » : le choix segmenté sur la ligne. */
+.pk-sets{margin:8px 0 4px;padding:0;list-style:none;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.pk-sets>.pk-set+.pk-set{border-top:1px solid var(--line-soft)}
+.pk-msheet .pk-set-row{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:0;padding:0 10px 0 14px;border:0;border-radius:0;background:none;color:var(--ink);font:inherit;text-align:left}
+.pk-msheet button.pk-set-row{cursor:pointer}
+.pk-msheet button.pk-set-row:hover{background:var(--wash)}
+.pk-msheet button.pk-set-row:focus-visible{outline-offset:-2px}
+.pk-set:first-child>.pk-set-row{border-radius:13px 13px 0 0}
+.pk-set:last-child:not(.is-open)>.pk-set-row{border-radius:0 0 13px 13px}
+.pk-set-row>b{flex:0 0 auto;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700}
+.pk-set-row>small{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:14.5px;color:var(--ink-3)}
+.pk-set-row>svg{flex:none;color:var(--ink-3);transition:transform .15s}
+.pk-set-row[aria-expanded="true"]>svg{transform:rotate(90deg)}
+.pk-set-row.is-static{padding-right:6px}
+.pk-set-row.is-static .pk-setting{flex:1 1 auto;flex-wrap:nowrap;gap:12px}
+.pk-set-row.is-static .pk-setting-l{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700;color:var(--ink)}
+.pk-set-row.is-static .pk-segc{flex:0 0 168px}
+.pk-set-row.is-static .pk-segc .pk-segc-opt{min-height:44px;font-size:14.5px}
+.pk-set-body{padding:2px 12px 14px}
+.pk-set-body .pk-field-head{justify-content:flex-end}
+/* Liste déroulante d'une ligne dépliée (les voix, les musiques) : elle s'ouvre dans le flux, sous son bouton, et la feuille grandit
+   avec elle (une liste flottante déborderait de la feuille, qui défile). */
+.pk-ssheet .pk-pop{position:static;max-height:min(264px,40vh);margin-top:6px;box-shadow:none}
+/* L'en-tête d'une feuille reste en vue quand elle défile (vingt contes, une ligne de réglage dépliée) : « Fermer » toujours à
+   portée ; la ligne amenée à l'écran s'arrête sous lui. */
+.pk-msheet .pk-msheet-head{position:sticky;top:0;z-index:2;margin-top:-6px;padding-top:6px;background:var(--surface)}
+dialog.pk-msheet{scroll-padding-top:64px}
+@media (max-width:359px){.pk-set-row>b,.pk-set-row.is-static .pk-setting-l{font-size:14px}.pk-set-row>small{font-size:13.5px}.pk-set-row.is-static .pk-segc{flex-basis:132px}}
+@media (prefers-reduced-motion:reduce){.pk-set-row>svg{transition:none}}
+/* Bureau (plus de 900 px) : les feuilles (modèles, contes, réglages) sont des cartes centrées, sans poignée, qui apparaissent sur place. */
+@media (min-width:901px){
+  dialog.pk-msheet{inset:0;width:min(480px,calc(100vw - 48px));height:fit-content;max-height:min(84vh,680px);margin:auto;padding:14px 16px 16px;border-radius:20px}
+  dialog.pk-msheet[open]{animation:pk-msheet-pop .18s ease-out}
+  .pk-msheet .pk-msheet-grip{display:none}
+}
+@keyframes pk-msheet-pop{from{opacity:0;transform:translateY(8px) scale(.98)}}
+@media (min-width:901px) and (prefers-reduced-motion:reduce){dialog.pk-msheet[open]{animation:none}}

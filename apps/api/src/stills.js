@@ -23,7 +23,7 @@ import { AUDIO_MODELS, IMAGE_MODELS } from '@studio/catalog'
 import { allowedSeconds, episodeSeconds, stillsSecondsFor } from '@studio/catalog/episodes'
 import {
   STILLS_DEFAULT_RESOLUTION, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_MAX_ACTIVE, STILLS_NARRATION_MAX, STILLS_PART_SECS, STILLS_RESOLUTIONS,
-  composeInputs, imagePrompt, imageSlots, imageSubstitutes, narrationOf, parseStillsModel, partBlocks, stillsImageJob,
+  composeInputs, imagePrompt, imageSlots, imageSubstitutes, legacyImagePrompt, legacyStillsScene, narrationOf, parseStillsModel, partBlocks, stillsImageJob,
   stillsModelId, stillsModelView, stillsPartsIssue, stillsPlan, stillsQuote, stillsScene, stillsSeed, stillsTimeline, stillsVoiceJob, timelineIssue,
 } from '@studio/catalog/stills'
 import { REQUEST_KEY, createJob, draftOf, measureAudio, prepareJob, providerReady, settled, submitJob } from './createJob.js'
@@ -31,8 +31,8 @@ import { advanceJob, isActive } from './jobs.js'
 import { isBlocked } from './moderation.js'
 import { getProduction } from './productions.js'
 import {
-  LOST_AFTER, dropParts, episodeLimits, failureOf, finishRun, getEpisode, holdEpisode, holdKey, insertPart, label, out, output, partInsert, partsOf,
-  present, readJob, releaseHolds, restoreRun, settle, splitScript, startRun, stateOf, stopper, textHash,
+  LOST_AFTER, SOURCE_V2, dropParts, episodeLimits, failureOf, finishRun, getEpisode, holdEpisode, holdKey, insertPart, label, launchHash, out, output,
+  partInsert, partsOf, present, readJob, releaseHolds, restoreRun, resumeHash, settle, splitScript, startRun, stateOf, stopper, textHash,
 } from './episodes.js'
 
 /** Générations actives relues chez le fournisseur par passage (les plus anciennes d'abord) : le webhook et le réveil font le reste. */
@@ -68,17 +68,33 @@ export function stillsTexts(production, ep, script, n, ratio) {
   const issue = stillsPartsIssue(texts)
   if (issue) return { error: out(400, issue) }
   const scene = stillsScene(production, ep)
+  const before = legacyStillsScene(production, ep)
   const parts = texts.map((t) => ({
     narration: narrationOf(t),
     images: imageSlots(partBlocks(t), STILLS_IMAGES_PER_PART, scene).map((s) => ({ prompt: imagePrompt({ production, ep, line: s.line, shot: s.shot, ratio }), w: round(s.w) })),
+    // Textes des mêmes images selon l’ancienne formule (voir imageHash) : jamais envoyés, seulement comparés.
+    legacy: imageSlots(partBlocks(t), STILLS_IMAGES_PER_PART, before).map((s) => legacyImagePrompt({ production, ep, line: s.line, shot: s.shot, ratio })),
   }))
   return { texts, parts }
 }
 
-/** Empreintes des textes envoyés (narration de chaque voix, prompt de chaque image) : un refus pour le contenu sur un texte inchangé. */
+/**
+ * Empreinte du texte d’une image, gardée avec sa tentative : préfixée (`v2:`) depuis « Départ express », qui a changé la formulation
+ * de ce texte (série sans nom, scène de repli avec le résumé). Une tentative écrite par l’ancien code garde une empreinte sans préfixe,
+ * celle du texte selon l’ancienne formule (legacyImagePrompt) : elle est comparée à cette formule appliquée au texte actuel, exactement
+ * comme le faisait l’ancien code (refus sur un texte inchangé, images gardées par une reprise). Les voix (narration seule) et les clips
+ * n’ont pas changé de formule : leur empreinte reste sans préfixe.
+ */
+const imageHash = async (prompt) => `${SOURCE_V2}${await textHash(prompt)}`
+
+/**
+ * Empreintes des textes envoyés (narration de chaque voix, prompt de chaque image) : un refus pour le contenu sur un texte inchangé,
+ * une partie gardée par une reprise faite du texte actuel. `legacy` : celles des images selon l’ancienne formule (voir imageHash).
+ */
 const hashesOf = async (cut) => ({
   voices: await Promise.all(cut.parts.map((p) => textHash(p.narration))),
-  images: await Promise.all(cut.parts.map((p) => Promise.all(p.images.map((i) => textHash(i.prompt))))),
+  images: await Promise.all(cut.parts.map((p) => Promise.all(p.images.map((i) => imageHash(i.prompt))))),
+  legacy: await Promise.all(cut.parts.map((p) => Promise.all(p.legacy.map((t) => textHash(t))))),
 })
 
 /* État d'une exécution ----------------------------------------------------------------------------------------------------- */
@@ -166,7 +182,14 @@ export async function stillsRunState(ctx, db, row, { poll = false, files = null,
   return { engine: STILLS_ENGINE.id, plan, voices, images, compose, final: compose, paid: round(paid), refunded: round(refunded), hashes }
 }
 
-const refusedOn = (x, hash) => x.status === 'failed' && failureOf(x.job) === 'moderation' && Boolean(x.row?.text_hash) && x.row.text_hash === hash
+/** La tentative de cette image a-t-elle été faite du texte actuel ? Empreinte sans préfixe (ancien code) : selon l’ancienne formule. */
+const sameImage = (x, hashes) => {
+  const h = x.row?.text_hash
+  if (!h) return false
+  return h === hashes?.images?.[x.p]?.[x.k] || (!h.startsWith(SOURCE_V2) && h === hashes?.legacy?.[x.p]?.[x.k])
+}
+const contentRefused = (x) => x.status === 'failed' && failureOf(x.job) === 'moderation' && Boolean(x.row?.text_hash)
+const refusedOn = (x, hash) => contentRefused(x) && x.row.text_hash === hash
 
 /**
  * Reste à payer pour reprendre : voix et images `todo`, échouées, perdues ou absentes de R2, sauf les images refusées pour leur
@@ -177,7 +200,7 @@ const refusedOn = (x, hash) => x.status === 'failed' && failureOf(x.job) === 'mo
  */
 export function stillsLeftToDo(st, hashes = st.hashes) {
   const voices = st.voices.filter((v) => REDO.includes(v.status))
-  const kept = new Set(st.images.filter((x) => refusedOn(x, hashes?.images?.[x.p]?.[x.k])).map((x) => x.slot))
+  const kept = new Set(st.images.filter((x) => contentRefused(x) && sameImage(x, hashes)).map((x) => x.slot))
   const images = st.images.filter((x) => REDO.includes(x.status) && !kept.has(x.slot))
   const done = st.plan.ok ? st.plan.parts.map((part, p) => part.images.map((_, k) => !kept.has(imageSlot(p, k)))) : []
   const subs = done.length ? imageSubstitutes(done) : { ok: true }
@@ -415,7 +438,7 @@ export async function advanceStills(ctx, db, row, { poll = false, production = n
  * README), devis, reprise ou nouvelle exécution, tentatives écrites en une transaction, réservation tout ou rien (voix et premières
  * images ; autres images et assemblage en réservations), envoi de la première vague. Rend { status, body }.
  */
-export async function generateStills(ctx, db, production, ep, row, body, { requestId, hash, show, replay }) {
+export async function generateStills(ctx, db, production, ep, row, body, { requestId, show, replay }) {
   const env = ctx.env
   const epId = ep.id
   const parsed = parseStillsModel(body.model)
@@ -497,6 +520,16 @@ export async function generateStills(ctx, db, production, ep, row, body, { reque
   // L'exécution précédente est arrêtée (échec ou prête) : ses réservations jamais prises sont rendues avant la nouvelle réservation.
   if (row.run_id) await releaseHolds(ctx, row)
 
+  // Empreinte de ce qui est lancé : titre, résumé et script (voir launchHash). Reprise : décidée sur ce qu’elle garde (voir
+  // resumeHash), les voix qu’elle ne refait pas et les images terminées ou en cours (les images refusées restent remplacées : elles
+  // ne sont pas dans la vidéo). Toutes faites du texte actuel, titre et résumé inchangés : à jour ; sinon la vidéo mêle deux versions.
+  const kept = st
+    ? [
+      ...st.voices.filter((v) => !left.voices.includes(v.index)).map((v) => Boolean(v.row?.text_hash) && v.row.text_hash === hashes.voices[v.index]),
+      ...st.images.filter((x) => x.status === 'done' || IN_FLIGHT.includes(x.status)).map((x) => sameImage(x, hashes)),
+    ]
+    : null
+  const hash = kept ? await resumeHash(production.kind, ep, script, row, kept) : await launchHash(production.kind, ep, script)
   const started = await startRun(db, row, { run: runId, request: requestId, model, resolution, ratio, seconds, hash })
   if (!started) {
     const now = await getEpisode(db, ctx.uid, production.id, epId)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { durationLabel, initials, itemLabel, mentionNames, mentionOf, mentionParts, mmss, seasonEpisodes, proChecked, projectCrumb, rangeLabel, readySummary, readyText, statusLabel, stepNav, timelineSegments, timelineTail, unitWords, withProDefaults } from '../src/lib/projectKit.js'
+import { durationLabel, initials, itemLabel, mentionNames, mentionOf, mentionParts, mmss, seasonEpisodes, proChecked, projectCrumb, rangeLabel, readySummary, readyText, statusLabel, stepNav, timelineSegments, timelineTail, unitWords, nounForms, withProDefaults } from '../src/lib/projectKit.js'
 
 test('les mentions @ sont isolées, lettres accentuées comprises', () => {
   assert.deepEqual(mentionParts('@Inès parle à @Gaïndé.'), [
@@ -247,4 +247,18 @@ test('étapes voisines : précédente et suivante, rien au bord ni pour une éta
   assert.deepEqual(stepNav(steps, 'edit'), { prev: steps[2], next: null })
   assert.deepEqual(stepNav(steps, 'ailleurs'), { prev: null, next: null })
   assert.deepEqual(stepNav(undefined, 'cast'), { prev: null, next: null })
+})
+
+test('nounForms : articles et accords du nom de l’unité, élision devant une voyelle (« l’épisode », « cet épisode », « Nouvel épisode »)', () => {
+  const keys = (w) => [w.noun, w.Cap, w.the, w.The, w.of, w.this, w.This, w.de, w.a, w.all, w.New, w.e, w.he]
+  assert.deepEqual(keys(nounForms({ noun: 'épisode', feminine: false })),
+    ['épisode', 'Épisode', 'l’épisode', 'L’épisode', 'de l’épisode', 'cet épisode', 'Cet épisode', 'd’épisode', 'un épisode', 'tout l’épisode', 'Nouvel épisode', '', 'il'])
+  assert.deepEqual(keys(nounForms({ noun: 'vidéo', feminine: true })),
+    ['vidéo', 'Vidéo', 'la vidéo', 'La vidéo', 'de la vidéo', 'cette vidéo', 'Cette vidéo', 'de vidéo', 'une vidéo', 'toute la vidéo', 'Nouvelle vidéo', 'e', 'elle'])
+  assert.deepEqual(keys(nounForms({ noun: 'clip', feminine: false })),
+    ['clip', 'Clip', 'le clip', 'Le clip', 'du clip', 'ce clip', 'Ce clip', 'de clip', 'un clip', 'tout le clip', 'Nouveau clip', '', 'il'])
+  assert.deepEqual(keys(nounForms({ noun: 'histoire', feminine: true })).slice(2, 11),
+    ['l’histoire', 'L’histoire', 'de l’histoire', 'cette histoire', 'Cette histoire', 'd’histoire', 'une histoire', 'toute l’histoire', 'Nouvelle histoire'])
+  assert.equal(nounForms().noun, 'épisode') // sans unité : l'épisode
+  for (const v of Object.values(nounForms({ noun: 'épisode' }))) assert.doesNotMatch(v, /'/) // apostrophe typographique
 })

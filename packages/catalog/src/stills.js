@@ -343,8 +343,24 @@ export function imageSlots(blocks, k = STILLS_IMAGES_PER_PART, scene = '') {
   return groups.flatMap((g, i) => Array.from({ length: counts[i] }, (_, j) => ({ line: g.line, shot: counts[i] > 1 ? shot(j) : null, w: g.w / counts[i] })))
 }
 
-/** Scène de repli d'une partie sans ligne d'images : le titre de la vidéo et le début du concept de la série. */
+/**
+ * Scène de repli d'une partie sans ligne d'images : le titre de la vidéo, son résumé (l'idée d'une vidéo ou d'un conte fait seul, sans
+ * titre ni concept : la scène n'est alors pas vide) et le début du concept de la série.
+ */
 export function stillsScene(production, ep) {
+  const title = one(ep?.title)
+  const summary = cut(one(ep?.summary), 220)
+  const concept = cut(one(production?.data?.concept), 160)
+  const head = [title, summary].filter(Boolean).join(' : ')
+  // Le résumé finit en général par un point : le concept suit alors comme une phrase, sans « . : ».
+  return [head, concept].filter(Boolean).join(/[.!?…]$/u.test(head) ? ' ' : ' : ')
+}
+
+/**
+ * ANCIENNE formule de la scène de repli (avant « Départ express » : titre de la vidéo et début du concept, sans le résumé). Ne sert
+ * qu’à reconnaître les images faites par l’ancien code (voir legacyImagePrompt) ; jamais envoyée au modèle.
+ */
+export function legacyStillsScene(production, ep) {
   const title = one(ep?.title)
   const concept = cut(one(production?.data?.concept), 160)
   return [title, concept].filter(Boolean).join(' : ')
@@ -358,21 +374,52 @@ const sentence = (s) => {
 /**
  * Texte envoyé à Nano Banana 2 pour une image : la scène (`line`, puis le cadrage `shot`), le style d'image fixe de la série
  * (STILLS_STYLE_TEXT), le contexte (série et vidéo), les interdits (aucun visage, aucun texte) et le cadre (`ratio`, sinon celui
- * de la production). Le format de l'image elle-même part à part (`aspect_ratio`). Pour un conte animé (`kind: 'conte'`) : style
- * CONTE_STILLS_STYLE_TEXT, illustration de conte pour enfants, personnages dessinés permis (visages compris), rien d’effrayant.
+ * de la production). Le format de l'image elle-même part à part (`aspect_ratio`). Pour une animation (`kind: 'conte'`) : style
+ * CONTE_STILLS_STYLE_TEXT, personnages dessinés permis (visages compris) ; au récit « conte » (par défaut), illustration de conte pour
+ * enfants, rien d’effrayant ; au récit « libre » (`data.recit`), illustration d'une histoire animée, sans public imposé.
+ * Contexte : « nom de la série » : titre de la vidéo ; sans nom de série (une vidéo ou un conte fait seul), « titre » seul ; sans
+ * l'un ni l'autre, rien (jamais « Sans titre » ni de guillemets vides).
  */
 export function imagePrompt({ production, ep, line, shot, ratio } = {}) {
-  const d = production?.data ?? {}
-  const r = ratio ?? d.format?.ratio
+  const series = one(production?.title)
+  const title = one(ep?.title)
+  const named = series ? ` « ${series} »${title ? ` : ${title}` : ''}` : title ? ` « ${title} »` : ''
+  return promptOf({ production, line, shot, ratio }, named)
+}
+
+/**
+ * ANCIENNE formule du texte d’une image (avant « Départ express » : « Sans titre » quand la série n’a pas de nom). L’empreinte d’une
+ * image (`episode_parts.text_hash`) est celle de son texte entier : les tentatives écrites par l’ancien code gardent celle de cette
+ * formule. Elle ne sert qu’à les comparer au script actuel (refus pour le contenu sur un texte inchangé, image gardée par une reprise :
+ * voir apps/api/src/stills.js), avec la scène de repli de legacyStillsScene ; jamais envoyée au modèle. À garder telle quelle.
+ */
+export function legacyImagePrompt({ production, ep, line, shot, ratio } = {}) {
   const series = one(production?.title) || 'Sans titre'
   const title = one(ep?.title)
+  return promptOf({ production, line, shot, ratio }, ` « ${series} »${title ? ` : ${title}` : ''}`)
+}
+
+/** Corps commun du texte d’une image : la scène, le style, le contexte `named` (déjà mis en forme), les interdits et le cadre. */
+function promptOf({ production, line, shot, ratio }, named) {
+  const d = production?.data ?? {}
+  const r = ratio ?? d.format?.ratio
   const scene = [sentence(cut(one(line), 300)), shot ? sentence(one(shot)) : ''].filter(Boolean).join(' ')
   const frame = r === '9:16' ? 'Cadre vertical 9:16.' : 'Cadre horizontal 16:9.'
+  // Animation au récit « Libre » (`data.recit`) : une histoire racontée, sans public d'enfants imposé ; le même style d'illustration.
+  if (production?.kind === 'conte' && d.recit === 'libre') {
+    return [
+      scene,
+      `Style : ${stillsStyleText('conte', d.style)}.`,
+      `Illustration fixe pour une histoire animée racontée${named}.`,
+      'Personnages dessinés ou illustrés, jamais photoréalistes. Aucun texte, aucune lettre, aucun logo, aucun filigrane.',
+      frame,
+    ].filter(Boolean).join('\n')
+  }
   if (production?.kind === 'conte') {
     return [
       scene,
       `Style : ${stillsStyleText('conte', d.style)}.`,
-      `Illustration fixe pour un conte raconté aux enfants « ${series} »${title ? ` : ${title}` : ''}.`,
+      `Illustration fixe pour un conte raconté aux enfants${named}.`,
       'Personnages dessinés (animaux du conte ou personnages illustrés), jamais photoréalistes, doux et rassurants ; rien d’effrayant ni de violent. Aucun texte, aucune lettre, aucun logo, aucun filigrane.',
       frame,
     ].filter(Boolean).join('\n')
@@ -380,7 +427,7 @@ export function imagePrompt({ production, ep, line, shot, ratio } = {}) {
   return [
     scene,
     `Style : ${STILLS_STYLE_TEXT[d.style] ?? STILLS_STYLE_TEXT.peinture}.`,
-    `Image fixe pour un documentaire raconté « ${series} »${title ? ` : ${title}` : ''}.`,
+    `Image fixe pour un documentaire raconté${named}.`,
     'Aucun visage visible (personnages de dos, en silhouette, de loin ou hors champ). Aucun texte, aucune lettre, aucun logo, aucun filigrane.',
     frame,
   ].filter(Boolean).join('\n')

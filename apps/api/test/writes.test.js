@@ -1125,3 +1125,43 @@ test('refs : un appel abandonné (bail jamais rendu) fait répondre busy tant qu
     assert.equal(t.fal.calls.length, 0)
   } finally { t.restore() }
 })
+
+/* Titre proposé avec le script (vidéo faceless et conte animé) -------------------------------------------------------------------- */
+
+test('script d’un conte ou d’une vidéo faceless : le titre proposé est rendu dans la fiche, jamais écrit dans la production ; série courte : jamais de titre', async () => {
+  const t = setup()
+  try {
+    const idea = 'Leuk le lièvre malin rend l’eau du puits à tout le village.'
+    const made = await createProduction(t.db, 'demo', { kind: 'conte', title: '', data: { format: { minutes: 3 }, season: [{ id: 'c-a1', title: '', summary: idea }] } })
+    const id = made.production.id
+    const parts = ['(Leuk.)\nConteur : un.', '(Leuk.)\nConteur : deux.', '(Leuk.)\nConteur : trois.']
+    t.fal.answer = () => ({ output: JSON.stringify({ refus: '', titre: ' « Conte 1 : Leuk et le puits » ', parties: parts }) })
+    const r = await t.writeScript(id, 'c-a1', { model: 'stills' })
+    assert.equal(r.status, 202)
+    assert.deepEqual(Object.keys(r.body.write).sort(), ['ep', 'id', 'name', 'startedAt', 'status']) // en cours : pas encore de résultat
+    await t.wake()
+    assert.ok(t.fal.calls[0].body.prompt.startsWith(`Conte 1 : ${idea}\nDurée : 180 secondes`), t.fal.calls[0].body.prompt)
+    assert.doesNotMatch(t.fal.calls[0].body.prompt, /«\s*»|Concept|sans nom/)
+    const w = (await t.follow(id, r.body.write.id)).body.write
+    assert.deepEqual([w.status, w.title, w.remaining, w.episode.id, w.episode.script], ['done', 'Leuk et le puits', 29, 'c-a1', w.script])
+    assert.deepEqual(Object.keys(w).sort(), ['ep', 'episode', 'id', 'name', 'remaining', 'script', 'startedAt', 'status', 'title'])
+    assert.equal(t.rec(r.body.write.id).result.title, 'Leuk et le puits')
+    const kept = (await t.req(`/productions/${id}`)).body.production
+    assert.deepEqual([kept.rev, kept.data.season[0].title], [made.production.rev, '']) // le site l'intègre lui-même (PATCH)
+    // Listée par GET …/episodes tant qu'elle n'est pas vue : le titre y est aussi (projet rouvert après une coupure).
+    const listed = (await t.req(`/productions/${id}/episodes`)).body.writes.find((x) => x.id === r.body.write.id)
+    assert.equal(listed.title, 'Leuk et le puits')
+    // Sans titre utilisable : la fiche d'avant, sans clé `title`.
+    t.fal.answer = () => ({ output: JSON.stringify({ refus: '', titre: '', parties: parts }) })
+    const again = await t.writeScript(id, 'c-a1', { model: 'stills' })
+    await t.wake()
+    assert.equal('title' in (await t.follow(id, again.body.write.id)).body.write, false)
+    // Série courte : son prompt ne demande pas de titre ; glissé par le modèle, il n'est pas rendu.
+    t.fal.answer = () => ({ output: JSON.stringify({ refus: '', titre: 'Un titre', parties: ['Awa : Je ne peux pas.', 'Koffi : Attends !'] }) })
+    const d = await t.drama()
+    const dw = await t.writeScript(d)
+    await t.wake()
+    const done = (await t.follow(d, dw.body.write.id)).body.write
+    assert.deepEqual([done.status, done.script, 'title' in done], ['done', SCRIPT, false])
+  } finally { t.restore() }
+})

@@ -10,7 +10,7 @@ import '../../styles/project-kit.css'
  * `logo` (lib/modelLogos.js) : le fournisseur de voix, à côté du titre ; avec `solo`, une seule carte de narrateur, logo dans la
  * ligne. `onChange` ajoute un bouton « Changer de voix ». `playing` : id de la voix en cours d'écoute (bouton « Écouter la voix
  * de … » enfoncé, aria-pressed, icône pause ; libellé fixe pour ne pas contredire l'état annoncé). `whose` (facultatif, par voix) :
- * la fin de ces libellés quand `name` n'est pas un prénom (« du narrateur », « du conteur ») ; avec `solo`, la voix décrite tient sur
+ * la fin de ces libellés quand `name` n'est pas un prénom (« du narrateur ») ; avec `solo`, la voix décrite tient sur
  * deux lignes au lieu d'une. `soon` (« bientôt ») : écoute et choix pas encore branchés, ajouté au nom et à l'infobulle des boutons ;
  * `playSoon` : le même pour le seul bouton d'écoute (le choix de la voix, lui, marche). `changeRef` et `changeProps` vont au bouton
  * « Changer la voix » quand il ouvre une liste (useListbox : référence, aria-haspopup, aria-expanded, clavier).

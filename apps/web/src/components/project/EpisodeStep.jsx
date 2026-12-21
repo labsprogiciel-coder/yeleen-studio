@@ -29,22 +29,23 @@ import '../../styles/menu.css' // .ml (ModelLogo)
 import '../../styles/project-kit.css'
 
 /*
- * « Générer l'épisode N » dans le panneau d'une production (podcast, série courte, série faceless, conte animé) : réglages (modèle,
+ * « Générer l'épisode N » dans le panneau d'une production (podcast, série courte, série faceless, animation) : réglages (modèle,
  * résolution, durée), script de l'épisode, état de la génération, et l'action tangerine avec son prix réel. L'état vient de
  * lib/useEpisodes.js (`eps`), les règles et les textes de lib/episodeRun.js. Le podcast, la série, la faceless et le conte s'en servent
  * de la même façon (PodcastEditor.jsx, DramaEditor.jsx, NarratedEditor.jsx) ; `kind` choisit l'unité des textes (« la vidéo N » d'une
- * faceless, « le conte N » d'un conte).
- * Vidéo faceless et conte animé (`isNarrated`) : « Images + voix off » (moteur `stills`, images fixes et voix ElevenLabs du narrateur)
+ * faceless, « l’épisode N » d'une animation).
+ * Vidéo faceless et animation (`isNarrated`) : « Images + voix off » (moteur `stills`, images fixes et voix ElevenLabs du narrateur)
  * est proposé en premier et par défaut, puis les modèles vidéo (clips animés) ; le lancement envoie `stills:<voix>` (la voix de
- * `narrator.voiceId`, sinon celle du format : Brian pour la faceless, George pour le conte).
+ * `narrator.voiceId`, sinon celle du format : Brian pour la faceless, George pour l’animation).
  */
 
 /**
  * Ce que l'étape Épisodes calcule pour l'épisode `ep` (numéro `n`) : modèles proposés, choix retenu, devis, script, et l'action
  * tangerine prête pour ProjectPanel (`cta`). Une génération qui refait tout l'épisode (vidéo prête, ou échec avec d'autres réglages)
  * se confirme d'un second clic, comme la réécriture de la saison (un double clic ne confirme pas). `say(texte)` : annonces.
+ * `onLaunched(r)` (facultatif) : appelé dès qu'un lancement est accepté, avant l'annonce (les formats racontés ouvrent alors Montage).
  */
-export function useEpisodeStep({ eps, kind, data, ep, n, say, step }) {
+export function useEpisodeStep({ eps, kind, data, ep, n, say, step, onLaunched }) {
   const e = eps.byId[ep] ?? null
   const models = episodeModels(eps.view, kind)
   const choice = episodeChoice({ models, defaultModel: episodeDefaultModel(eps.view, kind), picked: eps.picked, run: e?.run })
@@ -71,8 +72,10 @@ export function useEpisodeStep({ eps, kind, data, ep, n, say, step }) {
     say('')
     const model = launchModelId(choice.model, voice)
     const r = await eps.generate(ep, { model, resolution: choice.resolution, expectedCost: raw.expectedCost, fresh: raw.fresh })
-    if (r.ok) say(r.episode?.status === 'failed' ? settledText(r.episode, n, kind) : launchedText({ mode: r.mode, cost: r.cost, n, kind, engine }))
-    else if (r.error !== 'busy_local') say(episodeErrorText(r.error, { kind }))
+    if (r.ok) {
+      onLaunched?.(r)
+      say(r.episode?.status === 'failed' ? settledText(r.episode, n, kind) : launchedText({ mode: r.mode, cost: r.cost, n, kind, engine }))
+    } else if (r.error !== 'busy_local') say(episodeErrorText(r.error, { kind }))
   }
   const cta = { ...raw, ...(launching ? { label: 'Envoi…', busy: true } : {}), onClick: launch }
   return { e, models, choice, engine, voice, quote, script, cta }
@@ -81,6 +84,8 @@ export function useEpisodeStep({ eps, kind, data, ep, n, say, step }) {
 // Logo d'un modèle proposé : « Images + voix off » prend celui de son modèle d'images (Nano Banana 2).
 const STILLS_IMAGE_MODEL = STILLS_ENGINE.image
 const logoOf = (m) => logoFor(engineOf(m) === STILLS ? STILLS_IMAGE_MODEL : m.id)
+/** Logo d'un modèle proposé, pour une ligne dessinée ailleurs (ligne « Modèle et réglages » des formats racontés). */
+export const modelLogo = logoOf
 // Choix de résolution : « 480p » (taille réelle en infobulle) ; « 1K » et « Standard » à côté pour « Images + voix off ».
 const resolutionChip = (m, r, ratio) => {
   const sub = resolutionLabel(m, r)
@@ -93,7 +98,7 @@ const resolutionChip = (m, r, ratio) => {
  * pour cette durée, aligné à droite et jamais coupé), résolution (celles du modèle), durée de l'épisode (celles du format, « bientôt »
  * écrit sous celles qui ne se génèrent pas encore ; `onDuration` change le format de la production) — deux réglages compacts
  * (Segmented : l'intitulé à gauche, le choix à droite), sans note en dessous. Un modèle choisi, ou Échap, referme la liste et rend le focus à la ligne du modèle.
- * « Images + voix off » (vidéo faceless, conte animé) : résolutions 1K « Standard » et 2K « HD », jusqu'à 10 min (5 min pour un
+ * « Images + voix off » (vidéo faceless, animation) : résolutions 1K « Standard » et 2K « HD », jusqu'à 10 min (5 min pour un
  * conte), `voice` : la voix du narrateur ; présenté en deux lignes comme la maquette (`stillsRows`) : « Nano Banana · images », qui
  * ouvre la liste des modèles, puis « ElevenLabs · voix off · Brian » (« George » d'un conte), simple information.
  * `specs` (série) : petites pastilles d'information sous le modèle, avec leur icône (« 9:16 », « Son ON », voir lib/dramaData.js
@@ -101,12 +106,20 @@ const resolutionChip = (m, r, ratio) => {
  * `sheet` (formats racontés sur téléphone, NarratedEditor.jsx) : le modèle tient sur une seule ligne avec son prix pour les réglages
  * choisis (logo, nom, détail dessous, prix, chevron), et la liste s'ouvre en feuille depuis le bas de l'écran (ModelSheet.jsx) au
  * lieu d'allonger la page : deux groupes (images fixes, clips animés), une ligne par modèle, les prix alignés en colonne. La ligne
- * « ElevenLabs · voix off » disparaît (la voix se choisit à l'étape Style).
+ * « ElevenLabs · voix off » disparaît (la voix se choisit dans les réglages).
+ * `title` (formats racontés) : titre visible de la section (« Modèle ») ; `columns` : la résolution et la durée côte à côte, chacune
+ * sous son intitulé (maquette Express-Depart). Sans eux, rien ne change (podcast, série).
  */
-export function EpisodeSettings({ eps, kind, data, models, choice, voice = null, specs = null, onDuration, open, onOpen, sheet = false }) {
+export function EpisodeSettings({ eps, kind, data, models, choice, voice = null, specs = null, onDuration, open, onOpen, sheet = false, title, columns = false }) {
   const m = choice.model
   const engine = engineOf(m)
   const row = useRef(null)
+  const list = useRef(null)
+  // Formats racontés, liste dans le panneau (bureau) : ouverte sous la ligne du modèle, elle est amenée à l'écran (le pied du panneau
+  // la cachait presque entière sur un écran peu haut). Podcast et série : rien ne change.
+  useEffect(() => {
+    if (open && !sheet && isNarrated(kind)) list.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => {
     onOpen?.(false)
     row.current?.focus() // la liste (et le bouton qui avait le focus) disparaît : le focus ne retombe pas sur la page
@@ -125,6 +138,16 @@ export function EpisodeSettings({ eps, kind, data, models, choice, voice = null,
   const duration = kind === 'drama' ? data.format.seconds : data.format.minutes
   const w = episodeWords(kind)
   if (!m) return null
+  const sets = (
+    <>
+      <Segmented label="Résolution" items={m.resolutions.map((r) => resolutionChip(m, r, data.format.ratio))} value={choice.resolution}
+        onChange={(r) => eps.setPicked({ model: m.id, resolution: r })} />
+      <Segmented label={`Durée ${w.of}`} items={durations.map((x) => ({ id: x.id, label: x.label, aria: x.aria, soon: x.allowed ? null : SOON }))}
+        value={duration} onChange={onDuration} />
+    </>
+  )
+  // Deux colonnes égales ; une durée à plus de trois choix (faceless : 3, 5, 8 et 10 min) prend les deux tiers.
+  const settings = columns ? <div className={`pk-set2${durations.length > 3 ? ' wide' : ''}`}>{sets}</div> : sets
   if (sheet) {
     // Prix du modèle choisi, à la résolution choisie : le même que celui de l'action tangerine (hors relance au prix de ce qui manque).
     const q = episodeQuote({ view: eps.view, kind, data, model: m, resolution: choice.resolution })
@@ -143,7 +166,7 @@ export function EpisodeSettings({ eps, kind, data, models, choice, voice = null,
       { id: 'clips', title: 'Clips animés · son du modèle', items: models.filter((x) => engineOf(x) !== STILLS).map(item) },
     ]
     return (
-      <Section label="Réglages" className="pk-settings">
+      <Section title={title} label={title ? undefined : 'Réglages'} className={`pk-settings${title ? ' titled' : ''}`}>
         <button ref={row} type="button" className="pk-mrow" aria-haspopup="dialog" onClick={() => onOpen?.(true)}
           aria-label={`Modèle\u00a0: ${[m.name, line, price != null ? caurisWord(price) : null].filter(Boolean).join(', ')}. Changer de modèle`}>
           <span className="pk-mlogo" aria-hidden="true"><ModelLogo logo={logoOf(m)} size={22} /></span>
@@ -157,23 +180,20 @@ export function EpisodeSettings({ eps, kind, data, models, choice, voice = null,
           title="Choisir le modèle" note={`Prix pour ${w.this}, avec les réglages actuels`} groups={groups} value={m.id}
           onPick={(id) => { if (id !== m.id) eps.setPicked({ model: id, resolution: null }); onOpen?.(false) }} />
         {specs?.length > 0 && <SpecPills label="Cadre et son" items={specs.map(specPill)} />}
-        <Segmented label="Résolution" items={m.resolutions.map((r) => resolutionChip(m, r, data.format.ratio))} value={choice.resolution}
-          onChange={(r) => eps.setPicked({ model: m.id, resolution: r })} />
-        <Segmented label={`Durée ${w.of}`} items={durations.map((x) => ({ id: x.id, label: x.label, aria: x.aria, soon: x.allowed ? null : SOON }))}
-          value={duration} onChange={onDuration} />
+        {settings}
       </Section>
     )
   }
   const rows = isNarrated(kind) && engine === STILLS ? stillsRows(voice) : null
   return (
-    <Section label="Réglages" className="pk-settings">
+    <Section title={title} label={title ? undefined : 'Réglages'} className={`pk-settings${title ? ' titled' : ''}`}>
       {rows
         ? <ModelSetting ref={row} logo={logoFor(rows[0].model)} name={rows[0].name} detail={rows[0].detail} onClick={() => onOpen?.(!open)} expanded={open}
             label={`Modèle vidéo : ${m.name} (${rows.map((r) => `${r.name} · ${r.detail}`).join(', ')}). Changer de modèle`} title={`${m.name} · ${modelDetail(m)}`} onKeyDown={onKeyDown} />
         : <ModelSetting ref={row} logo={logoOf(m)} name={m.name} detail={modelDetail(m)} onClick={() => onOpen?.(!open)} expanded={open}
             label={`Modèle vidéo : ${m.name}. Changer de modèle`} onKeyDown={onKeyDown} />}
       {open && (
-        <ul className="pk-models" aria-label={`Modèles vidéo capables de faire ${w.a}`} onKeyDown={onKeyDown}>
+        <ul ref={list} className="pk-models" aria-label={`Modèles vidéo capables de faire ${w.a}`} onKeyDown={onKeyDown}>
           {models.map((x) => {
             const res = episodeChoice({ models: [x], picked: eps.picked }).resolution
             const q = episodeQuote({ view: eps.view, kind, data, model: x, resolution: res })
@@ -195,24 +215,20 @@ export function EpisodeSettings({ eps, kind, data, models, choice, voice = null,
       )}
       {rows && <ModelSetting logo={logoFor(rows[1].model)} name={rows[1].name} detail={rows[1].detail} />}
       {specs?.length > 0 && <SpecPills label="Cadre et son" items={specs.map(specPill)} />}
-      <Segmented label="Résolution" items={m.resolutions.map((r) => resolutionChip(m, r, data.format.ratio))} value={choice.resolution}
-        onChange={(r) => eps.setPicked({ model: m.id, resolution: r })} />
-      <Segmented label={`Durée ${w.of}`} items={durations.map((x) => ({ id: x.id, label: x.label, aria: x.aria, soon: x.allowed ? null : SOON }))}
-        value={duration} onChange={onDuration} />
+      {settings}
     </Section>
   )
 }
 
 /**
- * Le script de l'épisode : écrit par l'utilisateur (enregistré tout seul sur l'API, état à côté du champ) ou par l'IA (« Écrire le
- * script avec l'IA », gratuit, sous quota ; un script déjà là n'est remplacé qu'au second clic). Sans API : champ éteint, message clair.
- * Tant que les épisodes enregistrés ne sont pas lus (`eps.loaded` faux) : champ fermé et « Chargement du script… », ou l'échec et
- * « Réessayer » (la lecture repart aussi toute seule) ; un champ vide et ouvert ferait écraser le script enregistré.
+ * « Écrire le script avec l'IA » pour l'épisode `ep` : gratuit, sous quota ; un script déjà là n'est remplacé qu'au second clic (un
+ * double clic ne confirme pas). Rend { write, writing, confirming, loading, loadFailed, stills } : `write()` lance (ou arme la
+ * confirmation), `writing` : écriture de cet épisode en cours, `loading` : scripts enregistrés pas encore lus (rien ne s'écrit),
+ * `stills` : le modèle choisi est « Images + voix off ». `onWritten(r)` (facultatif) : appelé dès que le script est écrit, avant
+ * l'annonce (`r.title` : le titre que l'IA propose pour un conte ou une vidéo faceless). Sert à EpisodeScript et aux formats racontés.
  */
-export function EpisodeScript({ eps, kind, ep, n, model, script, say, step }) {
-  const s = eps.scripts[ep]
+export function useScriptWriter({ eps, kind, ep, model, script, say, step, onWritten }) {
   const writing = eps.writing === ep
-  const max = eps.view?.limits?.script ?? scriptMax(kind)
   const stills = engineOf({ id: model }) === STILLS
   const [confirming, setConfirming] = useState(false)
   const armed = useRef(0)
@@ -228,9 +244,24 @@ export function EpisodeScript({ eps, kind, ep, n, model, script, say, step }) {
     setConfirming(false)
     say(scriptWritingText(stills ? STILLS : 'clips'))
     const r = await eps.writeScript(ep, { model })
-    if (r.ok) say(scriptWrittenText(r.remaining))
-    else if (r.error !== 'busy_local') say(scriptErrorText(r.error, { kind }))
+    if (r.ok) {
+      onWritten?.(r)
+      say(scriptWrittenText(r.remaining))
+    } else if (r.error !== 'busy_local') say(scriptErrorText(r.error, { kind }))
   }
+  return { write, writing, confirming, loading, loadFailed, stills }
+}
+
+/**
+ * Le script de l'épisode : écrit par l'utilisateur (enregistré tout seul sur l'API, état à côté du champ) ou par l'IA (« Écrire le
+ * script avec l'IA », gratuit, sous quota ; un script déjà là n'est remplacé qu'au second clic). Sans API : champ éteint, message clair.
+ * Tant que les épisodes enregistrés ne sont pas lus (`eps.loaded` faux) : champ fermé et « Chargement du script… », ou l'échec et
+ * « Réessayer » (la lecture repart aussi toute seule) ; un champ vide et ouvert ferait écraser le script enregistré.
+ */
+export function EpisodeScript({ eps, kind, ep, n, model, script, say, step }) {
+  const s = eps.scripts[ep]
+  const max = eps.view?.limits?.script ?? scriptMax(kind)
+  const { write, writing, confirming, loading, loadFailed, stills } = useScriptWriter({ eps, kind, ep, model, script, say, step })
   // Rien d'affiché pour un script vide jamais touché (rien n'a été enregistré) ; sinon l'état de l'enregistrement.
   const state = s?.state ?? (script ? 'saved' : null)
   const label = writing ? 'Écriture du script…' : confirming ? 'Confirmer\u00a0: réécrire le script' : script.trim() ? 'Réécrire le script avec l’IA' : 'Écrire le script avec l’IA'
@@ -263,7 +294,7 @@ const SCRIPT_PLACEHOLDERS = {
   podcast: 'Les répliques des deux animateurs, une par ligne («\u00a0Prénom\u00a0: réplique\u00a0»).',
   drama: 'Mise en scène entre parenthèses, puis les répliques («\u00a0Prénom\u00a0: réplique\u00a0»).',
   faceless: 'Une ligne d’images entre parenthèses, puis la voix off («\u00a0Narrateur\u00a0: texte\u00a0»).',
-  conte: 'Une ligne d’images entre parenthèses, puis la voix du conteur («\u00a0Conteur\u00a0: texte\u00a0»).',
+  conte: 'Une ligne d’images entre parenthèses, puis la voix du narrateur («\u00a0Narrateur\u00a0: texte\u00a0»).',
 }
 
 /**

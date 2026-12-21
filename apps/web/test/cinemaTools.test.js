@@ -54,8 +54,8 @@ test('les formats de projet : titres de la liste, icône, logo YouTube et onglet
   assert.equal(p.icon, 'mic')
   assert.equal(p.yt, true)
   const c = toolIn(lists, 'conte')
-  assert.equal(c.title, 'Conte animé')
-  assert.equal(c.desc, 'Contes d’Afrique en voix off')
+  assert.equal(c.title, 'Animation')
+  assert.equal(c.desc, 'Histoires animées en voix off')
   assert.equal(c.icon, 'book')
   assert.equal(c.yt, false)
   for (const id of ['drama', 'faceless', 'podcast', 'conte']) {

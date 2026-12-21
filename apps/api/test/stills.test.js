@@ -1,5 +1,6 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
 import { MEASURE_PAD_MS } from '../src/createJob.js'
@@ -633,4 +634,272 @@ test('conte « Images + voix off » : GET (3 ou 5 min, George), lancement avec l
     assert.equal(b.seconds, 300)
     assert.equal(b.durationAllowedStills, true)
   } finally { u.restore() }
+})
+
+/* `stale` par le script ------------------------------------------------------------------------------------------------------- */
+
+const hashOf = (t, id) => t.db.raw.prepare('SELECT source_hash FROM episodes WHERE production_id = ?').get(id).source_hash
+/** Vidéo « Images + voix off » terminée : tout ce qui est envoyé réussit (sauf `how`), puis l'assemblage. Rend l'épisode. */
+async function finishStills(t, id, how) {
+  await t.finishAll(how)
+  const c0 = t.latest('c0')
+  if (c0) await t.finish(c0.job_id)
+  return t.episode(id)
+}
+
+test('stale par le script (« Images + voix off ») : script modifié après le lancement → stale ; reprise après modification → stale, sans rien changer → à jour', async () => {
+  const plan = stillsPlan({ seconds: 180, resolution: '1K' })
+  const GEORGE = (cost, requestId) => GO(cost, { requestId, model: 'stills:George' })
+  const EDITED = `${taleOf(3)}\nConteur : Et mon conte s’arrête là.` // la fin de la dernière partie a changé
+  // Vidéo prête, puis script modifié.
+  const t = setup()
+  try {
+    const id = await t.conte(3)
+    await t.setScript(id, taleOf(3))
+    const r = await t.generate(id, GEORGE(plan.cost, 'stale-stills-1'))
+    assert.deepEqual([r.status, r.body.episode.stale], [202, false], JSON.stringify(r.body))
+    assert.match(hashOf(t, id), /^v2:[0-9a-f]{32}$/)
+    let e = await finishStills(t, id)
+    assert.deepEqual([e.status, e.stale], ['ready', false])
+    assert.equal((await t.setScript(id, EDITED)).body.episode.stale, true)
+    e = await t.episode(id)
+    assert.deepEqual([e.status, e.stale], ['ready', true])
+    assert.equal((await t.setScript(id, taleOf(3))).body.episode.stale, false) // remis tel quel : à jour
+    // Une ligne d'avant ce code (empreinte sans préfixe : titre et résumé seuls) : le script ne compte pas pour elle.
+    t.db.raw.prepare("UPDATE episodes SET source_hash = 'ffffffffffffffff' WHERE production_id = ?").run(id)
+    const before = (await t.episode(id)).stale
+    assert.equal((await t.setScript(id, EDITED)).body.episode.stale, before)
+  } finally { t.restore() }
+  // Voix échouée, script modifié (la fin de la partie 3), reprise : la voix et les images gardées de la partie 3 viennent de l'ancien script.
+  const u = setup()
+  try {
+    const id = await u.conte(3)
+    await u.setScript(id, taleOf(3))
+    await u.generate(id, GEORGE(plan.cost, 'stale-stills-2'))
+    const launched = hashOf(u, id)
+    let e = await finishStills(u, id, (slot) => (slot === 'v1' ? ['FAILED', 'panne'] : 'COMPLETED'))
+    assert.deepEqual([e.status, e.stale], ['failed', false])
+    await u.setScript(id, EDITED)
+    const r = await u.generate(id, GEORGE(e.resume.cost, 'stale-stills-3'))
+    assert.deepEqual([r.status, r.body.mode], [202, 'resume'], JSON.stringify(r.body))
+    e = await finishStills(u, id)
+    assert.deepEqual([e.status, e.stale], ['ready', true])
+    assert.notEqual(hashOf(u, id), launched)
+    assert.match(hashOf(u, id), /^v2:mixed:[0-9a-f]{16}$/) // jamais l'empreinte d'un script : remis tel quel, toujours stale
+    assert.equal((await u.setScript(id, taleOf(3))).body.episode.stale, true)
+    // Relance complète : la vidéo est celle du script actuel.
+    const fresh = await u.generate(id, { ...GEORGE(plan.cost, 'stale-stills-4'), fresh: true })
+    assert.deepEqual([fresh.status, fresh.body.mode, fresh.body.episode.stale], [202, 'fresh', false], JSON.stringify(fresh.body))
+  } finally { u.restore() }
+  // Voix échouée, reprise sans rien changer : à jour.
+  const v = setup()
+  try {
+    const id = await v.faceless(3)
+    await v.setScript(id, scriptOf(3))
+    await v.generate(id, GO(plan.cost, { requestId: 'stale-stills-5' }))
+    let e = await finishStills(v, id, (slot) => (slot === 'v2' ? ['FAILED', 'panne'] : 'COMPLETED'))
+    assert.equal(e.status, 'failed')
+    const r = await v.generate(id, GO(e.resume.cost, { requestId: 'stale-stills-6' }))
+    assert.deepEqual([r.status, r.body.mode], [202, 'resume'], JSON.stringify(r.body))
+    e = await finishStills(v, id)
+    assert.deepEqual([e.status, e.stale], ['ready', false])
+  } finally { v.restore() }
+})
+
+const withLine = (script, k, line) => script.replace(`[Partie ${k}]\n`, `[Partie ${k}]\n${line}\n`)
+
+test('stale (« Images + voix off ») : une reprise n’est stale que si elle garde des voix ou des images faites d’un autre texte', async () => {
+  const plan = stillsPlan({ seconds: 180, resolution: '1K' })
+  const t = setup()
+  try {
+    // Voix refusée pour son contenu, narration de sa partie modifiée (le chemin qu'impose part_refused) : à jour.
+    const id = await t.faceless(3)
+    await t.setScript(id, scriptOf(3))
+    await t.generate(id, GO(plan.cost))
+    let e = await finishStills(t, id, (slot) => (slot === 'v0' ? ['FAILED', 'content_policy_violation'] : 'COMPLETED'))
+    assert.equal((await t.generate(id, GO(e.resume.cost, { requestId: 'stills-stale-1' }))).body.error, 'part_refused')
+    await t.setScript(id, withLine(scriptOf(3), 1, 'Un autre début, plus sobre.'))
+    e = await t.episode(id)
+    assert.deepEqual([e.resume.refused, e.resume.voices, e.resume.images, e.stale], [undefined, 1, 0, true])
+    assert.equal((await t.generate(id, GO(e.resume.cost, { requestId: 'stills-stale-1' }))).status, 202)
+    e = await finishStills(t, id)
+    assert.deepEqual([e.status, e.stale], ['ready', false])
+    assert.match(hashOf(t, id), /^v2:[0-9a-f]{32}$/)
+  } finally { t.restore() }
+  const u = setup()
+  try {
+    // Tout en échec (panne, tout remboursé), script modifié : la reprise refait tout du texte actuel, à jour.
+    const id = await u.faceless(3)
+    await u.setScript(id, scriptOf(3))
+    await u.generate(id, GO(plan.cost))
+    let e = await finishStills(u, id, () => ['FAILED', 'panne'])
+    assert.equal(e.status, 'failed')
+    assert.deepEqual([e.resume.voices, e.resume.images], [3, 18])
+    await u.setScript(id, withLine(scriptOf(3), 2, 'Une phrase de plus.'))
+    assert.equal((await u.generate(id, GO(e.resume.cost, { requestId: 'stills-stale-2' }))).status, 202)
+    e = await finishStills(u, id)
+    assert.deepEqual([e.status, e.stale], ['ready', false])
+  } finally { u.restore() }
+  const v = setup()
+  try {
+    // Lancé avec S1, voix 1 et 2 en échec ; S2 (narration des parties 2 et 3) ; reprise : la voix 1 réussit (faite de S2), la 2
+    // échoue de nouveau. S1 remis, seconde reprise : la voix 2 est refaite de S1, la voix 1 (gardée) vient de S2 : toujours stale.
+    const id = await v.faceless(3)
+    const s2 = withLine(withLine(scriptOf(3), 2, 'Une phrase de plus.'), 3, 'Et une autre.')
+    await v.setScript(id, scriptOf(3))
+    await v.generate(id, GO(plan.cost))
+    let e = await finishStills(v, id, (slot) => (['v1', 'v2'].includes(slot) ? ['FAILED', 'panne'] : 'COMPLETED'))
+    await v.setScript(id, s2)
+    assert.equal((await v.generate(id, GO(e.resume.cost, { requestId: 'stills-stale-3' }))).status, 202)
+    e = await finishStills(v, id, (slot) => (slot === 'v2' ? ['FAILED', 'panne'] : 'COMPLETED'))
+    assert.deepEqual([e.status, e.stale], ['failed', false]) // gardés : la voix 0 et les images, mêmes textes dans S1 et S2
+    assert.equal((await v.setScript(id, scriptOf(3))).body.episode.stale, true)
+    e = await v.episode(id)
+    assert.equal((await v.generate(id, GO(e.resume.cost, { requestId: 'stills-stale-4' }))).status, 202)
+    e = await finishStills(v, id)
+    assert.deepEqual([e.status, e.stale], ['ready', true])
+    // Relance complète : à jour.
+    const fresh = await v.generate(id, { ...GO(plan.cost, { requestId: 'stills-stale-5' }), fresh: true })
+    assert.deepEqual([fresh.status, fresh.body.mode, fresh.body.episode.stale], [202, 'fresh', false], JSON.stringify(fresh.body))
+    e = await finishStills(v, id)
+    assert.deepEqual([e.status, e.stale], ['ready', false])
+  } finally { v.restore() }
+})
+
+/* Lignes d'avant « Départ express » ------------------------------------------------------------------------------------------ */
+
+const digest16 = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16)
+/**
+ * Rend la ligne de l'épisode telle que l'ancien code (commit eba0ca3) l'aurait écrite : empreinte de l'épisode sans préfixe (titre et
+ * résumé seuls) et, pour chaque image, l'empreinte de son texte selon l'ancienne formulation, obtenue ici à partir du texte actuel par
+ * `old` (remplacements littéraux, sans passer par le code de l'API). Rend le nombre d'images dont le texte a changé de formulation.
+ */
+async function asOldRow(t, id, script, old) {
+  const production = (await t.req(`/productions/${id}`)).body.production
+  const cut = stillsTexts(production, SEASON[0], script, 3, production.data.format.ratio)
+  let changed = 0
+  for (const r of t.parts().filter((x) => /^i\d+_\d+$/.test(x.slot))) {
+    const [p, k] = r.slot.slice(1).split('_').map(Number)
+    const prompt = cut.parts[p].images[k].prompt
+    assert.equal(r.text_hash, `v2:${digest16(prompt)}`)
+    if (old(prompt) !== prompt) changed++
+    t.db.raw.prepare('UPDATE episode_parts SET text_hash = ? WHERE job_id = ?').run(digest16(old(prompt)), r.job_id)
+  }
+  t.db.raw.prepare('UPDATE episodes SET source_hash = ? WHERE production_id = ?').run(digest16(`${SEASON[0].title}\n${SEASON[0].summary}`), id)
+  return changed
+}
+
+test('ligne d’avant « Départ express » (texte d’image à l’ancienne formulation) : images refusées toujours reconnues, devis, refused et part_refused inchangés', async () => {
+  const plan = stillsPlan({ seconds: 180, resolution: '1K' })
+  const refuse3 = (slot) => (slot.startsWith('i2_') ? ['FAILED', 'content_policy_violation'] : 'COMPLETED')
+  const bare3 = `[Partie 3]\n${part(3).split('\n').slice(1).filter((l) => !l.startsWith('(')).join('\n')}` // aucune ligne d'images
+  const cases = [
+    // Série sans nom : « Sans titre » : titre, dans l'ancien texte de chaque image.
+    { name: 'sans nom', script: scriptOf(3), untitled: true, old: (x) => x.replace('documentaire raconté « Soundiata ».', 'documentaire raconté « Sans titre » : Soundiata.'), changed: 18, fix: (x) => x.replace(/scène 3\./g, 'scène 3 bis.') },
+    // Série nommée, partie sans ligne d'images : l'ancienne scène de repli n'avait pas le résumé.
+    { name: 'partie sans images', script: [part(1), part(2), bare3].join('\n\n'), old: (x) => x.replace(`Soundiata : ${SEASON[0].summary} L’histoire`, 'Soundiata : L’histoire'), changed: 6, fix: (x) => x.replace(bare3, part(3)) },
+  ]
+  for (const c of cases) {
+    const t = setup()
+    try {
+      const id = await t.faceless(3)
+      if (c.untitled) t.db.raw.prepare("UPDATE productions SET title = '' WHERE id = ?").run(id)
+      await t.setScript(id, c.script)
+      await t.generate(id, GO(plan.cost))
+      let e = await finishStills(t, id, refuse3)
+      assert.deepEqual([e.status, e.failure, e.failedItem], ['failed', 'part_failed', 'images'], c.name)
+      // Exécution de ce code : les six images de la partie 3 sont refusées sur un texte inchangé, la reprise est refusée.
+      const quote = e.resume
+      assert.deepEqual([quote.images, quote.refused], [0, [2]], c.name)
+      const before = await t.balance()
+      assert.equal((await t.generate(id, GO(quote.cost, { requestId: 'stills-old-1' }))).status, 422, c.name)
+      // La même ligne écrite par l'ancien code : même devis, mêmes refus, même 422 ; rien n'est débité, rien n'est envoyé.
+      assert.equal(await asOldRow(t, id, c.script, c.old), c.changed, c.name)
+      e = await t.episode(id)
+      assert.deepEqual([e.resume, e.stale], [quote, false], c.name)
+      const sent = t.sent('fal-ai/nano-banana-2').length
+      assert.deepEqual((await t.generate(id, GO(quote.cost, { requestId: 'stills-old-2' }))).body, { error: 'part_refused', part: 2, parts: [2] }, c.name)
+      assert.deepEqual([await t.balance(), t.sent('fal-ai/nano-banana-2').length], [before, sent], c.name)
+      // Le titre de la vidéo changé : les textes des images changent, les refus ne tiennent plus (comme avant).
+      t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].title', 'Soundiata Keïta') WHERE id = ?").run(id)
+      e = await t.episode(id)
+      assert.deepEqual([e.resume.refused, e.resume.images, e.stale], [undefined, 6, true], c.name)
+      // Remis : refusées de nouveau. Reprise après une modification des lignes d'images de la partie 3 seule (ancienne ligne) : images
+      // et voix gardées reconnues (ancienne formule), la vidéo est à jour.
+      t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].title', 'Soundiata') WHERE id = ?").run(id)
+      assert.deepEqual((await t.episode(id)).resume.refused, [2], c.name)
+      await t.setScript(id, c.fix(c.script))
+      e = await t.episode(id)
+      assert.deepEqual([e.resume.refused, e.resume.images, e.stale], [undefined, 6, false], c.name)
+      assert.equal((await t.generate(id, GO(e.resume.cost, { requestId: 'stills-old-3' }))).status, 202, c.name)
+      e = await finishStills(t, id)
+      assert.deepEqual([e.status, e.stale], ['ready', false], c.name)
+    } finally { t.restore() }
+  }
+})
+
+test('ligne d’avant « Départ express » en échec, script modifié, reprise : stale ; sans rien changer : à jour', async () => {
+  const plan = stillsPlan({ seconds: 180, resolution: '1K' })
+  for (const edit of [false, true]) {
+    const t = setup()
+    try {
+      const id = await t.faceless(3)
+      t.db.raw.prepare("UPDATE productions SET title = '' WHERE id = ?").run(id)
+      await t.setScript(id, scriptOf(3))
+      await t.generate(id, GO(plan.cost))
+      let e = await finishStills(t, id, (slot) => (slot === 'v1' ? ['FAILED', 'panne'] : 'COMPLETED'))
+      await asOldRow(t, id, scriptOf(3), (x) => x.replace('documentaire raconté « Soundiata ».', 'documentaire raconté « Sans titre » : Soundiata.'))
+      if (edit) await t.setScript(id, withLine(scriptOf(3), 1, 'Un autre début, plus sobre.'))
+      e = await t.episode(id)
+      assert.equal(e.stale, false) // ancienne formule : le script ne compte pas avant la reprise
+      assert.deepEqual([e.resume.voices, e.resume.images], [1, 0])
+      assert.equal((await t.generate(id, GO(e.resume.cost, { requestId: 'stills-old-4' }))).status, 202)
+      e = await finishStills(t, id)
+      assert.deepEqual([e.status, e.stale], ['ready', edit], String(edit))
+    } finally { t.restore() }
+  }
+  // Image refusée remplacée (dans la tolérance) par l'ancien code, voix en panne : reprise par ce code, la voix échoue de nouveau ;
+  // seconde reprise : l'image refusée (tentative de l'ancien code) est toujours reconnue, jamais repayée.
+  const t = setup()
+  try {
+    const id = await t.faceless(3)
+    t.db.raw.prepare("UPDATE productions SET title = '' WHERE id = ?").run(id)
+    await t.setScript(id, scriptOf(3))
+    await t.generate(id, GO(plan.cost))
+    const how = (slot) => (slot === 'v1' ? ['FAILED', 'panne'] : slot === 'i0_0' ? ['FAILED', 'content_policy_violation'] : 'COMPLETED')
+    let e = await finishStills(t, id, how)
+    const quote = e.resume
+    await asOldRow(t, id, scriptOf(3), (x) => x.replace('documentaire raconté « Soundiata ».', 'documentaire raconté « Sans titre » : Soundiata.'))
+    e = await t.episode(id)
+    assert.deepEqual(e.resume, quote)
+    assert.deepEqual([quote.voices, quote.images], [1, 0])
+    for (const requestId of ['stills-old-5', 'stills-old-6']) {
+      assert.equal((await t.generate(id, GO(e.resume.cost, { requestId }))).status, 202)
+      e = await finishStills(t, id, how)
+      assert.deepEqual([e.status, e.resume], ['failed', quote], requestId)
+    }
+    assert.equal(t.sent('fal-ai/nano-banana-2').length, 18)
+  } finally { t.restore() }
+})
+
+test('Départ express, « Images + voix off » : conte sans nom, sans titre ni concept → images et scène de repli tirées de l’idée, nom dans Créations sans « Sans titre »', async () => {
+  const t = setup()
+  try {
+    const idea = 'Leuk le lièvre malin rend l’eau du puits à tout le village.'
+    const made = await createProduction(t.db, 'demo', { kind: 'conte', title: '', data: { format: { minutes: 3 }, season: [{ id: 'c-a1', title: '', summary: idea }] } })
+    const id = made.production.id
+    // La deuxième partie n'a aucune ligne d'images : sa scène de repli est l'idée (ni titre ni concept ici).
+    const bare = `[Partie 2]\n${Array.from({ length: 8 }, () => `Conteur : ${SAID}`).join('\n')}`
+    await t.setScript(id, [talePart(1), bare, talePart(3)].join('\n\n'), 'c-a1')
+    const plan = stillsPlan({ seconds: 180, resolution: '1K' })
+    const r = await t.generate(id, GO(plan.cost, { requestId: 'express-stills-1', model: 'stills:George' }), 'c-a1')
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    const prompts = t.sent('fal-ai/nano-banana-2').map((i) => i.input.prompt)
+    assert.equal(prompts.length, 18)
+    assert.ok(prompts.every((p) => /\nIllustration fixe pour un conte raconté aux enfants\.\n/.test(p) && !/Sans titre|«\s*»/.test(p)))
+    assert.equal(prompts.filter((p) => p.startsWith(`${idea} `)).length, 6) // les six images de la partie sans ligne d'images
+    await t.finishAll()
+    const c0 = t.latest('c0')
+    assert.equal((await t.getJob(c0.job_id)).prompt, 'Épisode 1') // nom dans Créations : l'unité (pas de titre encore)
+  } finally { t.restore() }
 })

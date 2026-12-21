@@ -60,6 +60,8 @@ export const listEpisodes = withApi((id) => api.episodes(id))
 export const saveEpisodeScript = withApi((id, ep, script) => api.saveEpisodeScript(id, ep, script))
 export const writeEpisodeScript = withApi((id, ep, opts) => api.writeEpisodeScript(id, ep, opts))
 export const generateEpisode = withApi((id, ep, spec) => api.generateEpisode(id, ep, spec))
+/** Idée d'un conte ou d'une vidéo proposée par l'IA (lib/tales.js) : { idea: { title, summary }, remaining } ; sans API, refus `unavailable`. */
+export const proposeIdea = withApi((id) => api.proposeIdea(id))
 /**
  * Écritures de l'IA (saison, script) d'une production, suivies par lib/aiWrites.js : `productionWrite(id, wid, { signal })` → { write }
  * (son état, puis son résultat ou son erreur ; `signal` annule une relecture restée sans réponse), `seenProductionWrite(id, wid)` :

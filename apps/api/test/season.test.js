@@ -8,8 +8,8 @@ import {
   normalizePodcast,
 } from '../src/productions.js'
 import {
-  SEASON_TIMEOUT, SEASON_WRITERS, SYSTEM_CONTE_SEASON, SYSTEM_DRAMA_SEASON, SYSTEM_FACELESS_SEASON, SYSTEM_SEASON, conteSeasonInput, dramaSeasonInput,
-  facelessSeasonInput, narratorLine, parseSeason, seasonInput,
+  IDEA_TIMEOUT, IDEA_WRITERS, SEASON_TIMEOUT, SEASON_WRITERS, SYSTEM_CONTE_IDEA, SYSTEM_CONTE_SEASON, SYSTEM_DRAMA_SEASON, SYSTEM_FACELESS_IDEA, SYSTEM_LIBRE_IDEA,
+  SYSTEM_FACELESS_SEASON, SYSTEM_SEASON, conteSeasonInput, dramaSeasonInput, facelessSeasonInput, ideaInput, narratorLine, parseIdea, parseSeason, seasonInput,
 } from '../src/season.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
@@ -598,4 +598,219 @@ test('route : recueil de contes, concept trop court → 400 ; nom, concept, dér
     assert.equal(t.calls.length, 0)
     assert.equal((await t.write(await t.createConte())).status, 200) // le quota était intact
   } finally { t.restore() }
+})
+
+/* Une idée à la fois (POST /productions/:id/idea, vidéo faceless et conte animé) ------------------------------------------------ */
+
+const TALES = [{ id: 'c-1', title: 'Leuk et le puits', summary: 'Leuk apprend à partager l’eau.' }, { id: 'c-2', title: '', summary: 'Bouki a trop faim.' }, { id: 'c-3', title: '  ', summary: '' }]
+const proposal = (title = 'La tortue et le fleuve', summary = 'Une tortue patiente aide le village à traverser le fleuve en crue.') => ({ episodes: [{ title, summary }] })
+/** POST /productions/:id/idea avec le corps {} : { status, body }. */
+const propose = async (t, id) => {
+  const res = await app.fetch(new Request(`http://api/productions/${id}/idea`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), t.env)
+  return { status: res.status, body: await res.json() }
+}
+/** Un recueil ou une série « express » : sans nom ni concept, avec les unités données. */
+const express = async (t, kind, { title = '', data = {}, owner = 'demo' } = {}) => (await createProduction(t.db, owner, { kind, title, data: { season: TALES, ...data } })).production.id
+
+test('ideaInput : une seule idée, durée, voix, style et unités déjà faites ; nom et concept seulement s’ils existent', () => {
+  const tale = ideaInput({ kind: 'conte', title: ' ', data: normalizeConte({ season: TALES }) }, 'modele/test')
+  assert.equal(tale.model, 'modele/test')
+  assert.equal(tale.system_prompt, SYSTEM_CONTE_IDEA)
+  assert.ok(tale.max_tokens <= 500 && tale.temperature > 0)
+  assert.equal(tale.prompt, [
+    'Un conte d\'environ 5 minutes, en 16:9, pour YouTube.',
+    'Conteur : une voix de conteur.',
+    'Style des illustrations : Aquarelle (livre d’images, couleurs chaudes et douces).',
+    'Contes déjà faits (ne reprends aucune de ces histoires) :',
+    '- Leuk et le puits : Leuk apprend à partager l’eau.',
+    '- Bouki a trop faim.',
+    'Propose l\'idée d\'un nouveau conte.',
+  ].join('\n'))
+  const video = ideaInput({
+    kind: 'faceless', title: ' Empires d’Afrique ',
+    data: normalizeFaceless({ concept: ` ${EMPIRES}\n`, format: { minutes: 3, ratio: '9:16' }, narrator: { voice: 'grave de conteur' }, style: 'gravure', season: [] }),
+  }, 'm')
+  assert.equal(video.system_prompt, SYSTEM_FACELESS_IDEA)
+  assert.equal(video.prompt, [
+    'Série : Empires d’Afrique.',
+    'Une vidéo d\'environ 3 minutes, en vertical 9:16, pour le téléphone.',
+    'Voix off : une voix grave de conteur.',
+    'Style visuel : Gravure ancienne (encre et papier jauni, traits fins).',
+    `Concept :\n${EMPIRES}`,
+    'Propose l\'idée d\'une nouvelle vidéo.',
+  ].join('\n'))
+  for (const p of [tale.prompt, video.prompt]) assert.doesNotMatch(p, /«\s*»|sans nom|:\s*\n\s*\n|:\s*$/) // ni guillemets vides, ni ligne « … : » sans rien après
+  // Une seule idée demandée, au format de la saison (parseSeason, n = 1) ; les règles de chaque `kind`.
+  for (const sys of [SYSTEM_CONTE_IDEA, SYSTEM_FACELESS_IDEA]) for (const re of [/Une seule idée/, /70 caractères au plus/, /220 caractères au plus/, /"episodes"/, /déjà fait/]) assert.match(sys, re)
+  assert.match(SYSTEM_CONTE_IDEA, /Pour les enfants/)
+  assert.doesNotMatch(SYSTEM_CONTE_IDEA, /aucun visage|documentaire/)
+  assert.match(SYSTEM_FACELESS_IDEA, /sans aucun visage/)
+  assert.deepEqual(Object.keys(IDEA_WRITERS).sort(), ['conte', 'faceless'])
+  assert.deepEqual([IDEA_WRITERS.conte.limits, IDEA_WRITERS.faceless.limits], [CONTE_SEASON_LIMITS, FACELESS_SEASON_LIMITS])
+  // parseIdea : la première idée, nettoyée et bornée comme une unité de saison ; rien d'utilisable → null.
+  assert.deepEqual(parseIdea(JSON.stringify(proposal('« Conte 4 : La tortue\net le fleuve »', ' Une tortue @patiente. ')), IDEA_WRITERS.conte), { title: 'La tortue et le fleuve', summary: 'Une tortue patiente.' })
+  const long = parseIdea(JSON.stringify(proposal('mot '.repeat(40), 'phrase '.repeat(60))), IDEA_WRITERS.faceless)
+  assert.ok([...long.title].length <= 70 && [...long.summary].length <= 220)
+  assert.deepEqual(parseIdea(JSON.stringify({ episodes: [proposal().episodes[0], { title: 'Autre', summary: 'Autre idée.' }] }), IDEA_WRITERS.conte), proposal().episodes[0])
+  for (const bad of ['pas de JSON', JSON.stringify({ episodes: [] }), JSON.stringify(proposal('', 'Sans titre.')), JSON.stringify(proposal('Titre', ''))]) assert.equal(parseIdea(bad, IDEA_WRITERS.conte), null)
+  assert.equal(parseIdea(JSON.stringify(proposal()), { ...IDEA_WRITERS.conte, partial: true }), null)
+})
+
+test('ideaInput, animation au récit « Libre » : son prompt (narrateur, épisode, ni conte ni morale ni enfants) ; récit « conte » inchangé', () => {
+  const conte = ideaInput({ kind: 'conte', title: ' ', data: normalizeConte({ season: TALES }) }, 'm')
+  assert.deepEqual(ideaInput({ kind: 'conte', title: ' ', data: normalizeConte({ season: TALES, recit: 'conte' }) }, 'm'), conte)
+  const libre = ideaInput({ kind: 'conte', title: 'Les gens du fleuve', data: normalizeConte({ season: TALES, recit: 'libre', concept: 'La vie d’un village au bord du fleuve.' }) }, 'm')
+  assert.equal(libre.system_prompt, SYSTEM_LIBRE_IDEA)
+  assert.deepEqual([libre.temperature, libre.max_tokens], [conte.temperature, conte.max_tokens])
+  assert.equal(libre.prompt, [
+    'Série : Les gens du fleuve.',
+    'Un épisode d\'environ 5 minutes, en 16:9, pour YouTube.',
+    'Narrateur : une voix de narrateur.',
+    'Style des illustrations : Aquarelle (livre d’images, couleurs chaudes et douces).',
+    'Concept :\nLa vie d’un village au bord du fleuve.',
+    'Épisodes déjà faits (ne reprends aucune de ces histoires) :',
+    '- Leuk et le puits : Leuk apprend à partager l’eau.',
+    '- Bouki a trop faim.',
+    'Propose l\'idée d\'un nouvel épisode.',
+  ].join('\n'))
+  const voiced = ideaInput({ kind: 'conte', title: '', data: normalizeConte({ recit: 'libre', narrator: { voice: 'grave et posée' } }) }, 'm')
+  assert.match(voiced.prompt, /^Un épisode d'environ 5 minutes[^\n]*\nNarrateur : une voix grave et posée\.\n/)
+  // Même contrat de réponse que les autres idées ; rien du conte pour enfants.
+  for (const re of [/Une seule idée/, /70 caractères au plus/, /220 caractères au plus/, /"episodes"/, /déjà fait/, /narrateur/, /sans numéro d'épisode/, /personne réelle/]) assert.match(SYSTEM_LIBRE_IDEA, re)
+  for (const re of [/\b[Cc]ontes?\b/, /morale/, /enfant/, /veillée/, /Leuk|Bouki|Ananzè/, /aucun visage|documentaire/]) assert.doesNotMatch(SYSTEM_LIBRE_IDEA, re)
+  assert.deepEqual(parseIdea(JSON.stringify(proposal('Épisode 4 : Le pont', 'Awa doit traverser.')), IDEA_WRITERS.conte), { title: 'Le pont', summary: 'Awa doit traverser.' })
+})
+
+test('route idée : succès pour un conte et une vidéo faceless, appel fal vérifié (30 s), idée rendue mais pas enregistrée', async () => {
+  const t = setup(answer(proposal('« Conte 4 : La tortue et le fleuve »')))
+  try {
+    const id = await express(t, 'conte')
+    const res = await propose(t, id)
+    assert.equal(res.status, 200, JSON.stringify(res.body))
+    assert.deepEqual(res.body, { idea: { title: 'La tortue et le fleuve', summary: 'Une tortue patiente aide le village à traverser le fleuve en crue.' }, remaining: 29 })
+    assert.equal(t.calls.length, 1)
+    assert.equal(t.calls[0].url, 'https://fal.run/openrouter/router')
+    assert.equal(t.calls[0].body.model, ENHANCE_MODEL)
+    assert.equal(t.calls[0].body.system_prompt, SYSTEM_CONTE_IDEA)
+    assert.match(t.calls[0].body.prompt, /^Un conte d'environ 5 minutes/)
+    assert.match(t.calls[0].body.prompt, /\n- Leuk et le puits : Leuk apprend à partager l’eau\.\n- Bouki a trop faim\.\nPropose l'idée d'un nouveau conte\.$/)
+    assert.deepEqual(t.timeouts, [IDEA_TIMEOUT])
+    assert.equal(IDEA_TIMEOUT, 30_000)
+    // Rien n'est enregistré : la production est telle quelle (le site met l'idée dans sa saison).
+    const kept = await getProduction(t.db, 'demo', id)
+    assert.deepEqual([kept.rev, kept.data.season.map((e) => e.id)], [1, ['c-1', 'c-2', 'c-3']])
+    // Vidéo faceless : son prompt ; le modèle choisi par ENHANCE_MODEL.
+    t.env.ENHANCE_MODEL = 'autre/modele'
+    const f = await express(t, 'faceless', { title: 'Empires d’Afrique', data: { season: [] } })
+    assert.equal((await propose(t, f)).body.remaining, 28)
+    assert.deepEqual([t.calls[1].body.model, t.calls[1].body.system_prompt], ['autre/modele', SYSTEM_FACELESS_IDEA])
+    assert.match(t.calls[1].body.prompt, /^Série : Empires d’Afrique\.\nUne vidéo d'environ 8 minutes/)
+    // Animation au récit « Libre » : l'idée suit le récit enregistré.
+    const l = await express(t, 'conte', { data: { recit: 'libre' } })
+    assert.equal((await propose(t, l)).status, 200)
+    assert.equal(t.calls[2].body.system_prompt, SYSTEM_LIBRE_IDEA)
+    assert.match(t.calls[2].body.prompt, /^Un épisode d'environ 5 minutes[\s\S]*\nPropose l'idée d'un nouvel épisode\.$/)
+  } finally { t.restore() }
+})
+
+test('route idée : podcast et série courte → 400 not_writable ; autre compte, absente ou identifiant invalide → 404 ; sans appel ni quota', async () => {
+  const t = setup(answer(proposal()), { MAX_IDEA_PER_DAY: '1' })
+  try {
+    for (const id of [await t.create(), await t.createDrama()]) assert.deepEqual(await propose(t, id), { status: 400, body: { error: 'not_writable' } })
+    for (const id of [await express(t, 'conte', { owner: 'autre' }), 'prod-absente', 'pas%20valide']) assert.deepEqual(await propose(t, id), { status: 404, body: { error: 'not_found' } })
+    assert.equal(t.calls.length, 0)
+    assert.equal((await propose(t, await express(t, 'conte'))).body.remaining, 0) // le quota était intact
+  } finally { t.restore() }
+})
+
+test('route idée : nom, concept, voix ou unité déjà faite bloqués → 422 moderation sans appel ni quota ; sortie bloquée → 422, l’échec reste compté', async () => {
+  const t = setup(answer(proposal()), { MAX_IDEA_PER_DAY: '1', MAX_IDEA_FAILURES_PER_DAY: '1' })
+  try {
+    const blocked = [
+      express(t, 'conte', { title: 'Contes nsfw' }),
+      express(t, 'conte', { data: { concept: `${SAVANE} ｎｓｆｗ` } }),
+      express(t, 'faceless', { data: { narrator: { voice: 'nsfw' } } }),
+      express(t, 'conte', { data: { season: [{ id: 'c-1', title: 'Leuk nsfw', summary: '' }] } }),
+      express(t, 'faceless', { data: { season: [{ id: 'v-1', title: '', summary: 'Une idée nsfw.' }] } }),
+    ]
+    for (const id of await Promise.all(blocked)) assert.deepEqual(await propose(t, id), { status: 422, body: { error: 'moderation' } })
+    assert.equal(t.calls.length, 0)
+    assert.equal((await propose(t, await express(t, 'conte'))).status, 200)
+  } finally { t.restore() }
+  const u = setup(answer(proposal('La tortue', 'Une idée nsfw.')), { MAX_IDEA_FAILURES_PER_DAY: '1' })
+  try {
+    const id = await express(u, 'conte')
+    assert.deepEqual(await propose(u, id), { status: 422, body: { error: 'moderation' } })
+    assert.deepEqual(await propose(u, id), { status: 429, body: { error: 'daily_failures', max: 1 } }) // compté : fal a été payé
+    assert.equal(u.calls.length, 1)
+  } finally { u.restore() }
+})
+
+test('route idée : 30 par jour par défaut, 429 daily_limit au-delà (MAX_IDEA_PER_DAY) ; quota propre, jamais celui de la saison ni du script', async () => {
+  const t = setup(answer(proposal()))
+  try {
+    const id = await express(t, 'conte')
+    for (let i = 0; i < 30; i++) assert.equal((await propose(t, id)).body.remaining, 29 - i)
+    assert.deepEqual(await propose(t, id), { status: 429, body: { ok: false, error: 'daily_limit', max: 30 } })
+    assert.equal(t.calls.length, 30)
+    t.env.MAX_IDEA_PER_DAY = '31'
+    assert.equal((await propose(t, id)).status, 200)
+  } finally { t.restore() }
+  // Les idées épuisées ne prennent rien à la saison ni au script, et inversement.
+  let reply = proposal()
+  const u = setup(() => ({ body: { output: JSON.stringify(reply) } }), { MAX_IDEA_PER_DAY: '1', MAX_SEASON_PER_DAY: '1', MAX_SCRIPT_PER_DAY: '1' })
+  try {
+    const id = await u.createConte({ season: TALES })
+    assert.equal((await propose(u, id)).status, 200)
+    assert.equal((await propose(u, id)).body.error, 'daily_limit')
+    reply = episodes(6)
+    assert.equal((await u.write(id)).status, 200) // la saison a encore son écriture du jour
+    assert.equal((await u.write(id)).body.error, 'daily_limit')
+    reply = { refus: '', parties: Array.from({ length: 7 }, (_, i) => `Conteur : partie ${i + 1}.`) }
+    const script = await app.fetch(new Request(`http://api/productions/${id}/episodes/c-1/script`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), u.env)
+    assert.equal(script.status, 200) // le script aussi
+    const other = setup(answer(proposal()), { MAX_SEASON_PER_DAY: '1' })
+    try {
+      const o = await other.createConte({ season: TALES })
+      other.env.MAX_SEASON_PER_DAY = '0'
+      assert.equal((await other.write(o)).body.error, 'daily_limit') // saison épuisée…
+      assert.equal((await propose(other, o)).status, 200) // … l'idée passe
+    } finally { other.restore() }
+  } finally { u.restore() }
+})
+
+test('route idée : panne, réponse coupée ou illisible → 502 provider, quota du jour rendu ; 5 échecs → 429 daily_failures ; appel en cours → 429 busy', async () => {
+  let reply = { status: 500, body: { detail: 'boom' } }
+  const t = setup(() => reply, { MAX_IDEA_PER_DAY: '1', MAX_IDEA_FAILURES_PER_DAY: '10' })
+  try {
+    const id = await express(t, 'conte')
+    for (reply of [
+      { status: 500, body: { detail: 'boom' } },
+      { body: { output: JSON.stringify(proposal()), error: 'upstream' } },
+      { body: { output: JSON.stringify(proposal()), partial: true } },
+      { body: { output: 'Je ne peux pas répondre en JSON.' } },
+      { body: { output: JSON.stringify({ episodes: [] }) } },
+    ]) assert.deepEqual(await propose(t, id), { status: 502, body: { error: 'provider' } }, JSON.stringify(reply))
+    reply = { body: { output: JSON.stringify(proposal()) } }
+    assert.equal((await propose(t, id)).body.remaining, 0) // le quota du jour a été rendu à chaque échec
+  } finally { t.restore() }
+  const u = setup(() => ({ body: { output: 'illisible' } }))
+  try {
+    const id = await express(u, 'faceless')
+    for (let i = 0; i < 5; i++) assert.equal((await propose(u, id)).status, 502)
+    assert.deepEqual(await propose(u, id), { status: 429, body: { error: 'daily_failures', max: 5 } })
+    assert.equal(u.calls.length, 5)
+  } finally { u.restore() }
+  let open
+  const gate = new Promise((r) => { open = r })
+  const v = setup(async () => { await gate; return { body: { output: JSON.stringify(proposal()) } } }, { MAX_IDEA_FAILURES_PER_DAY: '1' })
+  try {
+    const id = await express(v, 'conte')
+    const first = propose(v, id)
+    await new Promise((r) => setTimeout(r, 20)) // la première attend fal
+    assert.deepEqual(await propose(v, id), { status: 429, body: { error: 'busy' } })
+    open()
+    assert.equal((await first).status, 200)
+    assert.equal((await propose(v, id)).status, 200) // libre à son retour
+  } finally { v.restore() }
 })

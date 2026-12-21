@@ -5,7 +5,7 @@
  * `normalizeFaceless` est une copie de celle de l'API (apps/api/src/productions.js), voulue, comme celles du podcast et de la série
  * (lib/podcastData.js, lib/dramaData.js) ; ses briques sont dans lib/productionShape.js. Les deux doivent rester d'accord, à l'octet
  * près : le test les compare quand l'API est dans le même dépôt. Elle ne rogne ni ne met en forme le texte : l'enregistrement suit la
- * frappe sans déplacer le curseur. Elle sort de la fabrique `narratedShape`, que partage le conte animé (lib/conteData.js), comme
+ * frappe sans déplacer le curseur. Elle sort de la fabrique `narratedShape`, que partage l’animation (lib/conteData.js), comme
  * `narratorTile`, `narratedFinishes` et `narratedExports`.
  *
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
@@ -16,7 +16,6 @@
  */
 import { FACELESS_VOICE_DEFAULT, VOICES } from '@studio/catalog/voices'
 import { FACELESS } from '../components/project/examples.js'
-import { seasonEpisodes } from './projectKit.js'
 import { podcastChapters } from './podcastData.js'
 import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, text } from './productionShape.js'
 
@@ -50,20 +49,27 @@ export const FACELESS_VOICES = VOICES.map((v) => v.id)
 export { FACELESS_VOICE_DEFAULT }
 
 /**
- * Fabrique du normaliseur d'une production racontée en voix off (série faceless, conte animé : même forme, autres listes et défauts).
+ * Fabrique du normaliseur d'une production racontée en voix off (série faceless, animation : même forme, autres listes et défauts).
  * `cfg` : { limits (comme FACELESS_LIMITS), format, formatDefault, outline (déroulé par défaut), voices, styles, music, subtitles,
- * subtitlesDefault }. Style et musique : le premier de leur liste par défaut. Rend la fonction `(v) => données`, voir normalizeFaceless.
+ * subtitlesDefault, recits? }. Style et musique : le premier de leur liste par défaut. Rend la fonction `(v) => données`, voir normalizeFaceless.
+ * `recits` (animation seulement) : { récit: déroulé par défaut }, le premier par défaut ; la forme a alors une clé `recit` de plus, en
+ * dernier, et le déroulé par défaut suit le récit : absent, ou resté celui par défaut d'un autre récit, il devient celui du récit
+ * choisi. Sans `recits` (faceless), ni clé ni changement.
  */
-export function narratedShape({ limits: L, format: F, formatDefault: D, outline: O, voices, styles, music, subtitles, subtitlesDefault }) {
+export function narratedShape({ limits: L, format: F, formatDefault: D, outline: O, voices, styles, music, subtitles, subtitlesDefault, recits: R }) {
+  const recits = R ? Object.keys(R) : null
   return (v) => {
     const d = isObject(v) ? v : {}
     const f = isObject(d.format) ? d.format : {}
     const list = (x, max) => (Array.isArray(x) ? x.filter(isObject).slice(0, max) : [])
-    const outline = Array.isArray(d.outline)
+    const recit = recits ? oneOf(d.recit, recits, recits[0]) : null
+    const def = recit ? R[recit] : O
+    const given = Array.isArray(d.outline)
       ? ids(d.outline.filter(isObject).slice(0, L.outline).map((o) => ({ id: o.id, title: text(o.title, L.segmentTitle), duration: text(o.duration, L.segmentDuration) })), 24, (i) => `o${i + 1}`)
-      : O.map((o) => ({ ...o }))
+      : null
+    const outline = given && !(recit && recits.some((r) => r !== recit && sameOutline(given, R[r]))) ? given : def.map((o) => ({ ...o }))
     const n = isObject(d.narrator) ? d.narrator : {}
-    return {
+    const shape = {
       concept: text(d.concept, L.concept, { lines: true }),
       format: {
         episodes: oneOf(f.episodes, F.episodes, D.episodes),
@@ -79,8 +85,11 @@ export function narratedShape({ limits: L, format: F, formatDefault: D, outline:
       exports: flags(d.exports, L.exports),
       season: ids(list(d.season, L.season).map((e) => ({ id: e.id, title: text(e.title, L.episodeTitle), summary: text(e.summary, L.episodeSummary) })), 24, (i) => `ep${i + 1}`),
     }
+    return recit ? { ...shape, recit } : shape
   }
 }
+/** Deux déroulés identiques : mêmes lignes, dans le même ordre (identifiant, titre et durée). */
+export const sameOutline = (a, b) => a.length === b.length && a.every((o, i) => o.id === b[i].id && o.title === b[i].title && o.duration === b[i].duration)
 
 /**
  * Données d'une série faceless, normalisées comme par l'API : types forcés, longueurs bornées, champs inconnus retirés, défauts remplis.
@@ -102,26 +111,6 @@ export const facelessMusic = (id) => FACELESS.music.find((m) => m.id === id) ?? 
 export const seriesName = (title) => String(title ?? '').trim() || 'Ta série'
 
 /**
- * Vidéos de la série (voir lib/projectKit.js `seasonEpisodes`) : celles qui ne sont pas encore écrites s'appellent « Sujet à venir » ;
- * « 6 écrites · 14 à écrire », « + 14 vidéos à écrire », « Vidéo 3 » pour une vidéo écrite sans titre. `ready` : nombre de vidéos
- * générées (lib/episodeRun.js `readyCount`) ; donné, `meta` devient « 1 prête sur 20 », comme la maquette.
- */
-export function facelessEpisodes(format, shown = 6, season = [], { ready } = {}) {
-  const n = oneOf(format?.episodes, FACELESS_FORMAT.episodes, FACELESS_FORMAT_DEFAULT.episodes)
-  return seasonEpisodes(n, shown, season, { todoTitle: 'Sujet à venir', unit: FACELESS.unit, ready })
-}
-
-/**
- * Note en pied de la liste des vidéos : celles qui restent à écrire (« Vidéos 7 à 20 : à écrire dans l’onglet Chaîne »,
- * « Vidéo 20 : … »), null si tout est écrit.
- */
-export function facelessTodoText(written, total) {
-  if (!(total > written)) return null
-  const from = written + 1
-  return `${from === total ? `Vidéo ${total}` : `Vidéos ${from} à ${total}`} : à écrire dans l’onglet Chaîne`
-}
-
-/**
  * Titre court d'une vidéo, pour sa vignette prête (« MANSA MUSA » dans la maquette, en capitales par la feuille de style) : ce qui
  * précède la première virgule, le premier deux-points ou tiret (« Mansa Musa, l’homme le plus riche… » → « Mansa Musa »), sinon le titre.
  */
@@ -132,7 +121,7 @@ export const facelessChapters = (outline = []) => podcastChapters(outline)
 
 /**
  * La voix ElevenLabs du narrateur (entrée de VOICES) : celle choisie si elle est connue, sinon `def`, la voix par défaut (Brian,
- * FACELESS_VOICE_DEFAULT ; George pour le conteur d'un conte animé).
+ * FACELESS_VOICE_DEFAULT ; George pour le narrateur d'une animation).
  */
 export const narratorVoice = (voiceId, def = FACELESS_VOICE_DEFAULT) => VOICES.find((v) => v.id === voiceId) ?? VOICES.find((v) => v.id === def)
 /** « Brian · grave, profond » : nom et caractère d'une voix ElevenLabs (VoiceList ajoute « Voix » devant). */
@@ -143,7 +132,7 @@ export const voiceLine = (v) => `${v.label} · ${v.trait.charAt(0).toLowerCase()
  * défaut, `voiceId` : son identifiant) pour les vidéos « Images + voix off » (`engine` 'stills', par défaut) ; pour les clips vidéo
  * animés (`engine` 'clips'), la voix décrite (« à décrire » tant qu'elle est vide), que suit le modèle vidéo. `whose` pour les
  * libellés des boutons : « Écouter la voix du narrateur ». `label`, `fallback` et `voiceDefault` : le nom de la tuile, son `whose` et
- * la voix par défaut (« Conteur », « du conteur », George d'un conte). L'ancien prénom du narrateur (`name`) n'est plus affiché.
+ * la voix par défaut (« Narrateur », « du narrateur », George d'une animation). L'ancien prénom du narrateur (`name`) n'est plus affiché.
  */
 export function narratorTile(narrator, { engine = 'stills', label = 'Narrateur', fallback = 'du narrateur', voiceDefault = FACELESS_VOICE_DEFAULT } = {}) {
   const tile = { id: 'narrator', name: label, whose: fallback }
