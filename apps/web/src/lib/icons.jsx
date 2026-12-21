@@ -18,6 +18,8 @@ const P = {
   chevL: <path d="M15 5l-7 7 7 7" />,
   chevR: <path d="M9 5l7 7-7 7" />,
   chevD: <path d="M6 9l6 6 6-6" />,
+  arrowL: <path d="M19 12H5m0 0l6-6m-6 6l6 6" />,
+  arrowR: <path d="M5 12h14m0 0l-6-6m6 6l-6 6" />,
   updown: <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />,
   clock: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>,
   ratio: <rect x="6" y="4" width="12" height="16" rx="2" />,

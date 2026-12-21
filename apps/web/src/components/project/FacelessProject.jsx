@@ -19,7 +19,7 @@ import '../../styles/project-kit.css'
  *
  * <FacelessProject onBack={() => openTool(null)} onCrumb={setCrumb} panel={{ id: 'cx-outils' }} stage={{ as: 'main', id: 'main' }} />
  */
-export default function FacelessProject({ onBack, onCrumb, panel = {}, stage = {} }) {
+export default function FacelessProject({ onBack, onCrumb, onHead, panel = {}, stage = {} }) {
   const [step, setStepRaw] = useState('concept')
   const [notice, setNotice] = useState('')
   const [open, setOpen] = useState('') // liste ouverte : 'unit' | 'model' (modèles vidéo) | 'style' | 'music' | ''
@@ -39,7 +39,7 @@ export default function FacelessProject({ onBack, onCrumb, panel = {}, stage = {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <FacelessEditorPanel prod={prod} episodes={episodes} step={step} onStep={setStep} ep={ep} onEp={setEp} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} {...panel} />
+      <FacelessEditorPanel prod={prod} episodes={episodes} step={step} onStep={setStep} ep={ep} onEp={setEp} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} onHead={onHead} {...panel} />
       <FacelessEditorStage prod={prod} episodes={episodes} ep={ep} onEp={pick} {...stage} />
     </>
   )

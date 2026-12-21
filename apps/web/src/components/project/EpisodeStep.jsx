@@ -9,7 +9,7 @@ import { confirmable } from '../../lib/seasonWriter.js'
 import { Amount } from '../Cauri.jsx'
 import {
   SCRIPT_LOADING_TEXT, SCRIPT_LOAD_FAILED_TEXT, SCRIPT_REWRITE_TEXT, SOON, STILLS, confirmText, durationChoices, engineOf, episodeChoice, episodeCta, episodeDefaultModel, episodeErrorText,
-  episodeModels, episodeQuote, episodeWords, failureText, isReady, isRunning, isStillsRun, launchModelId, launchedText, modelDetail, montageCta,
+  caurisWord, episodeModels, episodeQuote, episodeWords, failureText, isReady, isRunning, isStillsRun, launchModelId, launchedText, modelDetail, modelShort, montageCta,
   narratorVoiceId, progressText, replacedText, resolutionLabel, runDuration, scriptErrorText, scriptMax, scriptStateText, scriptWritingText,
   scriptWrittenText, settledText, staleText, stillsRows, videoAsset, videoSize,
 } from '../../lib/episodeRun.js'
@@ -21,6 +21,8 @@ import SpecPills from './SpecPills.jsx'
 import { specPill } from '../../lib/settingsChoices.js'
 import Field from './Field.jsx'
 import ModelSetting from './ModelSetting.jsx'
+import ModelSheet from './ModelSheet.jsx'
+import Icon from '../../lib/icons.jsx'
 import DashedButton from './DashedButton.jsx'
 import '../../styles/chrome.css' // .amt
 import '../../styles/menu.css' // .ml (ModelLogo)
@@ -96,8 +98,12 @@ const resolutionChip = (m, r, ratio) => {
  * ouvre la liste des modèles, puis « ElevenLabs · voix off · Brian » (« George » d'un conte), simple information.
  * `specs` (série) : petites pastilles d'information sous le modèle, avec leur icône (« 9:16 », « Son ON », voir lib/dramaData.js
  * `dramaSpecs`, et SpecPills).
+ * `sheet` (formats racontés sur téléphone, NarratedEditor.jsx) : le modèle tient sur une seule ligne avec son prix pour les réglages
+ * choisis (logo, nom, détail dessous, prix, chevron), et la liste s'ouvre en feuille depuis le bas de l'écran (ModelSheet.jsx) au
+ * lieu d'allonger la page : deux groupes (images fixes, clips animés), une ligne par modèle, les prix alignés en colonne. La ligne
+ * « ElevenLabs · voix off » disparaît (la voix se choisit à l'étape Style).
  */
-export function EpisodeSettings({ eps, kind, data, models, choice, voice = null, specs = null, onDuration, open, onOpen }) {
+export function EpisodeSettings({ eps, kind, data, models, choice, voice = null, specs = null, onDuration, open, onOpen, sheet = false }) {
   const m = choice.model
   const engine = engineOf(m)
   const row = useRef(null)
@@ -119,6 +125,45 @@ export function EpisodeSettings({ eps, kind, data, models, choice, voice = null,
   const duration = kind === 'drama' ? data.format.seconds : data.format.minutes
   const w = episodeWords(kind)
   if (!m) return null
+  if (sheet) {
+    // Prix du modèle choisi, à la résolution choisie : le même que celui de l'action tangerine (hors relance au prix de ce qui manque).
+    const q = episodeQuote({ view: eps.view, kind, data, model: m, resolution: choice.resolution })
+    const price = m.available !== false && Number.isFinite(q.cost) && q.error !== 'duration_not_allowed' ? q.cost : null
+    const line = m.available === false ? 'indisponible' : engine === STILLS ? (m.tagline ?? modelDetail(m)) : modelDetail(m)
+    // Une ligne de la feuille : le prix d'un autre modèle est celui de sa résolution par défaut ; pas de prix pour une durée qu'il
+    // ne fait pas encore, comme sur la ligne du modèle et l'action tangerine.
+    const item = (x) => {
+      const res = x.id === m.id ? choice.resolution : episodeChoice({ models: [x], picked: eps.picked }).resolution
+      const xq = episodeQuote({ view: eps.view, kind, data, model: x, resolution: res })
+      const off = x.available === false
+      return { id: x.id, name: x.name, detail: modelShort(x, res), logo: logoOf(x), off, price: !off && Number.isFinite(xq.cost) && xq.error !== 'duration_not_allowed' ? xq.cost : null }
+    }
+    const groups = [
+      { id: 'stills', title: 'Images fixes · voix ElevenLabs', items: models.filter((x) => engineOf(x) === STILLS).map(item) },
+      { id: 'clips', title: 'Clips animés · son du modèle', items: models.filter((x) => engineOf(x) !== STILLS).map(item) },
+    ]
+    return (
+      <Section label="Réglages" className="pk-settings">
+        <button ref={row} type="button" className="pk-mrow" aria-haspopup="dialog" onClick={() => onOpen?.(true)}
+          aria-label={`Modèle\u00a0: ${[m.name, line, price != null ? caurisWord(price) : null].filter(Boolean).join(', ')}. Changer de modèle`}>
+          <span className="pk-mlogo" aria-hidden="true"><ModelLogo logo={logoOf(m)} size={22} /></span>
+          <span className="pk-tx"><b>{m.name}</b><small>{line}</small></span>
+          {price != null && <span className="pk-mrow-price"><Amount n={price} size={14} /></span>}
+          <Icon name="chevD" size={16} />
+        </button>
+        {/* Fermée (aussi après un choix), la feuille rend le focus à la ligne du modèle, même là où le navigateur ne le fait pas seul.
+            Le modèle déjà choisi, retouché, ferme sans rien changer : sa résolution reste celle affichée. */}
+        <ModelSheet open={Boolean(open)} onClose={() => { onOpen?.(false); row.current?.focus({ preventScroll: true }) }}
+          title="Choisir le modèle" note={`Prix pour ${w.this}, avec les réglages actuels`} groups={groups} value={m.id}
+          onPick={(id) => { if (id !== m.id) eps.setPicked({ model: id, resolution: null }); onOpen?.(false) }} />
+        {specs?.length > 0 && <SpecPills label="Cadre et son" items={specs.map(specPill)} />}
+        <Segmented label="Résolution" items={m.resolutions.map((r) => resolutionChip(m, r, data.format.ratio))} value={choice.resolution}
+          onChange={(r) => eps.setPicked({ model: m.id, resolution: r })} />
+        <Segmented label={`Durée ${w.of}`} items={durations.map((x) => ({ id: x.id, label: x.label, aria: x.aria, soon: x.allowed ? null : SOON }))}
+          value={duration} onChange={onDuration} />
+      </Section>
+    )
+  }
   const rows = isNarrated(kind) && engine === STILLS ? stillsRows(voice) : null
   return (
     <Section label="Réglages" className="pk-settings">

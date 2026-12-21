@@ -226,6 +226,17 @@ export function modelDetail(m) {
 }
 
 /**
+ * Détail court d'un modèle, sur une ligne de la feuille des modèles (téléphone) : « 6 images/min » pour « Images + voix off »,
+ * « 2 à 45 s · 480p » pour un modèle vidéo (durée d'un clip, puis `resolution` : celle du prix affiché à côté) ; « indisponible »
+ * quand son fournisseur ne répond pas.
+ */
+export function modelShort(m, resolution = null) {
+  if (m.available === false) return 'indisponible'
+  if (engineOf(m) === STILLS) return `${m.perPart?.images ?? STILLS_IMAGES_PER_PART} images/min`
+  return [`${m.clip.min} à ${m.clip.max}\u00a0s`, resolution].filter(Boolean).join(' · ')
+}
+
+/**
  * Le modèle `m` génère-t-il le son de l'épisode (« Son ON ») ? Vrai pour un modèle de clips du catalogue à son natif (`audio` toggle ou
  * always) : l'API lance toujours les clips d'un épisode avec le son (`sound: true`, apps/api/src/episodes.js). Faux pour « Images +
  * voix off » (la voix vient d'ElevenLabs) et pour un modèle que le catalogue ne connaît pas : rien plutôt qu'un « Son ON » faux.

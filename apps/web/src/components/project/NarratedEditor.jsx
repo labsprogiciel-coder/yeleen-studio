@@ -1,9 +1,13 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { VOICES } from '@studio/catalog/voices'
 import { RATIO_LABELS, minutesLabel, shortTitle } from '../../lib/facelessData.js'
 import { flagFor } from '../../lib/flags.js'
 import { logoFor } from '../../lib/modelLogos.js'
 import useListbox from '../../lib/useListbox.js'
+import useMedia from '../../lib/useMedia.js'
+import Icon from '../../lib/icons.jsx'
+import { PHONE_MAX } from '../../lib/accountMenu.js'
+import { stepNav } from '../../lib/projectKit.js'
 import {
   SOON, STILLS, chaptersWithin, durationChoices, episodeWords, isReady, notWrittenText, progressText, readyCount, realExports, soonItems, stageMeta,
   videoRatio, withRuns,
@@ -12,7 +16,7 @@ import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import { mismatchText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
 import useSeasonWriter from './useSeasonWriter.js'
 import SaveState from './SaveState.jsx'
-import ProjectPanel from './ProjectPanel.jsx'
+import ProjectPanel, { ToolIcon } from './ProjectPanel.jsx'
 import Section from './Section.jsx'
 import ChipRow from './ChipRow.jsx'
 import Segmented from './Segmented.jsx'
@@ -45,7 +49,15 @@ import '../../styles/project-kit.css'
  *   `tile` (sa tuile).
  * Les modèles proposés, en « Images + voix off » par défaut (images fixes Nano Banana 2 et voix ElevenLabs du narrateur,
  * `narrator.voiceId`, assemblées), ou en clips d'un modèle vidéo à son natif, payés en cauris : voir EpisodeStep.jsx.
+ *
+ * Téléphone et tablette (900 px au plus, comme Cinéma), maquette « Studio mobile, panneau Conte » : l'en-tête tient sur trois niveaux
+ * au lieu de quatre (le retour, l'icône et le titre passent sur la ligne de « Créer / Créations », voir `onHead` ; les étapes sont des
+ * onglets soulignés en haut du panneau) ; le modèle est une ligne avec son prix, sa liste une feuille qui monte du bas
+ * (EpisodeSettings `sheet`) ; à l'étape Style, le pied mène d'une étape à l'autre (« ← Recueil », « Suivant : Contes → ») au lieu
+ * de l'action « Créer le style avec l'IA », qui reste en pointillé « bientôt » sous le style visuel, et la voix décrite se replie
+ * tant que le modèle choisi est « Images + voix off », qui ne s'en sert pas. Au bureau, rien ne change.
  */
+const PHONE = `(max-width:${PHONE_MAX}px)`
 
 // Libellé `t` du kit, ses `{clé}` remplacées par `vars` (« {name} · Vidéo {n}.mp4 »).
 const fill = (t, vars) => t.replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(vars, k) ? String(vars[k]) : m))
@@ -88,6 +100,25 @@ function NarratorVoice({ ui, data, narrator, onChange, onPlay, open, onOpenChang
   )
 }
 
+/**
+ * Voix décrite sur téléphone, tant que le modèle choisi est « Images + voix off » (qui lit la voix ElevenLabs et ne s'en sert pas) :
+ * repliée sous un titre qui dit à quoi elle sert, pour que l'étape Style tienne sur un écran. Un toucher la déplie ; ce qui est
+ * saisi est gardé. `children` : le champ.
+ */
+function DescribedVoice({ children }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <div className="pk-fold">
+      <button type="button" className="pk-fold-t" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+        <span className="pk-tx"><b>Voix décrite pour les clips animés</b><small>Non utilisée avec «&nbsp;Images + voix off&nbsp;»</small></span>
+        <Icon name="chevD" size={16} />
+      </button>
+      <div id={id} className="pk-fold-b" hidden={!open}>{children}</div>
+    </div>
+  )
+}
+
 const EPISODES_SHOWN = 6 // la grille de la scène : six unités, sans ligne « + 14 vidéos à écrire » (la maquette n'en montre pas)
 
 /**
@@ -96,6 +127,8 @@ const EPISODES_SHOWN = 6 // la grille de la scène : six unités, sans ligne « 
  * `notice`/`say` (message au-dessus de l'action), `open`/`onOpen` (liste déroulante ouverte : 'unit', 'model', 'style', 'music' ou
  * 'voice'), `episodes` (lib/useEpisodes.js, partagé avec la scène), `id`, `tabIndex`, `className` (au panneau), `backName` (nom
  * accessible du retour, voir ProjectPanel) ; plus `kind`, `kit` et `data` (voir plus haut).
+ * `onHead({ title, icon, onBack })` puis `onHead(null)` au départ (Cinema.jsx) : de quoi montrer le retour, l'icône et le titre du
+ * panneau sur la ligne de « Créer / Créations » sur téléphone ; le panneau n'affiche alors plus son propre en-tête.
  * Première étape : nom, concept, format (nombre d'unités, durée, cadre) et déroulé ; l'écriture des unités part du bouton en pointillé
  * et de l'action tangerine (première étape, et troisième tant que rien n'est écrit). Style : la voix ElevenLabs du narrateur (liste des
  * voix, écoute bientôt) et la voix décrite (que suit le modèle vidéo des clips animés), le style visuel et la musique de fond
@@ -105,7 +138,7 @@ const EPISODES_SHOWN = 6 // la grille de la scène : six unités, sans ligne « 
  * (EpisodeStep.jsx). Montage : la vidéo assemblée se télécharge et se partage ; sous-titres, habillage et exports en haute définition
  * arrivent bientôt.
  */
-export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
+export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, onHead, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
   const { doc, update, load } = prod
   const d = doc.data
   const ui = kit.ui
@@ -120,6 +153,26 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
   const stepNow = useRef(step)
   stepNow.current = step
   const refocus = useRef(null)
+  // Téléphone et tablette : en-tête sur la ligne de « Créer / Créations » (donné à la page avant le premier affichage, pour qu'aucune
+  // image ne montre l'écran sans titre), feuille des modèles, pied de navigation de l'étape Style, voix décrite repliée.
+  const phone = useMedia(PHONE)
+  const compact = phone && Boolean(onHead)
+  // Passage du bureau au téléphone (tablette tournée) : la liste des modèles ouverte se ferme, au lieu de devenir une feuille modale
+  // que personne n'a demandée, invisible si la vue « Créations » cache le panneau.
+  useEffect(() => { if (open === 'model') onOpen?.('') }, [phone]) // eslint-disable-line react-hooks/exhaustive-deps
+  const backNow = useRef(onBack)
+  backNow.current = onBack
+  useLayoutEffect(() => {
+    if (!onHead) return undefined
+    onHead({ title: kit.panelTitle, icon: <ToolIcon icon={kit.icon} />, onBack: () => backNow.current?.() })
+    return () => onHead(null)
+  }, [onHead, kit])
+  // Pied de l'étape Style sur téléphone : l'étape d'avant et la suivante. Le bouton cliqué disparaît avec ce pied : le focus va au corps.
+  const nav = stepNav(kit.steps, step)
+  const go = (key) => (ev) => {
+    refocus.current = ev.currentTarget.closest('.pk-panel')?.querySelector('.pk-body') ?? null
+    onStep(key)
+  }
   const { write, writing, confirming } = useSeasonWriter({
     prod, step, say, kind, writes: episodes.view?.writes,
     // Comme le podcast : partie de la première étape sans saisie en cours, l'écriture ouvre la troisième ; sinon l'annonce seule.
@@ -167,11 +220,26 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
   // Résolution et cadre des exports : ceux de la vidéo prête, sinon ceux choisis pour la prochaine génération.
   const resolution = isReady(gen.e) ? gen.e.run?.resolution : gen.choice.resolution
   const ratio = videoRatio(gen.e, d.format.ratio)
+  const voiceField = (hint) => (
+    <Field label={ui.narratorVoiceLabel} value={d.narrator.voice} maxLength={L.narratorVoice} placeholder={ui.narratorVoicePlaceholder} autoComplete="off"
+      hint={hint} onChange={(v) => setNarrator('voice', v)} />
+  )
+  const styleAi = (
+    <DashedButton onClick={soon} label={`${kit.styleAiLabel}, ${SOON}`} icon={phone ? 'sparkle' : undefined} data-row={phone ? '' : undefined}>
+      {phone ? <span className="pk-ell">{kit.styleAiLabel}</span> : kit.styleAiLabel}<small className="pk-dash-soon" aria-hidden="true">{SOON}</small>
+    </DashedButton>
+  )
+  const footer = phone && ready && step === 'cast' && (nav.prev || nav.next) ? (
+    <div className="pk-nav">
+      {nav.prev && <button type="button" className="pk-nav-prev" onClick={go(nav.prev.key)}><Icon name="arrowL" size={16} /><span>{nav.prev.label}</span></button>}
+      {nav.next && <button type="button" className="pk-nav-next" onClick={go(nav.next.key)}><span>Suivant&nbsp;: {nav.next.label}</span><Icon name="arrowR" size={16} /></button>}
+    </div>
+  ) : undefined
   return (
-    <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-narrated pk-${kind}${className ? ` ${className}` : ''}`} title={kit.panelTitle} label={kit.title} icon={kit.icon}
-      subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel} backName={backName}
+    <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-narrated pk-${kind}${compact ? ' pk-compact' : ''}${className ? ` ${className}` : ''}`} title={kit.panelTitle} label={kit.title} icon={kit.icon}
+      subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel} backName={backName} compactHead={compact}
       aside={<SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} loadFailed={ui.loadFailed} />}
-      steps={kit.steps} step={step} onStep={onStep} stepsLabel={kit.stepsLabel} status={notice} cta={cta}>
+      steps={kit.steps} step={step} onStep={onStep} stepsLabel={kit.stepsLabel} status={notice} cta={cta} footer={footer}>
       {load === 'loading' && <p className="pk-box muted">{ui.loading}</p>}
       {load === 'failed' && (
         <Section title={ui.failedTitle}>
@@ -205,15 +273,15 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
           {/* Voix ElevenLabs du narrateur : choisie dans la liste (par défaut celle du format) ; seule l'écoute d'un extrait est « bientôt ». */}
           <NarratorVoice ui={ui} data={data} narrator={d.narrator} onChange={(v) => setNarrator('voiceId', v)}
             onPlay={() => say(engine === STILLS ? ui.voiceSoon : ui.voiceSoonClips)} open={open === 'voice'} onOpenChange={(v) => onOpen?.(v ? 'voice' : '')} />
-          <Field label={ui.narratorVoiceLabel} value={d.narrator.voice} maxLength={L.narratorVoice} placeholder={ui.narratorVoicePlaceholder} autoComplete="off"
-            hint={ui.narratorVoiceHint} onChange={(v) => setNarrator('voice', v)} />
+          {/* Téléphone, « Images + voix off » : la voix décrite ne sert pas, elle se replie (son titre le dit, sans la note du champ). */}
+          {phone && engine === STILLS ? <DescribedVoice>{voiceField()}</DescribedVoice> : voiceField(ui.narratorVoiceHint)}
           <SwatchPicker title={ui.styleTitle} options={kit.styles} value={d.style} onChange={(v) => setData((x) => ({ ...x, style: v }))}
             listLabel={ui.styleListLabel} open={open === 'style'} onOpenChange={(v) => onOpen?.(v ? 'style' : '')} />
+          {/* Téléphone : « Créer le style avec l'IA » juste sous le style visuel (ce n'est plus l'action du pied) ; au bureau, en fin d'étape. */}
+          {phone && styleAi}
           <SwatchPicker title={ui.musicTitle} options={kit.music} value={d.music} onChange={(v) => setData((x) => ({ ...x, music: v }))}
             listLabel={ui.musicListLabel} open={open === 'music'} onOpenChange={(v) => onOpen?.(v ? 'music' : '')} />
-          <DashedButton onClick={soon} label={`${kit.styleAiLabel}, ${SOON}`}>
-            {kit.styleAiLabel}<small className="pk-dash-soon" aria-hidden="true">{SOON}</small>
-          </DashedButton>
+          {!phone && styleAi}
         </>
       )}
       {ready && step === 'units' && cur && (
@@ -224,7 +292,7 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
           {/* « Images + voix off » ou le vrai modèle vidéo choisi (voix off et musique en son natif), sa résolution, la durée et le découpage :
               aussi pour une unité pas encore écrite, comme la maquette (le devis vient de la production, rien n'est demandé de plus). */}
           <EpisodeSettings eps={episodes} kind={kind} data={d} models={gen.models} choice={gen.choice} voice={gen.voice}
-            onDuration={(v) => setFormat('minutes', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} />
+            onDuration={(v) => setFormat('minutes', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} sheet={phone} />
           {/* Une unité écrite : l'état de sa génération et son script (requis pour la générer). Rien d'autre sous les réglages. */}
           {written && (
             <>

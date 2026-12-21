@@ -6,7 +6,7 @@ import YouTubeBadge from './YouTubeBadge.jsx'
 import '../../styles/project-kit.css'
 
 /** Icône de l'outil à gauche du titre : `{ brand: 'youtube' }`, `{ name, bg, ink }` (carré coloré, couleurs de marque de l'outil) ou un nœud React. */
-function ToolIcon({ icon }) {
+export function ToolIcon({ icon }) {
   if (!icon) return null
   if (icon.brand === 'youtube') {
     return (
@@ -34,6 +34,9 @@ function ToolIcon({ icon }) {
  * `phoneTitle` (projet sans nom), le titre de l'outil reste.
  * `backName` : nom accessible du bouton retour (par défaut « Retour aux outils Vidéo » : il contient le libellé visible et dit que
  * l'on quitte le projet, à la différence de l'entrée « Vidéo » de la barre latérale).
+ * `compactHead` (formats racontés sur téléphone, NarratedEditor.jsx) : le retour, l'icône et le titre sont montrés par la page, sur
+ * la ligne de « Créer / Créations » (Cinema.jsx, `onHead`) ; l'en-tête du panneau ne garde que `aside` (l'état de l'enregistrement
+ * et sa zone d'annonce) et ne prend de place qu'en cas de panne.
  *
  * <ProjectPanel title="Podcast YouTube" icon={{ brand: 'youtube' }} onBack={back}
  *   steps={steps} step={step} onStep={setStep} stepsLabel="Étapes du podcast"
@@ -41,7 +44,7 @@ function ToolIcon({ icon }) {
  *   …sections de l'étape…
  * </ProjectPanel>
  */
-export default function ProjectPanel({ title, label, subtitle, phoneTitle, phoneTag, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
+export default function ProjectPanel({ title, label, subtitle, phoneTitle, phoneTag, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, compactHead = false, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
   const id = useId()
   const hasTabs = steps.length > 0
   const footRef = useRef(null)
@@ -62,6 +65,7 @@ export default function ProjectPanel({ title, label, subtitle, phoneTitle, phone
   }, [status])
   return (
     <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={label ?? title} id={rootId} tabIndex={tabIndex}>
+      {compactHead ? (aside && <div className="pk-head is-compact"><div className="pk-aside">{aside}</div></div>) : (
       <header className={`pk-head${tone === 'accent' ? ' accent' : ''}${phoneTitle ? ' has-pt' : ''}${phoneTag?.length ? ' has-tag' : ''}`}>
         {onBack && (
           <button type="button" className="pk-back" aria-label={backName ?? `Retour aux outils ${backLabel}`} onClick={onBack}>
@@ -74,6 +78,7 @@ export default function ProjectPanel({ title, label, subtitle, phoneTitle, phone
         {phoneTag?.length > 0 && <p className="pk-head-tag">{phoneTag.map((t, i) => <span key={i}>{t}</span>)}</p>}
         {aside && <div className="pk-aside">{aside}</div>}
       </header>
+      )}
       {top && <div className="pk-top">{top}</div>}
       {hasTabs && <StepTabs steps={steps} value={step} onChange={onStep} label={stepsLabel ?? `Étapes : ${title}`} idBase={id} />}
       <div className="pk-body" id={`${id}-panel`} role={hasTabs ? 'tabpanel' : undefined} aria-labelledby={hasTabs ? `${id}-tab-${step}` : undefined} tabIndex={hasTabs ? 0 : undefined}>

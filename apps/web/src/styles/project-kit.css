@@ -540,3 +540,99 @@ button.pk-tile{cursor:pointer}
    entier, c'est le détail à droite qui se tronque. */
 .pk-narrated .pk-settings .pk-row>b{flex:0 0 auto;max-width:75%}
 .pk-narrated .pk-settings .pk-row>small{flex:1 1 auto;min-width:0;max-width:none}
+
+/* ── Formats racontés sur téléphone et tablette (NarratedEditor.jsx, maquette « Studio mobile, panneau Conte ») ──────────────────────
+   En-tête compact (`pk-compact` sur le panneau) : le retour, l'icône et le titre sont sur la ligne de « Créer / Créations » (Cinema.jsx,
+   `.cx-phead`). Il ne reste ici que l'état de l'enregistrement, visible seulement en cas d'échec : sinon il sort du flux, pour ne pas
+   ajouter d'écart en haut du panneau. */
+.pk-head.is-compact{padding:0;border-radius:0;background:none}
+.pk-head.is-compact:not(:has(.pk-save[data-state="error"])){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.pk-head.is-compact .pk-aside{position:static;max-width:none;justify-content:flex-start}
+.pk-compact.pk-panel:not(:has(.pk-save[data-state="error"])){padding-top:0}
+/* Étapes : des onglets soulignés (44 px) d'un bord à l'autre du panneau, au lieu de la pilule ; l'étape ouverte est en gras, soulignée
+   de 3 px. En couleurs forcées (les ombres s'effacent), une vraie bordure la souligne. */
+.pk-compact .pk-tabs{gap:0;margin:0 -12px;padding:0 6px;border:0;border-bottom:1px solid var(--line-soft);border-radius:0}
+.pk-compact .pk-tabs .pk-tab{min-height:44px;border-radius:0;font-size:14px;font-weight:600}
+.pk-compact .pk-tabs .pk-tab:hover{background:none}
+.pk-compact .pk-tabs .pk-tab[aria-selected="true"]{background:none;color:var(--ink);font-weight:800;box-shadow:inset 0 -3px 0 var(--ink)}
+.pk-compact .pk-tabs .pk-tab:focus-visible{outline-offset:-3px}
+@media (max-width:359px){.pk-compact .pk-tabs{padding:0 2px}.pk-compact .pk-tabs .pk-tab{font-size:13px}}
+@media (forced-colors:active){.pk-compact .pk-tabs .pk-tab[aria-selected="true"]{border-bottom:3px solid Highlight}}
+/* Ligne du modèle (EpisodeSettings `sheet`) : logo dans son carré, nom et détail, prix en chiffres à chasse fixe, chevron. */
+.pk-settings .pk-mrow{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:8px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s}
+.pk-settings .pk-mrow:hover{border-color:var(--ink-4)}
+.pk-mlogo{flex:none;display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.pk-mrow .pk-tx b{font-size:15px;font-weight:700}
+.pk-mrow-price{flex:none;font-family:var(--font-mono);font-size:13.5px;font-weight:600;white-space:nowrap}
+.pk-mrow>svg{flex:none;color:var(--ink-3)}
+/* Sous 390 px la ligne se resserre, pour que le détail (« Nano Banana 2 + ElevenLabs ») tienne le plus longtemps possible. */
+@media (max-width:389px){
+  .pk-settings .pk-mrow{gap:8px;padding:8px}
+  .pk-mrow .pk-mlogo{width:32px;height:32px}
+}
+@media (max-width:359px){.pk-mrow .pk-tx b{font-size:14px}}
+/* Feuille « Choisir le modèle » (ModelSheet.jsx) : <dialog> collé au bas de l'écran, coins hauts arrondis, qui monte sur la page
+   assombrie ; elle défile si la liste dépasse. Rendue dans le panneau : ses boutons et ses titres valent (0,2,0) (voir en tête). */
+dialog.pk-msheet{position:fixed;inset:auto 0 0 0;box-sizing:border-box;width:100%;max-width:560px;max-height:min(86vh,640px);max-height:min(86dvh,640px);margin:0 auto;padding:8px 12px calc(12px + env(safe-area-inset-bottom));border:0;border-radius:24px 24px 0 0;background:var(--surface);color:var(--ink);font-family:var(--font-body);box-shadow:var(--shadow-pop);overflow-y:auto;overscroll-behavior:contain}
+dialog.pk-msheet::backdrop{background:rgba(31,10,48,.42)}
+dialog.pk-msheet[open]{animation:pk-msheet-in .22s ease-out}
+dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
+@keyframes pk-msheet-in{from{transform:translateY(100%)}}
+@keyframes pk-msheet-fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){dialog.pk-msheet[open],dialog.pk-msheet[open]::backdrop{animation:none}}
+.pk-msheet-grip{display:block;width:40px;height:4px;margin:0 auto 8px;border-radius:2px;background:var(--line-strong)}
+.pk-msheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:0 4px 4px}
+.pk-msheet-tt{min-width:0;padding-top:4px}
+.pk-msheet .pk-msheet-tt h2{margin:0;font-family:var(--font-body);font-size:17px;font-weight:700;font-stretch:100%;letter-spacing:0;line-height:1.3;text-transform:none}
+.pk-msheet-tt p{margin:2px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--ink-3)}
+.pk-msheet .pk-msheet-x{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:50%;background:var(--fill);color:var(--ink);cursor:pointer}
+.pk-msheet-gh{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 4px 6px}
+.pk-msheet .pk-msheet-gh h3{min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-body);font-size:11px;font-weight:600;font-stretch:100%;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+/* « Cauris » : au-dessus de la colonne des prix (62 px, avant la coche de 20 px). */
+.pk-msheet-unit{flex:none;width:62px;margin-right:34px;font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;text-align:right;color:var(--ink-3)}
+.pk-msheet-list{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+.pk-msheet .pk-mopt{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:5px 8px;border:1px solid transparent;border-radius:12px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.pk-msheet .pk-mopt:hover:not(:disabled,[aria-pressed="true"]){background:var(--wash)}
+.pk-msheet .pk-mopt[aria-pressed="true"]{background:var(--tint-image-bg)}
+.pk-msheet .pk-mopt:disabled{color:var(--ink-4);cursor:not-allowed}
+/* Nom et détail court sur une ligne ; quand la place manque, le détail passe sous le nom au lieu de se tronquer. */
+.pk-mopt-tx{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0}
+.pk-mopt-tx b{flex:0 0 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700}
+.pk-mopt-tx small{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--ink-3)}
+.pk-mopt:disabled .pk-mopt-tx small{color:inherit}
+.pk-mopt-price{flex:none;width:62px;text-align:right;font-family:var(--font-mono);font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pk-mopt-on{flex:none;display:grid;place-items:center;width:20px;height:20px;color:var(--focus)}
+/* Petits écrans : la note sous le titre passe à la ligne plutôt que de se tronquer ; de 320 à 359 px, le titre du premier groupe
+   se resserre à côté de « Cauris ». */
+@media (max-width:389px){.pk-msheet-tt p{white-space:normal}}
+@media (max-width:359px){.pk-msheet .pk-msheet-gh h3{font-size:10.5px;letter-spacing:.03em}}
+@media (forced-colors:active){.pk-msheet .pk-mopt[aria-pressed="true"]{border:2px solid Highlight}}
+/* Pied de navigation d'une étape sans action (étape Style) : l'étape d'avant à gauche, discrète ; la suivante à droite, en pilule pleine. */
+.pk-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.pk-nav .pk-nav-prev,.pk-nav .pk-nav-next{display:inline-flex;align-items:center;gap:8px;min-width:0;min-height:44px;border:1px solid transparent;border-radius:999px;font:inherit;font-size:14.5px;cursor:pointer}
+.pk-nav .pk-nav-prev{flex:0 1 auto;padding:0 10px 0 4px;background:none;color:var(--ink-3);font-weight:600}
+.pk-nav .pk-nav-prev:hover{color:var(--ink)}
+.pk-nav .pk-nav-next{flex:0 1 auto;margin-left:auto;padding:0 18px;background:var(--ink);color:var(--surface);font-weight:700}
+.pk-nav button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-nav button>svg{flex:none}
+@media (max-width:359px){
+  .pk-nav{gap:8px}
+  .pk-nav .pk-nav-prev,.pk-nav .pk-nav-next{gap:6px;font-size:13.5px}
+  .pk-nav .pk-nav-next{padding:0 14px}
+}
+@media (forced-colors:active){.pk-nav .pk-nav-next{border-color:ButtonText}}
+/* Réglage replié (voix décrite, tant que le modèle ne s'en sert pas) : une carte dont le titre ouvre et ferme le champ. */
+.pk-fold{border:1px solid var(--line);border-radius:14px;background:var(--field)}
+.pk-fold .pk-fold-t{box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 12px;border:0;border-radius:13px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.pk-fold-t>svg{flex:none;color:var(--ink-3);transition:transform .15s}
+.pk-fold-t[aria-expanded="true"]>svg{transform:rotate(180deg)}
+.pk-fold-b{padding:2px 12px 12px}
+.pk-fold .pk-input{background:var(--surface)}
+@media (prefers-reduced-motion:reduce){.pk-fold-t>svg{transition:none}}
+@media (max-width:359px){.pk-fold-t .pk-tx b{font-size:13px}.pk-fold-t .pk-tx small{font-size:11.5px}}
+/* Bouton en pointillé en ligne (`data-row`, « Créer le style avec l'IA » sous le style visuel) : icône et libellé à gauche,
+   « Bientôt » en pastille à droite. */
+.pk-dash.pk-dash[data-row]{justify-content:flex-start;gap:10px;min-height:48px}
+.pk-dash[data-row]>.pk-ell{flex:1 1 auto;text-align:left}
+.pk-dash[data-row]>.pk-dash-soon{flex:none;padding:3px 10px;border-radius:999px;background:var(--fill);font-size:12px;text-transform:capitalize}
+@media (max-width:359px){.pk-dash.pk-dash[data-row]{gap:8px;padding:0 10px;font-size:13px}}

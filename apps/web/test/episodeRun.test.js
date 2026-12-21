@@ -12,7 +12,7 @@ import {
   randomRequestId, realExports, rechargeLabel, requestIds, scriptErrorText, scriptFields, scriptStateText, scriptWrittenText, secsText, settledText,
   soonItems, stageMeta, videoAsset, videoRatio, videoSize, withRuns, NOT_WRITTEN_TEXT, STALE_TEXT,
   notWrittenText, quoteErrorText, staleText, unitOf,
-  STILLS, allowedFor, assemblingLabel, engineOf, episodeDefaultModel, isStillsRun, launchModelId, modelDetail, narratorVoiceId, replacedText,
+  STILLS, allowedFor, assemblingLabel, engineOf, episodeDefaultModel, isStillsRun, launchModelId, modelDetail, modelShort, narratorVoiceId, replacedText,
   resolutionLabel, runModelId, runVoice, scriptMax, scriptWritingText, SCRIPT_WRITING_TEXT, noApiText, readyCount, stillsRows,
   nativeSound, runDuration, runModelName, runSound,
 } from '../src/lib/episodeRun.js'
@@ -487,6 +487,11 @@ test('stills : proposé en premier et par défaut pour la vidéo faceless (catal
   assert.deepEqual([engineOf(STILLS_VIEW), engineOf(happy), engineOf({ id: 'stills:Brian' }), engineOf(null)], ['stills', 'clips', 'stills', 'clips'])
   assert.equal(modelDetail(STILLS_VIEW), '6 images par minute · voix ElevenLabs')
   assert.equal(modelDetail({ ...STILLS_VIEW, available: false }), 'indisponible')
+  // Feuille des modèles (téléphone) : le détail court, sur une ligne.
+  assert.equal(modelShort(STILLS_VIEW, '1K'), '6 images/min')
+  assert.equal(modelShort(happy, '480p'), '2 à 45\u00a0s · 480p')
+  assert.equal(modelShort(happy), '2 à 45\u00a0s')
+  assert.equal(modelShort({ ...happy, available: false }, '480p'), 'indisponible')
   assert.deepEqual([resolutionLabel(STILLS_VIEW, '1K'), resolutionLabel(STILLS_VIEW, '2K'), resolutionLabel(happy, '480p')], ['Standard', 'HD', ''])
 })
 
