@@ -7,7 +7,7 @@ import '../../styles/project-kit.css'
 /**
  * Grille de tuiles : personnages, décors, photos d'un produit. Chaque tuile montre une image (couverture) ou des initiales
  * sur la couleur du personnage (`color`, `ink` : couleurs du contenu), et « @nom » en bas à gauche (`mention`).
- * Sous la grille, une ligne d'ajout pleine largeur, comme celle des références (`addLabel` : « Personnage », « Invité », « Photo »… ;
+ * Sous la grille, une ligne d'ajout pleine largeur, comme celle des références (libellé sous les pastilles) (`addLabel` : « Personnage », « Invité », « Photo »… ;
  * nommée « Ajouter : Invité » ; `addIcon` : sa pastille, une silhouette par défaut).
  * `label` sur un élément remplace « @nom » (élément sans nom : « Personnage 3 ») ; chaque tuile porte `data-id` (rendre le focus à la tuile).
  * `shape="square"` : carrés sans libellé @ ni initiales calculées (photos du produit, 4 colonnes par défaut). Avec `onOpen`, les tuiles sont des boutons.
@@ -38,7 +38,7 @@ export default function CastGrid({ title, meta, items = [], columns, shape = 'ti
             : <div key={it.id} data-id={it.id} className={cls} style={style}>{body}</div>
         })}
       </div>}
-      {addLabel && <AddRow icons={[addIcon, 'plus']} onClick={onAdd}><span className="sr-only">Ajouter : </span>{addLabel}</AddRow>}
+      {addLabel && <AddRow icons={[addIcon, 'plus']} stack onClick={onAdd}><span className="sr-only">Ajouter : </span>{addLabel}</AddRow>}
     </Section>
   )
 }
