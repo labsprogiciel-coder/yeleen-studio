@@ -91,7 +91,7 @@ function TextField({ label, value, max, rows, oneLine = false, onChange, ...rest
  * clic sur la vignette à demi visible suffit pour atteindre les suivantes. `children` : sous la rangée, dans la même section (le
  * récit d'une animation).
  */
-function StylePicker({ title, options, value, onChange, children }) {
+export function StylePicker({ title, options, value, onChange, children }) {
   const [row, onScroll] = useEdgeFade([options.length])
   const current = options.some((o) => o.id === value) ? value : options[0]?.id
   // À l'ouverture et à chaque choix : le style choisi au milieu de la rangée (sans faire défiler la page).

@@ -58,6 +58,7 @@ dialog.am-dlg::backdrop{background:rgba(0,0,0,.66)}
 .am-retry{margin-left:6px;padding:0;border:0;background:none;color:var(--lime-ink);font:inherit;text-decoration:underline;cursor:pointer}
 .am-empty{margin:0;padding:0 24px 24px;color:var(--ink-3);font-size:14px;text-align:center}
 .am-bar{position:absolute;left:12px;right:12px;bottom:16px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;pointer-events:none}
+.am-max{pointer-events:auto;padding:0 16px;border-radius:999px;background:var(--fill);color:var(--ink);font-size:14px;font-weight:600;line-height:46px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .am-add{pointer-events:auto;height:46px;padding:0 24px;border:0;border-radius:999px;background:var(--lime);color:var(--on-light);font:inherit;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 
 /* Mode consultation (ouverte depuis la navigation) : vignette sans sélection, menu d'actions par fichier */

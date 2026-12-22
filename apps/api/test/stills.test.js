@@ -8,6 +8,7 @@ import { sealWebhook } from '../src/jobs.js'
 import { createProduction } from '../src/productions.js'
 import { SCRIPT_TOKENS_STILLS, SYSTEM_CONTE_STILLS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT, parseScript, scriptChars, scriptInput } from '../src/episodes.js'
 import { POLL_MAX, stillsLeftToDo, stillsTexts } from '../src/stills.js'
+import { readBrief, scriptBrief } from '@studio/catalog/episodes'
 import { STILLS_NARRATION_MAX, composePayload, stillsPlan, stillsSeed } from '@studio/catalog/stills'
 import { normalizeConte, normalizeFaceless } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
@@ -91,7 +92,8 @@ function setup(vars = {}, { writer = false } = {}) {
   const { storage, store } = memoryStorage()
   // `writer` : la clé fal et D1 pour le Durable Object, qui fait lui-même « Écrire le script avec l'IA » (voir writes.js ; sans alarme
   // dans ce stockage, l'appel est fait dans la demande et la route répond comme avant).
-  const account = new Account({ storage }, writer ? { ENV: 'dev', FAL_KEY: 'test', DB: db } : { ENV: 'dev' })
+  const doEnv = writer ? { ENV: 'dev', FAL_KEY: 'test', DB: db } : { ENV: 'dev' }
+  const account = new Account({ storage }, doEnv)
   let queue = Promise.resolve()
   const acc = { fetch: (request) => { const run = queue.then(() => account.fetch(request)); queue = run.catch(() => {}); return run } }
   const objects = new Map()
@@ -105,6 +107,7 @@ function setup(vars = {}, { writer = false } = {}) {
     FAL_KEY: 'test', ENV: 'dev', ALLOWED_ORIGINS: 'http://localhost:5174', DB: db, WEBHOOK_SECRET: 'whsec', FILES: bucket, ...vars,
     ACCOUNT: { idFromName: (n) => n, get: () => ({ fetch: (url, init) => acc.fetch(new Request(url, init)) }) },
   }
+  if (writer === 'launch') Object.assign(doEnv, { FILES: bucket, WEBHOOK_SECRET: 'whsec' }) // le compte lance aussi la vidéo
   const fal = { n: 0, reqs: new Map(), runs: [], statusCalls: 0, voiceSecs: 20, result: () => null, script: () => ({ output: JSON.stringify({ refus: '', parties: ['(Un marché.)\nLe griot parle.'] }) }) }
   const resultOf = (rid, r) => {
     const own = fal.result(r, rid)
@@ -901,5 +904,130 @@ test('Départ express, « Images + voix off » : conte sans nom, sans titre ni c
     await t.finishAll()
     const c0 = t.latest('c0')
     assert.equal((await t.getJob(c0.job_id)).prompt, 'Épisode 1') // nom dans Créations : l'unité (pas de titre encore)
+  } finally { t.restore() }
+})
+
+/* Fichiers de l'utilisateur et « Générer la vidéo » en un clic ---------------------------------------------------------------- */
+
+const PHOTOS = [1, 2, 3].map((n) => ({ kind: 'image', url: `https://v3.fal.media/files/photo-${n}.jpg` }))
+const PLAN3 = stillsPlan({ seconds: 180, resolution: '1K', photos: 3 })
+
+test('photos : chacune prend la place d’une image (ni générée ni payée), présente dans l’assemblage ; reprise sans les renvoyer', async () => {
+  const t = setup()
+  try {
+    const id = await t.faceless(3)
+    await t.setScript(id, scriptOf(3))
+    const plain = stillsPlan({ seconds: 180, resolution: '1K' })
+    assert.equal(PLAN3.cost, Math.round((plain.cost - 3 * plain.parts[0].images[0].cost) * 10) / 10)
+    // Refus avant tout débit : fichier hors de fal, type non pris, trop de photos (18 images pour 3 min), ancien prix.
+    const bad = async (files, cost = PLAN3.cost) => { const r = await t.generate(id, GO(cost, { files })); return [r.status, r.body.error] }
+    assert.deepEqual(await bad([{ kind: 'image', url: 'https://example.com/x.jpg' }]), [400, 'invalid_references'])
+    assert.deepEqual(await bad([{ kind: 'video', url: PHOTOS[0].url }]), [400, 'invalid_references'])
+    assert.deepEqual(await bad([{ kind: 'audio', url: PHOTOS[0].url }]), [400, 'too_many_references'])
+    assert.deepEqual(await bad(Array.from({ length: 19 }, () => PHOTOS[0])), [400, 'too_many_references'])
+    assert.deepEqual(await bad(PHOTOS, plain.cost), [409, 'price_changed'])
+    assert.equal(await t.balance(), 240)
+
+    const r = await t.generate(id, GO(PLAN3.cost, { files: PHOTOS }))
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(r.body.balance, Math.round((240 - PLAN3.cost) * 10) / 10)
+    assert.deepEqual(r.body.episode.images, { done: 3, total: 18, replaced: 0 })
+    assert.equal(t.sent('fal-ai/nano-banana-2').length, 15)
+    // Une voix échoue : la reprise ne paie qu'elle et l'assemblage, et garde les photos du lancement.
+    await t.finishAll((slot) => (slot === 'v1' ? ['FAILED', 'panne'] : 'COMPLETED'))
+    let e = await t.episode(id)
+    assert.equal(e.status, 'failed')
+    assert.deepEqual([e.resume.voices, e.resume.images], [1, 0])
+    const again = await t.generate(id, GO(e.resume.cost, { requestId: 'stills-000002' }))
+    assert.equal(again.status, 202, JSON.stringify(again.body))
+    await t.finishAll()
+    const compose = t.sent('fal-ai/ffmpeg-api/compose')
+    assert.equal(compose.length, 1)
+    const urls = compose[0].input.tracks[0].keyframes.map((k) => k.url)
+    for (const p of PHOTOS) assert.equal(urls.filter((u) => u === p.url).length, 1)
+    await t.finish(t.latest('c0').job_id)
+    e = await t.episode(id)
+    assert.equal(e.status, 'ready')
+    assert.equal(e.stale, false)
+    assert.deepEqual(e.images, { done: 18, total: 18, replaced: 0 })
+  } finally { t.restore() }
+})
+
+const write = (t, id, launch, extra = {}) => t.req(`/productions/${id}/episodes/ep3/script`, t.json('POST', { model: 'stills:Brian', async: true, launch, ...extra }))
+const IDEA = [...SEASON, { id: 'ep3', title: '', summary: 'Le sel de Taoudeni.\nMontre les caravanes.', files: ['a-1', 'a-2'] }]
+const LAUNCH = { requestId: 'panneau-00001', resolution: '1K', expectedCost: PLAN3.cost, files: PHOTOS }
+
+test('un clic : script écrit puis vidéo lancée par le compte, avec le titre proposé ; empreinte de la demande rendue', async () => {
+  const t = setup({}, { writer: 'launch' })
+  try {
+    const id = await t.faceless(3, { season: IDEA })
+    t.fal.script = () => ({ output: JSON.stringify({ refus: '', titre: 'La route du sel', parties: [1, 2, 3].map((k) => part(k).replace(/^\[Partie \d+\]\n/, '')) }) })
+    const r = await write(t, id, LAUNCH)
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    const w = r.body.write
+    assert.equal(w.status, 'done')
+    assert.equal(w.title, 'La route du sel')
+    assert.deepEqual({ ...w.launch }, { ok: true, cost: PLAN3.cost, mode: 'fresh', balance: Math.round((240 - PLAN3.cost) * 10) / 10 })
+    const view = (await t.episodes(id)).body
+    const e = view.episodes.find((x) => x.id === 'ep3')
+    assert.equal(e.status, 'busy')
+    assert.equal(e.requestId, LAUNCH.requestId)
+    assert.equal(t.sent('fal-ai/elevenlabs/').length, 3)
+    assert.match(t.sent('fal-ai/nano-banana-2')[0].input.prompt, /La route du sel/)
+    // L'empreinte est celle que calcule le site pour la même demande.
+    const production = (await t.req(`/productions/${id}`)).body.production
+    const brief = (over = {}) => scriptBrief({ kind: 'faceless', data: production.data, ep: { ...production.data.season[2], ...over }, modelId: 'stills' })
+    assert.deepEqual(readBrief(view.briefs.ep3, e.script), { brief: brief(), edited: false })
+    assert.deepEqual(readBrief(w.brief, `${e.script} Fin.`), { brief: brief(), edited: true }) // modifié à la main depuis
+    assert.equal(readBrief(undefined, 'x'), null)
+    assert.equal(brief({ title: 'Autre', files: [] }), brief()) // titre et fichiers : pas dans le texte à dire
+    assert.notEqual(brief({ summary: 'Autre sujet.' }), brief())
+    // Déjà en cours : refusé avant d'écrire quoi que ce soit.
+    assert.deepEqual((await write(t, id, { ...LAUNCH, requestId: 'panneau-00002' })).body, { error: 'running' })
+    assert.equal(t.fal.runs.length, 1)
+    // Le site pose ensuite le titre : la vidéo reste à jour.
+    const season = production.data.season.map((x) => (x.id === 'ep3' ? { ...x, title: 'La route du sel' } : x))
+    await t.req(`/productions/${id}`, t.json('PATCH', { rev: production.rev, data: { ...production.data, season } }))
+    assert.equal((await t.episode(id, 'ep3')).stale, false)
+  } finally { t.restore() }
+})
+
+test('un clic : solde court ou fichier refusé avant d’écrire ; lancement refusé après le script, le script reste', async () => {
+  const t = setup({}, { writer: 'launch' })
+  try {
+    const id = await t.faceless(3, { season: IDEA })
+    const poor = await write(t, id, { ...LAUNCH, expectedCost: 1000 })
+    assert.deepEqual([poor.status, poor.body], [402, { error: 'insufficient', balance: 240, cost: 1000 }])
+    assert.equal((await write(t, id, { ...LAUNCH, files: [{ kind: 'image', url: 'https://example.com/x.jpg' }] })).status, 400)
+    assert.equal((await write(t, id, { ...LAUNCH, requestId: 'x' })).body.error, 'invalid_request_id')
+    assert.equal((await write(t, id, LAUNCH, { async: false })).status, 400)
+    assert.equal(t.fal.runs.length, 0)
+    t.fal.script = () => ({ output: JSON.stringify({ refus: '', parties: [1, 2, 3].map((k) => part(k).replace(/^\[Partie \d+\]\n/, '')) }) })
+    const r = await write(t, id, { ...LAUNCH, expectedCost: 50 })
+    assert.deepEqual(r.body.write.launch, { cost: PLAN3.cost, mode: 'fresh', ok: false, status: 409, error: 'price_changed' })
+    const e = await t.episode(id, 'ep3')
+    assert.deepEqual([e.status, e.run], ['idle', null])
+    assert.match(e.script, /\[Partie 3\]/)
+    assert.equal(await t.balance(), 240)
+  } finally { t.restore() }
+})
+
+test('un clic : ce qui change pendant l’écriture du script (durée, cadre, description) ne change ni le prix ni la vidéo demandés', async () => {
+  const t = setup({}, { writer: 'launch' })
+  try {
+    const id = await t.faceless(3, { season: IDEA })
+    t.fal.script = () => {
+      const { data } = t.db.raw.prepare('SELECT data FROM productions WHERE id = ?').get(id)
+      const d = JSON.parse(data)
+      const season = d.season.map((x) => (x.id === 'ep3' ? { ...x, summary: 'Tout autre chose.' } : x))
+      t.db.raw.prepare('UPDATE productions SET data = ? WHERE id = ?').run(JSON.stringify({ ...d, format: { ...d.format, minutes: 5, ratio: '9:16' }, season }), id)
+      return { output: JSON.stringify({ refus: '', titre: 'La route du sel', parties: [1, 2, 3].map((k) => part(k).replace(/^\[Partie \d+\]\n/, '')) }) }
+    }
+    const w = (await write(t, id, LAUNCH)).body.write
+    assert.deepEqual([w.launch.ok, w.launch.cost], [true, PLAN3.cost])
+    const e = await t.episode(id, 'ep3')
+    assert.deepEqual([e.run.seconds, e.run.ratio, e.requestId], [180, '16:9', LAUNCH.requestId])
+    assert.equal(e.stale, true) // la description a changé depuis : la vidéo est celle d'avant
+    assert.equal(t.fal.runs.length, 1)
   } finally { t.restore() }
 })

@@ -14,6 +14,7 @@
  *   le nom de la série est le `title` de la production (80 au plus). Mêmes noms de champs que le podcast : l'unité s'appelle « vidéo »
  *   à l'écran, mais `format.episodes` et `season` dans les données.
  */
+import { EPISODE_FILES_MAX } from '@studio/catalog/episodes'
 import { FACELESS_VOICE_DEFAULT, VOICES } from '@studio/catalog/voices'
 import { FACELESS } from '../components/project/examples.js'
 import { podcastChapters } from './podcastData.js'
@@ -22,10 +23,14 @@ import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf,
 export { MAX_DATA_BYTES, dataBytes, normalizeTitle }
 export { minutesLabel, RATIO_LABELS } from './podcastData.js'
 
+const FILE_ID = /^[\w:.-]{1,80}$/
+/** Fichiers joints à une vidéo : identifiants valides, sans doublon, `max` au plus (comme l'API). */
+const fileIds = (v, max) => [...new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string' && FILE_ID.test(x)) : [])].slice(0, max)
+
 /** Longueurs maximales (attribut maxLength des champs, mêmes bornes que l'API). */
 export const FACELESS_LIMITS = {
   title: 80, concept: 600, outline: 8, segmentTitle: 60, segmentDuration: 12, narratorName: 40, narratorVoice: 60, options: 20, exports: 10,
-  season: 20, episodeTitle: 70, episodeSummary: 220,
+  season: 20, episodeTitle: 70, episodeSummary: 1000, files: EPISODE_FILES_MAX,
 }
 /** Choix du format : nombre de vidéos, durée d'une vidéo (minutes), cadre. Défauts : 20, 8, 16:9 (ceux de la maquette). */
 export const FACELESS_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], ratio: ['16:9', '9:16'] }
@@ -83,7 +88,11 @@ export function narratedShape({ limits: L, format: F, formatDefault: D, outline:
       subtitles: oneOf(d.subtitles, subtitles, subtitlesDefault),
       options: flags(d.options, L.options),
       exports: flags(d.exports, L.exports),
-      season: ids(list(d.season, L.season).map((e) => ({ id: e.id, title: text(e.title, L.episodeTitle), summary: text(e.summary, L.episodeSummary) })), 24, (i) => `ep${i + 1}`),
+      season: ids(list(d.season, L.season).map((e) => {
+        // `files` : seulement si le format en prend (faceless) et s'il y en a. La demande (`summary`) y tient alors sur plusieurs lignes.
+        const files = L.files ? fileIds(e.files, L.files) : []
+        return { id: e.id, title: text(e.title, L.episodeTitle), summary: text(e.summary, L.episodeSummary, { lines: Boolean(L.files) }), ...(files.length ? { files } : {}) }
+      }), 24, (i) => `ep${i + 1}`),
     }
     return recit ? { ...shape, recit } : shape
   }

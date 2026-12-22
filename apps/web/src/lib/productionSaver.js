@@ -70,6 +70,7 @@ export function productionSaver(kind, { ops, backup = pendingBackup(), delay = S
   const s = {
     id: null, rev: 0, doc: { title: '', data: normalizeProductionData(kind) }, seq: 0, saved: 0, timer: null,
     inflight: null, again: false, loaded: false, loadSeq: 0, sent: new Map(), createLost: false,
+    conflicts: 0, // versions d'un autre appareil venues remplacer celle de l'écran
     created: new Map(), // contenus partis en création sans réponse sûre (jamais évincés, `sent` l'est) : reconnaître la nôtre
   }
   const tell = (name, ...a) => on[name]?.(...a)
@@ -155,7 +156,7 @@ export function productionSaver(kind, { ops, backup = pendingBackup(), delay = S
       if (code === 409 && e.body?.error === 'conflict' && p) {
         const own = s.sent.get(contentKey(kind, p.title, p.data))
         if (own != null) { took(p, own); s.again = true; settle() } // notre écriture, sa réponse perdue : on reprend à sa version
-        else { adopt(p); backup.drop(kind); status('saved'); tell('conflict') } // la copie locale perd aussi
+        else { s.conflicts++; adopt(p); backup.drop(kind); status('saved'); tell('conflict') } // la copie locale perd aussi
       } else if (code === 404 && s.id) {
         // Supprimée ailleurs : la modification en attente la recrée (une seule fois, à la suite).
         s.id = null

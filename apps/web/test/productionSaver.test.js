@@ -90,6 +90,7 @@ test('vrai conflit (autre appareil) : la version du serveur remplace l’écran 
   h.tick()
   await h.release()
   assert.equal(h.events.conflict, 1)
+  assert.equal(s.state.conflicts, 1) // une action payante demandée avant ne part pas (useEpisodes.js)
   assert.equal(s.doc().title, 'Titre de l’autre appareil')
   assert.equal(s.state.rev, 2)
   assert.equal(h.queue.length, 0) // rien n'est renvoyé par-dessus

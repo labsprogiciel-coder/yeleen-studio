@@ -194,11 +194,11 @@ test('faceless : messages qui nomment les vidéos, libellés « Écrire les 20 v
   for (const t of ['concept_too_short', 'moderation', 'not_saved'].map((c) => seasonErrorText(c, 'faceless'))) { assert.doesNotMatch(t, /'/, t); assert.doesNotMatch(t, / [:;?!]/, t) }
 })
 
-test('faceless : applySeason garde 20 vidéos (titre 70, résumé 220), le reste de la série ne bouge pas', () => {
+test('faceless : applySeason garde 20 vidéos (titre 70, demande entière), le reste de la série ne bouge pas', () => {
   const data = normalizeFaceless({ concept: 'L’histoire des grands empires d’Afrique.', narrator: { name: 'Ibrahim' }, style: 'gravure' })
   const out = applySeason(data, Array.from({ length: 30 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })), 'faceless')
   assert.equal(out.season.length, 20)
-  assert.deepEqual([out.season[19].id, [...out.season[0].title].length, [...out.season[0].summary].length], ['ep20', 70, 220])
+  assert.deepEqual([out.season[19].id, [...out.season[0].title].length, [...out.season[0].summary].length], ['ep20', 70, 300])
   assert.deepEqual({ ...out, season: [] }, data)
 })
 

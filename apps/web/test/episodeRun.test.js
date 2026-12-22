@@ -300,10 +300,11 @@ test('messages du script : écriture par l’IA et enregistrement', () => {
   assert.match(scriptErrorText(new ApiError(0, { error: 'unavailable' })), /connecté au studio/)
   assert.match(scriptErrorText(new ApiError(502, { error: 'provider' })), /n’a pas abouti/)
   assert.match(scriptErrorText(new ApiError(500, {})), /n’a pas abouti/)
-  // Écriture suivie (lib/aiWrites.js) : la page a cessé d'attendre, l'écriture continue ; le même texte pour chaque format.
+  // Écriture suivie (lib/aiWrites.js) : la page a cessé d'attendre, l'écriture continue ; le même texte pour chaque format, sauf la vidéo faceless (son script ne se demande pas).
   const pending = 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
   assert.equal(scriptErrorText(new ApiError(0, { error: 'write_pending' })), pending)
-  for (const kind of ['podcast', 'drama', 'faceless', 'conte']) assert.equal(scriptErrorText('write_pending', { kind }), pending)
+  for (const kind of ['podcast', 'drama', 'conte']) assert.equal(scriptErrorText('write_pending', { kind }), pending)
+  assert.match(scriptErrorText('write_pending', { kind: 'faceless' }), /ta vidéo apparaîtra ici/)
   assert.notEqual(pending, scriptErrorText(new ApiError(0, { error: 'unreachable' })))
   // L'échec d'une écriture suivie garde le statut et le corps du serveur (`status` compris) : mêmes textes que l'ancienne route.
   assert.equal(scriptErrorText(new ApiError(422, { error: 'refused', status: 422, reason: 'violence explicite' })), 'L’IA refuse d’écrire ce script\u00a0: violence explicite')
@@ -418,7 +419,7 @@ test('faceless : messages du devis et des refus en « vidéo » ; podcast et sé
   assert.match(episodeErrorText(new ApiError(400, { error: 'duration_not_allowed' }), { kind: 'faceless' }), /3, 5 ou 8\u00a0min/)
   assert.equal(episodeErrorText(new ApiError(404, { error: 'episode_not_found' }), { kind: 'faceless' }), 'Cette vidéo n’est pas encore enregistrée. Attends un instant, puis réessaie.')
   assert.equal(episodeErrorText(new ApiError(404, { error: 'episode_not_found' })), 'Cet épisode n’est pas encore enregistré. Attends un instant, puis réessaie.')
-  assert.equal(scriptErrorText(new ApiError(400, { error: 'episode_empty' }), { kind: 'faceless' }), 'Cette vidéo n’a pas encore d’idée. Écris quelques mots dans l’onglet Idée, puis réessaie.')
+  assert.equal(scriptErrorText(new ApiError(400, { error: 'episode_empty' }), { kind: 'faceless' }), 'Cette vidéo n’a pas encore d’idée. Écris quelques mots dans «\u00a0Décris ta vidéo\u00a0», puis réessaie.')
   assert.equal(scriptErrorText(new ApiError(422, { error: 'moderation' }), { kind: 'faceless' }), 'L’IA ne peut pas écrire ce script. Reformule l’idée, le concept ou le déroulé, puis réessaie.')
   assert.equal(scriptErrorText(new ApiError(422, { error: 'refused' }), { kind: 'faceless' }), 'L’IA refuse d’écrire ce script. Reformule la vidéo, puis réessaie.')
   assert.equal(scriptErrorText(new ApiError(422, { error: 'refused' })), 'L’IA refuse d’écrire ce script. Reformule l’épisode, puis réessaie.')
@@ -462,13 +463,13 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   // Textes à l'écran : nouveaux selon le `kind`, anciens gardés.
   assert.equal(staleText('faceless'), 'L’idée ou le script a changé depuis la génération\u00a0: régénère la vidéo pour suivre la nouvelle version.')
   assert.equal(staleText('drama'), STALE_TEXT)
-  assert.equal(notWrittenText('faceless'), 'Vidéo pas encore écrite\u00a0: donne-lui une idée dans l’onglet Idée, puis son script.')
+  assert.equal(notWrittenText('faceless'), 'Vidéo pas encore faite\u00a0: décris-la dans le panneau, puis génère-la.')
   // Série écrite en partie : l'écriture refait toute la série, il n'y a pas de « suite » seule.
   assert.equal(notWrittenText('faceless', 6), notWrittenText('faceless')) // une vidéo à la fois : plus de « réécris les vidéos »
   assert.equal(notWrittenText('drama', 6), NOT_WRITTEN_TEXT)
   assert.equal(notWrittenText('drama'), NOT_WRITTEN_TEXT)
   // Clips animés : plus de « bientôt » (la voix ElevenLabs existe, pour « Images + voix off ») ; « Images + voix off » : la voix choisie.
-  assert.equal(episodeTodoText('faceless', 'le pèlerinage de 1324'), 'Vidéo pas encore écrite (idée\u00a0: le pèlerinage de 1324)\u00a0: écris son script dans l’onglet Script.')
+  assert.equal(episodeTodoText('faceless', 'le pèlerinage de 1324'), notWrittenText('faceless')) // un seul écran : rien à écrire ailleurs
   assert.equal(episodeTodoText('faceless'), notWrittenText('faceless'))
   assert.equal(episodeTodoText('faceless', '', 6), notWrittenText('faceless'))
   // Podcast écrit en partie (saison d'une autre longueur) : l'écriture refait toute la saison.
@@ -482,7 +483,7 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.equal(episodeWords('drama').where, 'la Bible')
   assert.equal(episodeWords('podcast').where, 'l’onglet Émission')
   assert.equal(episodeWords('faceless').step, 'Onglet Script')
-  assert.equal(episodeWords('faceless').where, 'l’onglet Idée')
+  assert.equal(episodeWords('faceless').where, '«\u00a0Décris ta vidéo\u00a0»')
   for (const t of [staleText('faceless'), notWrittenText('faceless'), episodeTodoText('faceless', 'x'), episodeTodoText('podcast', 'x', 6), notWrittenText('podcast', 6)]) typo(t)
 })
 

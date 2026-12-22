@@ -1,6 +1,6 @@
-import { isNarrated, scriptMax } from '@studio/catalog/episodes'
+import { isNarrated, keptBrief, scriptMax } from '@studio/catalog/episodes'
 import { ENHANCE_ENDPOINT } from './enhance.js'
-import { episodeOf, parseScript, savedScript } from './episodes.js'
+import { episodeOf, getEpisode, parseScript, savedScript } from './episodes.js'
 import { falClient } from './fal.js'
 import { isBlocked } from './moderation.js'
 import { getProduction } from './productions.js'
@@ -70,6 +70,10 @@ const failure = (error, status, { called, ...extra }) => ({ ok: false, called, e
 // Fiche abandonnée (échéance dépassée, ou réveil mort deux fois) : `provider` ; fal a été appelé dès qu'une tentative a commencé.
 const lost = (rec) => failure('provider', 502, { called: rec.attempts > 0 })
 
+/** Temps laissé en plus à une écriture suivie du lancement de la vidéo (`task.launch`) : réservation et envoi des générations. */
+export const WRITE_LAUNCH_EXTRA = 60_000
+const briefsOf = (production) => `briefs:${production}`
+
 /**
  * Ce que l'API rend d'une fiche : { id, name, ep, status: 'running'|'done'|'failed', startedAt, …résultat et `remaining` (terminée),
  * `error` (en échec) }. En attente (`queued`), elle est montrée `running` : pour le client, l'écriture est en cours dès la demande.
@@ -92,7 +96,7 @@ const validStart = (b) => Boolean(b) && NAMES.includes(b.name) && typeof b.produ
  * attendre d'autre que le stockage : le runtime n'y intercale aucune autre requête. Le verrou (`lock`) dit la même chose pour un
  * stockage qui n'a pas cette garantie (celui des tests).
  */
-export function createWrites({ storage, env, account, wake }) {
+export function createWrites({ storage, env, account, wake, launch = null }) {
   const alarms = Boolean(storage.setAlarm) // sans alarme (certains stockages de test), `start` fait l'appel sur place
   const live = new Map() // fiches qu'un appel de cette instance est en train d'écrire : identifiant → échéance
   let tail = Promise.resolve()
@@ -168,7 +172,7 @@ export function createWrites({ storage, env, account, wake }) {
 
   /** Prise d'une fiche par l'appel qui va l'écrire : `running`, une tentative de plus, une nouvelle échéance. */
   async function claim(rec, now) {
-    const next = { ...rec, status: 'running', attempts: rec.attempts + 1, startedAt: now, deadline: now + rec.task.timeout + WRITE_MARGIN }
+    const next = { ...rec, status: 'running', attempts: rec.attempts + 1, startedAt: now, deadline: now + rec.task.timeout + WRITE_MARGIN + (rec.task.launch ? WRITE_LAUNCH_EXTRA : 0) }
     live.set(rec.id, next.deadline)
     try {
       await storage.put(keyOf(rec.id), next)
@@ -218,6 +222,11 @@ export function createWrites({ storage, env, account, wake }) {
       if (!production) return failure('not_found', 404, { called: false })
       const gone = rec.name === 'script' ? episodeOf(production, rec.ep).error : null
       if (gone) return failure(gone.body.error, gone.status, { called: false })
+      // Reprise d'un réveil mort après le lancement de la vidéo : son script est celui de la vidéo, rien n'est réécrit ni relancé.
+      if (task.launch && rec.attempts > 1) {
+        const row = await getEpisode(db, uid, rec.production, rec.ep)
+        if (row?.request_id === task.launch.requestId) return { ok: true, result: { script: row.script ?? '', ...(rec.title ? { title: rec.title } : {}), brief: task.brief ? keptBrief(task.brief, row.script) : null, launch: { ok: true, cost: null, mode: 'fresh', balance: null } } }
+      }
     } catch (e) {
       console.error(label, e?.message)
       return failure('provider', 502, { called: false })
@@ -252,7 +261,27 @@ export function createWrites({ storage, env, account, wake }) {
       // Vidéo faceless et conte animé : le titre proposé avec le script part dans le résultat (jamais dans la production). Un titre que
       // la modération refuserait n'est pas rendu : le script, lui, est bon.
       const title = told && out.title && !isBlocked(out.title) ? out.title : ''
-      return { ok: true, result: await savedScript({ uid }, db, production, rec.ep, out.script, title) }
+      const result = await savedScript({ uid }, db, production, rec.ep, out.script, title)
+      if (!task.brief) return { ok: true, result }
+      result.brief = keptBrief(task.brief, result.script)
+      await lock(async () => storage.put(briefsOf(rec.production), { ...((await storage.get(briefsOf(rec.production))) ?? {}), [rec.ep]: result.brief })).catch((e) => console.error(label, e?.message))
+      if (task.launch && launch) {
+        // Titre gardé avant le lancement : une reprise (réveil mort en route) le rend aussi, sinon la vidéo faite avec lui serait « à régénérer ».
+        if (title) {
+          await lock(async () => {
+            const cur = await storage.get(keyOf(rec.id))
+            if (cur && !finished(cur) && cur.attempts === rec.attempts) await storage.put(keyOf(rec.id), { ...cur, title })
+          }).catch((e) => console.error(label, e?.message))
+        }
+        // Un refus (solde, prix changé, modération…) ou une panne ne perd pas le script : l'issue du lancement est rendue avec lui.
+        try {
+          result.launch = await launch({ uid, db, production, ep: rec.ep, body: task.launch, title })
+        } catch (e) {
+          console.error('épisode : lancement après le script', e?.message)
+          result.launch = { ok: false, status: 502, error: 'provider' }
+        }
+      }
+      return { ok: true, result }
     } catch (e) {
       console.error(label, e?.message)
       return failure('provider', 502, { called: true })
@@ -335,6 +364,9 @@ export function createWrites({ storage, env, account, wake }) {
         const recs = await sweep(now)
         const open = recs.filter((rec) => !finished(rec))
         const same = open.find((rec) => rec.name === name && rec.production === production && rec.ep === ep)
+        // Écriture qui lance une vidéo : seule la même demande s'y rattache. Une autre (modèle, texte, prix changés) serait annoncée comme
+        // faite alors que c'est la première qui part et se paie : refusée, l'écriture en cours est montrée au client.
+        if (same && task.launch && task.launch.requestId !== same.task.launch?.requestId) return { ok: false, status: 409, error: 'running' }
         if (same) return { ok: true, write: writeView(same), attached: true }
         const rec = {
           id: crypto.randomUUID(), name, production, ep, status: 'queued', day, max, failures, task, createdAt: now, startedAt: null, deadline: null,
@@ -388,6 +420,11 @@ export function createWrites({ storage, env, account, wake }) {
       const recs = (await lock(() => sweep(now))).filter((rec) => rec.production === production && (!finished(rec) || rec.seenAt == null))
       if (alarms && recs.some((rec) => !finished(rec) && !isLive(rec.id, now))) await wakeNow()
       return recs.map(writeView)
+    },
+
+    /** Demandes dont viennent les scripts de cette production ({ épisode: empreinte }, voir scriptBrief dans @studio/catalog/episodes). */
+    async briefs(production) {
+      return (await storage.get(briefsOf(production))) ?? {}
     },
 
     /** Le client a vu l'issue : la fiche terminée ne sera plus listée, puis sera effacée (WRITE_SEEN_KEEP). Rejoué ou inconnue : rien. */

@@ -19,7 +19,7 @@
  */
 import {
   EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_SECONDS, MERGE_TOOL, allowedSeconds, defaultResolution, episodeModelView,
-  episodePlan, episodeSeconds, findEpisodeModel, isNarrated, mergeCost, promptLimit, scriptMax, splitSecs, stillsSecondsFor,
+  EPISODE_FILES_MAX, episodePlan, episodeSeconds, fileCaps, findEpisodeModel, isNarrated, mergeCost, promptLimit, scriptMax, splitSecs, stillsSecondsFor,
 } from '@studio/catalog/episodes'
 import {
   STILLS_CHARS_PER_SEC, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_NARRATION_MAX, STILLS_NARRATION_TARGET, STILLS_PART_SECS, clipStyleText,
@@ -28,6 +28,7 @@ import {
 import { REQUEST_KEY, createJob, draftOf, prepareJob, providerReady, settled, submitJob } from './createJob.js'
 import { SUBMIT_DEADLINE, advanceJob, isActive } from './jobs.js'
 import { isBlocked } from './moderation.js'
+import { FAL_FILE } from './pricing.js'
 import { CONTE_SEASON_LIMITS, FACELESS_SEASON_LIMITS, getProduction } from './productions.js'
 import { cleanTitle } from './season.js'
 import { storeOutputs } from './storage.js'
@@ -156,9 +157,10 @@ const frame = (ratio) => (ratio === '9:16' ? 'au format vertical (9:16), pour le
  * Texte envoyé au modèle vidéo pour le clip `index` sur `count` : le contexte commun (titre, format, plateau et animateurs,
  * personnages et décors, ou style, voix off et musique d'une vidéo faceless ou d'un conte animé), redit à chaque clip pour que les
  * visages, les lieux et la voix restent les mêmes, puis la partie du script. Le nom de la série ouvre le texte ; une vidéo faceless
- * ou un conte animé sans nom s'ouvre par son unité et son titre (« Conte 2 « Leuk et le puits » »).
+ * ou un conte animé sans nom s'ouvre par son unité et son titre (« Conte 2 « Leuk et le puits » »). `files` : les fichiers de
+ * l'utilisateur envoyés avec le clip ([{ kind }]), cités dans leur ordre (« @Image1 », « @Audio1 », traduits par modèle, voir inputs.js).
  */
-export function clipPrompt({ production, ep, epNumber, index, count, secs, text }) {
+export function clipPrompt({ production, ep, epNumber, index, count, secs, text, files = [] }) {
   const d = production.data
   const name = one(production.title)
   const title = one(ep.title)
@@ -204,6 +206,11 @@ export function clipPrompt({ production, ep, epNumber, index, count, secs, text 
     lines.push('Mêmes visages, mêmes costumes et mêmes décors dans toutes les parties.')
   }
   if (index > 0) lines.push('Suite directe de la partie précédente, sans générique.')
+  const cite = (kind, name) => files.filter((f) => f.kind === kind).map((_, i) => `@${name}${i + 1}`).join(', ')
+  const images = cite('image', 'Image')
+  const audios = cite('audio', 'Audio')
+  if (images) lines.push(`Images fournies (photos, logo, produit), à montrer fidèlement quand la scène s'y prête : ${images}.`)
+  if (audios) lines.push(`Son fourni, à utiliser pour l'ambiance ou la musique : ${audios}.`)
   lines.push('Script :', body(text))
   return lines.join('\n')
 }
@@ -599,8 +606,8 @@ export async function removeProduction(ctx, db, uid, id) {
 }
 
 const digest = async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('')
-/** Empreinte du titre et du résumé d'un épisode : changée, la vidéo vient d'une version précédente de la saison. */
-export const sourceHash = (ep) => digest(`${ep?.title ?? ''}\n${ep?.summary ?? ''}`)
+/** Empreinte du titre et du résumé d'un épisode (et de ses fichiers joints, s'il en a) : changée, la vidéo vient d'une version précédente de la saison. */
+export const sourceHash = (ep) => digest(`${ep?.title ?? ''}\n${ep?.summary ?? ''}${ep?.files?.length ? `\n${ep.files.join(',')}` : ''}`)
 /**
  * Vidéo faceless et conte animé : l'empreinte couvre aussi le script (nettoyé, sans les espaces au bord), pour qu'un script modifié
  * après le lancement rende la vidéo « à régénérer » (`stale`). Elle porte un préfixe de version : les lignes d'avant gardent une
@@ -1040,8 +1047,45 @@ export async function savedScript(ctx, db, production, epId, script, title = '')
 }
 
 /**
- * POST /productions/:id/episodes/:ep { requestId, model, resolution, expectedCost, fresh? } : lance (ou reprend) la génération de
- * l'épisode. Contrôles, devis, prise de l'épisode, tentatives écrites, réservation tout ou rien de tous les clips, envoi de tous les
+ * Fichiers envoyés avec un lancement (`files` : [{ kind: 'image'|'audio', url }], déposés chez fal par le site, comme les références
+ * d'une génération ordinaire) : { files } ou { error }. Vidéo faceless seulement ; au plus ce que le modèle prend (fileCaps).
+ */
+export function launchFiles(production, modelId, given) {
+  if (given == null || (Array.isArray(given) && !given.length)) return { files: [] }
+  if (production.kind !== 'faceless') return { error: out(400, { error: 'references_unsupported' }) }
+  if (!Array.isArray(given) || given.length > EPISODE_FILES_MAX) return { error: out(400, { error: 'too_many_references', max: EPISODE_FILES_MAX }) }
+  if (given.some((f) => !['image', 'audio'].includes(f?.kind) || typeof f.url !== 'string' || f.url.length > 500 || !FAL_FILE.test(f.url))) return { error: out(400, { error: 'invalid_references' }) }
+  const files = given.map(({ kind, url }) => ({ kind, url }))
+  const caps = fileCaps(modelId, episodeSeconds(production.kind, production.data))
+  const count = (kind) => files.filter((f) => f.kind === kind).length
+  if (count('image') > caps.images || count('audio') > caps.audios) return { error: out(400, { error: caps.images + caps.audios ? 'too_many_references' : 'references_unsupported' }) }
+  return { files }
+}
+
+/**
+ * Ce que montrait l'écran quand la vidéo a été demandée : réglages de la production (format, style, voix, déroulé…) et description. Le
+ * script met une à deux minutes à s'écrire ; ce qui change pendant ce temps (la durée choisie pour une autre vidéo, par exemple) ne
+ * change ni le prix ni la vidéo demandés.
+ */
+export const askedFor = (production, ep) => ({ data: { ...production.data, season: undefined }, summary: ep.summary })
+/**
+ * Lancement qui suit l'écriture du script (« Générer la vidéo » en un clic, voir writes.js) : la même demande que
+ * `POST /productions/:id/episodes/:ep`, faite par le compte lui-même. `title` : le titre proposé avec le script, repris pour une vidéo
+ * qui n'en a pas (prompts, empreinte) : le site le pose ensuite dans la saison sans que la vidéo paraisse périmée. Rend un résumé à
+ * garder avec l'écriture : { ok: true, cost, mode, balance } ou { ok: false, status, error, … }.
+ */
+export async function launchWritten(ctx, db, production, epId, { asked = null, ...body }, title = '') {
+  const season = production.data.season.map((e) => (e.id !== epId ? e
+    : { ...e, ...(asked ? { summary: asked.summary } : {}), ...(title && !e.title.trim() ? { title } : {}) }))
+  const { status, body: { episode, ...rest } } = await generateEpisode(ctx, db, { ...production, data: { ...production.data, ...asked?.data, season } }, epId, body)
+  return status < 300 ? { ok: true, cost: rest.cost ?? null, mode: rest.mode ?? 'fresh', balance: rest.balance ?? null } : { ...rest, ok: false, status, error: rest.error ?? 'provider' }
+}
+/** Une exécution de cet épisode est-elle en cours ? */
+export const isRunningRow = (row) => Boolean(row) && ACTIVE.includes(row.status)
+
+/**
+ * POST /productions/:id/episodes/:ep { requestId, model, resolution, expectedCost, fresh?, files? } : lance (ou reprend) la génération de
+ * l'épisode. `files` : voir launchFiles. Contrôles, devis, prise de l'épisode, tentatives écrites, réservation tout ou rien de tous les clips, envoi de tous les
  * clips. Rend { status, body } (voir le README pour les codes).
  */
 export async function generateEpisode(ctx, db, production, epId, body) {
@@ -1080,8 +1124,10 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   if (!script.trim()) return out(400, { error: 'empty_script' })
   const texts = splitScript(script, plan.parts.map((p) => p.secs))
   if (!texts) return out(400, { error: 'script_too_short', parts: plan.parts.length })
+  const { files, error: badFiles } = launchFiles(production, model.id, body.files)
+  if (badFiles) return badFiles
   const n = epNumber(production, epId)
-  const prompts = texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text }))
+  const prompts = texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text, files }))
   const over = prompts.findIndex((p) => p.length > promptLimit(model))
   if (over >= 0) return out(400, { error: 'script_too_long', part: over, max: promptLimit(model) })
   if (isBlocked(prompts.join('\n'))) return out(422, { error: 'moderation' })
@@ -1109,7 +1155,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
     const key = `ep.${runId}.p${i}.a${attempt}`
     if (!REQUEST_KEY.test(key)) throw new Error(`clé de demande interne non conforme : ${key}`)
     const secs = plan.parts[i].secs
-    const req = { kind: 'video', modelId: model.id, plans: [{ text: prompts[i], dur: secs }], secs, resolution, ratio, sound: true, requestId: key, production: { id: production.id, ep: epId, part: i } }
+    const req = { kind: 'video', modelId: model.id, plans: [{ text: prompts[i], dur: secs }], secs, resolution, ratio, sound: true, ...(files.length ? { references: files } : {}), requestId: key, production: { id: production.id, ep: epId, part: i } }
     const prepared = await prepareJob(ctx, req)
     if (prepared.error) return prepared.error.body.error === 'too_expensive' ? out(400, { error: 'clip_too_expensive', max: prepared.error.body.max }) : prepared.error
     todo.push({ i, attempt, key, secs, prepared })

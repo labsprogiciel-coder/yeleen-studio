@@ -116,7 +116,8 @@ export function taleList(season, byId = {}, scripts = {}) {
     const title = str(s.title).trim()
     const summary = str(s.summary)
     const ran = Boolean(e) && (Boolean(e.run) || (e.status != null && e.status !== 'idle'))
-    return { id: s.id, n: i + 1, title, summary, script, status: taleStatus(e, script), started: Boolean(title || summary.trim() || script.trim() || ran), e }
+    const files = list(s.files) // fichiers joints (vidéo faceless seulement)
+    return { id: s.id, n: i + 1, title, summary, ...(files.length ? { files } : {}), script, status: taleStatus(e, script), started: Boolean(title || summary.trim() || files.length || script.trim() || ran), e }
   })
 }
 /** Les contes commencés seulement (listes, compteurs, grille de la scène). */

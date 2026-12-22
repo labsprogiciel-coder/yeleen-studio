@@ -117,7 +117,7 @@ export const api = {
    * à suivre par `productionWrite` jusqu'à { episode, script, remaining } ; le script est enregistré par l'API, page ouverte ou non.
    * API d'avant ce changement : 200 { episode, script, remaining } directement.
    */
-  writeEpisodeScript: (id, ep, { model } = {}) => post(`/productions/${enc(id)}/episodes/${enc(ep)}/script`, { ...(model ? { model } : {}), async: true }),
+  writeEpisodeScript: (id, ep, { model, launch } = {}) => post(`/productions/${enc(id)}/episodes/${enc(ep)}/script`, { ...(model ? { model } : {}), ...(launch ? { launch } : {}), async: true }),
   /**
    * « Proposer une idée avec l'IA » (conte animé, vidéo faceless ; gratuit, son propre quota par jour) : { idea: { title, summary },
    * remaining }. Rien n'est écrit dans la production : la page pose l'idée dans le conte ouvert. 400 not_writable, 422 moderation,

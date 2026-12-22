@@ -21,7 +21,8 @@ import '../../styles/project-kit.css'
  * À l'ouverture : l'onglet Idée, sur le premier conte commencé qui n'a pas encore de vidéo, sinon le dernier commencé, sinon un
  * conte neuf (lib/tales.js `startTale`). Le conte n'est choisi qu'une fois la production et ses épisodes lus (ou leur lecture en
  * échec) : d'ici là le panneau attend, pour ne pas changer de conte sous les doigts ; un conte choisi entre-temps est gardé.
- * Titre proposé par l'IA avec le script (`onTitle`) : posé sur le conte s'il n'en a pas et n'a encore aucune génération.
+ * Titre proposé par l'IA avec le script (`onTitle`) : posé sur le conte s'il n'en a pas et n'a encore aucune génération (sauf celle
+ * que cette écriture vient de lancer, faite avec ce titre : `launched`).
  * Ces formats n'écrivent plus de saison entière : une écriture de saison restée en route (lancée avant, ou par une page plus
  * ancienne) n'est jamais intégrée ; une fois terminée, elle est seulement accusée de réception, pour ne plus être listée.
  */
@@ -38,10 +39,10 @@ export default function NarratedProject({ kind, kit, Panel, Stage, onBack, onCru
     say: setNotice,
     // Titre proposé par une écriture de script : enregistré tout de suite, sans le délai de la frappe (moins de temps pour qu'un
     // autre onglet enregistre ou lance la génération entre les deux, ce qui perdrait le titre ou rendrait la vidéo « à régénérer »).
-    onTitle: (id, title) => {
+    onTitle: (id, title, { launched = false } = {}) => {
       let given = false
       prod.update((x) => {
-        const season = applyTitle(x.data.season, id, title, { run: Boolean(runs.current[id]?.run) })
+        const season = applyTitle(x.data.season, id, title, { run: !launched && Boolean(runs.current[id]?.run) })
         if (season === x.data.season) return x
         given = true
         return { ...x, data: { ...x.data, season } }

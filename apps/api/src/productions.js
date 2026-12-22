@@ -14,10 +14,11 @@
  *   pas la limite.
  * Toutes les lectures et écritures sont bornées au compte : la production d'un autre compte est « introuvable », jamais « interdite ».
  */
+import { EPISODE_FILES_MAX } from '@studio/catalog/episodes'
 import { VOICES } from '@studio/catalog/voices'
 
 export const MAX_PRODUCTIONS = 50
-export const MAX_DATA_BYTES = 32 * 1024 // JSON de `data` après normalisation, en octets (saison pleine écrite, accents compris : 24 épisodes du podcast, 30 de la série courte, 20 vidéos faceless ou 20 épisodes animés)
+export const MAX_DATA_BYTES = 128 * 1024 // JSON de `data` après normalisation, en octets (saison pleine écrite, accents compris : 24 épisodes du podcast, 30 de la série courte, 20 vidéos faceless ou 20 épisodes animés)
 export const PRODUCTION_ID = /^[\w-]{1,80}$/
 const TITLE_MAX = 80
 
@@ -156,16 +157,20 @@ export const FACELESS_NARRATOR = { name: 40, voice: 60 }
 // Voix ElevenLabs du narrateur (vidéos « Images + voix off ») : l'identifiant d'une voix de @studio/catalog/voices, '' pour celle par
 // défaut (FACELESS_VOICE_DEFAULT, Brian). Une voix inconnue redevient ''.
 export const FACELESS_VOICES = VOICES.map((v) => v.id)
-// Saison écrite : 20 vidéos au plus, titre de 70 caractères et résumé de 220 au plus (ceux du podcast), sur une ligne.
-export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: 220 }
+// Saison : 20 vidéos au plus, titre de 70 caractères ; `summary` est la demande de l'utilisateur (« Décris ta vidéo »), 1 000 caractères
+// au plus sur plusieurs lignes ; `files` : les fichiers joints à une vidéo (identifiants de la bibliothèque, 20 au plus).
+export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: 1000, lines: true, files: EPISODE_FILES_MAX }
+const FILE_ID = /^[\w:.-]{1,80}$/
+/** Fichiers joints : identifiants valides, sans doublon, `max` au plus. */
+const fileIds = (v, max) => [...new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string' && FILE_ID.test(x)) : [])].slice(0, max)
 
 /**
  * Forme d'une série racontée par une voix off sur des images (faceless, conte animé) : une seule normalisation, ses choix et ses
  * défauts donnés par `cfg` ({ format, formatDefault, styles, music, subtitles, subtitlesDefault, outline, narrator, voices, season }).
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
  * narrator: { name ≤ 40 (ancien prénom : gardé, plus saisi ni repris), voice ≤ 60, voiceId (`voices` ou '') }, style, music, subtitles, options: { id: booléen } (20 au plus),
- * exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus) }. Un déroulé absent (pas une liste)
- * prend celui par défaut ; une liste vide reste vide. Un narrateur absent est vide. Une saison absente est vide : pas encore écrite. Mêmes noms de champs que
+ * exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 (faceless : 1 000, sur plusieurs lignes), files? (faceless) }]
+ * (20 au plus) }. Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide. Un narrateur absent est vide. Une saison absente est vide : pas encore écrite. Mêmes noms de champs que
  * le podcast pour ce qui est commun (l'unité s'appelle « vidéo » ou « épisode » à l'écran, `season` et `format.episodes` ici).
  * `cfg.recits` (animation seulement) : { récit: déroulé par défaut }, le premier par défaut ; la forme a alors une clé `recit` de plus,
  * en dernier, et le déroulé par défaut suit le récit (`cfg.outline` sert sinon). Sans lui (faceless), ni clé ni changement.
@@ -197,7 +202,11 @@ function narratedShape(cfg) {
       subtitles: oneOf(d.subtitles, cfg.subtitles, cfg.subtitlesDefault),
       options: flags(d.options, 20),
       exports: flags(d.exports, 10),
-      season: ids(list(d.season, S.episodes).map((e) => ({ id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary) })), 24, (i) => `ep${i + 1}`),
+      season: ids(list(d.season, S.episodes).map((e) => {
+        // `files` : seulement si le format en prend (faceless) et s'il y en a.
+        const files = S.files ? fileIds(e.files, S.files) : []
+        return { id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary, { lines: S.lines === true }), ...(files.length ? { files } : {}) }
+      }), 24, (i) => `ep${i + 1}`),
     }
     return recit ? { ...shape, recit } : shape
   }

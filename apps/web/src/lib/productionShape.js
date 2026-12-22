@@ -32,6 +32,6 @@ export const flags = (v, max) => Object.fromEntries((isObject(v) ? Object.entrie
 /** Taille en octets du JSON de `data`, telle que l'API la mesure. */
 export const dataBytes = (data) => new TextEncoder().encode(JSON.stringify(data)).length
 /** Taille maximale du JSON de `data` (octets) : au-delà, l'API répond 413 `too_large`. Commune à tous les `kind`. */
-export const MAX_DATA_BYTES = 32 * 1024
+export const MAX_DATA_BYTES = 128 * 1024
 /** Nom d'une production (nom de l'émission, de la série), comme l'API : 80 caractères au plus, sur une ligne. */
 export const normalizeTitle = (v) => text(v, 80)

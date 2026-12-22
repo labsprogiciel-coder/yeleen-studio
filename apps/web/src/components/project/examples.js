@@ -323,9 +323,9 @@ export const FACELESS = {
     playerLabel: '{name}, vidéo {n}',
     eyebrow: '{name} · Vidéo {n}',
     writtenMeta: 'écrite, pas encore générée',
-    todoMeta: 'Pas encore écrite',
-    emptyTitle: 'Vidéo {n} sans idée.',
-    emptyWrite: 'Écris quelques mots dans l’onglet Idée.',
+    todoMeta: 'Pas encore faite',
+    emptyTitle: 'Ta vidéo {n} apparaîtra ici.',
+    emptyWrite: 'Décris-la dans le panneau.',
   },
   price: null,
 }

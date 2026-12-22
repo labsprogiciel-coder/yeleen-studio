@@ -61,7 +61,10 @@ test('format, style, musique, sous-titres : choix du conte seulement (8 min, pei
 })
 
 test('bornes : celles de la faceless (concept 600, déroulé 8, conteur 40 et 60, 20 contes de 70 et 220), identifiants uniques', () => {
-  assert.deepEqual(CONTE_LIMITS, FACELESS_LIMITS)
+  // Les mêmes, sauf ce qui n'est qu'à la vidéo faceless : la demande longue et les fichiers joints.
+  const { files, ...shared } = FACELESS_LIMITS
+  assert.equal(files, 20)
+  assert.deepEqual(CONTE_LIMITS, { ...shared, episodeSummary: 220 })
   const d = normalizeConte({
     concept: `a\u0000b\nc${'😀'.repeat(700)}`,
     outline: [{ id: 'é t', title: 'é'.repeat(80), duration: 'x'.repeat(20) }, { id: 'é t' }, 'x', ...Array.from({ length: 10 }, () => ({}))],
@@ -293,5 +296,5 @@ test('kit faceless : libellés `ui` de l’éditeur', () => {
   assert.equal(FACELESS.ui.narratorVoiceLabel, 'Voix décrite')
   assert.equal(FACELESS.ui.voiceListLabel, 'Choisir la voix du narrateur')
   assert.equal(FACELESS.ui.file, '{name} · Vidéo {n}.mp4')
-  assert.equal(FACELESS.ui.emptyWrite, 'Écris quelques mots dans l’onglet Idée.')
+  assert.equal(FACELESS.ui.emptyWrite, 'Décris-la dans le panneau.')
 })
