@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PACKS } from '@studio/catalog/packs'
 import { RECIPES, recipeCost } from '@studio/catalog/recipes'
-import { CAROUSEL, CENTER, PACK_INFO, SKELETON, TEMPLATE_BATCH, allTemplatesLabel, carouselCards, cauris, columnHeights, costRows, faq, isVideo, masonry, mixCategories, mosaicColumns, nearestIndex, needLine, packFor, perCauri, ratioHeight, templateBatch, usage, welcomeText } from '../src/lib/landing.js'
+import { CAROUSEL, CENTER, PACK_INFO, SKELETON, TEMPLATE_BATCH, TIKTOK_HERO, allTemplatesLabel, carouselCards, cauris, columnHeights, costRows, faq, fromTiktok, isVideo, masonry, mixCategories, mosaicColumns, nearestIndex, needLine, packFor, perCauri, ratioHeight, templateBatch, usage, welcomeText } from '../src/lib/landing.js'
 
 const ids = new Set(RECIPES.map((r) => r.id))
 
@@ -181,4 +181,35 @@ test('modèles : ce qu’il faut apporter, rien d’inventé quand il n’y a ri
   assert.equal(needLine(['Une photo de la personne', 'Une photo du lieu']), 'Une photo de la personne · Une photo du lieu')
   assert.equal(needLine([]), null)
   assert.equal(needLine(undefined), null)
+})
+
+test('TikTok : utm_source=tiktok dans l’adresse ou dans la première source, sans tenir compte de la casse', () => {
+  assert.equal(fromTiktok('?utm_source=tiktok&utm_campaign=creator', null), true)
+  assert.equal(fromTiktok('?utm_source=TikTok', undefined), true)
+  assert.equal(fromTiktok('', { source: 'tiktok', campaign: 'creator' }), true)
+  assert.equal(fromTiktok('?utm_source=share', { source: 'tiktok' }), true)
+  assert.equal(fromTiktok('?utm_source=tiktok', { source: 'share' }), true)
+})
+
+test('TikTok : ailleurs, l’accueil habituel', () => {
+  assert.equal(fromTiktok('', null), false)
+  assert.equal(fromTiktok(undefined, undefined), false)
+  assert.equal(fromTiktok('?utm_source=facebook', { source: 'share' }), false)
+  assert.equal(fromTiktok('?ref=tiktok', null), false)
+  assert.equal(fromTiktok('?utm_medium=tiktok', { medium: 'tiktok' }), false)
+  assert.equal(fromTiktok('?utm_source=tiktokx', { source: 42 }), false)
+})
+
+test('TikTok : la première image parle de scène animée et de téléphone', () => {
+  assert.match(TIKTOK_HERO.title, /scène animée/)
+  assert.match(TIKTOK_HERO.title, /téléphone/)
+  assert.ok(TIKTOK_HERO.sub.length > 20)
+})
+
+test('TikTok : sur téléphone, la barre de création seule (titre gardé pour les lecteurs d’écran) ; l’en-tête cache « Commencer » en haut de page', () => {
+  const phone = css.slice(css.indexOf('@media (max-width:900px)'), css.indexOf('@media (max-width:420px)')) // le bloc téléphone seul
+  assert.match(phone, /\.landing\.tk :is\(\.hx-stage,\.hx-sub,\.hx-note\)\{display:none\}/)
+  assert.match(phone, /\.landing\.tk \.hx-h1\{position:absolute;width:1px;height:1px;[^}]*clip:rect\(0 0 0 0\)/)
+  assert.doesNotMatch(phone, /\.landing\.tk \.hx-h1\{[^}]*display:none/)
+  assert.match(phone, /\.landing\.tk \.ld-head:not\(\.float\) \.ld-cta\{visibility:hidden\}/)
 })

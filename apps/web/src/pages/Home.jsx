@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { PACKS } from '@studio/catalog/packs'
 import useDocumentTitle from '../lib/useDocumentTitle.js'
 import useHashScroll from '../lib/useHashScroll.js'
@@ -12,11 +12,12 @@ import { RechargeButton } from '../lib/rechargeDialog.jsx'
 import { jetonLabel } from '../lib/jobs.jsx'
 import { PREVIEW } from '../lib/templatePreviews.js'
 import { OPERATORS, operatorsText, topupOperators } from '../lib/topups.js'
-import { CENTER, PACK_INFO, PERKS, SKELETON, allTemplatesLabel, carouselCards, cauris, costRows, faq, fcfa, masonry, mosaicColumns, nearestIndex, needLine, perCauri, ratioHeight, templateBatch, usage, welcomeText } from '../lib/landing.js'
+import { CENTER, PACK_INFO, PERKS, SKELETON, TIKTOK_HERO, allTemplatesLabel, carouselCards, cauris, costRows, faq, fcfa, fromTiktok, masonry, mosaicColumns, nearestIndex, needLine, perCauri, ratioHeight, templateBatch, usage, welcomeText } from '../lib/landing.js'
 import { categoryLabel, loadTemplates, templateCost } from '../lib/templates.js'
 import { needsShort } from '../lib/templateRun.js'
 import { PROMPT_MAX, cleanPrompt } from '../lib/promptLink.js'
 import { sendIdea } from '../lib/landingPrompt.js'
+import { firstTouch } from '../lib/share.js'
 import '../styles/public.css'
 import '../styles/home.css'
 import '../styles/originals.css'
@@ -195,6 +196,9 @@ export default function Home() {
   useHashScroll() // arrivée sur /#tarifs, /#faq ou /#modeles depuis une autre page
   const { signedIn } = useAuthState()
   const start = signedIn ? '/cinema' : '/sign-up'
+  // Venu de TikTok (adresse ou première source) : première image pour TikTok, lue une fois à l'arrivée.
+  const { search } = useLocation()
+  const [tk] = useState(() => fromTiktok(search, firstTouch()))
   // Le carrousel tourne sans fin : ce bouton l'arrête (et la demande qui le suit), pour qui ne peut pas survoler.
   const [paused, setPaused] = useState(false)
   // Téléphone : la bande défile au doigt, sans animation ; la demande suit la carte retenue (classe cur), k2 au départ.
@@ -207,6 +211,7 @@ export default function Home() {
     let raf = 0
     const pick = () => {
       raf = 0
+      if (!fan.clientWidth) return // bande masquée (TikTok sur téléphone) : la demande garde la carte du centre
       const r = fan.getBoundingClientRect()
       const centers = [...fan.children].map((el) => { const b = el.getBoundingClientRect(); return b.left + b.width / 2 })
       const left = fan.scrollLeft
@@ -279,7 +284,7 @@ export default function Home() {
   }, [])
 
   return (
-    <div className="pg home landing">
+    <div className={`pg home landing${tk ? ' tk' : ''}`}>
       <SkipLink />
       <HomeHeader home variant="landing" />
 
@@ -305,7 +310,9 @@ export default function Home() {
               </button>
             </div>
 
-            <h1 id="hx-title" className="disp hx-h1">Tout ce que vous imaginez, en images et en vidéos.</h1>
+            <h1 id="hx-title" className="disp hx-h1">{tk ? TIKTOK_HERO.title : 'Tout ce que vous imaginez, en images et en vidéos.'}</h1>
+            {/* TikTok : une phrase sous le titre (grand écran ; sur téléphone, la barre de création seule, voir home.css). */}
+            {tk && <p className="hx-sub">{TIKTOK_HERO.sub}</p>}
 
             <form className={`hc-wrap${pick ? ' picked' : ''}`} onSubmit={create}>
               {/* Image ou Vidéo : tant que rien n'est choisi, les copies animées montrent le mode de la carte du centre (une par carte,

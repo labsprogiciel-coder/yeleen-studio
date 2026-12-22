@@ -41,6 +41,21 @@ export const PERKS = ['Tous les modèles du studio', 'Cauris sans date d’expir
 export const welcomeText = (n) => (n > 0 ? `${cauris(n)} offert${n >= 2 ? 's' : ''} à l’inscription` : null)
 
 /**
+ * Visiteur venu de TikTok : `utm_source=tiktok` dans l'adresse, ou dans la première source gardée par ce navigateur (`touch`,
+ * lib/share.js). L'accueil lui montre alors la première image pour TikTok (TIKTOK_HERO) : scène animée, depuis le téléphone.
+ */
+export function fromTiktok(search, touch) {
+  let source = null
+  try { source = new URLSearchParams(search ?? '').get('utm_source') } catch { /* adresse illisible : la première source décide */ }
+  return [source, touch?.source].some((s) => typeof s === 'string' && s.trim().toLowerCase() === 'tiktok')
+}
+/** Première image pour TikTok : un titre qui dit ce qu'on fait et où, et une phrase (sur téléphone, la barre de création seule). */
+export const TIKTOK_HERO = {
+  title: 'Créez une scène animée, même depuis votre téléphone.',
+  sub: 'Décrivez votre idée en une phrase : le studio en fait une vidéo à poster sur TikTok. Le prix s’affiche avant de lancer.',
+}
+
+/**
  * Carrousel de la première image : six modèles qui ont une vignette, chacun avec son usage (étiquette), une demande
  * d'exemple et le mot de l'emplacement d'envoi, d'après ses vraies entrées (photo du lieu, deux personnes, un vêtement…).
  * Un modèle sans champ texte (Retrouvailles, Essayage) : la demande dit ce que donnent les photos, sans détail qu'on ne peut pas régler.
