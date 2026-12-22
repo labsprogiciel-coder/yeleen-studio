@@ -375,6 +375,10 @@ test('keepAcrossRead : une lecture partie avant un enregistrement du script gard
   // Ni l'un ni l'autre lancé : même cas que la même exécution. Format non raconté : les champs du script seuls.
   assert.equal(keepAcrossRead({ ...shown, run: null }, { ...read, run: null }, 'faceless').stale, true)
   assert.equal(keepAcrossRead(shown, read, 'serie').stale, false)
+  // Frappe sans enregistrement (annulée avant l'envoi) : le script de l'écran n'est pas plus récent, la lecture décide du « stale ».
+  assert.equal(keepAcrossRead({ ...read, stale: false }, { ...read, stale: true }, 'conte').stale, true)
+  // Lecture faite après l'enregistrement (même scriptAt) : elle décide aussi.
+  assert.equal(keepAcrossRead({ ...shown, stale: false }, { ...read, script: 'nouveau', scriptAt: 2, stale: true }, 'conte').stale, true)
 })
 
 /* Vidéo faceless (kind 'faceless') : le moteur des épisodes, « la vidéo » à l'écran ------------------------------------------ */

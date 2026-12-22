@@ -2319,3 +2319,56 @@ test('stale : une ligne d’avant (empreinte sans préfixe, titre et résumé se
     assert.equal((await t.setScript(d, SCRIPT)).body.episode.stale, false)
   } finally { t.restore() }
 })
+
+const mixedSetup = async (t) => {
+  // Clip 1 en échec. Sections 0 et 1 modifiées (phrases 1 et 3), reprise : le clip 0 gardé vient d'un autre texte → mixed:<src> ;
+  // le clip 1 est refait de taleWith(1, 3) ; la fusion échoue.
+  const { id, episode } = await launchTale(t, { fail: 1 })
+  await t.setScript(id, taleWith(1, 3))
+  const r = await t.generate(id, { ...GO, requestId: 'conte-mixed-2', expectedCost: episode.resume.cost })
+  assert.deepEqual([r.status, r.body.mode], [202, 'resume'], JSON.stringify(r.body))
+  for (const p of r.body.episode.parts.filter((x) => x.status !== 'done')) await t.finish(p.jobId)
+  await t.finish((await t.episode(id)).merges[0].jobId, 'FAILED')
+  assert.match(hashRow(t, id), /^v2:mixed:[0-9a-f]{16}$/)
+  return id
+}
+
+test('stale (conte en clips) : vidéo mêlée, section 0 remise, reprise de la seule fusion → à jour', async () => {
+  const t = setup()
+  try {
+    const id = await mixedSetup(t)
+    await t.setScript(id, taleWith(3)) // clip 0 = TALE, clip 1 = taleWith(3) : tous les clips faits du script actuel
+    const now = await resumeTale(t, id, 'conte-mixed-3')
+    assert.deepEqual([now.status, now.stale], ['ready', false])
+  } finally { t.restore() }
+})
+
+test('stale (conte en clips) : vidéo mêlée, texte ramené au lancement (clip 1 diffère) → stale', async () => {
+  const t = setup()
+  try {
+    const id = await mixedSetup(t)
+    await t.setScript(id, TALE)
+    const now = await resumeTale(t, id, 'conte-mixed-3')
+    assert.deepEqual([now.status, now.stale], ['ready', true])
+    assert.equal((await t.setScript(id, taleWith(1, 3))).body.episode.stale, true)
+    assert.equal((await t.setScript(id, taleWith(3))).body.episode.stale, true)
+  } finally { t.restore() }
+})
+
+test('stale (conte en clips) : vidéo mêlée, texte remis, titre changé pendant une reprise de fusion puis remis', async () => {
+  const t = setup()
+  try {
+    const id = await mixedSetup(t)
+    const title = t.db.raw.prepare("SELECT json_extract(data, '$.season[0].title') AS x FROM productions WHERE id = ?").get(id).x
+    const retitle = (x) => t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].title', ?) WHERE id = ?").run(x, id)
+    await t.setScript(id, taleWith(3))
+    retitle('Autre')
+    const f = await t.episode(id)
+    const r2 = await t.generate(id, { ...GO, requestId: 'conte-mixed-3', expectedCost: f.resume.cost })
+    assert.equal(r2.status, 202, JSON.stringify(r2.body))
+    await t.finish((await t.episode(id)).merges[0].jobId, 'FAILED')
+    retitle(title)
+    const now = await resumeTale(t, id, 'conte-mixed-4')
+    assert.deepEqual([now.status, now.stale], ['ready', false])
+  } finally { t.restore() }
+})

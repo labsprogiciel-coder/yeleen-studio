@@ -203,6 +203,21 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
   // image ne montre l'écran sans titre), feuille des modèles, lecteur dans le panneau.
   const phone = useMedia(PHONE)
   sheetNow.current = Boolean(open) && (open !== 'model' || phone)
+  // Message donné sous une feuille modale (le pied, avec sa zone « status », est alors inerte) : redit à sa fermeture, quelle qu'elle soit.
+  const unheard = useRef('')
+  const noticeNow = useRef(notice)
+  if (notice !== noticeNow.current) {
+    noticeNow.current = notice
+    unheard.current = sheetNow.current && notice ? notice : ''
+  }
+  useEffect(() => {
+    const t = unheard.current
+    if (sheetNow.current || !t) return
+    unheard.current = ''
+    if (t !== noticeNow.current) return
+    say('')
+    setTimeout(() => { if (!noticeNow.current) say(t) }, 100) // vidé puis remis : la zone change, le lecteur d'écran l'annonce
+  }, [open, phone]) // eslint-disable-line react-hooks/exhaustive-deps
   const compact = phone && Boolean(onHead)
   // Passage du bureau au téléphone (tablette tournée) : la liste des modèles ouverte se ferme, au lieu de devenir une feuille modale
   // que personne n'a demandée, invisible si la vue « Créations » cache le panneau.

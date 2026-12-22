@@ -638,11 +638,17 @@ function sourceOf(stored) {
  * rend à jour. Vaut aussi pour les lignes d’avant (empreinte sans préfixe, ou aucune) : leurs tentatives ont la même empreinte de texte.
  * `redone` : nombre de parties que la reprise refait. Aucune (seul l’assemblage ou les fusions repartent) : la vidéo est faite des
  * mêmes parties que l’exécution d’avant, son empreinte gardée la décrit toujours ; elle reste telle quelle (un titre changé puis remis
- * entre deux fusions échouées ne la rend pas « à régénérer » pour toujours). Sauf ligne d’avant (empreinte sans préfixe, ou aucune) :
+ * entre deux fusions échouées ne la rend pas « à régénérer » pour toujours), sauf vidéo mêlée dont toutes les parties gardées sont
+ * faites du texte, du titre et du résumé actuels (script remis comme elles) : à jour, comme plus haut. Sauf aussi ligne d’avant (empreinte sans préfixe, ou aucune) :
  * son empreinte ignore le script, la reprise la recalcule comme plus haut (ses parties gardées d’un autre script : MIXED).
  */
 export async function resumeHash(kind, ep, script, row, kept, redone = null) {
-  if (redone === 0 && String(row?.source_hash ?? '').startsWith(SOURCE_V2)) return row.source_hash
+  const stored = String(row?.source_hash ?? '')
+  if (redone === 0 && stored.startsWith(SOURCE_V2)) {
+    // Vidéo mêlée dont toutes les parties sont faites du texte, du titre et du résumé actuels : à jour ; sinon la marque reste.
+    if (stored.startsWith(`${MIXED}:`) && kept.every(Boolean) && sourceOf(stored) === (await sourceHash(ep))) return launchHash(kind, ep, script)
+    return stored
+  }
   const launched = await launchHash(kind, ep, script)
   if (!kept.length) return launched
   const source = await sourceHash(ep)
