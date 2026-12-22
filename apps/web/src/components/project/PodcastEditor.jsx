@@ -313,10 +313,10 @@ export function PodcastEditorStage({ prod, episodes = NO_EPISODES, ep, onEp, as:
     <Tag className={`pk-stage${className ? ` ${className}` : ''}`} {...rest}>
       <PlayerFrame aspect={d.format.ratio} width={tall ? 300 : undefined} background={studio.stage} ready={ready} noun="l’épisode"
         video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
-        label={`${name}, épisode ${index + 1} sur ${total}`} eyebrow={`${name} · Épisode ${index + 1} sur ${total}`} title={cur?.title}
+        label={`${name}, épisode ${index + 1} sur ${total}`} eyebrow={`${name} · Épisode ${index + 1} sur ${total}`} title={isWritten ? cur.title : undefined}
         meta={stageMeta(e, fallback, 'podcast', { voices })}
         emptyText={running || <WaitText lines={podcastWaitText(index + 1, { isWritten, written: d.season.length, script })} />} />
-      <EpisodeGrid title="Épisodes" unit={PODCAST.unit} items={tiles} value={items[index]?.id} onChange={onEp} meta={eps.meta} more={eps.more ?? undefined}
+      <EpisodeGrid title="Épisodes" unit={PODCAST.unit} items={tiles} value={items[index]?.id} onChange={onEp} meta={eps.meta} more={eps.more ?? undefined} lockTodo
         renderThumb={() => <span className="pk-thumb-duo">{d.hosts.map((h, i) => <i key={h.id} style={{ background: HOST_COLORS[i]?.color }} />)}</span>} />
       {chapters.length > 0 && <ChapterList title="Chapitres YouTube" items={chapters} />}
     </Tag>

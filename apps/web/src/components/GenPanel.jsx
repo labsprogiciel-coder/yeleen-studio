@@ -7,6 +7,7 @@ import { CAMERA_MOTIONS, videoCost } from '@studio/catalog'
 import { useAssets } from '../lib/assets.jsx'
 import AssetModal from './cinema/AssetModal.jsx'
 import AssetThumb from './AssetThumb.jsx'
+import AddRow from './AddRow.jsx'
 import { useToast } from '../lib/toasts.jsx'
 import { api, apiEnabled, uploadPercent } from '../lib/api.js'
 import MentionTextarea from './MentionTextarea.jsx'
@@ -148,13 +149,8 @@ export function AddMedia({ label = 'Ajouter un média', onAdd, accept = 'image/*
   const [picking, setPicking] = useState(false)
   return (
     <>
-      <button type="button" className="ep-add" aria-haspopup="dialog" onClick={() => setPicking(true)}>
-        <span className="ep-chips" aria-hidden="true">
-          {/* Les pastilles suivent `accept` : pas d'icône vidéo pour Happy Wan, qui n'en prend pas. */}
-          {CHIPS.filter(([, type]) => !type || accept.includes(type)).map(([n]) => <i key={n}><Icon name={n} size={14} /></i>)}
-        </span>
-        <span>{label}</span>
-      </button>
+      {/* Les pastilles suivent `accept` : pas d'icône vidéo pour Happy Wan, qui n'en prend pas. */}
+      <AddRow icons={CHIPS.filter(([, type]) => !type || accept.includes(type)).map(([n]) => n)} aria-haspopup="dialog" onClick={() => setPicking(true)}>{label}</AddRow>
       <AssetModal open={picking} onClose={() => setPicking(false)} onAdd={(assets) => onAdd?.(assets)} accept={accept} taken={taken} style={style} onStyle={onStyle} />
     </>
   )

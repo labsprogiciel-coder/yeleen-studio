@@ -245,7 +245,7 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
           <CastGrid title="Personnages" meta={d.cast.length ? String(d.cast.length) : undefined} items={castTiles(d.cast)}
             addLabel={d.cast.length < L.cast ? DRAMA.castAdd : undefined} onAdd={() => addItem('cast')} onOpen={(cid) => setSheet({ list: 'cast', id: cid })} />
           {sheetFor('cast')}
-          <CastGrid title="Décors" items={setTiles(d.sets)} addLabel={d.sets.length < L.sets ? DRAMA.setAdd : undefined}
+          <CastGrid title="Décors" items={setTiles(d.sets)} addLabel={d.sets.length < L.sets ? DRAMA.setAdd : undefined} addIcon="img"
             onAdd={() => addItem('sets')} onOpen={(sid) => setSheet({ list: 'sets', id: sid })} />
           {sheetFor('sets')}
           {fmt.castNote && <p className="pk-note">{fmt.castNote}</p>}
@@ -362,11 +362,12 @@ export function DramaEditorStage({ prod, episodes = NO_EPISODES, ep, onEp, as: T
       <div className={`pk-split${tall ? ' tall' : ''}`}>
         <PlayerFrame aspect={fmt.id} frame={tall ? DRAMA.player.frame : undefined} width={tall ? DRAMA.player.width : undefined} ready={isReady(e)}
           video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
-          noun={DRAMA.player.noun} label={`${name}, épisode ${index + 1} sur ${total}`} eyebrow={`${name} · Épisode ${index + 1} sur ${total}`} title={cur?.title}
+          noun={DRAMA.player.noun} label={`${name}, épisode ${index + 1} sur ${total}`} eyebrow={`${name} · Épisode ${index + 1} sur ${total}`}
+          title={cur?.status === 'written' ? cur.title : undefined}
           meta={stageMeta(e, cur?.status === 'written' ? `${secondsLabel(d.format.seconds)} · écrit, pas encore généré` : 'Pas encore écrit', 'drama', { by })}
           emptyText={running || <EmptyEpisode n={index + 1} summary={cur?.summary} />} />
         <EpisodeGrid title="Épisodes" unit={DRAMA.unit} items={withRuns(shown.items, episodes.byId)} value={cur?.id} onChange={onEp} meta={shown.meta}
-          layout={tall ? 'rows' : 'grid'} columns={6} more={shown.more ?? undefined} />
+          layout={tall ? 'rows' : 'grid'} columns={6} more={shown.more ?? undefined} lockTodo />
       </div>
     </Tag>
   )
