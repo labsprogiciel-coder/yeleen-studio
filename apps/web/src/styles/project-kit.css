@@ -641,7 +641,7 @@ dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
 @media (max-width:359px){.pk-dash.pk-dash[data-row]{gap:8px;padding:0 10px;font-size:13px}}
 
 /* ── « Départ express » des formats racontés (NarratedEditor.jsx, maquettes Express-Depart, Express-Reglages, Ep-*, Etat-*) ──────────
-   Trois onglets (Idée, Script, Montage) au téléphone comme au bureau ; à leur droite, après un trait fin, le bouton « Réglages »
+   Onglets (Idée, Script, puis Résultat une fois une génération lancée) au téléphone comme au bureau ; à leur droite, après un trait fin, le bouton « Réglages »
    (44 px, hors de la liste d'onglets). Sur téléphone la barre va d'un bord à l'autre du panneau et porte le trait du bas. */
 .pk-tabsbar{flex:none;display:flex;align-items:center;gap:8px;min-width:0}
 .pk-tabsbar .pk-tabs{flex:1 1 auto;min-width:0}
@@ -757,7 +757,7 @@ dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
 .pk-hole>b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700;color:var(--ink)}
 .pk-hole>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--ink-3)}
 @media (max-width:359px){.pk-hole>b{font-size:14px}.pk-hole>span{font-size:13px}}
-/* Cartes d'état du Montage : en cours (la roue), en échec (alerte rouge), vidéo périmée (grise). Un titre en gras, une ligne dessous. */
+/* Cartes d'état du Résultat : en cours (la roue), en échec (alerte rouge), vidéo périmée (grise). Un titre en gras, une ligne dessous. */
 .pk-card{display:flex;align-items:flex-start;gap:10px;padding:14px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .pk-card>svg,.pk-card>.pk-spin{flex:none;margin-top:1px}
 .pk-card p{flex:1 1 auto;min-width:0;margin:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
@@ -781,7 +781,7 @@ dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
 @media (max-width:359px){.pk-acts2 .pk-act{gap:6px;padding:0 6px;font-size:13.5px}}
 .pk-act>svg{flex:none}
 .pk-act>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* Lignes d'action du Montage, dans un seul cadre : l'intitulé (et sa sous-ligne), un prix, le chevron. */
+/* Lignes d'action du Résultat, dans un seul cadre : l'intitulé (et sa sous-ligne), un prix, le chevron. */
 .pk-lrows{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .pk-lrows>li+li{border-top:1px solid var(--line-soft)}
 .pk-lrows .pk-linkrow{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:0;padding:8px 12px 8px 14px;border:0;border-radius:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}

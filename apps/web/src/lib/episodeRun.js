@@ -678,7 +678,7 @@ export const rechargeLabel = (short) => `Recharger · dès ${fcfa(short.pack.fcf
 
 /**
  * Annonce du lancement : ce qui a été débité, où arrivera la vidéo (`engine` : « quelques minutes » pour « Images + voix off »).
- * Formats racontés : le lancement ouvre le Montage, dont la carte dit déjà l'attente ; l'annonce s'en tient au débit, sur une ligne.
+ * Formats racontés : le lancement ouvre le Résultat, dont la carte dit déjà l'attente ; l'annonce s'en tient au débit, sur une ligne.
  */
 export function launchedText({ mode, cost, n, kind = 'drama', engine = 'clips' }) {
   const paid = Number.isFinite(cost) && cost > 0 ? ` ${cap(caurisWord(cost))} débités${mode === 'resume' ? ' (seulement ce qui manquait)' : ''}.` : ''
@@ -690,7 +690,7 @@ export function launchedText({ mode, cost, n, kind = 'drama', engine = 'clips' }
 
 /**
  * Annonce de la fin d'une génération suivie (prête, ou en échec). Formats racontés : l'échec tient en une ligne, le détail (ce qui
- * a échoué, ce qui est gardé, payé et remboursé) est sur la carte du Montage de ce conte.
+ * a échoué, ce qui est gardé, payé et remboursé) est sur la carte du Résultat de ce conte.
  */
 export function settledText(e, n, kind = 'drama') {
   const w = episodeWords(kind)

@@ -43,7 +43,7 @@ import '../../styles/project-kit.css'
  * Ce que l'étape Épisodes calcule pour l'épisode `ep` (numéro `n`) : modèles proposés, choix retenu, devis, script, et l'action
  * tangerine prête pour ProjectPanel (`cta`). Une génération qui refait tout l'épisode (vidéo prête, ou échec avec d'autres réglages)
  * se confirme d'un second clic, comme la réécriture de la saison (un double clic ne confirme pas). `say(texte)` : annonces.
- * `onLaunched(r)` (facultatif) : appelé dès qu'un lancement est accepté, avant l'annonce (les formats racontés ouvrent alors Montage).
+ * `onLaunched(r)` (facultatif) : appelé dès qu'un lancement est accepté, avant l'annonce (les formats racontés ouvrent alors Résultat).
  */
 export function useEpisodeStep({ eps, kind, data, ep, n, say, step, onLaunched }) {
   const e = eps.byId[ep] ?? null

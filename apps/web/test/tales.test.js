@@ -4,7 +4,7 @@ import { ApiError } from '../src/lib/api.js'
 import { failureHead, ideaErrorText, progressHead, stageMeta } from '../src/lib/episodeRun.js'
 import {
   IDEA_MAX, TALES_MAX, TALE_STATUSES, TALE_TITLE_MAX, applyTitle, canHoldTale, cleanIdea, cleanTitle, counterText, currentTale, failedPart, hasIdea, hasOtherTale, hasVideo,
-  ideaProposedText, isFullDraft, keptText, listSummary, newTale, nextTale, noticeShown, readyLabel, retiredSeasonWrites, runShort, startTale, startedTales, statusPill, statusText, taleId, taleLabel, taleList,
+  ideaProposedText, isFullDraft, keptText, listSummary, newTale, nextTale, noticeShown, readyLabel, retiredSeasonWrites, runShort, startTale, startedTales, statusPill, statusText, taleId, taleLabel, taleList, taleSteps,
   taleName, taleStatus, taleSub, taleWords, upsertTale,
 } from '../src/lib/tales.js'
 import { CONTE, FACELESS } from '../src/components/project/examples.js'
@@ -107,11 +107,11 @@ test('saison pleine : un brouillon n’y peut rien recevoir ; aucun chemin du pa
   assert.equal(taleWords('faceless').fullWhy, '20 vidéos au plus.')
 })
 
-test('noticeShown : l’annonce d’un lancement ou d’un échec ne redit pas la carte du Montage du même épisode', () => {
+test('noticeShown : l’annonce d’un lancement ou d’un échec ne redit pas la carte du Résultat du même épisode', () => {
   const failed = { status: 'failed', failure: 'part_failed' }
   const busy = { status: 'busy' }
   const fail2 = 'L’épisode 2 n’a pas abouti.'
-  // Montage de l’épisode 2 : sa carte d'échec le dit déjà.
+  // Résultat de l’épisode 2 : sa carte d'échec le dit déjà.
   assert.equal(noticeShown(fail2, { kind: 'conte', step: 'edit', n: 2, e: failed }), false)
   // Ailleurs (Idée, Script), ou sur un autre épisode, ou sans carte : l'annonce reste.
   assert.equal(noticeShown(fail2, { kind: 'conte', step: 'script', n: 2, e: failed }), true)
@@ -443,7 +443,7 @@ test('ideaProposedText et ideaErrorText : annonces d’une ligne de « Proposer 
   }
 })
 
-test('cartes du Montage : progressHead et failureHead en une phrase, sans l’argent ; la scène dit « à régénérer »', () => {
+test('cartes du Résultat : progressHead et failureHead en une phrase, sans l’argent ; la scène dit « à régénérer »', () => {
   const stills = (extra) => ({ run: { engine: 'stills', seconds: 300, resolution: '1K' }, images: { done: 12, total: 30 }, voices: { done: 2, total: 5 }, ...extra })
   assert.equal(progressHead(stills({ status: 'busy' })), 'Images 12/30 · voix 2/5.')
   assert.equal(progressHead(stills({ status: 'assembling' })), 'Assemblage des images et de la voix off…')
@@ -489,14 +489,22 @@ test('retiredSeasonWrites : les écritures de saison terminées sont accusées u
   for (const bad of [null, undefined, {}, 'x']) assert.deepEqual(retiredSeasonWrites(bad), [])
 })
 
-test('kits Animation et Faceless : trois étapes (Idée, Script, Montage), mêmes libellés `ui`, tous remplis', () => {
+test('kits Animation et Faceless : trois étapes (Idée, Script, Résultat), mêmes libellés `ui`, tous remplis', () => {
   for (const kit of [CONTE, FACELESS]) {
     assert.deepEqual(kit.steps.map((s) => s.key ?? s.id), ['idea', 'script', 'edit'])
-    assert.deepEqual(kit.steps.map((s) => s.label), ['Idée', 'Script', 'Montage'])
+    assert.deepEqual(kit.steps.map((s) => s.label), ['Idée', 'Script', 'Résultat'])
     for (const [k, v] of Object.entries(kit.ui)) { assert.equal(typeof v, 'string', k); assert.ok(v.trim(), k) }
     assert.ok(kit.styles.length >= 2 && kit.styles.every((s) => s.id && s.name && s.swatch))
   }
   assert.equal(CONTE.stepsLabel, 'Étapes de l’épisode')
   assert.equal(FACELESS.stepsLabel, 'Étapes de la vidéo')
   assert.deepEqual(Object.keys(CONTE.ui).sort(), Object.keys(FACELESS.ui).sort())
+})
+
+test('taleSteps : « Résultat » ne paraît qu’avec une génération, et ne disparaît pas quand il est ouvert', () => {
+  const keys = (o) => taleSteps(FACELESS.steps, o).map((s) => s.key)
+  assert.deepEqual(keys(), ['idea', 'script'])
+  assert.deepEqual(keys({ step: 'script', run: null }), ['idea', 'script'])
+  assert.deepEqual(keys({ step: 'idea', run: { id: 'r1' } }), ['idea', 'script', 'edit'])
+  assert.deepEqual(keys({ step: 'edit', run: undefined }), ['idea', 'script', 'edit'])
 })

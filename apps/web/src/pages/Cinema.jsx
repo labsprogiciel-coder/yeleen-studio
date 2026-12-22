@@ -722,7 +722,7 @@ export default function Cinema() {
             stage={{ as: 'main', id: 'main', tabIndex: -1, className: 'cx-main' }} />
         </Suspense>
       ) : (<>
-      <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates} onFormat={pickFormat} phone={phone}>
+      <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates} onFormat={pickFormat}>
       {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" onDone={launched} />}
       {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} onDone={launched} />}
       {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} onTool={openTool} onDone={launched} />}

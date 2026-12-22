@@ -1,7 +1,9 @@
 import Icon from '../../lib/icons.jsx'
 import useTabKeys from '../../lib/useTabKeys.js'
-import { LISTED, TAB_LABEL, TOOLS, toolById } from './tools.js'
+import { toolGroups } from '../../lib/cinemaTools.js'
+import { LISTED, MAKES, TAB_LABEL, TOOLS, toolById } from './tools.js'
 import FormatList from './FormatList.jsx'
+import ListGroup from './ListGroup.jsx'
 
 /**
  * Panneau gauche : les onglets (Image, Vidéo, Audio, Outils), puis la liste de l'onglet, ou l'outil ouvert avec son en-tête (retour à
@@ -9,9 +11,10 @@ import FormatList from './FormatList.jsx'
  * ne paraît ici que lorsqu'un modèle y est ouvert, pour son formulaire. L'onglet Outils ne liste que deux outils (OUTILS_LIST) ; un
  * autre outil vidéo ouvert par son identifiant (vidéo à refaire, idée de l'accueil) garde son en-tête et son formulaire.
  * L'onglet Vidéo liste les formats de projet (FormatList) : `onFormat(id)` ouvre celui touché, comme un outil des autres onglets ;
- * son panneau de projet remplace alors ce panneau (pages/Cinema.jsx).
+ * son panneau de projet remplace alors ce panneau (pages/Cinema.jsx). Les autres listes sont en deux groupes, « Créer » et
+ * « Retoucher » (lib/cinemaTools.js `toolGroups`).
  */
-export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, onFormat, phone = false, children }) {
+export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, onFormat, children }) {
   const onTabKeys = useTabKeys()
   const tabs = Object.keys(TOOLS).filter((t) => t !== 'recipe' || tab === 'recipe')
   const open = tool ? toolById(tool) : null
@@ -38,18 +41,20 @@ export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, onFor
             {children}
           </>
         ) : tab === 'video' ? (
-          <FormatList phone={phone} onPick={onFormat} />
+          <FormatList onPick={onFormat} />
         ) : (
-          <ul className="cx-list" aria-label={`Liste : ${TAB_LABEL[tab]}`}>
-            {LISTED[tab].map((t) => (
-              <li key={t.id}>
-                <button type="button" data-tool={t.id} onClick={() => onTool(t.id)}>
-                  {t.thumb ? <img className="cx-li-ic img" src={t.thumb} alt="" /> : <span className={`cx-li-ic ${tab}`}><Icon name={t.icon} size={20} /></span>}
-                  <span><b>{t.title}</b><small>{t.brief ?? t.desc}</small></span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          toolGroups(LISTED[tab], MAKES).map((g) => (
+            <ListGroup key={g.id} title={g.title} label={`Liste : ${TAB_LABEL[tab]}`}>
+              {g.items.map((t) => (
+                <li key={t.id}>
+                  <button type="button" data-tool={t.id} onClick={() => onTool(t.id)}>
+                    {t.thumb ? <img className="cx-li-ic img" src={t.thumb} alt="" /> : <span className={`cx-li-ic ${tab}`}><Icon name={t.icon} size={20} /></span>}
+                    <span><b>{t.title}</b><small>{t.brief ?? t.desc}</small></span>
+                  </button>
+                </li>
+              ))}
+            </ListGroup>
+          ))
         )}
       </div>
     </aside>

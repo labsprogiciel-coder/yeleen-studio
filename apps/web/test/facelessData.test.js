@@ -212,8 +212,8 @@ test('titre court de la vignette d’une vidéo prête (« MANSA MUSA » en capi
   assert.equal(shortTitle(undefined), '')
 })
 
-test('libellés du panneau : onglets « Idée, Script, Montage », titre « Faceless », sous-titres « Jaune gras » par défaut', () => {
-  assert.deepEqual(FACELESS.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Montage']])
+test('libellés du panneau : onglets « Idée, Script, Résultat », titre « Faceless », sous-titres « Jaune gras » par défaut', () => {
+  assert.deepEqual(FACELESS.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Résultat']])
   assert.equal(FACELESS.stepsLabel, 'Étapes de la vidéo')
   assert.equal(FACELESS.panelTitle, 'Faceless')
   assert.equal(FACELESS.title, 'Vidéo faceless') // nom accessible du panneau, comme la liste des formats

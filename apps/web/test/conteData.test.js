@@ -237,13 +237,13 @@ test('montage : habillage coché par défaut (morale à l’écran, logo PRO dé
   assert.equal(CONTE.exports[0].meta, '1920 × 1080') // l'exemple n'est pas modifié
 })
 
-test('libellés du kit : onglets « Idée, Script, Montage », titre « Animation », narrateur, épisode au masculin, mêmes clés `ui` que la faceless', () => {
+test('libellés du kit : onglets « Idée, Script, Résultat », titre « Animation », narrateur, épisode au masculin, mêmes clés `ui` que la faceless', () => {
   assert.equal(CONTE.id, 'conte')
   assert.equal(CONTE.title, 'Animation')
   assert.equal(CONTE.panelTitle, 'Animation')
   assert.equal(CONTE.crumb, 'Animation')
   assert.deepEqual(CONTE.icon, { name: 'book', bg: '#ff5a1f', ink: '#ffffff' })
-  assert.deepEqual(CONTE.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Montage']])
+  assert.deepEqual(CONTE.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Résultat']])
   assert.equal(CONTE.stepsLabel, 'Étapes de l’épisode')
   assert.notEqual(CONTE.steps, FACELESS.steps) // chaque kit a sa liste
   assert.deepEqual(CONTE.unit, { noun: 'épisode', feminine: false, plural: 'Épisodes', todo: 'À écrire' })
@@ -284,7 +284,7 @@ test('libellés du kit : onglets « Idée, Script, Montage », titre « Animatio
 })
 
 test('kit faceless : libellés `ui` de l’éditeur', () => {
-  assert.deepEqual(FACELESS.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Montage']])
+  assert.deepEqual(FACELESS.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Résultat']])
   assert.equal(FACELESS.stepsLabel, 'Étapes de la vidéo')
   assert.equal(FACELESS.ui.nameLabel, 'Nom de la chaîne')
   assert.equal(FACELESS.ui.outlineTitle, 'Déroulé de chaque vidéo')

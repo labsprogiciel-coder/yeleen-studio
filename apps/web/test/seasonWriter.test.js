@@ -69,9 +69,9 @@ test('annonces : succès avec les écritures restantes, note de format, libellé
   assert.equal(mismatchText(12, 6), 'La saison écrite compte 12 épisodes\u00a0; réécris-la pour passer à 6.')
   assert.equal(mismatchText(12, 12), null)
   assert.equal(mismatchText(0, 12), null)
-  assert.deepEqual(seasonLabels({ episodes: 12 }), { button: 'Écrire les 12 épisodes avec l’IA', cta: 'Écrire la saison' })
-  assert.deepEqual(seasonLabels({ episodes: 12, written: 12 }), { button: 'Réécrire la saison avec l’IA', cta: 'Réécrire la saison' })
-  assert.deepEqual(seasonLabels({ episodes: 12, written: 12, confirming: true }), { button: 'Confirmer\u00a0: réécrire la saison', cta: 'Confirmer\u00a0: réécrire la saison' })
+  assert.deepEqual(seasonLabels({ episodes: 12 }), { cta: 'Écrire la saison' })
+  assert.deepEqual(seasonLabels({ episodes: 12, written: 12 }), { cta: 'Réécrire la saison' })
+  assert.deepEqual(seasonLabels({ episodes: 12, written: 12, confirming: true }), { cta: 'Confirmer\u00a0: réécrire la saison' })
   assert.deepEqual(seasonLabels({ episodes: 8, confirming: true }), seasonLabels({ episodes: 8 })) // rien à confirmer sans saison
   assert.equal(REWRITE_CONFIRM_TEXT, 'Les titres et résumés actuels seront remplacés. Clique encore pour confirmer.')
   assert.equal(WRITING_TEXT, 'Écriture de la saison… une trentaine de secondes.')
@@ -178,9 +178,9 @@ test('faceless : messages qui nomment les vidéos, libellés « Écrire les 20 v
   for (const code of ['daily_limit', 'daily_failures', 'busy', 'provider', 'unreachable', 'unavailable', 'account_blocked']) {
     assert.equal(seasonErrorText(code, 'faceless'), seasonErrorText(code), code)
   }
-  assert.deepEqual(seasonLabels({ episodes: 20, kind: 'faceless' }), { button: 'Écrire les 20 vidéos avec l’IA', cta: 'Écrire les 20 vidéos' })
-  assert.deepEqual(seasonLabels({ episodes: 20, written: 20, kind: 'faceless' }), { button: 'Réécrire les vidéos avec l’IA', cta: 'Réécrire les vidéos' })
-  assert.deepEqual(seasonLabels({ episodes: 20, written: 20, confirming: true, kind: 'faceless' }), { button: 'Confirmer\u00a0: réécrire les vidéos', cta: 'Confirmer\u00a0: réécrire les vidéos' })
+  assert.deepEqual(seasonLabels({ episodes: 20, kind: 'faceless' }), { cta: 'Écrire les 20 vidéos' })
+  assert.deepEqual(seasonLabels({ episodes: 20, written: 20, kind: 'faceless' }), { cta: 'Réécrire les vidéos' })
+  assert.deepEqual(seasonLabels({ episodes: 20, written: 20, confirming: true, kind: 'faceless' }), { cta: 'Confirmer\u00a0: réécrire les vidéos' })
   assert.deepEqual(seasonLabels({ episodes: 12, kind: 'drama' }), seasonLabels({ episodes: 12 }))
   assert.equal(writtenText(20, 4, 'faceless'), '20 vidéos écrites. Encore 4 écritures aujourd’hui.')
   assert.equal(writtenText(1, 0, 'faceless'), '1 vidéo écrite. Plus d’écriture possible aujourd’hui.')
@@ -211,9 +211,9 @@ test('animation (id conte) : messages qui nomment la série et les épisodes, li
   for (const code of ['daily_limit', 'daily_failures', 'busy', 'provider', 'unreachable', 'unavailable', 'account_blocked']) {
     assert.equal(seasonErrorText(code, 'conte'), seasonErrorText(code), code)
   }
-  assert.deepEqual(seasonLabels({ episodes: 10, kind: 'conte' }), { button: 'Écrire les 10 épisodes avec l’IA', cta: 'Écrire les 10 épisodes' })
-  assert.deepEqual(seasonLabels({ episodes: 10, written: 10, kind: 'conte' }), { button: 'Réécrire les épisodes avec l’IA', cta: 'Réécrire les épisodes' })
-  assert.deepEqual(seasonLabels({ episodes: 10, written: 10, confirming: true, kind: 'conte' }), { button: 'Confirmer\u00a0: réécrire les épisodes', cta: 'Confirmer\u00a0: réécrire les épisodes' })
+  assert.deepEqual(seasonLabels({ episodes: 10, kind: 'conte' }), { cta: 'Écrire les 10 épisodes' })
+  assert.deepEqual(seasonLabels({ episodes: 10, written: 10, kind: 'conte' }), { cta: 'Réécrire les épisodes' })
+  assert.deepEqual(seasonLabels({ episodes: 10, written: 10, confirming: true, kind: 'conte' }), { cta: 'Confirmer\u00a0: réécrire les épisodes' })
   assert.equal(writtenText(10, 4, 'conte'), '10 épisodes écrits. Encore 4 écritures aujourd’hui.')
   assert.equal(writtenText(1, 0, 'conte'), '1 épisode écrit. Plus d’écriture possible aujourd’hui.')
   assert.equal(writtenText(3, undefined, 'conte'), '3 épisodes écrits.')

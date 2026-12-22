@@ -4,7 +4,7 @@ import { NarratedEditorPanel, NarratedEditorStage } from './NarratedEditor.jsx'
 
 /*
  * Animation d'une production (`kind: 'conte'`, « Animation » à l'écran, lib/useProduction.js, données de lib/conteData.js) : une série
- * d'épisodes animés racontés en voix off par un narrateur, sur des illustrations. Le panneau à trois onglets (Idée, Script, Montage :
+ * d'épisodes animés racontés en voix off par un narrateur, sur des illustrations. Le panneau à trois onglets (Idée, Script, Résultat :
  * un épisode à la fois) et sa scène sont ceux de l'éditeur partagé des formats racontés (NarratedEditor.jsx, aussi celui de la
  * faceless) ; ce fichier n'y branche que l'animation. La série d'exemple « Contes de la savane » (examples.js, CONTE) fournit les
  * libellés (`ui`), les styles des illustrations, les musiques et les styles de récit (`recits` : « Conte » ou « Libre »).
@@ -20,7 +20,7 @@ const DATA = {
   recit: withRecit,
 }
 
-/** Panneau à trois onglets (Idée, Script, Montage) d'une animation : mêmes props que PodcastEditorPanel (voir NarratedEditorPanel). */
+/** Panneau à trois onglets (Idée, Script, Résultat) d'une animation : mêmes props que PodcastEditorPanel (voir NarratedEditorPanel). */
 export const ConteEditorPanel = (props) => <NarratedEditorPanel {...props} kind="conte" kit={CONTE} data={DATA} />
 
 /** Scène d'une animation : lecteur, grille des épisodes commencés et chapitres YouTube (voir NarratedEditorStage). */

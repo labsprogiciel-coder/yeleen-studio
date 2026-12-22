@@ -1,6 +1,6 @@
 /**
  * « Départ express » des formats racontés (animation, vidéo faceless) : un épisode à la fois, sur trois onglets (Idée, Script,
- * Montage). Règles et textes du parcours, sans React ni DOM (testés sous `node --test`) ; l'écran est components/project/NarratedEditor.jsx.
+ * Résultat). Règles et textes du parcours, sans React ni DOM (testés sous `node --test`) ; l'écran est components/project/NarratedEditor.jsx.
  *
  * Un conte est une entrée de la saison de la production, `{ id, title, summary }` (voir lib/facelessData.js `narratedShape`) :
  * l'idée est son `summary`, le titre peut rester vide (l'IA en propose un avec l'idée ou avec le script). La page crée les contes
@@ -127,6 +127,11 @@ export const startedTales = (tales) => (tales ?? []).filter((t) => t.started)
  * ne fait pas apparaître une ligne au-dessus du champ, et le conte précédent reste à un geste.
  */
 export const hasOtherTale = (tales, cur) => startedTales(tales).some((t) => t.id !== cur?.id)
+/**
+ * Les onglets montrés : « Résultat » (clé `edit`) seulement quand ce conte a une génération (`run` : en cours, prête ou en échec), ou
+ * s'il est déjà ouvert (lancement accepté, relecture en attente) : l'onglet ouvert ne disparaît jamais.
+ */
+export const taleSteps = (steps, { step, run } = {}) => steps.filter((s) => s.key !== 'edit' || Boolean(run) || step === 'edit')
 /** Le conte a de quoi faire écrire son script : une idée, ou au moins un titre (sans l'un ni l'autre, l'API refuse : `episode_empty`). */
 export const hasIdea = (t) => Boolean(str(t?.title).trim() || str(t?.summary).trim())
 /** Une vidéo existe pour ce conte (« Prêt », « À régénérer » compris). */
@@ -308,7 +313,7 @@ export function taleWords(kind = 'conte') {
 }
 
 /**
- * L'annonce `notice` redit ce que montre déjà une carte de l'onglet ouvert : sur le Montage (`step` 'edit'), l'échec du conte `n`
+ * L'annonce `notice` redit ce que montre déjà une carte de l'onglet ouvert : sur le Résultat (`step` 'edit'), l'échec du conte `n`
  * (`settledText`) au-dessus de sa carte d'échec, ou son lancement (« Génération de l’épisode 2 lancée. ») au-dessus de sa carte de
  * génération. Elle n'est alors pas montrée ; ailleurs (Idée, Script, un autre conte), si. `e` : l'épisode du conte ouvert.
  */

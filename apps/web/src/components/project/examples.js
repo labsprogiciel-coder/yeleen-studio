@@ -11,10 +11,11 @@
 export const STEP_KEYS = ['concept', 'cast', 'units', 'edit']
 const steps = (labels) => STEP_KEYS.map((key, i) => ({ key, label: labels[i] }))
 /**
- * Formats racontés (vidéo faceless, animation), « Départ express » : trois onglets, un épisode (une vidéo) à la fois (lib/tales.js).
+ * Formats racontés (vidéo faceless, animation), « Départ express » : un épisode (une vidéo) à la fois (lib/tales.js). Idée et Script,
+ * puis Résultat, qui ne paraît qu'une fois une génération lancée (lib/tales.js `taleSteps`) : il n'y a rien à monter soi-même.
  * Leurs clés leur sont propres ; le nom, le concept, le cadre, la voix et le déroulé sont dans la feuille « Réglages ».
  */
-const NARRATED_STEPS = [{ key: 'idea', label: 'Idée' }, { key: 'script', label: 'Script' }, { key: 'edit', label: 'Montage' }]
+const NARRATED_STEPS = [{ key: 'idea', label: 'Idée' }, { key: 'script', label: 'Script' }, { key: 'edit', label: 'Résultat' }]
 
 /** Musiques de fond communes (podcast exclu) ; « Sans musique » sur fond neutre. */
 const MUSIC = [
@@ -171,7 +172,6 @@ export const DRAMA = {
   ],
   castMeta: '8',
   castAdd: 'Personnage',
-  castAiLabel: 'Créer le casting avec l’IA',
   // Décors : dégradés à la place des photos (pas d'image inventée), texte blanc.
   sets: [
     { id: 'tente', name: 'Tente', desc: 'La tente de briefing, la nuit', swatch: 'linear-gradient(160deg, #6a4a26 0%, #2a1a0c 60%, #120a04 100%)' },

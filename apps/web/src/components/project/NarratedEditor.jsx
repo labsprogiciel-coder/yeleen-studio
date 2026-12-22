@@ -16,7 +16,7 @@ import {
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import {
   IDEA_MAX, canHoldTale, cleanIdea, cleanTitle, counterText, currentTale, failedPart, hasIdea, hasOtherTale, hasVideo, ideaProposedText, isFullDraft, keptText, newTale, nextTale,
-  noticeShown, readyLabel, startedTales, statusPill, taleList, taleName, taleWords, upsertTale,
+  noticeShown, readyLabel, startedTales, statusPill, taleList, taleName, taleSteps, taleWords, upsertTale,
 } from '../../lib/tales.js'
 import { Amount } from '../Cauri.jsx'
 import ModelLogo from '../ModelLogo.jsx'
@@ -42,7 +42,7 @@ import '../../styles/project-kit.css'
  * - Idée : de quoi parle le conte (220 caractères, enregistrés dans la saison de la production : lib/tales.js), le style, le modèle,
  *   la résolution et la durée ; l'IA peut proposer une idée (gratuit) ; puis « Écrire le script avec l'IA » ou « moi-même ».
  * - Script : le conte ouvert, le rappel de ses réglages et de son idée, son script, et l'action de génération à son prix réel.
- * - Montage : l'état de la vidéo (rien encore, en cours, prête, en échec, périmée) et la suite (« Épisode suivant »).
+ * - Résultat : l'état de la vidéo (rien encore, en cours, prête, en échec, périmée) et la suite (« Épisode suivant »).
  * À droite des onglets, « Réglages » ouvre ce qui vaut pour toute la série (NarratedSettings.jsx) ; la ligne « Épisode » ouvre la liste
  * des contes commencés (TaleSheet.jsx). Les règles et les textes du parcours sont dans lib/tales.js et lib/episodeRun.js.
  * Ce qui change d'un format à l'autre vient de trois props :
@@ -135,7 +135,7 @@ function Placeholder({ icon, title, text }) {
 }
 
 /**
- * Lignes d'action du Montage, dans une seule liste bordée : l'intitulé (et une sous-ligne d'une ligne), un prix facultatif, un chevron.
+ * Lignes d'action du Résultat, dans une seule liste bordée : l'intitulé (et une sous-ligne d'une ligne), un prix facultatif, un chevron.
  * `rows` : [{ id, label, sub?, price?, onClick, disabled? }] ; les lignes absentes (null) sont ignorées.
  */
 function LinkRows({ rows }) {
@@ -159,7 +159,7 @@ function LinkRows({ rows }) {
 /**
  * Pied « Aller à l'idée », « Aller au script » : une pilule à droite, pour un onglet qui attend un onglet d'avant. La flèche dit le
  * sens : à gauche pour l'onglet Idée (deux onglets plus tôt ou la porte d'à côté), `forward` : à droite du libellé (« Aller au script »,
- * la suite du parcours vue depuis le Montage, comme sur la maquette).
+ * la suite du parcours vue depuis le Résultat, comme sur la maquette).
  */
 function BackFoot({ label, onClick, forward = false }) {
   return (
@@ -174,7 +174,7 @@ function BackFoot({ label, onClick, forward = false }) {
 }
 
 /**
- * Panneau à trois onglets (Idée, Script, Montage) d'un format raconté. Mêmes props que PodcastEditorPanel : `prod` (objet de
+ * Panneau à trois onglets (Idée, Script, Résultat) d'un format raconté. Mêmes props que PodcastEditorPanel : `prod` (objet de
  * useProduction), `step`/`onStep` ('idea' | 'script' | 'edit'), `ep`/`onEp` (id du conte ouvert, partagé avec la scène ; null tant
  * qu'il n'est pas choisi : le panneau attend), `notice`/`say` (message au-dessus de l'action), `open`/`onOpen` (feuille ou liste
  * ouverte : 'model', 'tales', 'settings' ou ''), `episodes` (lib/useEpisodes.js, partagé avec la scène), `id`, `tabIndex`,
@@ -280,7 +280,7 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
     pickFocus()?.focus({ preventScroll: true })
   }
 
-  // Génération du conte ouvert (réglages, devis, script, action) et sa vidéo prête. Un lancement accepté ouvre le Montage.
+  // Génération du conte ouvert (réglages, devis, script, action) et sa vidéo prête. Un lancement accepté ouvre le Résultat.
   const gen = useEpisodeStep({ eps: episodes, kind, data: d, ep: cur.id, n, say, step, onLaunched: () => { if (epNow.current === cur.id) go('edit') } })
   const e = gen.e
   const video = useEpisodeVideo(e, fill(ui.file, { name: data.name(doc.title), n }))
@@ -402,8 +402,11 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
     )
   } else footer = <PriceButton {...cta} held={asking} />
 
-  const picker = <TalePicker kind={kind} tale={cur} tales={tales} onOpen={() => onOpen?.('tales')} />
-  // Lancement ou échec de ce conte déjà dits par la carte du Montage : l'annonce ne les redit pas au-dessus du pied.
+  // Le sélecteur ne redit pas « Vidéo 1 » à qui n'en fait qu'une : il paraît dès qu'une autre est commencée. Seule, une vidéo au script
+  // écrit mène à la suivante par une ligne sous le script (dessous : le champ ne bouge pas pendant la frappe).
+  const others = hasOtherTale(tales, cur)
+  const picker = others && <TalePicker kind={kind} tale={cur} tales={tales} onOpen={() => onOpen?.('tales')} />
+  // Lancement ou échec de ce conte déjà dits par la carte du Résultat : l'annonce ne les redit pas au-dessus du pied.
   const shownNotice = notice && ready && !noticeShown(notice, { kind, step, n, e }) ? '' : notice
   // « Régénérer cet épisode » (vidéo prête) : la même action que le pied des autres états, confirmée d'un second clic.
   const regenRow = {
@@ -428,7 +431,7 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
     <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-narrated pk-${kind}${compact ? ' pk-compact' : ''}${className ? ` ${className}` : ''}`} title={kit.panelTitle} label={kit.title} icon={kit.icon}
       subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel} backName={backName} compactHead={compact}
       aside={<SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} loadFailed={ui.loadFailed} />}
-      steps={kit.steps} step={step} onStep={onStep} stepsLabel={kit.stepsLabel} status={shownNotice} footer={footer}
+      steps={taleSteps(kit.steps, { step, run: e?.run })} step={step} onStep={onStep} stepsLabel={kit.stepsLabel} status={shownNotice} footer={footer}
       tabsAside={(
         <button type="button" className="pk-tabs-set" aria-haspopup="dialog" aria-label="Réglages" title="Réglages" disabled={!ready} onClick={() => onOpen?.('settings')}>
           <Icon name="settings" size={20} />
@@ -444,7 +447,7 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
       {load !== 'failed' && !ready && <p className="pk-box muted">{ui.loading}</p>}
       {ready && step === 'idea' && (
         <>
-          {hasOtherTale(tales, cur) && picker}
+          {picker}
           {/* Brouillon d'une saison pleine : fermé sans perdre le focus (lecture seule, aria-disabled), la raison du pied citée. */}
           <TextField label={tw.ideaLabel} value={idea} max={IDEA_MAX} rows={3} oneLine placeholder={tw.ideaPlaceholder} readOnly={asking || full || undefined}
             aria-disabled={full || undefined} aria-describedby={full ? whyId : undefined} aria-busy={asking || undefined} onChange={setIdea} />
@@ -514,6 +517,7 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
                   </div>
                 )}
               </Section>
+              {!others && hasScript && <LinkRows rows={[nextRow(false)]} />}
             </>
           )}
         </>
