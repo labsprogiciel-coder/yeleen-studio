@@ -211,6 +211,7 @@ export default function Home() {
     let raf = 0
     const pick = () => {
       raf = 0
+      if (!fan.clientWidth) return // bande masquée (TikTok sur téléphone) : la demande garde la carte du centre
       const r = fan.getBoundingClientRect()
       const centers = [...fan.children].map((el) => { const b = el.getBoundingClientRect(); return b.left + b.width / 2 })
       const left = fan.scrollLeft
@@ -310,9 +311,8 @@ export default function Home() {
             </div>
 
             <h1 id="hx-title" className="disp hx-h1">{tk ? TIKTOK_HERO.title : 'Tout ce que vous imaginez, en images et en vidéos.'}</h1>
-            {/* TikTok : une phrase, et sur téléphone le seul bouton d'inscription de la première image (CSS : avant le carrousel). */}
+            {/* TikTok : une phrase sous le titre (grand écran ; sur téléphone, la barre de création seule, voir home.css). */}
             {tk && <p className="hx-sub">{TIKTOK_HERO.sub}</p>}
-            {tk && <Link className="cta hx-cta" to={start}>{signedIn ? 'Ouvrir le studio' : TIKTOK_HERO.cta}</Link>}
 
             <form className={`hc-wrap${pick ? ' picked' : ''}`} onSubmit={create}>
               {/* Image ou Vidéo : tant que rien n'est choisi, les copies animées montrent le mode de la carte du centre (une par carte,

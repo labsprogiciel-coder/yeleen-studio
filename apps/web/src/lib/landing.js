@@ -49,11 +49,10 @@ export function fromTiktok(search, touch) {
   try { source = new URLSearchParams(search ?? '').get('utm_source') } catch { /* adresse illisible : la première source décide */ }
   return [source, touch?.source].some((s) => typeof s === 'string' && s.trim().toLowerCase() === 'tiktok')
 }
-/** Première image pour TikTok : un titre qui dit ce qu'on fait et où, une phrase, un seul bouton d'inscription (téléphone). */
+/** Première image pour TikTok : un titre qui dit ce qu'on fait et où, et une phrase (sur téléphone, la barre de création seule). */
 export const TIKTOK_HERO = {
   title: 'Créez une scène animée, même depuis votre téléphone.',
   sub: 'Décrivez votre idée en une phrase : le studio en fait une vidéo à poster sur TikTok. Le prix s’affiche avant de lancer.',
-  cta: 'Créer mon compte gratuit',
 }
 
 /**

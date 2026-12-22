@@ -73,10 +73,8 @@
 .landing .hx-main{position:relative;display:flex;flex-direction:column;align-items:center;gap:22px;padding-top:28px;padding-bottom:72px;text-align:center}
 .landing .hx-h1{margin:0;max-width:900px;font-size:60px;color:#fff}
 .landing .hx-note{margin:0;font-size:14px;color:#d8d3e4}
-/* Visiteur venu de TikTok (classe tk, posée par Home) : une phrase sous le titre ; le bouton d'inscription de la première image
-   n'est montré que sur téléphone (plus bas). */
+/* Visiteur venu de TikTok (classe tk, posée par Home) : une phrase sous le titre ; sur téléphone, la barre de création seule (plus bas). */
 .landing .hx-sub{margin:-8px 0 0;max-width:640px;font-size:18px;line-height:1.45;color:#d8d3e4}
-.landing .hx-cta{display:none}
 
 /* Carrousel : six cartes, un cran toutes les 4 s (24 s le tour). Chaque carte part d'une position (k0 à k5) par un délai négatif ;
    sans animation (navigateur, préférence de mouvement réduit), ces mêmes classes posent l'éventail fixe, k2 au centre. */
@@ -329,11 +327,10 @@
   .landing .end-box{flex-wrap:wrap}
   .landing .end-ph{flex-basis:calc(100% - 56px);white-space:normal}
   .landing .end-go{width:100%}
-  /* TikTok : titre, phrase et un seul bouton d'inscription avant le carrousel, visibles sans défiler sur 360 × 640 ; « Commencer »
-     de l'en-tête revient avec la barre flottante. */
-  .landing.tk .hx-h1{order:-3;font-size:38px}
-  .landing.tk .hx-sub{order:-2;font-size:17px}
-  .landing.tk .hx-cta{order:-1;display:inline-flex;width:100%;min-height:58px}
+  /* TikTok : la barre de création seule, sans carrousel, phrase ni note ; le titre reste lu par les lecteurs d'écran (il nomme la
+     section). Son « Créer » est le seul bouton d'inscription : « Commencer » de l'en-tête revient avec la barre flottante. */
+  .landing.tk :is(.hx-stage,.hx-sub,.hx-note){display:none}
+  .landing.tk .hx-h1{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
   .landing.tk .ld-head:not(.float) .ld-cta{visibility:hidden}
 }
 @media (max-width:420px){
