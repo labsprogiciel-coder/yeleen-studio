@@ -1,12 +1,14 @@
 import { Component, lazy, Suspense } from 'react'
 import { useLocation } from 'react-router-dom'
 import { reportError } from '../lib/sentry.js'
+import { preloadFailed, recoverFromStaleBuild } from '../lib/staleBuild.js'
 
 // En-têtes chargés seulement si un écran échoue : la page d'erreur garde la navigation sans alourdir le premier chargement.
 const ShellHeader = lazy(() => import('./Headers.jsx').then((m) => ({ default: m.ShellHeader })))
 const HomeHeader = lazy(() => import('./Headers.jsx').then((m) => ({ default: m.HomeHeader })))
 
 const reload = () => location.reload()
+const RELOAD_CANCELLED_MS = 4000 // rechargement annulé (« Quitter la page ? ») : l'écran d'erreur revient
 
 /**
  * Erreur imprévue de l'interface, signalée à Sentry s'il est actif : recharger suffit le plus souvent.
@@ -14,14 +16,28 @@ const reload = () => location.reload()
  * - sans `scope` (racine, main.jsx) : dernier recours, la page entière.
  */
 export default class Crash extends Component {
-  state = { failed: false }
+  state = { failed: false, recovering: false }
 
-  static getDerivedStateFromError() { return { failed: true } }
+  // Un import dynamique vient d'échouer : peut-être une ancienne version (onglet ouvert avant un déploiement). Rien n'est affiché
+  // le temps de vérifier ; si une nouvelle version est en ligne, la page se recharge (lib/staleBuild.js), ce n'est pas une panne.
+  static getDerivedStateFromError() { return { failed: true, recovering: preloadFailed() } }
 
-  componentDidCatch(error, info) { reportError(error, info?.componentStack) }
+  componentDidCatch(error, info) {
+    recoverFromStaleBuild().then((reloading) => {
+      if (reloading) {
+        if (!this.gone) this.timer = setTimeout(() => this.setState({ recovering: false }), RELOAD_CANCELLED_MS)
+        return
+      }
+      reportError(error, info?.componentStack)
+      if (!this.gone && this.state.recovering) this.setState({ recovering: false })
+    })
+  }
+
+  componentWillUnmount() { this.gone = true; clearTimeout(this.timer) }
 
   render() {
     if (!this.state.failed) return this.props.children
+    if (this.state.recovering) return null
     if (this.props.scope === 'panel') {
       const Header = this.props.header === 'home' ? HomeHeader : ShellHeader
       return (
