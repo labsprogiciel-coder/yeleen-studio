@@ -1,23 +1,24 @@
 import { initials as initialsOf } from '../../lib/projectKit.js'
 import Section from './Section.jsx'
-import DashedButton from './DashedButton.jsx'
+import AddRow from '../AddRow.jsx'
 import '../../styles/chrome.css' // .sr-only
 import '../../styles/project-kit.css'
 
 /**
  * Grille de tuiles : personnages, décors, photos d'un produit. Chaque tuile montre une image (couverture) ou des initiales
  * sur la couleur du personnage (`color`, `ink` : couleurs du contenu), et « @nom » en bas à gauche (`mention`).
- * Une dernière case en pointillé ajoute un élément (`addLabel` : « Personnage », « Invité », « Photo »… ; nommée « Ajouter : Invité »).
+ * Sous la grille, une ligne d'ajout pleine largeur, comme celle des références (libellé sous les pastilles) (`addLabel` : « Personnage », « Invité », « Photo »… ;
+ * nommée « Ajouter : Invité » ; `addIcon` : sa pastille, une silhouette par défaut).
  * `label` sur un élément remplace « @nom » (élément sans nom : « Personnage 3 ») ; chaque tuile porte `data-id` (rendre le focus à la tuile).
  * `shape="square"` : carrés sans libellé @ ni initiales calculées (photos du produit, 4 colonnes par défaut). Avec `onOpen`, les tuiles sont des boutons.
  *
  * <CastGrid title="Personnages" meta="2 animateurs" items={[{ id, name: 'Awa', initials: 'A', color, ink }]} addLabel="Invité" onAdd={add} />
  */
-export default function CastGrid({ title, meta, items = [], columns, shape = 'tile', mention = shape !== 'square', addLabel, onAdd, onOpen }) {
+export default function CastGrid({ title, meta, items = [], columns, shape = 'tile', mention = shape !== 'square', addLabel, addIcon = 'user', onAdd, onOpen }) {
   const n = columns ?? (shape === 'square' ? 4 : 3)
   return (
     <Section title={title} meta={meta}>
-      <div className={`pk-cast${shape === 'square' ? ' square' : ''}`} style={{ '--n': n }}>
+      {items.length > 0 && <div className={`pk-cast${shape === 'square' ? ' square' : ''}`} style={{ '--n': n }}>
         {items.map((it) => {
           const pic = Boolean(it.image)
           const name = it.name ?? ''
@@ -36,8 +37,8 @@ export default function CastGrid({ title, meta, items = [], columns, shape = 'ti
             ? <button key={it.id} data-id={it.id} type="button" className={cls} style={style} aria-label={`Ouvrir la fiche de ${name}`} onClick={() => onOpen(it.id)}>{body}</button>
             : <div key={it.id} data-id={it.id} className={cls} style={style}>{body}</div>
         })}
-        {addLabel && <DashedButton size="tile" onClick={onAdd}><span className="sr-only">Ajouter : </span>{addLabel}</DashedButton>}
-      </div>
+      </div>}
+      {addLabel && <AddRow icons={[addIcon, 'plus']} stack onClick={onAdd}><span className="sr-only">Ajouter : </span>{addLabel}</AddRow>}
     </Section>
   )
 }

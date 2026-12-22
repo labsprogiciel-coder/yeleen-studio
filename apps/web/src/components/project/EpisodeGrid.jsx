@@ -1,4 +1,5 @@
 import { itemLabel, readySummary, statusLabel } from '../../lib/projectKit.js'
+import Icon from '../../lib/icons.jsx'
 import Section from './Section.jsx'
 import StatusPill from './StatusPill.jsx'
 import '../../styles/chrome.css' // .sr-only
@@ -11,12 +12,14 @@ import '../../styles/project-kit.css'
  * sous-ligne `sub`, pastille d'état) ; `layout="rows"` : lignes compactes de la série verticale, étroite vignette 9:16 à gauche,
  * légende « n · titre » et état coloré dessous (comme la grille).
  * Vignette : `thumb` (valeur CSS `background`) quand l'unité est prête, ou `renderThumb(item)` ; sinon le repère en gris.
+ * `lockTodo` : une unité pas encore écrite (statut `todo`) montre son repère sur un cadenas, et sa légende garde le seul état
+ * (« À écrire ») : pas de titre d'attente (« Suite à venir »). Sauf en `list`.
  * `more` : case finale « + 24 épisodes à écrire ». `meta` remplace le résumé « 1 prêt sur 12 ». `caption` (par unité, facultatif) :
  * la légende entière, à la place de « n · titre » (un épisode sans titre s'appelle « Épisode 3 », pas « 3 · Épisode 3 »).
  *
  * <EpisodeGrid title="Épisodes" unit={{ noun: 'épisode' }} items={eps} value={ep} onChange={setEp} />
  */
-export default function EpisodeGrid({ title, meta, items = [], value, onChange, scheme = 'number', unit = {}, layout = 'grid', columns = 6, more, renderThumb }) {
+export default function EpisodeGrid({ title, meta, items = [], value, onChange, scheme = 'number', unit = {}, layout = 'grid', columns = 6, more, renderThumb, lockTodo = false }) {
   const list = layout === 'list'
   const rows = layout === 'rows'
   return (
@@ -27,14 +30,16 @@ export default function EpisodeGrid({ title, meta, items = [], value, onChange, 
           const ready = it.status === 'ready'
           const custom = ready && renderThumb ? renderThumb(it) : null
           const st = it.statusLabel ?? statusLabel(it.status, unit)
+          // Pas encore écrit (`lockTodo`) : le numéro et un cadenas l'un sur l'autre, sans titre d'attente (« Suite à venir »).
+          const locked = lockTodo && it.status === 'todo' && !list
           return (
             <li key={it.id}>
               <button type="button" className="pk-ep" aria-pressed={it.id === value} onClick={() => onChange?.(it.id)}>
                 <span className={`pk-thumb${ready && it.thumb ? ' pic' : ''}`} style={ready && it.thumb ? { background: it.thumb } : undefined} aria-hidden="true">
-                  {custom ?? ((!ready || !it.thumb || list) && badge)}
+                  {locked ? <span className="pk-thumb-lock">{badge}<Icon name="lock" size={14} /></span> : custom ?? ((!ready || !it.thumb || list) && badge)}
                 </span>
                 <span className="pk-ep-cap">
-                  <b title={it.title}>{it.caption ?? (list ? <><span className="sr-only">{badge} · </span>{it.title}</> : `${badge} · ${it.title}`)}</b>
+                  {locked ? <span className="sr-only">{badge} · </span> : <b title={it.title}>{it.caption ?? (list ? <><span className="sr-only">{badge} · </span>{it.title}</> : `${badge} · ${it.title}`)}</b>}
                   {list && it.sub && <small>{it.sub}</small>}
                   {!list && <StatusPill status={it.status} tone={it.tone} label={st} plain />}
                 </span>

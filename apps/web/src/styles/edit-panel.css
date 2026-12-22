@@ -24,6 +24,8 @@
 .ep-x:hover{background:#000}
 .ep-add{position:relative;display:flex;width:100%;font:inherit;text-align:left;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border:1.5px dashed var(--line-strong);border-radius:12px;background:var(--field);color:var(--ink);font-size:14px;cursor:pointer;transition:border-color .15s,background-color .15s}
 .ep-add:hover{border-color:var(--ink-4);background:var(--surface)}
+/* Libellé sous les pastilles, centré (AddRow stack : grille de casting) */
+.ep-add.stack{flex-direction:column;justify-content:center;gap:6px;padding:12px;text-align:center}
 .ep-chips{display:flex;flex:none}
 .ep-chips i{display:flex;align-items:center;justify-content:center;width:26px;height:26px;margin-left:-6px;border-radius:50%;background:var(--fill);border:2px solid var(--field);color:var(--ink-2)}
 .ep-chips i:first-child{margin-left:0}
