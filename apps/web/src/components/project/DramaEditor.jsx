@@ -248,7 +248,6 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
           <CastGrid title="Décors" items={setTiles(d.sets)} addLabel={d.sets.length < L.sets ? DRAMA.setAdd : undefined} addIcon="img"
             onAdd={() => addItem('sets')} onOpen={(sid) => setSheet({ list: 'sets', id: sid })} />
           {sheetFor('sets')}
-          {fmt.castNote && <p className="pk-note">{fmt.castNote}</p>}
           <DashedButton onClick={soon}>{DRAMA.castAiLabel}</DashedButton>
         </>
       )}

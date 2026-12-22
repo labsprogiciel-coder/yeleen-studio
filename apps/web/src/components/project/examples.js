@@ -130,11 +130,11 @@ export const DRAMA = {
   stepsLabel: 'Étapes de la série',
   unit: { noun: 'épisode', feminine: false, plural: 'Épisodes', todo: 'À écrire' },
   // Les deux cadres, dans l'ordre de la bascule « Format » en haut du panneau, et ce qui en dépend. Par défaut : le short drama (9:16).
-  // `genre` et `lead` : début du prompt d'un épisode ; `subtitles` : sous-titres incrustés par défaut ; `castNote` : note sous le casting (16:9 seulement).
+  // `genre` et `lead` : début du prompt d'un épisode ; `subtitles` : sous-titres incrustés par défaut.
   formats: [
     {
       id: '16:9', label: 'Épisodes · 16:9', name: 'Épisodes 16:9', genre: 'Série', lead: 'cinéma 16:9', res: '1920 × 1080', subtitles: 'none',
-      castNote: 'Chaque personnage garde le même visage et la même tenue dans tous les épisodes.', exports: WIDE_EXPORTS,
+      exports: WIDE_EXPORTS,
     },
     {
       id: '9:16', label: 'Short drama · 9:16', name: 'Short drama', genre: 'Short drama', lead: 'vertical 9:16, gros plans', res: '1080 × 1920', subtitles: 'outline',
