@@ -896,6 +896,13 @@ export const scriptFields = (e) => ({ script: e?.script ?? '', scriptAt: e?.scri
  */
 export const savedFields = (e, kind) => (isNarrated(kind) && typeof e?.stale === 'boolean' ? { ...scriptFields(e), stale: e.stale } : scriptFields(e))
 
+/**
+ * Épisode d'une lecture partie avant un changement du script ici (`was` : l'épisode à l'écran, `e` : celui de la lecture) : les champs
+ * du script restent ceux de l'écran (la lecture rend l'ancien), avec ce que leur enregistrement a dit de la vidéo (`stale`, formats
+ * racontés) tant que l'exécution est la même ; jamais reporté sur une autre (une génération lancée entre-temps a sa propre empreinte).
+ */
+export const keepAcrossRead = (was, e, kind) => ({ ...e, ...((was?.run?.id ?? null) === (e?.run?.id ?? null) ? savedFields(was, kind) : scriptFields(was)) })
+
 /** Liste d'épisodes de l'API → { id: épisode }. */
 export const byId = (episodes) => Object.fromEntries((Array.isArray(episodes) ? episodes : []).filter((e) => e?.id).map((e) => [e.id, e]))
 

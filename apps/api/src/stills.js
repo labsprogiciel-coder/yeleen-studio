@@ -529,7 +529,7 @@ export async function generateStills(ctx, db, production, ep, row, body, { reque
       ...st.images.filter((x) => x.status === 'done' || IN_FLIGHT.includes(x.status)).map((x) => sameImage(x, hashes)),
     ]
     : null
-  const hash = kept ? await resumeHash(production.kind, ep, script, row, kept) : await launchHash(production.kind, ep, script)
+  const hash = kept ? await resumeHash(production.kind, ep, script, row, kept, left.voices.length + left.images.length) : await launchHash(production.kind, ep, script)
   const started = await startRun(db, row, { run: runId, request: requestId, model, resolution, ratio, seconds, hash })
   if (!started) {
     const now = await getEpisode(db, ctx.uid, production.id, epId)

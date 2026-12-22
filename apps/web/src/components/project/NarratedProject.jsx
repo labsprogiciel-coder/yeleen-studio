@@ -36,10 +36,18 @@ export default function NarratedProject({ kind, kit, Panel, Stage, onBack, onCru
   // Contes générés (script, génération, vidéo), partagés par le panneau et la scène.
   const episodes = useEpisodes(prod, kind, {
     say: setNotice,
-    onTitle: (id, title) => prod.update((x) => {
-      const season = applyTitle(x.data.season, id, title, { run: Boolean(runs.current[id]?.run) })
-      return season === x.data.season ? x : { ...x, data: { ...x.data, season } }
-    }),
+    // Titre proposé par une écriture de script : enregistré tout de suite, sans le délai de la frappe (moins de temps pour qu'un
+    // autre onglet enregistre ou lance la génération entre les deux, ce qui perdrait le titre ou rendrait la vidéo « à régénérer »).
+    onTitle: (id, title) => {
+      let given = false
+      prod.update((x) => {
+        const season = applyTitle(x.data.season, id, title, { run: Boolean(runs.current[id]?.run) })
+        if (season === x.data.season) return x
+        given = true
+        return { ...x, data: { ...x.data, season } }
+      })
+      if (given) prod.flush()
+    },
   })
   runs.current = episodes.byId
   const setStep = (s) => { setStepRaw(s); setNotice(''); setOpen('') }

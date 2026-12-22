@@ -3,7 +3,7 @@ import { ApiError } from './api.js'
 import { useJobs } from './jobs.jsx'
 import { episodesAvailable, generateEpisode, listEpisodes, productionWrite, saveEpisodeScript, seenProductionWrite, writeEpisodeScript } from './productions.js'
 import {
-  byId, episodeSeconds, episodesLoaded, isReady, isRunning, loadRetryDelay, pollEvery, requestIds, savedFields, scriptErrorText, scriptFields, scriptWrittenText, settledText,
+  byId, episodeSeconds, episodesLoaded, isReady, isRunning, keepAcrossRead, loadRetryDelay, pollEvery, requestIds, savedFields, scriptErrorText, scriptWrittenText, settledText,
 } from './episodeRun.js'
 import { leaveGate, scriptSaver } from './episodeScripts.js'
 import {
@@ -190,7 +190,8 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
         saver.server(ep, w.script ?? w.episode?.script ?? '', { force: true })
         noteScript(ep, w.episode)
         put({ id: ep, ...w.episode }, savedFields(w.episode, kind))
-        giveTitle(ep, w.title)
+        // Titre proposé par l'écriture : jamais sur un épisode déjà lancé (une génération partie d'ailleurs, vue par cette lecture).
+        if (!next[ep]?.run) giveTitle(ep, w.title)
         titledWrites.add(w.id)
         announce.current?.(scriptWrittenText(w.remaining))
       } else if (out.take) saver.server(ep, next[ep]?.script ?? '', { force: true })
@@ -238,10 +239,14 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
       const { episodes: list, ...rest } = r ?? {}
       const next = byId(list)
       setView(rest)
-      // Script tapé, enregistré ou écrit par l'IA pendant la lecture : celui de la réponse est l'ancien, les champs du script restent.
+      // Script tapé, enregistré ou écrit par l'IA pendant la lecture : celui de la réponse est l'ancien (voir keepAcrossRead).
       setEpisodes((m) => {
         const out = { ...next }
-        for (const e of Object.values(next)) if (m[e.id] && saver.changedSince(e.id, mark)) out[e.id] = { ...e, ...scriptFields(m[e.id]) }
+        for (const e of Object.values(next)) {
+          const was = m[e.id]
+          if (!was || !saver.changedSince(e.id, mark)) continue
+          out[e.id] = keepAcrossRead(was, e, kind)
+        }
         return out
       })
       setLoad('ready')
