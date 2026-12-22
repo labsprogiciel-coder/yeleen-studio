@@ -2218,6 +2218,31 @@ test('stale par le script (conte en clips) : une reprise n’est stale que si el
   } finally { t.restore() }
 })
 
+test('stale (conte en clips) : une reprise qui ne refait que la fusion garde l’empreinte ; titre changé puis remis → à jour', async () => {
+  const t = setup()
+  try {
+    // Tous les clips faits du titre A, fusion en échec.
+    const { id } = await launchTale(t)
+    await t.finish((await t.episode(id)).merges[0].jobId, 'FAILED')
+    const launched = hashRow(t, id)
+    const title = t.db.raw.prepare("SELECT json_extract(data, '$.season[0].title') AS x FROM productions WHERE id = ?").get(id).x
+    const retitle = (x) => t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].title', ?) WHERE id = ?").run(x, id)
+    // Titre B, reprise de la seule fusion (aucun clip refait), de nouveau en échec : l’empreinte est celle du lancement (titre A).
+    retitle('Un autre titre')
+    const failed = await t.episode(id)
+    assert.deepEqual([failed.status, failed.stale], ['failed', true])
+    const r = await t.generate(id, { ...GO, requestId: 'conte-merge-2', expectedCost: failed.resume.cost })
+    assert.deepEqual([r.status, r.body.mode], [202, 'resume'], JSON.stringify(r.body))
+    assert.equal(hashRow(t, id), launched)
+    await t.finish((await t.episode(id)).merges[0].jobId, 'FAILED')
+    // Titre A remis, la fusion réussit : la vidéo est faite des clips du titre A et du script actuel, à jour.
+    retitle(title)
+    const now = await resumeTale(t, id, 'conte-merge-3')
+    assert.deepEqual([now.status, now.stale], ['ready', false])
+    assert.equal(hashRow(t, id), launched)
+  } finally { t.restore() }
+})
+
 test('stale par le script (conte en clips) : script remis tel qu’il était après une reprise partielle → toujours stale', async () => {
   const t = setup()
   try {
@@ -2269,6 +2294,15 @@ test('stale : une ligne d’avant (empreinte sans préfixe, titre et résumé se
       assert.equal((await t.episode(before.id)).stale, false, String(was))
       assert.equal((await resumeTale(t, before.id, `conte-stale-${k + 1}`)).stale, true, String(was))
     }
+    // Même chose quand seule la fusion avait échoué (la reprise ne refait aucun clip) : l'empreinte d'avant, qui ignore le script,
+    // n'est pas gardée telle quelle ; tous les clips viennent de l'ancien script, la vidéo est stale.
+    const merged = await launchTale(t, { requestId: 'conte-stale-26' })
+    await t.finish((await t.episode(merged.id)).merges[0].jobId, 'FAILED')
+    t.db.raw.prepare('UPDATE episodes SET source_hash = ? WHERE production_id = ?').run(old, merged.id)
+    await t.setScript(merged.id, taleWith(1, 3, 4, 5))
+    assert.equal((await t.episode(merged.id)).stale, false)
+    assert.equal((await resumeTale(t, merged.id, 'conte-stale-27')).stale, true)
+    assert.match(hashRow(t, merged.id), /^v2:mixed:[0-9a-f]{16}$/)
 
     // Série courte : empreinte sans préfixe ; un script modifié après le lancement ne rend pas la vidéo stale ; la reprise la recalcule.
     const d = await t.drama()
@@ -2283,5 +2317,58 @@ test('stale : une ligne d’avant (empreinte sans préfixe, titre et résumé se
     assert.equal((await resumeTale(t, d, 'drama-stale-2')).stale, false) // comme avant : la reprise reprend l'empreinte du moment
     assert.equal(hashRow(t, d), oldHash({ ...SEASON[0], title: 'Le grand secret' }))
     assert.equal((await t.setScript(d, SCRIPT)).body.episode.stale, false)
+  } finally { t.restore() }
+})
+
+const mixedSetup = async (t) => {
+  // Clip 1 en échec. Sections 0 et 1 modifiées (phrases 1 et 3), reprise : le clip 0 gardé vient d'un autre texte → mixed:<src> ;
+  // le clip 1 est refait de taleWith(1, 3) ; la fusion échoue.
+  const { id, episode } = await launchTale(t, { fail: 1 })
+  await t.setScript(id, taleWith(1, 3))
+  const r = await t.generate(id, { ...GO, requestId: 'conte-mixed-2', expectedCost: episode.resume.cost })
+  assert.deepEqual([r.status, r.body.mode], [202, 'resume'], JSON.stringify(r.body))
+  for (const p of r.body.episode.parts.filter((x) => x.status !== 'done')) await t.finish(p.jobId)
+  await t.finish((await t.episode(id)).merges[0].jobId, 'FAILED')
+  assert.match(hashRow(t, id), /^v2:mixed:[0-9a-f]{16}$/)
+  return id
+}
+
+test('stale (conte en clips) : vidéo mêlée, section 0 remise, reprise de la seule fusion → à jour', async () => {
+  const t = setup()
+  try {
+    const id = await mixedSetup(t)
+    await t.setScript(id, taleWith(3)) // clip 0 = TALE, clip 1 = taleWith(3) : tous les clips faits du script actuel
+    const now = await resumeTale(t, id, 'conte-mixed-3')
+    assert.deepEqual([now.status, now.stale], ['ready', false])
+  } finally { t.restore() }
+})
+
+test('stale (conte en clips) : vidéo mêlée, texte ramené au lancement (clip 1 diffère) → stale', async () => {
+  const t = setup()
+  try {
+    const id = await mixedSetup(t)
+    await t.setScript(id, TALE)
+    const now = await resumeTale(t, id, 'conte-mixed-3')
+    assert.deepEqual([now.status, now.stale], ['ready', true])
+    assert.equal((await t.setScript(id, taleWith(1, 3))).body.episode.stale, true)
+    assert.equal((await t.setScript(id, taleWith(3))).body.episode.stale, true)
+  } finally { t.restore() }
+})
+
+test('stale (conte en clips) : vidéo mêlée, texte remis, titre changé pendant une reprise de fusion puis remis', async () => {
+  const t = setup()
+  try {
+    const id = await mixedSetup(t)
+    const title = t.db.raw.prepare("SELECT json_extract(data, '$.season[0].title') AS x FROM productions WHERE id = ?").get(id).x
+    const retitle = (x) => t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].title', ?) WHERE id = ?").run(x, id)
+    await t.setScript(id, taleWith(3))
+    retitle('Autre')
+    const f = await t.episode(id)
+    const r2 = await t.generate(id, { ...GO, requestId: 'conte-mixed-3', expectedCost: f.resume.cost })
+    assert.equal(r2.status, 202, JSON.stringify(r2.body))
+    await t.finish((await t.episode(id)).merges[0].jobId, 'FAILED')
+    retitle(title)
+    const now = await resumeTale(t, id, 'conte-mixed-4')
+    assert.deepEqual([now.status, now.stale], ['ready', false])
   } finally { t.restore() }
 })

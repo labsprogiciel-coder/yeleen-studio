@@ -8,7 +8,7 @@ import { normalizeFaceless } from '../src/lib/facelessData.js'
 import { normalizeConte } from '../src/lib/conteData.js'
 import {
   EMPTY_SCRIPT_TEXT, EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, LOAD_RETRY, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, episodesLoaded, loadRetryDelay, allowedText, byId, caurisWord, chaptersWithin, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
-  episodeModels, episodeQuote, episodeTodoText, episodeWords, failureText, isReady, isRunning, launchedText, montageCta, partsWord, pollEvery, progressShort, progressText, refusedText,
+  episodeModels, episodeQuote, episodeTodoText, episodeWords, failureText, isReady, isRunning, keepAcrossRead, launchedText, montageCta, partsWord, pollEvery, progressShort, progressText, refusedText,
   randomRequestId, realExports, rechargeLabel, requestIds, savedFields, scriptErrorText, scriptFields, scriptStateText, scriptWrittenText, secsText, settledText,
   soonItems, stageMeta, videoAsset, videoRatio, videoSize, withRuns, NOT_WRITTEN_TEXT, STALE_TEXT,
   notWrittenText, quoteErrorText, staleText, unitOf,
@@ -361,6 +361,24 @@ test('divers : relecture régulière, champs du script, index des épisodes', ()
   assert.deepEqual(savedFields(null, 'conte'), { script: '', scriptAt: null, updatedAt: null })
   assert.deepEqual(Object.keys(byId([{ id: 'a' }, { id: 'b' }, {}, null])), ['a', 'b'])
   assert.deepEqual(byId(undefined), {})
+})
+
+test('keepAcrossRead : une lecture partie avant un enregistrement du script garde le script de l’écran et son « stale », même exécution seulement', () => {
+  const run = { id: 'r1' }
+  const read = { id: 't1', status: 'ready', run, script: 'ancien', scriptAt: 1, updatedAt: 1, stale: false, video: { url: 'v' } }
+  const shown = { ...read, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: true }
+  // Même exécution : le script enregistré ici et la vidéo devenue « à régénérer » restent ; le reste vient de la lecture.
+  assert.deepEqual(keepAcrossRead(shown, read, 'conte'), { ...read, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: true })
+  // Une autre exécution (lancée entre-temps) : son « stale » vient de la lecture, jamais de l'écran.
+  const other = { ...read, run: { id: 'r2' }, status: 'running' }
+  assert.deepEqual(keepAcrossRead(shown, other, 'faceless'), { ...other, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: false })
+  // Ni l'un ni l'autre lancé : même cas que la même exécution. Format non raconté : les champs du script seuls.
+  assert.equal(keepAcrossRead({ ...shown, run: null }, { ...read, run: null }, 'faceless').stale, true)
+  assert.equal(keepAcrossRead(shown, read, 'serie').stale, false)
+  // Frappe sans enregistrement (annulée avant l'envoi) : le script de l'écran n'est pas plus récent, la lecture décide du « stale ».
+  assert.equal(keepAcrossRead({ ...read, stale: false }, { ...read, stale: true }, 'conte').stale, true)
+  // Lecture faite après l'enregistrement (même scriptAt) : elle décide aussi.
+  assert.equal(keepAcrossRead({ ...shown, stale: false }, { ...read, script: 'nouveau', scriptAt: 2, stale: true }, 'conte').stale, true)
 })
 
 /* Vidéo faceless (kind 'faceless') : le moteur des épisodes, « la vidéo » à l'écran ------------------------------------------ */

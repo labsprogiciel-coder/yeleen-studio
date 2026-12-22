@@ -197,10 +197,27 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
   stepNow.current = step
   const epNow = useRef(ep)
   epNow.current = ep
+  const sheetNow = useRef(false) // une feuille ouverte (contes, réglages, modèles sur téléphone) ; la liste des modèles sur ordinateur n'en est pas une
   const refocus = useRef(false)
   // Téléphone et tablette : en-tête sur la ligne de « Créer / Créations » (donné à la page avant le premier affichage, pour qu'aucune
   // image ne montre l'écran sans titre), feuille des modèles, lecteur dans le panneau.
   const phone = useMedia(PHONE)
+  sheetNow.current = Boolean(open) && (open !== 'model' || phone)
+  // Message donné sous une feuille modale (le pied, avec sa zone « status », est alors inerte) : redit à sa fermeture, quelle qu'elle soit.
+  const unheard = useRef('')
+  const noticeNow = useRef(notice)
+  if (notice !== noticeNow.current) {
+    noticeNow.current = notice
+    unheard.current = sheetNow.current && notice ? notice : ''
+  }
+  useEffect(() => {
+    const t = unheard.current
+    if (sheetNow.current || !t) return
+    unheard.current = ''
+    if (t !== noticeNow.current) return
+    say('')
+    setTimeout(() => { if (!noticeNow.current) say(t) }, 100) // vidé puis remis : la zone change, le lecteur d'écran l'annonce
+  }, [open, phone]) // eslint-disable-line react-hooks/exhaustive-deps
   const compact = phone && Boolean(onHead)
   // Passage du bureau au téléphone (tablette tournée) : la liste des modèles ouverte se ferme, au lieu de devenir une feuille modale
   // que personne n'a demandée, invisible si la vue « Créations » cache le panneau.
@@ -270,10 +287,11 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
   const script = gen.script
   const hasScript = Boolean(script.trim())
   const untouched = !ideaOk && !hasScript && !e?.run // ni idée, ni script, ni génération : tout part de l'onglet Idée
-  // « Écrire le script avec l'IA » : depuis l'onglet Idée, le script écrit ouvre l'onglet Script (si l'on y est encore, sur ce conte).
+  // « Écrire le script avec l'IA » : depuis l'onglet Idée, le script écrit ouvre l'onglet Script (si l'on y est encore, sur ce conte,
+  // sans feuille ouverte : changer d'onglet fermerait les Réglages en pleine saisie ; l'annonce dit quand même que le script est prêt).
   const writer = useScriptWriter({
     eps: episodes, kind, ep: cur.id, model: gen.choice.model?.id, script, say, step,
-    onWritten: () => { if (stepNow.current === 'idea' && epNow.current === cur.id) go('script') },
+    onWritten: () => { if (stepNow.current === 'idea' && epNow.current === cur.id && !sheetNow.current) go('script') },
   })
   const s = episodes.scripts[cur.id]
   const scriptState = s?.state ?? (script ? 'saved' : null)
@@ -285,7 +303,9 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
   const setIdea = (v) => { if (!full) setData((x) => ({ ...x, season: upsertTale(x.season, cur.id, { summary: cleanIdea(v) }) })) }
   // « Proposer une idée avec l'IA » (gratuit) : elle remplace l'idée du champ et pose le titre du conte. Une idée tapée à la main
   // (autre que la dernière proposition) n'est remplacée qu'au second clic. Jamais en même temps que l'écriture du script du même
-  // conte (l'idée changerait sous le script) : chacune éteint l'autre. Le résultat va au conte demandé, même si un autre est ouvert.
+  // conte (l'idée changerait sous le script) : chacune éteint l'autre. Ni pendant une génération payante de ce conte : la proposition
+  // en cours éteint « Générer » et « Régénérer » (sinon l'idée et le titre changeraient sous la vidéo, aussitôt « à régénérer »). Le
+  // résultat va au conte demandé, même si un autre est ouvert.
   const proposals = useRef({})
   const [proposing, setProposingRaw] = useState(null) // conte dont l'idée est demandée à l'IA
   const askNow = useRef(null)
@@ -380,7 +400,7 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
         <small className="pk-cta-note pk-cta-to">{next ? <>{tw.nextTarget(next.n)}<Icon name="arrowR" size={16} /></> : tw.full}</small>
       </button>
     )
-  } else footer = <PriceButton {...cta} />
+  } else footer = <PriceButton {...cta} held={asking} />
 
   const picker = <TalePicker kind={kind} tale={cur} tales={tales} onOpen={() => onOpen?.('tales')} />
   // Lancement ou échec de ce conte déjà dits par la carte du Montage : l'annonce ne les redit pas au-dessus du pied.
@@ -388,7 +408,7 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
   // « Régénérer cet épisode » (vidéo prête) : la même action que le pied des autres états, confirmée d'un second clic.
   const regenRow = {
     id: 'regen', label: cta.confirm && cta.label.startsWith('Confirmer') ? cta.label : tw.regen, sub: cta.disabled ? cta.why : undefined,
-    price: cta.price, onClick: cta.onClick, disabled: cta.disabled || cta.busy,
+    price: cta.price, onClick: cta.onClick, disabled: cta.disabled || cta.busy || asking,
   }
   const editRow = (sub) => ({ id: 'script', label: tw.editScript, sub: sub || undefined, onClick: () => go('script') })
   const nextRow = (wait) => next && { id: 'next', label: tw.prepare(next.n), sub: tw.prepareSub(wait), onClick: toNext }
