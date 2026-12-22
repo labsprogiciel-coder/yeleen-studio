@@ -5,8 +5,12 @@
   "name": "yeleen-studio",
   "build": { "command": "pnpm build" },
   "compatibility_date": "2026-10-01",
+  // Petit Worker appelé seulement pour un fichier introuvable hors navigation : 404 pour /assets/… (ancienne version demandée
+  // par un onglet ouvert avant le déploiement) au lieu d'index.html en 200. Voir apps/web/worker.js.
+  "main": "./apps/web/worker.js",
   "assets": {
     "directory": "./apps/web/dist",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   }
 }
