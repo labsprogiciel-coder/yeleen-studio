@@ -5,7 +5,7 @@ import { Account } from '../src/account-do.js'
 import { resetAuthCache } from '../src/auth.js'
 import app from '../src/index.js'
 import {
-  CONTE_FORMAT, CONTE_FORMAT_DEFAULT, CONTE_MUSIC, CONTE_NARRATOR, CONTE_OUTLINE, CONTE_SEASON_LIMITS, CONTE_STYLES, CONTE_SUBTITLES, CONTE_SUBTITLES_DEFAULT,
+  CONTE_FORMAT, CONTE_FORMAT_DEFAULT, CONTE_MUSIC, CONTE_NARRATOR, CONTE_OUTLINE, CONTE_RECITS, CONTE_SEASON_LIMITS, LIBRE_OUTLINE, CONTE_STYLES, CONTE_SUBTITLES, CONTE_SUBTITLES_DEFAULT,
   CONTE_VOICES, DRAMA_CAST, DRAMA_FORMAT, DRAMA_SEASON_LIMITS, DRAMA_SUBTITLES, FACELESS_FORMAT, FACELESS_MUSIC, FACELESS_NARRATOR, FACELESS_OUTLINE, FACELESS_SEASON_LIMITS,
   FACELESS_STYLES, FACELESS_SUBTITLES, FACELESS_VOICES, KINDS, MAX_DATA_BYTES, PODCAST_HOSTS, PODCAST_OUTLINE, SEASON_LIMITS, createProduction, dataBytes, deleteProduction,
   getProduction, listProductions, normalizeConte, normalizeDrama, normalizeFaceless, normalizePodcast, normalizeProduction, updateProduction,
@@ -304,7 +304,7 @@ test('faceless : saison de 20 vidéos au plus (titre 70, résumé 220 sur une li
 
 const CONTE_DEFAULTS = {
   concept: '', format: { episodes: 10, minutes: 5, ratio: '16:9' }, outline: CONTE_OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'aquarelle', music: 'kora',
-  subtitles: 'bold', options: {}, exports: {}, season: [],
+  subtitles: 'bold', options: {}, exports: {}, season: [], recit: 'conte',
 }
 
 test('conte animé : défauts, choix du format (3 ou 5 min), constantes', () => {
@@ -352,7 +352,8 @@ test('conte animé : même forme que la série faceless (bornes, déroulé, cont
     hosts: [], cast: [], studio: 'tv', secret: 1,
   }
   const d = normalizeConte(raw)
-  assert.deepEqual(Object.keys(d), ['concept', 'format', 'outline', 'narrator', 'style', 'music', 'subtitles', 'options', 'exports', 'season'])
+  assert.deepEqual(Object.keys(d), ['concept', 'format', 'outline', 'narrator', 'style', 'music', 'subtitles', 'options', 'exports', 'season', 'recit'])
+  assert.deepEqual(Object.keys(normalizeFaceless(raw)), Object.keys(d).slice(0, -1)) // la faceless n'a pas de récit
   // Mêmes bornes que la série faceless : seuls le format, le style et la musique diffèrent.
   const f = normalizeFaceless(raw)
   for (const k of ['concept', 'outline', 'narrator', 'options', 'exports', 'season']) assert.deepEqual(d[k], f[k], k)
@@ -361,6 +362,41 @@ test('conte animé : même forme que la série faceless (bornes, déroulé, cont
   assert.deepEqual(normalizeConte(d), d)
   assert.deepEqual(normalizeConte({ outline: [] }).outline, [])
   for (const v of ['george', 'Inconnue', 7, null]) assert.equal(normalizeConte({ narrator: { voiceId: v } }).narrator.voiceId, '', String(v))
+})
+
+test('animation : récit « conte » par défaut ou « libre », jamais pour la faceless ; le déroulé par défaut suit le récit', () => {
+  assert.deepEqual(CONTE_RECITS, ['conte', 'libre'])
+  assert.deepEqual(LIBRE_OUTLINE.map((o) => [o.id, o.title, o.duration]), [
+    ['ouverture', 'L’ouverture', '20 s'], ['personnage', 'Le personnage', '1 min'], ['probleme', 'Le problème', '≈ 2 min'],
+    ['tournant', 'Le tournant', '1 min'], ['fin', 'La fin', '20 s'],
+  ])
+  // Inconnu, absent ou mal typé : « conte », le comportement d'avant (déroulé « Il était une fois… la morale »).
+  for (const v of [undefined, null, '', 'Libre', 'conte ', 1, ['libre'], { libre: 1 }, 'constructor']) {
+    assert.deepEqual(normalizeConte({ recit: v }), CONTE_DEFAULTS, String(v))
+  }
+  // « Libre » : son propre déroulé neutre, de la même durée totale, quand le déroulé n'est pas donné.
+  const libre = normalizeConte({ recit: 'libre' })
+  assert.deepEqual(libre, { ...CONTE_DEFAULTS, outline: LIBRE_OUTLINE, recit: 'libre' })
+  assert.deepEqual(normalizeConte(libre), libre)
+  // Le déroulé par défaut d'un récit, jamais retouché, suit le changement de récit, dans les deux sens.
+  assert.deepEqual(normalizeConte({ ...CONTE_DEFAULTS, recit: 'libre' }).outline, LIBRE_OUTLINE)
+  assert.deepEqual(normalizeConte({ ...libre, recit: 'conte' }).outline, CONTE_OUTLINE)
+  // Un déroulé retouché (une ligne de plus ou de moins, un titre, une durée) reste tel quel, et une liste vide reste vide.
+  const mine = [...CONTE_OUTLINE.slice(0, 4), { id: 'morale', title: 'La morale', duration: '30 s' }]
+  assert.deepEqual(normalizeConte({ recit: 'libre', outline: mine }).outline, mine)
+  assert.deepEqual(normalizeConte({ recit: 'libre', outline: CONTE_OUTLINE.slice(1) }).outline, CONTE_OUTLINE.slice(1))
+  assert.deepEqual(normalizeConte({ recit: 'conte', outline: [{ ...LIBRE_OUTLINE[0], title: 'Le début' }, ...LIBRE_OUTLINE.slice(1)] }).outline[0].title, 'Le début')
+  assert.deepEqual(normalizeConte({ recit: 'libre', outline: [] }).outline, [])
+  // Copies : le déroulé rendu ne touche pas celui par défaut.
+  normalizeConte({ recit: 'libre' }).outline[0].title = 'x'
+  assert.equal(LIBRE_OUTLINE[0].title, 'L’ouverture')
+  // La faceless ne reçoit ni ne garde de récit : sa forme est la même, à l'octet près, avec ou sans.
+  for (const recit of ['libre', 'conte', 'x']) {
+    assert.equal(JSON.stringify(normalizeFaceless({ recit })), JSON.stringify(normalizeFaceless({})))
+    assert.equal(JSON.stringify(normalizeFaceless({ recit, outline: CONTE_OUTLINE })), JSON.stringify(normalizeFaceless({ outline: CONTE_OUTLINE })))
+  }
+  assert.ok(!Object.hasOwn(normalizeProduction('faceless', '', { recit: 'libre' }).data, 'recit'))
+  assert.equal(normalizeProduction('conte', '', { recit: 'libre' }).data.recit, 'libre')
 })
 
 test('conte animé : recueil de 20 contes au plus (titre 70, résumé 220 sur une ligne), sous MAX_DATA_BYTES plein (accents et emoji)', () => {
@@ -739,4 +775,18 @@ test('HTTP : PATCH autorisé par CORS', async () => {
     const res = await app.fetch(new Request('http://api/productions/x', { method: 'OPTIONS', headers: { origin: ORIGIN, 'access-control-request-method': 'PATCH' } }), t.env)
     assert.match(res.headers.get('access-control-allow-methods') ?? '', /PATCH/)
   } finally { t.restore() }
+})
+
+test('D1 : une sauvegarde sans `recit` (onglet d’avant le récit) garde le récit enregistré et son déroulé', async () => {
+  const db = testD1()
+  const an = await createProduction(db, 'user_a', { kind: 'conte', title: 'Ma série', data: { recit: 'libre' } }, { now: 1000 })
+  assert.equal(an.production.data.recit, 'libre')
+  const { recit, ...old } = an.production.data
+  const up = await updateProduction(db, 'user_a', an.production.id, { rev: 1, data: { ...old, concept: 'Une ville la nuit' } }, { now: 2000 })
+  assert.deepEqual([up.production.data.recit, up.production.data.outline, up.production.data.concept], ['libre', an.production.data.outline, 'Une ville la nuit'])
+  const back = await updateProduction(db, 'user_a', an.production.id, { rev: 2, data: { ...up.production.data, recit: 'conte' } }, { now: 3000 })
+  assert.equal(back.production.data.recit, 'conte')
+  const fl = await createProduction(db, 'user_a', { kind: 'faceless', title: 'Empires' }, { now: 4000 })
+  const fu = await updateProduction(db, 'user_a', fl.production.id, { rev: 1, data: { ...fl.production.data } }, { now: 5000 })
+  assert.equal('recit' in fu.production.data, false)
 })

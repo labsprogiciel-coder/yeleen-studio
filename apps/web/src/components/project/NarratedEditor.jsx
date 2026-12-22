@@ -1,160 +1,205 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { VOICES } from '@studio/catalog/voices'
-import { RATIO_LABELS, minutesLabel, shortTitle } from '../../lib/facelessData.js'
-import { flagFor } from '../../lib/flags.js'
-import { logoFor } from '../../lib/modelLogos.js'
-import useListbox from '../../lib/useListbox.js'
+import { minutesLabel, shortTitle } from '../../lib/facelessData.js'
 import useMedia from '../../lib/useMedia.js'
+import useEdgeFade from '../../lib/useEdgeFade.js'
 import Icon from '../../lib/icons.jsx'
 import { PHONE_MAX } from '../../lib/accountMenu.js'
-import { stepNav } from '../../lib/projectKit.js'
+import { radioKeys } from '../../lib/radioKeys.js'
+import { ApiError } from '../../lib/api.js'
+import { proposeIdea } from '../../lib/productions.js'
+import { confirmable } from '../../lib/seasonWriter.js'
 import {
-  SOON, STILLS, chaptersWithin, durationChoices, episodeWords, isReady, notWrittenText, progressText, readyCount, realExports, soonItems, stageMeta,
-  videoRatio, withRuns,
+  EPISODES_LOAD_FAILED_TEXT, SCRIPT_LOADING_TEXT, SCRIPT_LOAD_FAILED_TEXT, caurisWord, chaptersWithin, durationChoices, engineOf, episodeWords, failureHead,
+  ideaErrorText, isReady, isRunning, isStillsRun, noApiText, progressHead, progressText, resolutionLabel, runDuration, scriptErrorText, scriptMax, scriptStateText,
+  stageMeta, videoRatio,
 } from '../../lib/episodeRun.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
-import { mismatchText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
-import useSeasonWriter from './useSeasonWriter.js'
+import {
+  IDEA_MAX, canHoldTale, cleanIdea, cleanTitle, counterText, currentTale, failedPart, hasIdea, hasOtherTale, hasVideo, ideaProposedText, isFullDraft, keptText, newTale, nextTale,
+  noticeShown, readyLabel, startedTales, statusPill, taleList, taleName, taleWords, upsertTale,
+} from '../../lib/tales.js'
+import { Amount } from '../Cauri.jsx'
+import ModelLogo from '../ModelLogo.jsx'
 import SaveState from './SaveState.jsx'
 import ProjectPanel, { ToolIcon } from './ProjectPanel.jsx'
 import Section from './Section.jsx'
-import ChipRow from './ChipRow.jsx'
-import Segmented from './Segmented.jsx'
-import { ratioChoices } from '../../lib/settingsChoices.js'
-import Field from './Field.jsx'
-import ItemPicker from './ItemPicker.jsx'
-import OutlineEditor from './OutlineEditor.jsx'
 import DashedButton from './DashedButton.jsx'
-import VoiceList from './VoiceList.jsx'
-import SwatchPicker from './SwatchPicker.jsx'
-import OptionList from './OptionList.jsx'
-import ExportList from './ExportList.jsx'
+import PriceButton from './PriceButton.jsx'
 import PlayerFrame from './PlayerFrame.jsx'
+import Segmented from './Segmented.jsx'
 import EpisodeGrid from './EpisodeGrid.jsx'
 import ChapterList from './ChapterList.jsx'
-import { EpisodeMontage, EpisodeRun, EpisodeScript, EpisodeSettings, montageAction, useEpisodeStep, useEpisodeVideo } from './EpisodeStep.jsx'
-import '../../styles/chrome.css' // .sr-only
+import TaleSheet, { TalePicker } from './TaleSheet.jsx'
+import NarratedSettings from './NarratedSettings.jsx'
+import { EpisodeSettings, modelLogo, useEpisodeStep, useEpisodeVideo, useScriptWriter } from './EpisodeStep.jsx'
+import '../../styles/chrome.css' // .sr-only, .amt
+import '../../styles/menu.css' // .ml (ModelLogo)
 import '../../styles/project-kit.css'
 
 /*
  * Éditeur partagé des formats racontés en voix off sur des images (`isNarrated` : la vidéo faceless, FacelessEditor.jsx, et le conte
- * animé, ConteEditor.jsx). Le panneau à quatre étapes et sa scène, sur les vraies données du compte (lib/useProduction.js), comme le
- * podcast (PodcastEditor.jsx : déroulé, minutes, cadre) et la série courte (DramaEditor.jsx : montage, sous-titres).
+ * animé, ConteEditor.jsx), « Départ express » : un conte (une vidéo) à la fois, sur trois onglets, au téléphone comme au bureau.
+ * - Idée : de quoi parle le conte (220 caractères, enregistrés dans la saison de la production : lib/tales.js), le style, le modèle,
+ *   la résolution et la durée ; l'IA peut proposer une idée (gratuit) ; puis « Écrire le script avec l'IA » ou « moi-même ».
+ * - Script : le conte ouvert, le rappel de ses réglages et de son idée, son script, et l'action de génération à son prix réel.
+ * - Montage : l'état de la vidéo (rien encore, en cours, prête, en échec, périmée) et la suite (« Épisode suivant »).
+ * À droite des onglets, « Réglages » ouvre ce qui vaut pour toute la série (NarratedSettings.jsx) ; la ligne « Épisode » ouvre la liste
+ * des contes commencés (TaleSheet.jsx). Les règles et les textes du parcours sont dans lib/tales.js et lib/episodeRun.js.
  * Ce qui change d'un format à l'autre vient de trois props :
- * - `kind` : 'faceless' ou 'conte', transmis tel quel au moteur des épisodes (EpisodeStep.jsx), à l'écriture (lib/seasonWriter.js) et
- *   aux textes du parcours (lib/episodeRun.js `episodeWords` : « la vidéo », « le conte ») ;
- * - `kit` : le kit d'exemple (examples.js, FACELESS ou CONTE) : étapes, styles, musiques, habillage, exports, et ses libellés `ui` ;
+ * - `kind` : 'faceless' ou 'conte', transmis tel quel au moteur des épisodes (EpisodeStep.jsx) et aux textes du parcours
+ *   (lib/episodeRun.js `episodeWords`, lib/tales.js `taleWords` : « la vidéo », « l’épisode ») ;
+ * - `kit` : le kit d'exemple (examples.js, FACELESS ou CONTE) : onglets, styles, musiques, et ses libellés `ui` ;
  * - `data` : les briques d'affichage du format (lib/facelessData.js, lib/conteData.js), sous des noms communs : `format`, `limits`,
- *   `name` (nom affiché), `style`, `episodes`, `todoText`, `chapters`, `finishes`, `exports`, `voice` (voix ElevenLabs du narrateur),
- *   `tile` (sa tuile).
+ *   `name` (nom affiché), `style`, `chapters`, `voice` (voix ElevenLabs du narrateur), `tile` (sa tuile).
  * Les modèles proposés, en « Images + voix off » par défaut (images fixes Nano Banana 2 et voix ElevenLabs du narrateur,
  * `narrator.voiceId`, assemblées), ou en clips d'un modèle vidéo à son natif, payés en cauris : voir EpisodeStep.jsx.
  *
- * Téléphone et tablette (900 px au plus, comme Cinéma), maquette « Studio mobile, panneau Conte » : l'en-tête tient sur trois niveaux
- * au lieu de quatre (le retour, l'icône et le titre passent sur la ligne de « Créer / Créations », voir `onHead` ; les étapes sont des
- * onglets soulignés en haut du panneau) ; le modèle est une ligne avec son prix, sa liste une feuille qui monte du bas
- * (EpisodeSettings `sheet`) ; à l'étape Style, le pied mène d'une étape à l'autre (« ← Recueil », « Suivant : Contes → ») au lieu
- * de l'action « Créer le style avec l'IA », qui reste en pointillé « bientôt » sous le style visuel, et la voix décrite se replie
- * tant que le modèle choisi est « Images + voix off », qui ne s'en sert pas. Au bureau, rien ne change.
+ * Téléphone et tablette (900 px au plus, comme Cinéma) : le retour, l'icône et le titre passent sur la ligne de « Créer / Créations »
+ * (voir `onHead`), les onglets sont soulignés ; le modèle est une ligne avec son prix, sa liste une feuille qui monte du bas
+ * (EpisodeSettings `sheet`) ; la vidéo prête se lit dans le panneau (la scène n'est pas à l'écran). Au bureau, les mêmes onglets dans
+ * la pilule, la liste des modèles sur place, et les feuilles en cartes centrées.
  */
 const PHONE = `(max-width:${PHONE_MAX}px)`
 
 // Libellé `t` du kit, ses `{clé}` remplacées par `vars` (« {name} · Vidéo {n}.mp4 »).
 const fill = (t, vars) => t.replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(vars, k) ? String(vars[k]) : m))
 
-// « Voix masculine · accent américain · Grave, profond » : une voix de la liste.
-const voiceDesc = (v) => `${v.gender === 'f' ? 'Voix féminine' : 'Voix masculine'}${flagFor(v.country) ? ` · accent ${flagFor(v.country).accent}` : ''} · ${v.trait}`
-const ELEVEN = logoFor('eleven-v3')
-
 /**
- * Voix off du narrateur (ou du conteur) : la tuile (logo ElevenLabs, « Voix Brian · grave, profond »), son écoute (« bientôt » : pas
- * encore d'extrait) et le choix parmi les voix ElevenLabs prêtes à l'emploi : « Changer la voix » ouvre la liste (genre, accent et
- * caractère de chacune, drapeau de l'accent en pastille). `narrator` : celui de la production (`voiceId` vide : la voix par défaut du
- * format, Brian ou George) ; `onChange(id)` ; `open`/`onOpenChange` : liste ouverte (une seule liste du panneau à la fois). `ui`, `data` :
- * libellés et briques du format. Clavier et fermeture : lib/useListbox.js.
+ * Champ de texte d'un onglet raconté (l'idée, le script) : l'intitulé en clair à gauche, le compteur « 64 / 220 » à droite, le champ
+ * dessous. `oneLine` : Entrée n'ajoute pas de retour à la ligne (l'idée tient sur une ligne dans les données). Les autres attributs
+ * passent au champ.
  */
-function NarratorVoice({ ui, data, narrator, onChange, onPlay, open, onOpenChange }) {
-  const lb = useListbox({ open, onOpenChange })
-  const cur = data.voice(narrator.voiceId)
-  return (
-    <div className="pk-pick">
-      <VoiceList title={ui.voiceTitle} meta={`voix ElevenLabs · écoute ${SOON}`} logo={ELEVEN} solo playSoon={SOON} items={[data.tile(narrator)]} onPlay={onPlay}
-        onChange={lb.toggle} changeRef={lb.btn} changeProps={{ 'aria-haspopup': 'listbox', 'aria-expanded': lb.open, onKeyDown: lb.onButtonKey }} />
-      {lb.open && (
-        <div ref={lb.list} className="pk-pop" onKeyDown={lb.onListKey}>
-          <div role="listbox" aria-label={ui.voiceListLabel}>
-            {VOICES.map((v) => {
-              const flag = flagFor(v.country)
-              return (
-                <button key={v.id} type="button" role="option" aria-selected={v.id === cur.id} className="pk-opt sw" title={`${v.label} : ${voiceDesc(v)}`}
-                  onClick={() => { onChange(v.id); lb.close(true) }}>
-                  <span className="pk-sw" style={flag ? { backgroundImage: `url("${flag.src}")` } : undefined} aria-hidden="true" />
-                  <span className="pk-tx"><b>{v.label}</b><small>{voiceDesc(v)}</small></span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/**
- * Voix décrite sur téléphone, tant que le modèle choisi est « Images + voix off » (qui lit la voix ElevenLabs et ne s'en sert pas) :
- * repliée sous un titre qui dit à quoi elle sert, pour que l'étape Style tienne sur un écran. Un toucher la déplie ; ce qui est
- * saisi est gardé. `children` : le champ.
- */
-function DescribedVoice({ children }) {
-  const [open, setOpen] = useState(false)
+function TextField({ label, value, max, rows, oneLine = false, onChange, ...rest }) {
   const id = useId()
   return (
-    <div className="pk-fold">
-      <button type="button" className="pk-fold-t" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
-        <span className="pk-tx"><b>Voix décrite pour les clips animés</b><small>Non utilisée avec «&nbsp;Images + voix off&nbsp;»</small></span>
-        <Icon name="chevD" size={16} />
-      </button>
-      <div id={id} className="pk-fold-b" hidden={!open}>{children}</div>
+    <div className="pk-field pk-nfield">
+      <div className="pk-field-head">
+        <label htmlFor={id}>{label}</label>
+        <span className="pk-nfield-count" aria-hidden="true">{counterText(value.length, max)}</span>
+      </div>
+      <textarea id={id} className="pk-input" rows={rows} value={value} maxLength={max}
+        onKeyDown={oneLine ? (e) => { if (e.key === 'Enter') e.preventDefault() } : undefined}
+        onChange={(e) => onChange?.(e.target.value)} {...rest} />
     </div>
   )
 }
 
-const EPISODES_SHOWN = 6 // la grille de la scène : six unités, sans ligne « + 14 vidéos à écrire » (la maquette n'en montre pas)
+/**
+ * Style visuel : des vignettes sur leur dégradé, nom dessous, en choix unique (radiogroup : ← → changent le choix). La rangée défile
+ * de côté, au téléphone comme au bureau (le panneau y a la même largeur), et le bord où il en reste s'estompe. Le style choisi est
+ * bordé, teinté et coché ; il est amené au milieu de la rangée, ce qui découvre ses voisins : à la souris, sans molette de côté, un
+ * clic sur la vignette à demi visible suffit pour atteindre les suivantes. `children` : sous la rangée, dans la même section (le
+ * récit d'une animation).
+ */
+function StylePicker({ title, options, value, onChange, children }) {
+  const [row, onScroll] = useEdgeFade([options.length])
+  const current = options.some((o) => o.id === value) ? value : options[0]?.id
+  // À l'ouverture et à chaque choix : le style choisi au milieu de la rangée (sans faire défiler la page).
+  useEffect(() => {
+    const el = row.current
+    const on = el?.querySelector('[aria-checked="true"]')
+    if (on && el.scrollWidth > el.clientWidth) el.scrollLeft = Math.max(0, on.offsetLeft - el.offsetLeft - (el.clientWidth - on.offsetWidth) / 2)
+    onScroll()
+  }, [current]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Section title={title} className="pk-stylesec">
+      <div ref={row} className="pk-styles" role="radiogroup" aria-label={title} onScroll={onScroll}
+        onKeyDown={(e) => radioKeys(e, options.map((o) => o.id), current, onChange)}>
+        {options.map((o) => {
+          const on = o.id === current
+          return (
+            <button key={o.id} data-id={o.id} type="button" role="radio" className="pk-style" aria-checked={on} tabIndex={on ? 0 : -1}
+              title={o.desc ? `${o.name}\u00a0: ${o.desc}` : o.name} onClick={() => onChange?.(o.id)}>
+              <span className="pk-style-tile" style={{ background: o.swatch }} aria-hidden="true">
+                {on && <span className="pk-style-on"><Icon name="check" size={13} /></span>}
+              </span>
+              <span className="pk-style-n">{o.name}</span>
+            </button>
+          )
+        })}
+      </div>
+      {children}
+    </Section>
+  )
+}
+
+/** Encart en pointillé d'un onglet qui n'a encore rien à montrer : une icône, un titre, une ligne facultative. */
+function Placeholder({ icon, title, text }) {
+  return (
+    <div className="pk-hole">
+      <Icon name={icon} size={26} />
+      <b>{title}</b>
+      {text && <span>{text}</span>}
+    </div>
+  )
+}
 
 /**
- * Panneau à quatre étapes (Chaîne ou Recueil, Style, Vidéos ou Contes, Montage) d'un format raconté. Mêmes props que
- * PodcastEditorPanel : `prod` (objet de useProduction), `step`/`onStep`, `ep`/`onEp` (unité choisie, partagée avec la scène),
- * `notice`/`say` (message au-dessus de l'action), `open`/`onOpen` (liste déroulante ouverte : 'unit', 'model', 'style', 'music' ou
- * 'voice'), `episodes` (lib/useEpisodes.js, partagé avec la scène), `id`, `tabIndex`, `className` (au panneau), `backName` (nom
- * accessible du retour, voir ProjectPanel) ; plus `kind`, `kit` et `data` (voir plus haut).
+ * Lignes d'action du Montage, dans une seule liste bordée : l'intitulé (et une sous-ligne d'une ligne), un prix facultatif, un chevron.
+ * `rows` : [{ id, label, sub?, price?, onClick, disabled? }] ; les lignes absentes (null) sont ignorées.
+ */
+function LinkRows({ rows }) {
+  const shown = rows.filter(Boolean)
+  if (!shown.length) return null
+  return (
+    <ul className="pk-lrows">
+      {shown.map((r) => (
+        <li key={r.id}>
+          <button type="button" className="pk-linkrow" onClick={r.onClick} disabled={r.disabled}>
+            <span className="pk-tx"><b>{r.label}</b>{r.sub && <small>{r.sub}</small>}</span>
+            {r.price != null && <span className="pk-linkrow-price"><Amount n={r.price} size={14} /></span>}
+            <Icon name="chevR" size={16} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * Pied « Aller à l'idée », « Aller au script » : une pilule à droite, pour un onglet qui attend un onglet d'avant. La flèche dit le
+ * sens : à gauche pour l'onglet Idée (deux onglets plus tôt ou la porte d'à côté), `forward` : à droite du libellé (« Aller au script »,
+ * la suite du parcours vue depuis le Montage, comme sur la maquette).
+ */
+function BackFoot({ label, onClick, forward = false }) {
+  return (
+    <div className="pk-nav">
+      <button type="button" className="pk-nav-next" onClick={onClick}>
+        {!forward && <Icon name="arrowL" size={16} />}
+        <span>{label}</span>
+        {forward && <Icon name="arrowR" size={16} />}
+      </button>
+    </div>
+  )
+}
+
+/**
+ * Panneau à trois onglets (Idée, Script, Montage) d'un format raconté. Mêmes props que PodcastEditorPanel : `prod` (objet de
+ * useProduction), `step`/`onStep` ('idea' | 'script' | 'edit'), `ep`/`onEp` (id du conte ouvert, partagé avec la scène ; null tant
+ * qu'il n'est pas choisi : le panneau attend), `notice`/`say` (message au-dessus de l'action), `open`/`onOpen` (feuille ou liste
+ * ouverte : 'model', 'tales', 'settings' ou ''), `episodes` (lib/useEpisodes.js, partagé avec la scène), `id`, `tabIndex`,
+ * `className` (au panneau), `backName` (nom accessible du retour, voir ProjectPanel) ; plus `kind`, `kit` et `data` (voir plus haut).
  * `onHead({ title, icon, onBack })` puis `onHead(null)` au départ (Cinema.jsx) : de quoi montrer le retour, l'icône et le titre du
  * panneau sur la ligne de « Créer / Créations » sur téléphone ; le panneau n'affiche alors plus son propre en-tête.
- * Première étape : nom, concept, format (nombre d'unités, durée, cadre) et déroulé ; l'écriture des unités part du bouton en pointillé
- * et de l'action tangerine (première étape, et troisième tant que rien n'est écrit). Style : la voix ElevenLabs du narrateur (liste des
- * voix, écoute bientôt) et la voix décrite (que suit le modèle vidéo des clips animés), le style visuel et la musique de fond
- * (clips animés seulement pour l'instant), repris dans le prompt de chaque image ou clip. Troisième étape : réglages (« Images + voix
- * off » ou un modèle vidéo, la résolution, la durée), même pour une unité pas encore écrite (comme la maquette), puis, une fois écrite,
- * l'état de sa génération et son script ; rien d'autre sous la durée. « Générer la vidéo N » (« le conte N ») à son prix réel
- * (EpisodeStep.jsx). Montage : la vidéo assemblée se télécharge et se partage ; sous-titres, habillage et exports en haute définition
- * arrivent bientôt.
+ * Le conte ouvert est une entrée de la saison, ou un brouillon de la page tant que rien n'y est tapé : la première frappe dans
+ * l'idée l'ajoute à la saison (enregistrement ordinaire de la production). Les prix affichés sont ceux du serveur.
  */
 export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISODES, step, onStep, ep, onEp, notice, say, open = '', onOpen, onBack, onHead, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
   const { doc, update, load } = prod
   const d = doc.data
   const ui = kit.ui
-  const L = data.limits
   const w = episodeWords(kind)
-  const soon = () => say(ui.soon)
+  const tw = taleWords(kind)
   const setData = (fn) => update((x) => ({ ...x, data: fn(x.data) }))
   const setFormat = (k, v) => setData((x) => ({ ...x, format: { ...x.format, [k]: v } }))
-  const setNarrator = (k, v) => setData((x) => ({ ...x, narrator: { ...x.narrator, [k]: v } }))
-  const setFlag = (k, fid, on) => setData((x) => ({ ...x, [k]: { ...x[k], [fid]: on } }))
-  const ready = load === 'ready'
+  const ready = load === 'ready' && ep != null
   const stepNow = useRef(step)
   stepNow.current = step
-  const refocus = useRef(null)
+  const epNow = useRef(ep)
+  epNow.current = ep
+  const refocus = useRef(false)
   // Téléphone et tablette : en-tête sur la ligne de « Créer / Créations » (donné à la page avant le premier affichage, pour qu'aucune
-  // image ne montre l'écran sans titre), feuille des modèles, pied de navigation de l'étape Style, voix décrite repliée.
+  // image ne montre l'écran sans titre), feuille des modèles, lecteur dans le panneau.
   const phone = useMedia(PHONE)
   const compact = phone && Boolean(onHead)
   // Passage du bureau au téléphone (tablette tournée) : la liste des modèles ouverte se ferme, au lieu de devenir une feuille modale
@@ -167,173 +212,358 @@ export function NarratedEditorPanel({ kind, kit, data, prod, episodes = NO_EPISO
     onHead({ title: kit.panelTitle, icon: <ToolIcon icon={kit.icon} />, onBack: () => backNow.current?.() })
     return () => onHead(null)
   }, [onHead, kit])
-  // Pied de l'étape Style sur téléphone : l'étape d'avant et la suivante. Le bouton cliqué disparaît avec ce pied : le focus va au corps.
-  const nav = stepNav(kit.steps, step)
-  const go = (key) => (ev) => {
-    refocus.current = ev.currentTarget.closest('.pk-panel')?.querySelector('.pk-body') ?? null
-    onStep(key)
-  }
-  const { write, writing, confirming } = useSeasonWriter({
-    prod, step, say, kind, writes: episodes.view?.writes,
-    // Comme le podcast : partie de la première étape sans saisie en cours, l'écriture ouvre la troisième ; sinon l'annonce seule.
-    onDone: (n, remaining, from) => {
-      const at = document.activeElement
-      const typing = at?.matches?.('input, textarea, select, [contenteditable="true"]')
-      if (from != null && from !== 'units' && from === stepNow.current && !typing) {
-        // Depuis l'action tangerine (hors du corps), le focus va aussi au corps du panneau, qui reste : il ne se perd pas.
-        refocus.current = at?.closest?.('.pk-body') ?? at?.closest?.('.pk-panel')?.querySelector?.('.pk-body') ?? null
-        onStep('units')
-      }
-      say(writtenText(n, remaining, kind))
-    },
-  })
-  useEffect(() => {
-    const body = refocus.current
-    refocus.current = null
+  // Changement d'onglet depuis le corps ou le pied (`go`) : le bouton cliqué disparaît avec son onglet ; le corps du panneau, remis
+  // en haut, prend alors le focus s'il s'est perdu. `anchor` : un repère caché dans le corps, pour le retrouver.
+  const anchor = useRef(null)
+  const settle = () => {
+    if (!refocus.current) return
+    refocus.current = false
+    const body = anchor.current?.closest('.pk-body')
+    if (!body) return
+    body.scrollTop = 0
     const at = document.activeElement
-    if (body?.isConnected && (!at || at === document.body)) body.focus({ preventScroll: true })
-  }, [step])
-  const season = d.season
-  const labels = seasonLabels({ episodes: d.format.episodes, written: season.length, confirming, kind })
-  // Toutes les unités (20 au plus), pour le sélecteur ; l'unité choisie est celle de la scène, la première si elle n'existe plus.
-  // « 1 prête sur 20 » à côté du sélecteur (comme la maquette) : les unités générées, sur toute la série ou tout le recueil.
-  const all = data.episodes(d.format, L.season, season).items
-  const eps = data.episodes(d.format, L.season, season, { ready: readyCount(all, episodes.byId) })
-  const index = Math.max(0, eps.items.findIndex((it) => it.id === ep))
-  const cur = eps.items[index]
-  const n = index + 1
-  const written = cur?.status === 'written'
-  // Génération de l'unité choisie (réglages, devis, script, action) et sa vidéo prête.
-  const gen = useEpisodeStep({ eps: episodes, kind, data: d, ep: cur?.id, n, say, step })
-  const video = useEpisodeVideo(gen.e, fill(ui.file, { name: data.name(doc.title), n }))
-  // Écrire les unités : gratuit (pas de prix, « Gratuit »). Troisième étape : « Générer la vidéo N » au prix du serveur ; Montage :
-  // télécharger la vidéo assemblée ; voix et style sur mesure : bientôt.
-  const writes = step === 'concept' || (step === 'units' && !season.length)
-  const cta = writes
-    ? { label: writing ? ui.writing : labels.cta, note: 'Gratuit', onClick: write, busy: writing, disabled: !ready }
-    : step === 'cast' ? { label: kit.styleAiLabel, price: kit.price, note: SOON, onClick: soon, disabled: !ready } // la voix se choisit déjà ; le style par l'IA, bientôt
-      : !ready ? { label: step === 'units' ? `Générer ${w.the} ${n}` : `Monter ${w.the} ${n}`, disabled: true }
-        : step === 'units' ? (written ? gen.cta : { label: `Générer ${w.the} ${n}`, disabled: true, title: notWrittenText(kind, season.length) }) // le sélecteur dit combien en écrire
-          : montageAction({ eps: episodes, e: gen.e, n, video, onStep, kind })
-  // Moteur choisi pour la prochaine génération (« Images + voix off » par défaut) : durées permises, textes de la voix et de la musique.
+    if (!at || at === document.body) body.focus({ preventScroll: true })
+    // Téléphone : c'est la page qui défile ; les onglets reviennent à l'écran s'ils étaient passés au-dessus.
+    if (body.closest('.pk-panel').getBoundingClientRect().top < 0) window.scrollTo(0, 0)
+  }
+  const go = (key) => {
+    refocus.current = true
+    if (key === stepNow.current) settle()
+    else onStep(key)
+  }
+  useEffect(settle, [step, ep]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Les contes de la saison et celui qui est ouvert (un brouillon tant que son id n'y est pas).
+  const tales = taleList(d.season, episodes.byId, episodes.scripts)
+  const cur = currentTale(tales, ep)
+  const n = cur.n
+  const idea = cur.summary
+  const ideaOk = hasIdea(cur)
+  const next = nextTale(tales, cur.id, 0) // seul son rang sert à l'affichage ; l'identifiant d'un brouillon se tire au clic
+  const fresh = newTale(tales, 0)
+  const curNow = useRef(cur)
+  curNow.current = cur
+  const openTale = (t) => { if (!t) return; onEp(t.id); onOpen?.('') }
+  const toNext = () => { const t = nextTale(tales, cur.id, Date.now()); if (t) { openTale(t); go('idea') } }
+  const toNew = () => { const t = newTale(tales, Date.now()); if (t) { sheetPick.current = true; openTale(t); go('idea') } }
+  // Feuille des contes fermée par un choix (« Nouveau conte », une ligne) : l'onglet a pu changer et le sélecteur qui l'avait ouverte
+  // disparaître. Le focus va au champ de l'idée d'un conte neuf ou sans idée, sinon au sélecteur de l'onglet ouvert (jamais à la page).
+  const sheetPick = useRef(false)
+  const pickFocus = () => {
+    const body = anchor.current?.closest('.pk-body')
+    if (!body) return null
+    const field = stepNow.current === 'idea' ? body.querySelector('.pk-nfield textarea:not(:disabled,[aria-disabled="true"])') : null
+    if (field && !hasIdea(curNow.current)) return field
+    return body.querySelector('.pk-tale') ?? field ?? body
+  }
+  const sheetClosed = () => {
+    onOpen?.('')
+    if (!sheetPick.current) return
+    sheetPick.current = false
+    pickFocus()?.focus({ preventScroll: true })
+  }
+
+  // Génération du conte ouvert (réglages, devis, script, action) et sa vidéo prête. Un lancement accepté ouvre le Montage.
+  const gen = useEpisodeStep({ eps: episodes, kind, data: d, ep: cur.id, n, say, step, onLaunched: () => { if (epNow.current === cur.id) go('edit') } })
+  const e = gen.e
+  const video = useEpisodeVideo(e, fill(ui.file, { name: data.name(doc.title), n }))
+  const script = gen.script
+  const hasScript = Boolean(script.trim())
+  const untouched = !ideaOk && !hasScript && !e?.run // ni idée, ni script, ni génération : tout part de l'onglet Idée
+  // « Écrire le script avec l'IA » : depuis l'onglet Idée, le script écrit ouvre l'onglet Script (si l'on y est encore, sur ce conte).
+  const writer = useScriptWriter({
+    eps: episodes, kind, ep: cur.id, model: gen.choice.model?.id, script, say, step,
+    onWritten: () => { if (stepNow.current === 'idea' && epNow.current === cur.id) go('script') },
+  })
+  const s = episodes.scripts[cur.id]
+  const scriptState = s?.state ?? (script ? 'saved' : null)
+  const running = isRunning(e)
+
+  // Brouillon dans une saison pleine (saison remplacée ailleurs) : ni idée, ni proposition, ni script ; une raison au pied.
+  const full = isFullDraft(tales, cur)
+  // L'idée : la première frappe ajoute le conte à la saison ; les retours à la ligne deviennent des espaces.
+  const setIdea = (v) => { if (!full) setData((x) => ({ ...x, season: upsertTale(x.season, cur.id, { summary: cleanIdea(v) }) })) }
+  // « Proposer une idée avec l'IA » (gratuit) : elle remplace l'idée du champ et pose le titre du conte. Une idée tapée à la main
+  // (autre que la dernière proposition) n'est remplacée qu'au second clic. Jamais en même temps que l'écriture du script du même
+  // conte (l'idée changerait sous le script) : chacune éteint l'autre. Le résultat va au conte demandé, même si un autre est ouvert.
+  const proposals = useRef({})
+  const [proposing, setProposingRaw] = useState(null) // conte dont l'idée est demandée à l'IA
+  const askNow = useRef(null)
+  const setProposing = (t) => { askNow.current = t; setProposingRaw(t) }
+  const asking = proposing === cur.id
+  const writingHere = episodes.writing === cur.id
+  const [confirming, setConfirming] = useState(false)
+  const armed = useRef(0)
+  // Le second clic attendu ne vaut plus après un changement d'onglet, de conte ou d'idée, ni pendant l'écriture du script de ce conte.
+  useEffect(() => { setConfirming(false) }, [step, ep, idea, writingHere])
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const docNow = useRef(d)
+  docNow.current = d
+  async function propose() {
+    const tale = cur.id
+    if (askNow.current || episodes.writing === tale || full) return
+    if (!episodes.available) { say(noApiText(kind)); return } // sans API : la même raison que l'action du pied, rien n'est demandé
+    if (idea.trim() && proposals.current[tale] !== idea) {
+      if (!confirming) { armed.current = Date.now(); setConfirming(true); say(tw.proposeConfirmText); return }
+      if (!confirmable(armed.current, Date.now())) return
+    }
+    setConfirming(false)
+    setProposing(tale)
+    say('')
+    // Annonces seulement sur le conte demandé : ouvert ailleurs entre-temps, l'idée arrive sans bruit dans son conte.
+    const tell = (text) => { if (alive.current && epNow.current === tale) say(text) }
+    try {
+      // Le conte entre dans la saison (vide s'il le faut) : la production existe alors côté serveur avant la demande.
+      setData((x) => ({ ...x, season: upsertTale(x.season, tale, {}) }))
+      const pid = await prod.sync()
+      if (!pid) throw new ApiError(0, { error: 'not_saved' })
+      const r = await proposeIdea(pid)
+      const summary = cleanIdea(r?.idea?.summary).trim()
+      if (!summary) throw new ApiError(502, { error: 'provider' })
+      if (!alive.current) return
+      // Saison remplie ailleurs pendant la demande : l'idée n'aurait nulle part où aller, rien n'est annoncé comme enregistré.
+      if (!canHoldTale(docNow.current.season, tale)) { tell(tw.fullWhy); return }
+      const title = cleanTitle(r.idea.title)
+      proposals.current[tale] = summary
+      setData((x) => ({ ...x, season: upsertTale(x.season, tale, title ? { summary, title } : { summary }) }))
+      tell(ideaProposedText(r.remaining))
+    } catch (error) {
+      tell(ideaErrorText(error))
+    } finally {
+      if (alive.current) setProposing(null)
+    }
+  }
+
+  // Ligne « Modèle et réglages » de l'onglet Script : le modèle choisi, « Standard · 1K · 5 min », son prix ; elle mène à l'onglet Idée.
+  const m = gen.choice.model
   const engine = gen.engine
-  // Résolution et cadre des exports : ceux de la vidéo prête, sinon ceux choisis pour la prochaine génération.
-  const resolution = isReady(gen.e) ? gen.e.run?.resolution : gen.choice.resolution
-  const ratio = videoRatio(gen.e, d.format.ratio)
-  const voiceField = (hint) => (
-    <Field label={ui.narratorVoiceLabel} value={d.narrator.voice} maxLength={L.narratorVoice} placeholder={ui.narratorVoicePlaceholder} autoComplete="off"
-      hint={hint} onChange={(v) => setNarrator('voice', v)} />
+  const price = m && m.available !== false && Number.isFinite(gen.quote?.cost) && gen.quote.error !== 'duration_not_allowed' ? gen.quote.cost : null
+  const duration = durationChoices(kind, engine).find((x) => x.id === d.format.minutes)?.label ?? minutesLabel(d.format.minutes)
+  const settingsLine = m ? [resolutionLabel(m, gen.choice.resolution), gen.choice.resolution, duration].filter(Boolean).join(' · ') : ''
+
+  // Pied de l'onglet : une seule action tangerine (ou une pilule vers l'onglet d'avant), jamais deux.
+  const cta = gen.cta
+  const loadWhy = writer.loadFailed ? EPISODES_LOAD_FAILED_TEXT : undefined
+  // L'écriture du script attend la fin d'une proposition d'idée pour ce conte (éteinte sans perdre le focus, clic ignoré). Elle
+  // désarme la proposition d'idée : la ligne ne garde pas « Confirmer : remplacer mon idée » pendant l'écriture.
+  const write = () => { if (askNow.current !== cur.id) { setConfirming(false); writer.write() } }
+  // Raison écrite au-dessus de l'action (« 20 épisodes au plus. ») : le champ de l'idée et la proposition, éteints, la citent.
+  const whyId = useId()
+  const writeCta = {
+    label: writer.writing ? tw.writing : writer.confirming ? tw.rewriteConfirm : tw.writeAi, note: tw.free, onClick: write, busy: writer.writing, held: asking,
+    disabled: !ideaOk || !episodes.available || writer.loading || Boolean(episodes.writing && !writer.writing),
+    why: full ? tw.fullWhy : !ideaOk ? tw.ideaWhy : !episodes.available ? noApiText(kind) : loadWhy, whyId,
+  }
+  const busyFoot = (
+    <button type="button" className="pk-cta pk-cta-run" aria-disabled="true" aria-busy="true"><span>{cta.label}</span><span className="pk-spin" aria-hidden="true" /></button>
   )
-  const styleAi = (
-    <DashedButton onClick={soon} label={`${kit.styleAiLabel}, ${SOON}`} icon={phone ? 'sparkle' : undefined} data-row={phone ? '' : undefined}>
-      {phone ? <span className="pk-ell">{kit.styleAiLabel}</span> : kit.styleAiLabel}<small className="pk-dash-soon" aria-hidden="true">{SOON}</small>
-    </DashedButton>
+  let footer
+  if (!ready) footer = <PriceButton label={tw.writeAi} note={tw.free} disabled />
+  else if (step === 'idea') {
+    footer = (
+      <>
+        <PriceButton {...writeCta} />
+        <button type="button" className="pk-flink" disabled={!ideaOk} onClick={() => go('script')}>{tw.writeSelf}</button>
+      </>
+    )
+  } else if (running) footer = busyFoot
+  // Réécriture en cours, onglet Script : la même action occupée que sur l'onglet Idée (une seule ligne, pas de raison en plus).
+  else if (writer.writing && step === 'script') footer = <PriceButton {...writeCta} />
+  else if (untouched) footer = <BackFoot label={tw.toIdea} onClick={() => go('idea')} />
+  else if (!hasScript && step === 'script') footer = <PriceButton {...writeCta} />
+  else if (!hasScript && !e?.run) footer = <BackFoot forward label={tw.toScript} onClick={() => go('script')} />
+  else if (step === 'edit' && e && isReady(e) && !e.stale) {
+    footer = (
+      <button type="button" className="pk-cta" disabled={!next} onClick={toNext}>
+        <span>{tw.next}</span>
+        <small className="pk-cta-note pk-cta-to">{next ? <>{tw.nextTarget(next.n)}<Icon name="arrowR" size={16} /></> : tw.full}</small>
+      </button>
+    )
+  } else footer = <PriceButton {...cta} />
+
+  const picker = <TalePicker kind={kind} tale={cur} tales={tales} onOpen={() => onOpen?.('tales')} />
+  // Lancement ou échec de ce conte déjà dits par la carte du Montage : l'annonce ne les redit pas au-dessus du pied.
+  const shownNotice = notice && ready && !noticeShown(notice, { kind, step, n, e }) ? '' : notice
+  // « Régénérer cet épisode » (vidéo prête) : la même action que le pied des autres états, confirmée d'un second clic.
+  const regenRow = {
+    id: 'regen', label: cta.confirm && cta.label.startsWith('Confirmer') ? cta.label : tw.regen, sub: cta.disabled ? cta.why : undefined,
+    price: cta.price, onClick: cta.onClick, disabled: cta.disabled || cta.busy,
+  }
+  const editRow = (sub) => ({ id: 'script', label: tw.editScript, sub: sub || undefined, onClick: () => go('script') })
+  const nextRow = (wait) => next && { id: 'next', label: tw.prepare(next.n), sub: tw.prepareSub(wait), onClick: toNext }
+  const tall = videoRatio(e, d.format.ratio) === '9:16'
+  const player = phone && video && (
+    <PlayerFrame aspect={videoRatio(e, d.format.ratio)} width={tall ? 200 : undefined} background={data.style(d.style).stage} ready video={e.video.url}
+      noun={kit.player.noun} label={fill(ui.playerLabel, { name: data.name(doc.title), n })}
+      pill={[`${w.Cap} ${n}`, runDuration(e.run?.seconds, kind)].filter(Boolean).join(' · ')} />
   )
-  const footer = phone && ready && step === 'cast' && (nav.prev || nav.next) ? (
-    <div className="pk-nav">
-      {nav.prev && <button type="button" className="pk-nav-prev" onClick={go(nav.prev.key)}><Icon name="arrowL" size={16} /><span>{nav.prev.label}</span></button>}
-      {nav.next && <button type="button" className="pk-nav-next" onClick={go(nav.next.key)}><span>Suivant&nbsp;: {nav.next.label}</span><Icon name="arrowR" size={16} /></button>}
+  const shareRow = video && (
+    <div className="pk-acts2">
+      <button type="button" className="pk-act" onClick={video.download}><Icon name="download" size={18} /><span>{tw.download}</span></button>
+      <button type="button" className="pk-act" onClick={video.share}><Icon name="share" size={18} /><span>{tw.share}</span></button>
     </div>
-  ) : undefined
+  )
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-narrated pk-${kind}${compact ? ' pk-compact' : ''}${className ? ` ${className}` : ''}`} title={kit.panelTitle} label={kit.title} icon={kit.icon}
       subtitle={doc.title.trim() || undefined} onBack={onBack} backLabel={backLabel} backName={backName} compactHead={compact}
       aside={<SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} loadFailed={ui.loadFailed} />}
-      steps={kit.steps} step={step} onStep={onStep} stepsLabel={kit.stepsLabel} status={notice} cta={cta} footer={footer}>
-      {load === 'loading' && <p className="pk-box muted">{ui.loading}</p>}
+      steps={kit.steps} step={step} onStep={onStep} stepsLabel={kit.stepsLabel} status={shownNotice} footer={footer}
+      tabsAside={(
+        <button type="button" className="pk-tabs-set" aria-haspopup="dialog" aria-label="Réglages" title="Réglages" disabled={!ready} onClick={() => onOpen?.('settings')}>
+          <Icon name="settings" size={20} />
+        </button>
+      )}>
+      <span ref={anchor} hidden />
       {load === 'failed' && (
         <Section title={ui.failedTitle}>
           <p className="pk-box muted">{ui.failedText}</p>
           <DashedButton onClick={prod.retry}>Réessayer</DashedButton>
         </Section>
       )}
-      {ready && step === 'concept' && (
+      {load !== 'failed' && !ready && <p className="pk-box muted">{ui.loading}</p>}
+      {ready && step === 'idea' && (
         <>
-          <Field label={ui.nameLabel} value={doc.title} maxLength={L.title} placeholder={ui.namePlaceholder} autoComplete="off"
-            onChange={(v) => update((x) => ({ ...x, title: v }))} />
-          <Field label={kit.concept.title} multiline rows={4} counter value={d.concept} maxLength={L.concept}
-            placeholder={ui.conceptPlaceholder}
-            onChange={(v) => setData((x) => ({ ...x, concept: v }))} />
-          <Section title="Format" className="pk-format">
-            <Segmented label={ui.episodesLabel} items={data.format.episodes.map((k) => ({ id: k, label: String(k) }))} value={d.format.episodes} onChange={(v) => setFormat('episodes', v)} />
-            {/* Comme les réglages de la troisième étape : une durée que le serveur ne génère pas encore pour le moteur choisi (10 min en
-                clips animés d'une faceless) est marquée « bientôt ». */}
-            <Segmented label={ui.durationLabel} items={durationChoices(kind, engine).map((x) => ({ id: x.id, label: x.label, aria: x.aria, soon: x.allowed ? null : SOON }))}
-              value={d.format.minutes} onChange={(v) => setFormat('minutes', v)} />
-            <Segmented label="Cadre" items={ratioChoices(data.format.ratio, RATIO_LABELS)} value={d.format.ratio} onChange={(v) => setFormat('ratio', v)} />
-          </Section>
-          <OutlineEditor title={ui.outlineTitle} items={d.outline} limits={{ title: L.segmentTitle, duration: L.segmentDuration }}
-            onChange={(oid, patch) => setData((x) => ({ ...x, outline: x.outline.map((o) => (o.id === oid ? { ...o, ...patch } : o)) }))} />
-          {/* Pendant l'écriture : désactivé sans perdre le focus (aria-disabled, clic ignoré). */}
-          <DashedButton onClick={writing ? undefined : write} aria-disabled={writing || undefined} aria-busy={writing || undefined}>{labels.button}</DashedButton>
-        </>
-      )}
-      {ready && step === 'cast' && (
-        <>
-          {/* Voix ElevenLabs du narrateur : choisie dans la liste (par défaut celle du format) ; seule l'écoute d'un extrait est « bientôt ». */}
-          <NarratorVoice ui={ui} data={data} narrator={d.narrator} onChange={(v) => setNarrator('voiceId', v)}
-            onPlay={() => say(engine === STILLS ? ui.voiceSoon : ui.voiceSoonClips)} open={open === 'voice'} onOpenChange={(v) => onOpen?.(v ? 'voice' : '')} />
-          {/* Téléphone, « Images + voix off » : la voix décrite ne sert pas, elle se replie (son titre le dit, sans la note du champ). */}
-          {phone && engine === STILLS ? <DescribedVoice>{voiceField()}</DescribedVoice> : voiceField(ui.narratorVoiceHint)}
-          <SwatchPicker title={ui.styleTitle} options={kit.styles} value={d.style} onChange={(v) => setData((x) => ({ ...x, style: v }))}
-            listLabel={ui.styleListLabel} open={open === 'style'} onOpenChange={(v) => onOpen?.(v ? 'style' : '')} />
-          {/* Téléphone : « Créer le style avec l'IA » juste sous le style visuel (ce n'est plus l'action du pied) ; au bureau, en fin d'étape. */}
-          {phone && styleAi}
-          <SwatchPicker title={ui.musicTitle} options={kit.music} value={d.music} onChange={(v) => setData((x) => ({ ...x, music: v }))}
-            listLabel={ui.musicListLabel} open={open === 'music'} onOpenChange={(v) => onOpen?.(v ? 'music' : '')} />
-          {!phone && styleAi}
-        </>
-      )}
-      {ready && step === 'units' && cur && (
-        <>
-          <ItemPicker title={ui.pickerTitle} unit={kit.unit} items={withRuns(eps.items, episodes.byId)} value={cur.id} onChange={onEp} meta={eps.meta}
-            footnote={mismatchText(season.length, d.format.episodes, kind) ?? data.todoText(season.length, eps.total)} listLabel={ui.pickerListLabel}
-            open={open === 'unit'} onOpenChange={(v) => onOpen?.(v ? 'unit' : '')} />
-          {/* « Images + voix off » ou le vrai modèle vidéo choisi (voix off et musique en son natif), sa résolution, la durée et le découpage :
-              aussi pour une unité pas encore écrite, comme la maquette (le devis vient de la production, rien n'est demandé de plus). */}
-          <EpisodeSettings eps={episodes} kind={kind} data={d} models={gen.models} choice={gen.choice} voice={gen.voice}
+          {hasOtherTale(tales, cur) && picker}
+          {/* Brouillon d'une saison pleine : fermé sans perdre le focus (lecture seule, aria-disabled), la raison du pied citée. */}
+          <TextField label={tw.ideaLabel} value={idea} max={IDEA_MAX} rows={3} oneLine placeholder={tw.ideaPlaceholder} readOnly={asking || full || undefined}
+            aria-disabled={full || undefined} aria-describedby={full ? whyId : undefined} aria-busy={asking || undefined} onChange={setIdea} />
+          <StylePicker title={ui.styleTitle} options={kit.styles} value={d.style} onChange={(v) => setData((x) => ({ ...x, style: v }))}>
+            {/* Animation : le style de récit (« Conte » ou « Libre ») de toute la série, à côté du style visuel. */}
+            {kit.recits && data.recit && (
+              <div className={`pk-recit${phone ? ' boxed' : ''}`}>
+                <Segmented label={kit.recitTitle} items={kit.recits} value={d.recit} onChange={(v) => setData((x) => data.recit(x, v))} />
+              </div>
+            )}
+          </StylePicker>
+          {/* « Images + voix off » ou un modèle vidéo, sa résolution et la durée : le devis vient de la production, à son prix réel. */}
+          <EpisodeSettings eps={episodes} kind={kind} data={d} models={gen.models} choice={gen.choice} voice={gen.voice} title={ui.modelTitle} columns={phone}
             onDuration={(v) => setFormat('minutes', v)} open={open === 'model'} onOpen={(v) => onOpen?.(v ? 'model' : '')} sheet={phone} />
-          {/* Une unité écrite : l'état de sa génération et son script (requis pour la générer). Rien d'autre sous les réglages. */}
-          {written && (
+          {/* Pendant une recherche ou l'écriture du script de ce conte, ou saison pleine : éteint sans perdre le focus (aria-disabled, clic ignoré). */}
+          <DashedButton data-row="" icon="sparkle" onClick={proposing || writingHere || full ? undefined : propose}
+            aria-disabled={proposing || writingHere || full ? true : undefined} aria-describedby={full ? whyId : undefined} aria-busy={asking || undefined}>
+            <span className="pk-ell">{asking ? tw.proposing : confirming ? tw.proposeConfirm : idea.trim() ? tw.proposeAgain : tw.propose}</span>
+            <small className="pk-dash-note">{tw.free}</small>
+          </DashedButton>
+        </>
+      )}
+      {ready && step === 'script' && (
+        <>
+          {picker}
+          {untouched ? <Placeholder icon="bulb" title={tw.noIdeaTitle} text={tw.noIdeaText} /> : (
             <>
-              <EpisodeRun e={gen.e} kind={kind} />
-              <EpisodeScript eps={episodes} kind={kind} ep={cur.id} n={n} model={gen.choice.model?.id} script={gen.script} say={say} step={step} />
+              {m && (
+                <Section title={tw.settings} className="pk-settings titled">
+                  <button type="button" className="pk-mrow" onClick={() => go('idea')}
+                    aria-label={`${tw.settings}\u00a0: ${[m.name, settingsLine, price != null ? caurisWord(price) : null].filter(Boolean).join(', ')}. ${tw.toSettings}`}>
+                    <span className="pk-mlogo" aria-hidden="true"><ModelLogo logo={modelLogo(m)} size={22} /></span>
+                    <span className="pk-tx"><b>{m.name}</b><small>{settingsLine}</small></span>
+                    {price != null && <span className="pk-mrow-price"><Amount n={price} size={14} /></span>}
+                    <Icon name="chevR" size={16} />
+                  </button>
+                </Section>
+              )}
+              {ideaOk && (
+                <div className="pk-recap">
+                  <p>{cur.title && <b>{cur.title}{/[.!?…]$/.test(cur.title) ? '' : '.'} </b>}{idea}</p>
+                  <button type="button" className="pk-recap-edit" aria-label={tw.editIdea} title={tw.editIdea} onClick={() => go('idea')}><Icon name="pencil" size={18} /></button>
+                </div>
+              )}
+              <Section className="pk-script">
+                {/* Tant que les scripts enregistrés ne sont pas lus : champ fermé (un champ vide et ouvert ferait écraser le script enregistré). */}
+                <TextField label={tw.scriptLabel(n)} value={script} max={episodes.view?.limits?.script ?? scriptMax(kind)} rows={9}
+                  readOnly={writer.writing || writer.loading || !episodes.available || undefined} disabled={!episodes.available || undefined}
+                  aria-busy={writer.writing || (writer.loading && !writer.loadFailed) || undefined}
+                  placeholder={writer.loading ? (writer.loadFailed ? '' : SCRIPT_LOADING_TEXT) : tw.scriptShape}
+                  onChange={(v) => episodes.setScript(cur.id, v)} />
+                {writer.loadFailed && <p className="pk-script-state err" role="alert">{SCRIPT_LOAD_FAILED_TEXT}</p>}
+                {writer.loadFailed && <DashedButton onClick={() => episodes.refresh()}>Réessayer</DashedButton>}
+                {(hasScript || (episodes.available && !writer.loading && scriptState)) && (
+                  <div className="pk-script-foot">
+                    {hasScript && (
+                      <button type="button" className="pk-flink" onClick={writer.writing || asking ? undefined : write} aria-disabled={writer.writing || asking || undefined}
+                        aria-busy={writer.writing || undefined} disabled={!episodes.available || writer.loading}>
+                        {writer.writing ? tw.writing : writer.confirming ? tw.rewriteConfirm : tw.rewriteAi}
+                      </button>
+                    )}
+                    {episodes.available && !writer.loading && scriptState && (
+                      <p className={`pk-script-state${scriptState === 'error' ? ' err' : ''}`} data-state={scriptState} role={scriptState === 'error' ? 'alert' : undefined}>
+                        {scriptState === 'error' ? `${scriptStateText(scriptState)}\u00a0: ${scriptErrorText(s.error, { kind })}` : scriptStateText(scriptState)}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </Section>
             </>
           )}
         </>
       )}
-      {ready && step === 'edit' && cur && (
+      {ready && step === 'edit' && (
         <>
-          <EpisodeMontage e={gen.e} n={n} title={cur.title} ratio={d.format.ratio} video={video} kind={kind} />
-          {/* Pas encore fait (pas de ffmpeg) : visible, marqué « bientôt » ; les choix sont gardés pour plus tard. */}
-          <Section title="Sous-titres incrustés" meta={SOON}>
-            <ChipRow label="Sous-titres incrustés (bientôt)" items={kit.subtitles.options} value={d.subtitles} onChange={(v) => setData((x) => ({ ...x, subtitles: v }))} />
-          </Section>
-          <OptionList title={kit.finishTitle} items={soonItems(data.finishes(d))} onToggle={(fid, on) => setFlag('options', fid, on)} proPrice={kit.price} />
-          <ExportList title={kit.exportsTitle} items={realExports(data.exports(d), { resolution, ratio })} onToggle={(fid, on) => setFlag('exports', fid, on)} proPrice={kit.price} />
+          {picker}
+          {running ? (
+            <>
+              <div className="pk-card pk-card-run" role="status">
+                <span className="pk-spin" aria-hidden="true" />
+                <p><b>{progressHead(e)}</b><span>{tw.waitText(isStillsRun(e))}</span></p>
+              </div>
+              <LinkRows rows={[nextRow(true)]} />
+            </>
+          ) : e?.status === 'failed' ? (
+            <>
+              <div className="pk-card pk-card-fail" role="alert">
+                <Icon name="alert" size={22} />
+                <p><b>{failureHead(e)}</b>{keptText(e) && <span>{keptText(e)}</span>}</p>
+              </div>
+              {(e.paid > 0 || e.refunded > 0) && (
+                <dl className="pk-ledger">
+                  {e.paid > 0 && <div><dt>{tw.paid}</dt><dd><Amount n={e.paid} size={14} /></dd></div>}
+                  {e.refunded > 0 && <div><dt>{tw.refunded}</dt><dd><Amount n={e.refunded} size={14} /></dd></div>}
+                </dl>
+              )}
+              <LinkRows rows={[editRow(tw.editScriptSub(failedPart(e))), nextRow(false)]} />
+            </>
+          ) : isReady(e) ? (
+            <>
+              {e.stale && (
+                <div className="pk-card pk-card-stale" role="status">
+                  <Icon name="revert" size={22} />
+                  <p><b>{tw.staleTitle}</b><span>{tw.staleText}</span></p>
+                </div>
+              )}
+              {player}
+              {shareRow}
+              <LinkRows rows={e.stale ? [editRow()] : [editRow(), regenRow]} />
+            </>
+          ) : untouched ? <Placeholder icon="bulb" title={tw.noIdeaTitle} text={tw.noIdeaText} />
+            : <Placeholder icon="playbox" title={tw.noVideoTitle} text={hasScript ? undefined : tw.noScriptText} />}
+        </>
+      )}
+      {ready && (
+        <>
+          <TaleSheet open={open === 'tales'} onClose={sheetClosed} kind={kind} tales={tales} value={cur.id} fresh={fresh}
+            onPick={(tid) => { sheetPick.current = true; onEp(tid); onOpen?.('') }} onNew={toNew} fallback={pickFocus} />
+          <NarratedSettings open={open === 'settings'} onClose={() => onOpen?.('')} kit={kit} data={data} prod={prod} engine={engine} />
         </>
       )}
     </ProjectPanel>
   )
 }
 
-/**
- * Lecteur vide : le résumé de l'unité si elle est écrite, sinon où l'écrire. `written` : unités déjà écrites ; l'écriture refait toute
- * la série (tout le recueil), donc « réécris les vidéos » (« les contes ») quand une partie l'est déjà. `ui` : libellés du kit.
- */
-function EmptyVideo({ ui, n, summary, written = 0 }) {
+/** Lecteur vide : l'idée du conte si elle est écrite, sinon où l'écrire. `ui` : libellés du kit. */
+function EmptyVideo({ ui, n, summary }) {
   if (summary) return <span className="pk-pl-wait"><span className="pk-pl-sum">{summary}</span></span>
-  return <>{fill(ui.emptyTitle, { n })}<br />{written > 0 ? ui.emptyRewrite : ui.emptyWrite}</>
+  return <>{fill(ui.emptyTitle, { n })}<br />{ui.emptyWrite}</>
 }
 
 /**
- * Scène d'un format raconté : lecteur (16:9 ou 9:16 selon le format) en attente, sur le décor du style visuel choisi, avec le nom de
- * la série (du recueil) et le titre de l'unité choisie (résumé au centre si elle est écrite) ; grille des unités, « Écrite » ou
- * « À écrire » (les six premières, « 1 prête sur 20 » en tête comme la maquette) ; chapitres YouTube déduits du déroulé, une fois
- * l'unité prête. `ep`, `onEp` : unité choisie. `as` : élément racine. `episodes` (lib/useEpisodes.js) : une unité générée se lit dans
- * le lecteur (Télécharger, Partager, badge du kit) ; la grille montre l'état des générations (« En cours », « Prête », « Échec ») et,
- * pour une unité prête, une vignette sur le décor du style visuel avec son titre court (« MANSA MUSA ») : les générations n'ont pas
- * encore d'image d'aperçu. `kind`, `kit`, `data` : voir plus haut.
+ * Scène d'un format raconté : lecteur (16:9 ou 9:16 selon le format) en attente, sur le décor du style visuel choisi, avec le nom du
+ * recueil (de la chaîne) et le titre du conte ouvert (son idée au centre tant qu'il n'a pas de vidéo) ; grille des contes commencés
+ * seulement, sous leur nom (« 3 · Kacou Ananzè », « Épisode 4 » sans titre) et leur état (« Idée », « Écrit », « En cours », « Prêt »,
+ * « Échec », « À régénérer ») ; chapitres YouTube déduits du déroulé, une fois la vidéo prête. `ep`, `onEp` : conte ouvert. `as` :
+ * élément racine. `episodes` (lib/useEpisodes.js) : une vidéo générée se lit dans le lecteur (Télécharger, Partager, badge du kit) ;
+ * la vignette d'un conte prêt prend le décor du style visuel avec son titre court (les générations n'ont pas encore d'image d'aperçu).
+ * `kind`, `kit`, `data` : voir plus haut.
  */
 export function NarratedEditorStage({ kind, kit, data, prod, episodes = NO_EPISODES, ep, onEp, as: Tag = 'div', className = '', ...rest }) {
   const { doc } = prod
@@ -341,32 +571,34 @@ export function NarratedEditorStage({ kind, kit, data, prod, episodes = NO_EPISO
   const ui = kit.ui
   const name = data.name(doc.title)
   const style = data.style(d.style)
-  // Le lecteur suit l'unité choisie, même au-delà des six de la grille (choisie dans le sélecteur du panneau).
-  const { items, total } = data.episodes(d.format, data.limits.season, d.season)
-  const shown = data.episodes(d.format, EPISODES_SHOWN, d.season, { ready: readyCount(items, episodes.byId) })
-  // Vignette d'une unité prête : le décor du style visuel (pas d'image d'aperçu dans la génération), son titre court par-dessus.
-  const tiles = withRuns(shown.items, episodes.byId).map((it) => (it.status === 'ready' ? { ...it, thumb: style.stage } : it))
-  const index = Math.max(0, items.findIndex((it) => it.id === ep))
-  const cur = items[index]
-  const e = cur ? episodes.byId[cur.id] ?? null : null
+  const tales = taleList(d.season, episodes.byId, episodes.scripts)
+  const cur = currentTale(tales, ep)
+  const e = cur.e
+  // Vignette d'un conte prêt : le décor du style visuel (pas d'image d'aperçu dans la génération), son titre court par-dessus.
+  const tiles = startedTales(tales).map((t) => ({
+    id: t.id, badge: String(t.n), title: taleName(kind, t.title, t.n), caption: t.title ? `${t.n} · ${t.title}` : taleName(kind, t.title, t.n),
+    ...statusPill(t.status, kind), thumb: hasVideo(t) ? style.stage : undefined,
+  }))
   // Cadre du lecteur : celui de la vidéo prête (le format a pu changer depuis), sinon celui choisi.
   const aspect = videoRatio(e, d.format.ratio)
   const tall = aspect === '9:16'
-  const at = { name, n: index + 1, total }
+  const at = { name, n: cur.n }
   const video = useEpisodeVideo(e, fill(ui.file, at))
   const running = progressText(e)
   const ready = isReady(e)
-  // Chapitres : seulement une unité prête, et ceux qui commencent avant sa fin (le déroulé peut être plus long que la vidéo).
+  // Chapitres : seulement une vidéo prête, et ceux qui commencent avant sa fin (le déroulé peut être plus long que la vidéo).
   const chapters = ready ? chaptersWithin(data.chapters(d.outline), e.run?.seconds) : []
   return (
     <Tag className={`pk-stage pk-narrated pk-${kind}${className ? ` ${className}` : ''}`} {...rest}>
       <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={style.stage} ready={ready} noun={kit.player.noun} badge={kit.player.badge}
         video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
-        label={fill(ui.playerLabel, at)} eyebrow={fill(ui.eyebrow, at)} title={cur?.title}
-        meta={`${stageMeta(e, cur?.status === 'written' ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta, kind)}`}
-        emptyText={running || <EmptyVideo ui={ui} n={index + 1} summary={cur?.summary} written={d.season.length} />} />
-      <EpisodeGrid title={ui.gridTitle} unit={kit.unit} items={tiles} value={cur?.id} onChange={onEp} meta={shown.meta}
-        renderThumb={(it) => <span className="pk-thumb-t">{shortTitle(it.title)}</span>} />
+        label={fill(ui.playerLabel, at)} eyebrow={fill(ui.eyebrow, at)} title={cur.title || undefined}
+        meta={`${stageMeta(e, cur.script.trim() ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta, kind)}`}
+        emptyText={running || <EmptyVideo ui={ui} n={cur.n} summary={cur.summary.trim()} />} />
+      {tiles.length > 0 && (
+        <EpisodeGrid title={ui.gridTitle} unit={kit.unit} items={tiles} value={cur.id} onChange={onEp} meta={readyLabel(tales, kind)}
+          renderThumb={(it) => <span className="pk-thumb-t">{shortTitle(it.title)}</span>} />
+      )}
       {chapters.length > 0 && <ChapterList title={ui.chaptersTitle} items={chapters} />}
     </Tag>
   )

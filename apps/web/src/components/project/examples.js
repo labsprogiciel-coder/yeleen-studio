@@ -1,6 +1,6 @@
 /**
  * Données d'exemple du kit projet (components/project/), reprises des maquettes du panneau de création : podcast « Le Grin »,
- * série courte « Feu Ami », faceless « Empires d’Afrique », conte animé « Contes de la savane », pub « Bissap Mariam » en trois versions A/B/C, clip « Soleil de minuit » en sept scènes. JS pur, sans asset ni React :
+ * série courte « Feu Ami », faceless « Empires d’Afrique », animation « Contes de la savane », pub « Bissap Mariam » en trois versions A/B/C, clip « Soleil de minuit » en sept scènes. JS pur, sans asset ni React :
  * à réutiliser pour brancher les écrans, écrire des tests ou un aperçu. Les couleurs ici sont du contenu (pastilles de style,
  * couleurs des personnages, décors du lecteur), pas de l'interface : elles restent fixes dans les deux thèmes.
  * Les prix ne sont pas fixés ici (`price: null`) : ils viennent du catalogue au branchement.
@@ -10,6 +10,11 @@
 /** Étapes : quatre clés communes à tous les outils, libellés propres à chacun. */
 export const STEP_KEYS = ['concept', 'cast', 'units', 'edit']
 const steps = (labels) => STEP_KEYS.map((key, i) => ({ key, label: labels[i] }))
+/**
+ * Formats racontés (vidéo faceless, animation), « Départ express » : trois onglets, un épisode (une vidéo) à la fois (lib/tales.js).
+ * Leurs clés leur sont propres ; le nom, le concept, le cadre, la voix et le déroulé sont dans la feuille « Réglages ».
+ */
+const NARRATED_STEPS = [{ key: 'idea', label: 'Idée' }, { key: 'script', label: 'Script' }, { key: 'edit', label: 'Montage' }]
 
 /** Musiques de fond communes (podcast exclu) ; « Sans musique » sur fond neutre. */
 const MUSIC = [
@@ -217,9 +222,8 @@ export const DRAMA = {
 /* Faceless « Empires d’Afrique » : une série de vidéos en voix off, sans visage à l'écran                             */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-// Pas de `models` ici : l'étape Vidéos montre le vrai modèle choisi. « Images + voix off » y est présenté comme la maquette, en
-// deux lignes « Nano Banana · images » et « ElevenLabs · voix off » (`stillsRows`, lib/episodeRun.js, dans EpisodeStep.jsx) ;
-// les autres moteurs, le modèle vidéo.
+// Pas de `models` ici : l'onglet Idée montre le vrai modèle choisi (« Images + voix off » par défaut, voir EpisodeStep.jsx), puis
+// les modèles vidéo.
 // `title` : nom accessible du panneau (« Vidéo faceless », comme la liste des formats) ; `panelTitle` : le titre affiché, court.
 // `crumb` : le format dans le fil d'Ariane de la barre du haut (« Projet personnel / Empires d’Afrique · Faceless »).
 export const FACELESS = {
@@ -229,8 +233,8 @@ export const FACELESS = {
   crumb: 'Faceless',
   icon: { brand: 'youtube' },
   project: 'Empires d’Afrique',
-  steps: steps(['Chaîne', 'Style', 'Vidéos', 'Montage']),
-  stepsLabel: 'Étapes de la chaîne',
+  steps: NARRATED_STEPS.map((x) => ({ ...x })),
+  stepsLabel: 'Étapes de la vidéo',
   unit: { noun: 'vidéo', feminine: true, plural: 'Vidéos', todo: 'À écrire' },
   concept: {
     title: 'Concept',
@@ -243,7 +247,6 @@ export const FACELESS = {
       { title: 'Le récit', meta: '≈ 5 min' },
       { title: 'La leçon et la suite', meta: '1 min' },
     ],
-    aiLabel: 'Écrire les 20 vidéos avec l’IA',
   },
   // `voice` : la description, sans le mot « Voix » (VoiceList l'ajoute).
   narrator: { voice: 'grave de conteur, accent d’Afrique de l’Ouest' },
@@ -261,7 +264,6 @@ export const FACELESS = {
     { id: 'balafon', name: 'Balafon doux', desc: 'Léger, pour les passages calmes', swatch: 'linear-gradient(135deg, #6b8a6b, #e3e7ef)' },
     { id: 'none', name: 'Sans musique', desc: 'La voix off seule', swatch: '#e3e7ef' },
   ],
-  styleAiLabel: 'Créer le style avec l’IA',
   // Les six vidéos de la maquette ; la première est prête (8 min 04).
   units: [
     { id: 'ep1', title: 'Mansa Musa, l’homme le plus riche de l’histoire', idea: 'le pèlerinage de 1324 et les 12 tonnes d’or.', status: 'ready', duration: 484 },
@@ -272,9 +274,6 @@ export const FACELESS = {
     { id: 'ep6', title: 'Les amazones du Dahomey', idea: 'les guerrières du roi Ghézo.', status: 'todo' },
   ],
   unitsTotal: 20,
-  unitsFootnote: 'Vidéos 7 à 20 : à écrire dans l’onglet Chaîne',
-  // Plus affiché (la grille de la maquette s'arrête aux six vignettes) : gardé pour la parité avec `seasonEpisodes` (test).
-  more: '+ 14 vidéos à écrire',
   prompts: {
     ep1: 'Vidéo faceless, aucun visage. @Narrateur raconte, ton de conteur. Style @Peinture : tableaux animés, lumière dorée. 0:00 Accroche : une caravane dans le désert, de l’or qui brille. « En 1324, un roi traverse le Sahara avec 12 tonnes d’or. » Le contexte : l’empire du Mali, carte animée de Niani à Tombouctou. Le récit : le pèlerinage vers La Mecque, l’or distribué au Caire, le prix de l’or qui s’effondre. La leçon : Tombouctou devient une ville de savoir. Fin : « Abonne-toi pour la suite : Soundiata, le roi lion. »',
   },
@@ -296,68 +295,63 @@ export const FACELESS = {
   ],
   chapters: [{ t: 0, label: 'L’accroche' }, { t: 30, label: 'L’empire du Mali' }, { t: 120, label: 'Le pèlerinage de 1324' }, { t: 424, label: 'Tombouctou, la ville du savoir' }],
   player: { aspect: '16:9', noun: 'la vidéo', badge: { label: 'Voix off', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '8 min 04 · prête', subtitle: 'En 1324, Mansa Musa quitte Niani avec 60 000 hommes… et 12 tonnes d’or.' },
-  cta: { concept: 'Écrire les 20 vidéos', cast: 'Créer la voix et le style', unitsReady: 'Régénérer la vidéo {n}', unitsTodo: 'Écrire et générer la vidéo {n}', edit: 'Monter la vidéo 1' },
+  // Libellés de l'écran (NarratedEditor.jsx, NarratedSettings.jsx) ; les phrases du parcours sont dans lib/tales.js (`taleWords`).
   ui: {
-    soon: 'La création du style avec l’IA arrive bientôt\u00a0: rien n’est lancé ni facturé. Ta série et tes réglages, eux, sont gardés.',
-    voiceSoon: 'L’écoute d’un extrait arrive bientôt\u00a0; la voix choisie est bien celle de ta vidéo.',
-    voiceSoonClips: 'L’écoute d’un extrait arrive bientôt\u00a0; avec les clips vidéo animés, la voix off suit ta description (champ «\u00a0Voix\u00a0»).',
-    loading: 'Chargement de ta série…',
-    loadFailed: 'Ta série n’a pas pu être chargée.',
-    failedTitle: 'Série',
-    failedText: 'Ta série n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
-    nameLabel: 'Nom de la série',
+    loading: 'Chargement de ta chaîne…',
+    loadFailed: 'Ta chaîne n’a pas pu être chargée.',
+    failedTitle: 'Chaîne',
+    failedText: 'Ta chaîne n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
+    nameLabel: 'Nom de la chaîne',
+    nameEmpty: 'Sans nom',
     namePlaceholder: 'Ex. Empires d’Afrique',
-    conceptPlaceholder: 'De quoi parlent tes vidéos, sur quel ton ? Ex. L’histoire des grands empires d’Afrique racontée comme un film.',
-    episodesLabel: 'Vidéos par série',
-    durationLabel: 'Durée d’une vidéo',
+    conceptEmpty: 'Aucun',
+    conceptPlaceholder: 'De quoi parlent tes vidéos, sur quel ton\u00a0? Ex. L’histoire des grands empires d’Afrique racontée comme un film.',
     outlineTitle: 'Déroulé de chaque vidéo',
-    writing: 'Écriture des vidéos…',
-    voiceTitle: 'Voix off',
+    voiceTitle: 'Voix du narrateur',
     voiceListLabel: 'Choisir la voix du narrateur',
-    narratorVoiceLabel: 'Voix',
+    narratorVoiceLabel: 'Voix décrite',
     narratorVoicePlaceholder: 'Ex. grave de conteur, accent d’Afrique de l’Ouest',
     narratorVoiceHint: 'Pour les clips vidéo animés seulement.',
-    styleTitle: 'Style visuel',
-    styleListLabel: 'Choisir un style visuel',
-    musicTitle: 'Musique de fond',
+    styleTitle: 'Style',
+    modelTitle: 'Modèle',
+    musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',
     pickerTitle: 'Vidéo',
-    pickerListLabel: 'Choisir une vidéo',
     gridTitle: 'Vidéos',
     chaptersTitle: 'Chapitres YouTube',
     file: '{name} · Vidéo {n}.mp4',
-    playerLabel: '{name}, vidéo {n} sur {total}',
-    eyebrow: '{name} · Vidéo {n} sur {total}',
+    playerLabel: '{name}, vidéo {n}',
+    eyebrow: '{name} · Vidéo {n}',
     writtenMeta: 'écrite, pas encore générée',
     todoMeta: 'Pas encore écrite',
-    emptyTitle: 'Vidéo {n} pas encore écrite.',
-    emptyRewrite: 'Réécris les vidéos dans l’onglet Chaîne (toute la série est réécrite), puis génère-la.',
-    emptyWrite: 'Écris les vidéos dans l’onglet Chaîne, puis génère-la.',
+    emptyTitle: 'Vidéo {n} sans idée.',
+    emptyWrite: 'Écris quelques mots dans l’onglet Idée.',
   },
   price: null,
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
-/* Conte animé « Contes de la savane » : des contes d’Afrique de l’Ouest racontés par un conteur, sur des illustrations */
+/* Animation « Contes de la savane » : des histoires animées racontées en voix off, sur des illustrations              */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-// Même forme que FACELESS (même éditeur, mêmes moteurs : « Images + voix off » par défaut, ou clips animés) ; l'unité est « le conte »,
-// la série « le recueil », le narrateur « le conteur ». Pas d'abonnement YouTube à pousser : des contes pour les enfants et les familles.
+// Même forme que FACELESS (même éditeur, mêmes moteurs : « Images + voix off » par défaut, ou clips animés) ; l'unité est
+// « l’épisode », la série « la série », la voix « le narrateur ». L'identifiant reste `conte` (données, routes, lignes D1). Le style de
+// récit (`recits`, enregistré dans `data.recit`) : « Conte » (un conteur, « Il était une fois », une morale ; par défaut) ou « Libre ».
 export const CONTE = {
   id: 'conte',
-  title: 'Conte animé',
-  panelTitle: 'Conte',
-  crumb: 'Conte',
+  title: 'Animation',
+  panelTitle: 'Animation',
+  crumb: 'Animation',
   icon: { name: 'book', bg: '#ff5a1f', ink: '#ffffff' },
   project: 'Contes de la savane',
-  steps: steps(['Recueil', 'Style', 'Contes', 'Montage']),
-  stepsLabel: 'Étapes du recueil',
-  unit: { noun: 'conte', feminine: false, plural: 'Contes', todo: 'À écrire' },
+  steps: NARRATED_STEPS.map((x) => ({ ...x })),
+  stepsLabel: 'Étapes de l’épisode',
+  unit: { noun: 'épisode', feminine: false, plural: 'Épisodes', todo: 'À écrire' },
   concept: {
     title: 'Concept',
     text: 'Les contes de la savane racontés aux enfants comme à la veillée : la voix d’un conteur, des illustrations douces, une morale au bout de chaque histoire.',
-    format: ['10 contes', '≈ 5 min', '16:9'],
-    // Déroulé de chaque conte : 5 min en tout (chapitres 0:00, 0:20, 1:20, 3:50, 4:50).
+    format: ['10 épisodes', '≈ 5 min', '16:9'],
+    // Déroulé de chaque épisode au récit « Conte » : 5 min en tout (chapitres 0:00, 0:20, 1:20, 3:50, 4:50).
     outline: [
       { title: 'Il était une fois', meta: '20 s' },
       { title: 'Les personnages', meta: '1 min' },
@@ -365,11 +359,21 @@ export const CONTE = {
       { title: 'Le dénouement', meta: '1 min' },
       { title: 'La morale', meta: '20 s' },
     ],
-    aiLabel: 'Écrire les 10 contes avec l’IA',
+    // Au récit « Libre » : une histoire neutre, même durée totale.
+    outlineLibre: [
+      { title: 'L’ouverture', meta: '20 s' },
+      { title: 'Le personnage', meta: '1 min' },
+      { title: 'Le problème', meta: '≈ 2 min' },
+      { title: 'Le tournant', meta: '1 min' },
+      { title: 'La fin', meta: '20 s' },
+    ],
   },
+  // Style de récit de toute la série, à côté du style visuel : le premier par défaut (les séries d'avant gardent leurs contes).
+  recitTitle: 'Récit',
+  recits: [{ id: 'conte', label: 'Conte' }, { id: 'libre', label: 'Libre' }],
   // `voice` : la description, sans le mot « Voix » (VoiceList l'ajoute).
-  narrator: { voice: 'chaleureuse de conteur, accent d’Afrique de l’Ouest' },
-  // Styles des illustrations : `swatch` pour la pastille, `stage` pour le décor du lecteur tant que le conte n'est pas généré.
+  narrator: { voice: 'chaleureuse et posée, accent d’Afrique de l’Ouest' },
+  // Styles des illustrations : `swatch` pour la pastille, `stage` pour le décor du lecteur tant que l'épisode n'est pas généré.
   styles: [
     { id: 'aquarelle', name: 'Aquarelle', desc: 'Livre illustré, couleurs chaudes', swatch: 'linear-gradient(135deg, #ffb26b, #5b8ac9)', stage: 'linear-gradient(160deg, #c9774a 0%, #6a4a6b 50%, #1d1a2e 100%)' },
     { id: 'album', name: 'Album jeunesse', desc: 'Traits ronds, couleurs vives', swatch: 'linear-gradient(135deg, #ffd84d, #1d7a4f)', stage: 'linear-gradient(160deg, #c9a21f 0%, #3a6a3a 50%, #102016 100%)' },
@@ -381,10 +385,9 @@ export const CONTE = {
     { id: 'kora', name: 'Kora de veillée', desc: 'Douce, comme au coin du feu', swatch: 'linear-gradient(135deg, #5b2a85, #c98a2b)' },
     { id: 'balafon', name: 'Balafon doux', desc: 'Léger, pour les passages calmes', swatch: 'linear-gradient(135deg, #6b8a6b, #e3e7ef)' },
     { id: 'djembe', name: 'Djembé léger', desc: 'Rythme doux et chants', swatch: 'linear-gradient(135deg, #b33a0c, #ffd84d)' },
-    { id: 'none', name: 'Sans musique', desc: 'La voix du conteur seule', swatch: '#e3e7ef' },
+    { id: 'none', name: 'Sans musique', desc: 'La voix du narrateur seule', swatch: '#e3e7ef' },
   ],
-  styleAiLabel: 'Créer le style avec l’IA',
-  // Six contes d'exemple ; le premier est prêt (5 min 02).
+  // Six épisodes d'exemple ; le premier est prêt (5 min 02).
   units: [
     { id: 'ep1', title: 'Leuk et le puits magique', idea: 'le lièvre malin rend l’eau à tous les animaux de la savane.', status: 'ready', duration: 302 },
     { id: 'ep2', title: 'Bouki et le panier de mangues', idea: 'l’hyène gourmande apprend à partager.', status: 'todo' },
@@ -394,10 +397,8 @@ export const CONTE = {
     { id: 'ep6', title: 'Le griot et le tambour d’or', idea: 'la parole vaut plus que l’or.', status: 'todo' },
   ],
   unitsTotal: 10,
-  unitsFootnote: 'Contes 7 à 10 : à écrire dans l’onglet Recueil',
-  more: '+ 4 contes à écrire',
   prompts: {
-    ep1: 'Conte animé pour enfants. @Conteur raconte, voix chaleureuse. Style @Aquarelle : livre illustré, couleurs chaudes. 0:00 Il était une fois : la savane sèche, les animaux assoiffés autour d’un puits vide. « Écoutez, enfants, l’histoire de Leuk le lièvre. » Les personnages : Leuk, petit et malin ; le lion, fort mais têtu. L’épreuve : Leuk découvre le secret du puits et doit convaincre les autres. Le dénouement : l’eau revient pour tous. La morale : « La ruse au service de tous vaut mieux que la force. »',
+    ep1: 'Animation pour enfants. @Narrateur raconte, voix chaleureuse. Style @Aquarelle : livre illustré, couleurs chaudes. 0:00 Il était une fois : la savane sèche, les animaux assoiffés autour d’un puits vide. « Écoutez, enfants, l’histoire de Leuk le lièvre. » Les personnages : Leuk, petit et malin ; le lion, fort mais têtu. L’épreuve : Leuk découvre le secret du puits et doit convaincre les autres. Le dénouement : l’eau revient pour tous. La morale : « La ruse au service de tous vaut mieux que la force. »',
   },
   subtitles: { options: [{ id: 'outline', label: 'Blanc contour' }, { id: 'bold', label: 'Jaune gras' }, { id: 'none', label: 'Aucun' }], value: 'bold' },
   finishTitle: 'Habillage',
@@ -416,44 +417,38 @@ export const CONTE = {
     { id: 'thumb', label: 'Miniature YouTube', meta: '1280 × 720', still: true },
   ],
   chapters: [{ t: 0, label: 'Il était une fois' }, { t: 20, label: 'Leuk et le lion' }, { t: 80, label: 'Le secret du puits' }, { t: 230, label: 'L’eau pour tous' }, { t: 290, label: 'La morale' }],
-  player: { aspect: '16:9', noun: 'le conte', badge: { label: 'Voix du conteur', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '5 min 02 · prêt', subtitle: 'Il était une fois, au bord de la grande savane, un petit lièvre que tout le monde appelait Leuk…' },
-  cta: { concept: 'Écrire les 10 contes', cast: 'Créer la voix et le style', unitsReady: 'Régénérer le conte {n}', unitsTodo: 'Écrire et générer le conte {n}', edit: 'Monter le conte 1' },
+  player: { aspect: '16:9', noun: 'l’épisode', badge: { label: 'Voix du narrateur', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '5 min 02 · prêt', subtitle: 'Il était une fois, au bord de la grande savane, un petit lièvre que tout le monde appelait Leuk…' },
+  // Mêmes clés que FACELESS.ui (test) ; les phrases du parcours sont dans lib/tales.js (`taleWords`).
   ui: {
-    soon: 'La création du style avec l’IA arrive bientôt\u00a0: rien n’est lancé ni facturé. Ton recueil et tes réglages, eux, sont gardés.',
-    voiceSoon: 'L’écoute d’un extrait arrive bientôt\u00a0; la voix choisie est bien celle de ton conte.',
-    voiceSoonClips: 'L’écoute d’un extrait arrive bientôt\u00a0; avec les clips vidéo animés, la voix du conteur suit ta description (champ «\u00a0Voix\u00a0»).',
-    loading: 'Chargement de ton recueil…',
-    loadFailed: 'Ton recueil n’a pas pu être chargé.',
-    failedTitle: 'Recueil',
-    failedText: 'Ton recueil n’a pas pu être chargé. Vérifie ta connexion, puis réessaie.',
-    nameLabel: 'Nom du recueil',
+    loading: 'Chargement de ta série…',
+    loadFailed: 'Ta série n’a pas pu être chargée.',
+    failedTitle: 'Série',
+    failedText: 'Ta série n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
+    nameLabel: 'Nom de la série',
+    nameEmpty: 'Sans nom',
     namePlaceholder: 'Ex. Contes de la savane',
-    conceptPlaceholder: 'Quels contes, pour quels enfants, sur quel ton ? Ex. Les contes de la savane racontés comme à la veillée, avec une morale.',
-    episodesLabel: 'Contes par recueil',
-    durationLabel: 'Durée d’un conte',
-    outlineTitle: 'Déroulé de chaque conte',
-    writing: 'Écriture des contes…',
-    voiceTitle: 'Voix du conteur',
-    voiceListLabel: 'Choisir la voix du conteur',
-    narratorVoiceLabel: 'Voix',
-    narratorVoicePlaceholder: 'Ex. chaleureuse de conteur, accent d’Afrique de l’Ouest',
+    conceptEmpty: 'Aucun',
+    conceptPlaceholder: 'Quelles histoires, pour qui, sur quel ton\u00a0? Ex. Les contes de la savane racontés comme à la veillée, avec une morale.',
+    outlineTitle: 'Déroulé de chaque épisode',
+    voiceTitle: 'Voix du narrateur',
+    voiceListLabel: 'Choisir la voix du narrateur',
+    narratorVoiceLabel: 'Voix décrite',
+    narratorVoicePlaceholder: 'Ex. chaleureuse et posée, accent d’Afrique de l’Ouest',
     narratorVoiceHint: 'Pour les clips vidéo animés seulement.',
-    styleTitle: 'Style des illustrations',
-    styleListLabel: 'Choisir un style d’illustration',
-    musicTitle: 'Musique de fond',
+    styleTitle: 'Style',
+    modelTitle: 'Modèle',
+    musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',
-    pickerTitle: 'Conte',
-    pickerListLabel: 'Choisir un conte',
-    gridTitle: 'Contes',
+    pickerTitle: 'Épisode',
+    gridTitle: 'Épisodes',
     chaptersTitle: 'Chapitres YouTube',
-    file: '{name} · Conte {n}.mp4',
-    playerLabel: '{name}, conte {n} sur {total}',
-    eyebrow: '{name} · Conte {n} sur {total}',
+    file: '{name} · Épisode {n}.mp4',
+    playerLabel: '{name}, épisode {n}',
+    eyebrow: '{name} · Épisode {n}',
     writtenMeta: 'écrit, pas encore généré',
     todoMeta: 'Pas encore écrit',
-    emptyTitle: 'Conte {n} pas encore écrit.',
-    emptyRewrite: 'Réécris les contes dans l’onglet Recueil (tout le recueil est réécrit), puis génère-le.',
-    emptyWrite: 'Écris les contes dans l’onglet Recueil, puis génère-le.',
+    emptyTitle: 'Épisode {n} sans idée.',
+    emptyWrite: 'Écris quelques mots dans l’onglet Idée.',
   },
   price: null,
 }

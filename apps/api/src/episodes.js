@@ -28,7 +28,8 @@ import {
 import { REQUEST_KEY, createJob, draftOf, prepareJob, providerReady, settled, submitJob } from './createJob.js'
 import { SUBMIT_DEADLINE, advanceJob, isActive } from './jobs.js'
 import { isBlocked } from './moderation.js'
-import { getProduction } from './productions.js'
+import { CONTE_SEASON_LIMITS, FACELESS_SEASON_LIMITS, getProduction } from './productions.js'
+import { cleanTitle } from './season.js'
 import { storeOutputs } from './storage.js'
 import { advanceStills, generateStills, stillsDone, stillsModels, stillsQuotesFor, stillsRunState, stillsViewOf } from './stills.js'
 
@@ -154,14 +155,18 @@ const frame = (ratio) => (ratio === '9:16' ? 'au format vertical (9:16), pour le
 /**
  * Texte envoyé au modèle vidéo pour le clip `index` sur `count` : le contexte commun (titre, format, plateau et animateurs,
  * personnages et décors, ou style, voix off et musique d'une vidéo faceless ou d'un conte animé), redit à chaque clip pour que les
- * visages, les lieux et la voix restent les mêmes, puis la partie du script.
+ * visages, les lieux et la voix restent les mêmes, puis la partie du script. Le nom de la série ouvre le texte ; une vidéo faceless
+ * ou un conte animé sans nom s'ouvre par son unité et son titre (« Conte 2 « Leuk et le puits » »).
  */
 export function clipPrompt({ production, ep, epNumber, index, count, secs, text }) {
   const d = production.data
-  const name = one(production.title) || 'Sans titre'
+  const name = one(production.title)
   const title = one(ep.title)
-  const unit = NARRATED[production.kind]?.unit ?? 'épisode'
-  const head = `« ${name} », ${unit} ${epNumber}${title ? ` « ${title} »` : ''}${count > 1 ? ` — partie ${index + 1} sur ${count}` : ''}.`
+  const told = toldOf(production)
+  const what = `${title ? ` « ${title} »` : ''}${count > 1 ? ` — partie ${index + 1} sur ${count}` : ''}.`
+  // Vidéo faceless ou conte animé sans nom de série (une vidéo ou un conte fait seul) : « Conte 2 « son titre » », ou « Conte 2 » ;
+  // jamais « Sans titre » ni de guillemets vides. Podcast et série courte : inchangés.
+  const head = told && !name ? `${told.Unit} ${epNumber}${what}` : `« ${name || 'Sans titre'} », ${told?.unit ?? 'épisode'} ${epNumber}${what}`
   const lines = [head]
   if (production.kind === 'faceless') {
     const music = FACELESS_MUSIC_TEXT[d.music] === undefined ? FACELESS_MUSIC_TEXT.kora : FACELESS_MUSIC_TEXT[d.music]
@@ -170,6 +175,14 @@ export function clipPrompt({ production, ep, epNumber, index, count, secs, text 
     lines.push(`Voix off en français : ${narrator(d.narrator) ?? 'une voix posée de conteur'}, la même dans toutes les parties.`)
     lines.push(music ? `Musique de fond discrète sous la voix : ${music}.` : 'Pas de musique : la voix off seule.')
     lines.push('Même style, même lumière et même voix dans toutes les parties. Aucun texte ni sous-titre à l\'écran.')
+  } else if (told === NARRATED_LIBRE) {
+    // Animation au récit « Libre » : une histoire racontée par un narrateur, sans public imposé ; le style visuel reste le même.
+    const music = CONTE_MUSIC_TEXT[d.music] === undefined ? CONTE_MUSIC_TEXT.kora : CONTE_MUSIC_TEXT[d.music]
+    lines.push(`Histoire animée illustrée ${frame(d.format.ratio)}, une séquence de ${secs} secondes : un narrateur raconte en voix off, personnages dessinés.`)
+    lines.push(`Style visuel : ${clipStyleText('conte', d.style)}.`)
+    lines.push(`Voix du narrateur en français : ${narrator(d.narrator) ?? told.clipDefault}, la même dans toutes les parties.`)
+    lines.push(music ? `Musique de fond discrète sous la voix : ${music}.` : 'Pas de musique : la voix du narrateur seule.')
+    lines.push('Mêmes personnages, même style et même voix dans toutes les parties. Aucun texte ni sous-titre à l\'écran.')
   } else if (production.kind === 'conte') {
     const music = CONTE_MUSIC_TEXT[d.music] === undefined ? CONTE_MUSIC_TEXT.kora : CONTE_MUSIC_TEXT[d.music]
     lines.push(`Conte animé illustré ${frame(d.format.ratio)}, une séquence de ${secs} secondes : un conteur raconte en voix off, personnages dessinés (animaux du conte, enfants du village), doux et rassurants.`)
@@ -219,6 +232,15 @@ Règles :
 - Une accroche dès les premières secondes, un rebondissement, une fin en suspens. Seulement les personnages et les décors donnés.
 ${SCRIPT_RULES}`
 
+/**
+ * Vidéo faceless et conte animé : le modèle propose aussi un titre avec le script (clé "titre" ; voir parseScript). Une vidéo ou un
+ * conte se fait à partir d'une idée seule : son titre vient alors d'ici (le site le met dans la saison). SCRIPT_TITLE_MAX : la borne
+ * du titre d'une unité de leur saison (70). Les prompts du podcast et de la série courte ne le demandent pas.
+ */
+export const SCRIPT_TITLE_MAX = Math.min(FACELESS_SEASON_LIMITS.title, CONTE_SEASON_LIMITS.title)
+const FACELESS_TITLE_RULE = `- "titre" : le titre de la vidéo, court et accrocheur, comme un titre YouTube, ${SCRIPT_TITLE_MAX} caractères au plus, sans numéro de vidéo ni guillemets. Si la demande donne déjà un titre, reprends-le tel quel.`
+const CONTE_TITLE_RULE = `- "titre" : le titre du conte, court et évocateur, ${SCRIPT_TITLE_MAX} caractères au plus, sans numéro de conte ni guillemets. Si la demande donne déjà un titre, reprends-le tel quel.`
+
 // Une vidéo faceless n'est pas jouée par des personnages : ses règles autorisent les personnages historiques (Mansa Musa), pas les
 // personnes vivantes (SCRIPT_RULES interdit toute personne réelle nommée).
 export const SYSTEM_FACELESS_SCRIPT = `Tu écris le script d'une vidéo YouTube « faceless » : un documentaire raconté par une voix off, sans aucun visage à l'écran, pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Burkina Faso). Un modèle vidéo le jouera tel quel : il génère les images et la voix.
@@ -230,8 +252,9 @@ Règles :
 - Personnages historiques et faits établis : oui, racontés avec prudence ; pas de chiffre ni de date dont tu n'es pas sûr (« on raconte que » pour la légende). Pas de personne vivante nommée ; rien de diffamatoire, rien de sexuel, pas de violence détaillée ou gratuite.
 - Pas d'emoji, pas de hashtag, pas de mot commençant par @.
 - Si la demande vise une personne vivante, est sexuelle, haineuse ou violente, n'écris rien et donne la raison en une phrase dans "refus".
+${FACELESS_TITLE_RULE}
 - Réponds uniquement par un objet JSON, sans texte autour :
-{"refus": "", "parties": ["…", "…"]}`
+{"refus": "", "titre": "…", "parties": ["…", "…"]}`
 
 // Vidéo faceless « Images + voix off » (moteur `stills`) : des images fixes et une voix ElevenLabs qui lit le texte du narrateur tel
 // quel. Une partie dure environ une minute de voix ; sa narration est plafonnée à STILLS_NARRATION_MAX caractères au lancement
@@ -246,16 +269,18 @@ Règles :
 - Personnages historiques et faits établis : oui, racontés avec prudence ; pas de chiffre ni de date dont tu n'es pas sûr (« on raconte que » pour la légende). Pas de personne vivante nommée ; rien de diffamatoire, rien de sexuel, pas de violence détaillée ou gratuite.
 - Pas d'emoji, pas de hashtag, pas de mot commençant par @.
 - Si la demande vise une personne vivante, est sexuelle, haineuse ou violente, n'écris rien et donne la raison en une phrase dans "refus".
+${FACELESS_TITLE_RULE}
 - Réponds uniquement par un objet JSON, sans texte autour :
-{"refus": "", "parties": ["…", "…"]}`
+{"refus": "", "titre": "…", "parties": ["…", "…"]}`
 
 // Conte animé : un conte original pour enfants, raconté par une seule voix (le conteur). Les paroles des personnages restent dans sa
 // narration : une ligne « Leuk : … » serait lue par la même voix, et son prénom retiré comme un orateur (voir partBlocks).
 const CONTE_RULES = `- Pour les enfants : rien d'effrayant, de violent, de cruel ni de sexuel ; personne n'est blessé ni ne meurt ; la ruse sert la sagesse, jamais la méchanceté. Pas de personne réelle nommée ; ne reprends pas mot pour mot un conte déjà publié.
 - Pas d'emoji, pas de hashtag, pas de mot commençant par @.
 - Si la demande vise une personne réelle, est sexuelle, haineuse, violente ou ne convient pas à des enfants, n'écris rien et donne la raison en une phrase dans "refus".
+${CONTE_TITLE_RULE}
 - Réponds uniquement par un objet JSON, sans texte autour :
-{"refus": "", "parties": ["…", "…"]}`
+{"refus": "", "titre": "…", "parties": ["…", "…"]}`
 
 export const SYSTEM_CONTE_SCRIPT = `Tu écris le script d'un conte animé pour les enfants et les familles d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Mali, Burkina Faso) : un conte original dans l'esprit de la tradition orale, raconté par la voix d'un conteur sur des images dessinées. Un modèle vidéo le jouera tel quel : il génère les images et la voix.
 Règles :
@@ -277,18 +302,55 @@ Règles :
 - Suis l'histoire du conte et le déroulé du recueil : ouvre par une formule de conteur (« Il était une fois… », « Écoutez, enfants, écoutez… ») ; termine par la morale, dite simplement, puis une formule de fin (« Et mon conte s'arrête là. »).
 ${CONTE_RULES}`
 
-// Séries racontées par une voix off sur des images (isNarrated) : les mots propres à chaque `kind` et son prompt « Images + voix off »
-// (celui des clips est dans SCRIPT_SYSTEMS).
+// Animation au récit « Libre » (`data.recit`, voir productions.js) : une histoire animée racontée par un narrateur, sans formule de
+// conteur ni morale imposée, sans public d'enfants imposé. Même contrat que le conte : une seule voix, le titre, les parties, le JSON.
+const LIBRE_TITLE_RULE = `- "titre" : le titre de l'épisode, court et évocateur, ${SCRIPT_TITLE_MAX} caractères au plus, sans numéro d'épisode ni guillemets. Si la demande donne déjà un titre, reprends-le tel quel.`
+const LIBRE_RULES = `- Pas de personne réelle nommée ; rien de sexuel ni de haineux, pas de violence détaillée ou gratuite ; ne reprends pas mot pour mot une histoire déjà publiée.
+- Pas d'emoji, pas de hashtag, pas de mot commençant par @.
+- Si la demande vise une personne réelle, est sexuelle, haineuse ou violente, n'écris rien et donne la raison en une phrase dans "refus".
+${LIBRE_TITLE_RULE}
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"refus": "", "titre": "…", "parties": ["…", "…"]}`
+
+export const SYSTEM_LIBRE_SCRIPT = `Tu écris le script d'un épisode d'animation pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Mali, Burkina Faso) : une histoire originale, racontée par la voix d'un narrateur sur des images dessinées. Un modèle vidéo le jouera tel quel : il génère les images et la voix.
+Règles :
+- Français clair, vivant et imagé : des phrases courtes, faciles à dire à voix haute.
+- Pour chaque partie : une courte ligne d'images entre parenthèses, une quinzaine de mots au plus (ce qu'on voit : les lieux, les objets, les personnages de l'histoire, décrits chaque fois de la même façon : même allure, mêmes couleurs, mêmes habits), puis le texte du narrateur, une phrase par ligne, au format « Narrateur : texte ».
+- Seul le narrateur parle : les paroles des personnages sont rapportées dans ses phrases (« Narrateur : Alors Awa dit : on part avant la nuit. »), jamais sur une ligne à leur nom (« Awa : … »).
+- Exactement le nombre de parties demandé, chacune de la longueur indiquée, tout compris : ligne d'images et « Narrateur : » de chaque phrase inclus (peu de mots : laisse respirer les images). Ne dépasse pas cette longueur. Chaque partie est filmée à part : elle reprend là où la précédente s'arrête.
+- Suis l'idée de l'épisode et le déroulé de la série : entre dans l'histoire dès la première phrase, sans formule d'ouverture toute faite ; termine sur une vraie fin, sans morale ajoutée.
+${LIBRE_RULES}`
+
+// Animation au récit « Libre », « Images + voix off » (moteur `stills`) : mêmes règles mécaniques que le conte (blocs, longueurs, crochets).
+export const SYSTEM_LIBRE_STILLS_SCRIPT = `Tu écris le script d'un épisode d'animation pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Mali, Burkina Faso) : une histoire originale, racontée par la voix d'un narrateur. Des images fixes dessinées par l'IA illustrent l'histoire ; une voix ElevenLabs lit le texte du narrateur, tel quel.
+Règles :
+- Français clair, vivant et imagé : des phrases courtes, faciles à dire à voix haute.
+- Chaque partie dure environ une minute de voix. Pour chaque partie : ${STILLS_IMAGES_PER_PART} blocs. Chaque bloc commence par une ligne d'images entre parenthèses, dix mots au plus (ce qu'on voit : les lieux, les objets, les personnages de l'histoire, décrits chaque fois de la même façon : même allure, mêmes couleurs, mêmes habits), puis 1 à 3 phrases du narrateur, une par ligne, au format « Narrateur : texte ».
+- Seul le narrateur parle : les paroles des personnages sont rapportées dans ses phrases (« Narrateur : Alors Awa dit : on part avant la nuit. »), jamais sur une ligne à leur nom (« Awa : … »).
+- Exactement le nombre de parties demandé. Environ ${STILLS_NARRATION_TARGET} caractères de narration par partie (le texte après « Narrateur : »), jamais plus de ${STILLS_NARRATION_MAX} : une partie plus longue est refusée. Chaque partie reprend là où la précédente s'arrête.
+- Pas de crochets dans le texte, pas d'indication de jeu ni de didascalie : seulement les lignes d'images et le texte du narrateur.
+- Suis l'idée de l'épisode et le déroulé de la série : entre dans l'histoire dès la première phrase, sans formule d'ouverture toute faite ; termine sur une vraie fin, sans morale ajoutée.
+${LIBRE_RULES}`
+
+// Séries racontées par une voix off sur des images (isNarrated) : les mots propres à chaque `kind` dans les prompts, leurs prompts
+// (`clips` : clips animés, `stills` : « Images + voix off ») et `shown`, l'unité dans le nom d'une vidéo de Créations (voir `label`).
+// L'animation (`kind: 'conte'`) a deux récits (`data.recit`) : 'conte' (NARRATED.conte, inchangé) et 'libre' (NARRATED_LIBRE).
 const NARRATED = {
   faceless: {
-    unit: 'vidéo', Unit: 'Vidéo', of: 'de la vidéo', series: 'Série', outline: 'Déroulé de la série', voice: 'Voix off',
-    voiceDefault: 'une voix de conteur', clipDefault: 'une voix posée de conteur', stills: SYSTEM_FACELESS_STILLS_SCRIPT,
+    unit: 'vidéo', Unit: 'Vidéo', of: 'de la vidéo', series: 'Série', outline: 'Déroulé de la série', voice: 'Voix off', shown: 'Vidéo',
+    voiceDefault: 'une voix de conteur', clipDefault: 'une voix posée de conteur', clips: SYSTEM_FACELESS_SCRIPT, stills: SYSTEM_FACELESS_STILLS_SCRIPT,
   },
   conte: {
-    unit: 'conte', Unit: 'Conte', of: 'du conte', series: 'Recueil', outline: 'Déroulé de chaque conte', voice: 'Conteur',
-    voiceDefault: 'une voix chaleureuse de conteur', clipDefault: 'une voix chaleureuse de conteur', stills: SYSTEM_CONTE_STILLS_SCRIPT,
+    unit: 'conte', Unit: 'Conte', of: 'du conte', series: 'Recueil', outline: 'Déroulé de chaque conte', voice: 'Conteur', shown: 'Épisode',
+    voiceDefault: 'une voix chaleureuse de conteur', clipDefault: 'une voix chaleureuse de conteur', clips: SYSTEM_CONTE_SCRIPT, stills: SYSTEM_CONTE_STILLS_SCRIPT,
   },
 }
+const NARRATED_LIBRE = {
+  unit: 'épisode', Unit: 'Épisode', of: 'de l\'épisode', series: 'Série', outline: 'Déroulé de chaque épisode', voice: 'Narrateur', shown: 'Épisode',
+  voiceDefault: 'une voix chaleureuse de narrateur', clipDefault: 'une voix posée et chaleureuse de narrateur', clips: SYSTEM_LIBRE_SCRIPT, stills: SYSTEM_LIBRE_STILLS_SCRIPT,
+}
+/** Les mots et les prompts d'une production racontée (null sinon) : ceux de son `kind`, ou du récit « Libre » d'une animation. */
+const toldOf = (production) => (production?.kind === 'conte' && production.data?.recit === 'libre' ? NARRATED_LIBRE : NARRATED[production?.kind] ?? null)
 
 // Caractères demandés par seconde de vidéo : parlés pour le podcast et la série ; pour la vidéo faceless, tout compris (ligne d'images
 // et « Narrateur : » de chaque phrase), car c'est là que le script déborde : 8 min (480 s) → 4 800 caractères, plus les marqueurs
@@ -320,24 +382,32 @@ export function scriptScreened({ kind, title, data: d }, ep) {
 export function scriptInput(production, ep, epNumber, parts, model, { engine = 'clips' } = {}) {
   const d = production.data
   const kind = production.kind
-  const told = isNarrated(kind) ? NARRATED[kind] : null
+  const told = isNarrated(kind) ? toldOf(production) : null
   const stills = Boolean(told) && engine === STILLS_ENGINE.id
-  const name = one(production.title) || 'sans nom pour l’instant'
+  const name = one(production.title)
   const total = parts.reduce((a, b) => a + b, 0)
   const all = told ? ' en tout' : ''
   const narration = stills ? `, dont environ ${STILLS_NARRATION_TARGET} de narration (${STILLS_NARRATION_MAX} au plus)` : ''
   const lengths = parts.map((s, i) => `partie ${i + 1} : ${s} s, environ ${scriptChars(kind, s, engine)} caractères${all}${narration}`)
-  const lines = [
-    `${kind === 'podcast' ? 'Émission' : told?.series ?? 'Série'} : ${name}.`,
-    `${told?.Unit ?? 'Épisode'} ${epNumber} : « ${one(ep.title)} ». ${one(ep.summary)}`,
-    `Durée : ${total} secondes, ${frame(d.format.ratio)}, en ${parts.length} partie${parts.length > 1 ? 's' : ''} (${lengths.join(' ; ')}).`,
-  ]
+  const lines = []
+  if (told) {
+    // Vidéo faceless ou conte animé : faits aussi un par un, à partir d'une idée seule (le résumé), sans nom de série, sans titre ni
+    // concept. Rien de vide ne part dans le prompt : ni « Recueil : », ni guillemets vides, ni « Concept : » sans texte.
+    const what = [one(ep.title) && `« ${one(ep.title)} ».`, one(ep.summary)].filter(Boolean).join(' ')
+    if (name) lines.push(`${told.series} : ${name}.`)
+    lines.push(`${told.Unit} ${epNumber}${what ? ` : ${what}` : '.'}`)
+  } else {
+    lines.push(`${kind === 'podcast' ? 'Émission' : 'Série'} : ${name || 'sans nom pour l’instant'}.`)
+    lines.push(`Épisode ${epNumber} : « ${one(ep.title)} ». ${one(ep.summary)}`)
+  }
+  lines.push(`Durée : ${total} secondes, ${frame(d.format.ratio)}, en ${parts.length} partie${parts.length > 1 ? 's' : ''} (${lengths.join(' ; ')}).`)
   if (told) {
     const outline = outlineOf(d.outline)
+    const concept = body(d.concept)
     lines.push(`${told.voice} : ${narrator(d.narrator) ?? told.voiceDefault}.`)
     lines.push(`Style visuel${stills ? ' des images fixes' : ''} : ${(stills ? stillsStyleText : clipStyleText)(kind, d.style)}.`)
     lines.push(`${told.outline} : ${outline.length ? outline.join(' ; ') : 'libre'}.`)
-    lines.push(`Concept :\n${body(d.concept)}`)
+    if (concept) lines.push(`Concept :\n${concept}`)
   } else if (kind === 'podcast') {
     const hosts = listed(d.hosts, (h) => h.voice)
     const outline = outlineOf(d.outline)
@@ -353,7 +423,7 @@ export function scriptInput(production, ep, epNumber, parts, model, { engine = '
     lines.push(`Pitch :\n${body(d.concept)}`)
   }
   lines.push(`Écris les ${parts.length} partie${parts.length > 1 ? 's' : ''} ${told?.of ?? 'de l\'épisode'}.`)
-  const system = stills ? told.stills : SCRIPT_SYSTEMS[kind] ?? SYSTEM_DRAMA_SCRIPT
+  const system = (stills ? told.stills : told?.clips) ?? SCRIPT_SYSTEMS[kind] ?? SYSTEM_DRAMA_SCRIPT
   return { model, system_prompt: system, prompt: lines.join('\n'), temperature: 0.8, max_tokens: stills ? SCRIPT_TOKENS_STILLS : SCRIPT_TOKENS }
 }
 
@@ -388,8 +458,11 @@ function fitParts(parts, max) {
  * refuse ; { script } sinon, avec un marqueur « [Partie k] » devant chaque partie quand il y en a exactement `n` (chaque partie
  * raccourcie au besoin pour que tous les marqueurs tiennent), sans « @ » ni caractère de contrôle, `max` caractères au plus
  * (scriptMax du `kind` de la production ; SCRIPT_MAX par défaut) ; null si la réponse est coupée, illisible ou vide.
+ * Avec une clé "titre" utilisable (vidéo faceless et conte animé : seuls leurs prompts la demandent) : { script, title }, le titre
+ * nettoyé comme celui d'une saison (une ligne, sans « @ » ni guillemets d'encadrement ni numéro en tête : `numbered`, voir
+ * cleanTitle), SCRIPT_TITLE_MAX caractères au plus. Sans elle, ou vide : pas de `title`.
  */
-export function parseScript(output, { n, partial = false, max = SCRIPT_MAX } = {}) {
+export function parseScript(output, { n, partial = false, max = SCRIPT_MAX, numbered } = {}) {
   if (partial) return null
   const raw = String(output ?? '')
   const start = raw.indexOf('{')
@@ -403,7 +476,8 @@ export function parseScript(output, { n, partial = false, max = SCRIPT_MAX } = {
   const parts = (Array.isArray(data.parties) ? data.parties : []).filter((p) => typeof p === 'string').map(body).filter(Boolean)
   if (!parts.length) return null
   const script = parts.length === n ? fitParts(parts, max).map((p, i) => `[Partie ${i + 1}]\n${p}`).join('\n\n') : parts.join('\n\n')
-  return { script: cutLines(script, max) }
+  const title = cleanTitle(data.titre, SCRIPT_TITLE_MAX, numbered)
+  return { script: cutLines(script, max), ...(title ? { title } : {}) }
 }
 
 /* D1 ------------------------------------------------------------------------------------------------------------------------ */
@@ -527,6 +601,56 @@ export async function removeProduction(ctx, db, uid, id) {
 const digest = async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('')
 /** Empreinte du titre et du résumé d'un épisode : changée, la vidéo vient d'une version précédente de la saison. */
 export const sourceHash = (ep) => digest(`${ep?.title ?? ''}\n${ep?.summary ?? ''}`)
+/**
+ * Vidéo faceless et conte animé : l'empreinte couvre aussi le script (nettoyé, sans les espaces au bord), pour qu'un script modifié
+ * après le lancement rende la vidéo « à régénérer » (`stale`). Elle porte un préfixe de version : les lignes d'avant gardent une
+ * empreinte sans préfixe (titre et résumé seuls), toujours comparée avec l'ancienne formule ; aucune ne devient `stale` au
+ * déploiement, et il n’y a pas de migration. Forme : `v2:` + empreinte du titre et du résumé (sourceHash, 16 caractères) + empreinte
+ * du script (16) ; la première moitié dit à une reprise quels titre et résumé ont servi aux parties déjà faites (voir resumeHash).
+ */
+export const SOURCE_V2 = 'v2:'
+export const scriptedHash = async (ep, script) => `${SOURCE_V2}${await sourceHash(ep)}${await digest(cleanScript(script ?? '').trim())}`
+/** Empreinte gardée au lancement d'une exécution : avec le script pour une vidéo faceless ou un conte animé, sans lui sinon. */
+export const launchHash = (kind, ep, script) => (isNarrated(kind) ? scriptedHash(ep, script) : sourceHash(ep))
+/**
+ * Vidéo reprise qui mêle deux versions (des parties gardées faites d’un autre texte que l’actuel) : une marque qui n’est jamais
+ * l’empreinte d’un épisode (toujours `stale`, même si le texte d’avant est remis), suivie de l’empreinte du titre et du résumé de
+ * ses parties (`v2:mixed:<sourceHash>`) ; sans elle (`v2:mixed`), ces parties n’ont pas toutes les mêmes.
+ */
+export const MIXED = `${SOURCE_V2}mixed`
+/**
+ * Empreinte du titre et du résumé qui ont servi aux parties d’une exécution, lue dans l’empreinte gardée : ancienne forme (titre et
+ * résumé seuls), `v2:` ou marque d’une vidéo mêlée. null : ligne sans empreinte (rien à comparer) ; MIXED : inconnue.
+ */
+function sourceOf(stored) {
+  if (!stored) return null
+  if (!stored.startsWith(SOURCE_V2)) return stored
+  if (stored === MIXED) return MIXED
+  if (stored.startsWith(`${MIXED}:`)) return stored.slice(MIXED.length + 1)
+  return stored.slice(SOURCE_V2.length, SOURCE_V2.length + 16)
+}
+/**
+ * Empreinte gardée par la reprise d’une vidéo faceless ou d’un conte animé, décidée sur ce que la reprise garde. `kept` : une valeur
+ * par partie gardée telle quelle (clip, voix ou image terminée ou en cours), vraie si elle a été faite du texte actuel (empreinte de
+ * sa tentative égale à celle du texte actuel). Rien de gardé, ou tout gardé fait du texte, du titre et du résumé actuels : l’empreinte
+ * du script actuel, comme un lancement (vidéo à jour). Sinon la vidéo mêle deux versions : MIXED (voir plus haut), qu’aucun script
+ * remis tel qu’il était n’efface ; seule une relance complète (`fresh`) ou une reprise qui ne garde plus rien d’un autre texte la
+ * rend à jour. Vaut aussi pour les lignes d’avant (empreinte sans préfixe, ou aucune) : leurs tentatives ont la même empreinte de texte.
+ */
+export async function resumeHash(kind, ep, script, row, kept) {
+  const launched = await launchHash(kind, ep, script)
+  if (!kept.length) return launched
+  const source = await sourceHash(ep)
+  const was = sourceOf(row?.source_hash)
+  const same = was == null || was === source
+  if (same && kept.every(Boolean)) return launched
+  return same ? `${MIXED}:${source}` : MIXED
+}
+/**
+ * Empreinte actuelle d'un épisode, calculée avec la formule de celle que sa ligne garde (`source_hash`, préfixée ou non) : différente,
+ * la vidéo vient d'une version précédente (`stale`). null si l'épisode n'est plus dans la saison.
+ */
+export const currentHash = (row, ep) => (!ep ? null : String(row?.source_hash ?? '').startsWith(SOURCE_V2) ? scriptedHash(ep, row.script) : sourceHash(ep))
 /** Empreinte de la partie du script d'un clip (gardée avec sa tentative). */
 export const textHash = (text) => digest(String(text ?? ''))
 
@@ -641,7 +765,8 @@ function leftToDo(st) {
 
 /**
  * Ce que l'API rend d'un épisode (voir le README). `st` : l'état de l'exécution, quand il a été lu. `extra` : vidéo « Images + voix
- * off » prête (images remplacées, voir stillsDone).
+ * off » prête (images remplacées, voir stillsDone). `hash` : l'empreinte actuelle (currentHash) ; différente de celle gardée au
+ * lancement, ou épisode retiré de la saison : `stale`.
  */
 function viewOf(row, { st = null, ep = null, hash = null, extra = null } = {}) {
   const run = row.run_id ? { id: row.run_id, model: row.model, resolution: row.resolution, ratio: row.ratio, seconds: row.seconds } : null
@@ -669,7 +794,19 @@ function viewOf(row, { st = null, ep = null, hash = null, extra = null } = {}) {
 /* Avancement ---------------------------------------------------------------------------------------------------------------- */
 
 export const epNumber = (production, epId) => production.data.season.findIndex((e) => e.id === epId) + 1
-export const label = (production, row) => `${one(production?.title) || 'Sans titre'} · Épisode ${production ? epNumber(production, row.ep_id) : row.ep_id}`
+/**
+ * Nom de la vidéo d'un épisode dans Créations : « Nom de la série · Épisode N ». Vidéo faceless ou animation sans nom de série (une
+ * vidéo ou un épisode fait seul) : son titre et son unité, « Leuk et le puits · Épisode 2 », « Le marché · Vidéo 3 », ou « Épisode 2 »
+ * sans titre (jamais « Sans titre »).
+ */
+export function label(production, row) {
+  const n = production ? epNumber(production, row.ep_id) : row.ep_id
+  const name = one(production?.title)
+  const told = production ? NARRATED[production.kind] : null
+  if (!told || name) return `${name || 'Sans titre'} · Épisode ${n}`
+  const title = one(production.data.season.find((e) => e.id === row.ep_id)?.title)
+  return `${title ? `${title} · ` : ''}${told.shown} ${n}`
+}
 
 /**
  * Fait avancer une exécution en cours, sans jamais rien faire deux fois (rejouable par le webhook, la lecture, plusieurs à la fois) :
@@ -824,7 +961,7 @@ export async function listEpisodesView(ctx, db, production) {
     if (row.run_id && (row.status === 'failed' || (row.status === 'ready' && Date.now() - row.updated_at < HOLD_REPLAY_MS))) await releaseHolds(ctx, row)
     if (ACTIVE.includes(row.status) || row.status === 'failed') st = row.run_id ? await runState(ctx, db, row, { files: row.status === 'failed', production, ep }) : null
     else if (row.status === 'ready' && isStills(row.model)) extra = await stillsDone(db, row) // images remplacées (lecture D1 seule)
-    episodes.push(viewOf(row, { st, ep, hash: ep ? await sourceHash(ep) : null, extra }))
+    episodes.push(viewOf(row, { st, ep, hash: await currentHash(row, ep), extra }))
   }
   const kind = production.kind
   const seconds = episodeSeconds(kind, production.data)
@@ -863,7 +1000,7 @@ export async function putScript(ctx, db, production, epId, body) {
   const max = scriptMax(production.kind) // 15 000 pour la vidéo faceless (« Images + voix off » de 10 min) et le conte animé, 6 000 sinon
   if (scriptLength(script) > max) return out(400, { error: 'script_too_long', max })
   const row = await saveScript(db, ctx.uid, production.id, epId, script)
-  return out(200, { episode: viewOf(row, { ep, hash: await sourceHash(ep) }) })
+  return out(200, { episode: viewOf(row, { ep, hash: await currentHash(row, ep) }) })
 }
 
 /**
@@ -881,11 +1018,14 @@ export function scriptParts(production, modelId) {
   return { parts: splitSecs(seconds, m.caps.duration), engine: 'clips' }
 }
 
-/** Le script écrit par l'IA, enregistré : la réponse de la route. */
-export async function savedScript(ctx, db, production, epId, script) {
+/**
+ * Le script écrit par l'IA, enregistré : la réponse de la route. `title` : le titre proposé avec lui (vidéo faceless et conte animé),
+ * rendu tel quel s'il y en a un ; il n'est pas écrit dans la production (le site le met dans sa saison, voir le README).
+ */
+export async function savedScript(ctx, db, production, epId, script, title = '') {
   const ep = findEp(production, epId)
   const row = await saveScript(db, ctx.uid, production.id, epId, script)
-  return { episode: viewOf(row, { ep, hash: ep ? await sourceHash(ep) : null }), script }
+  return { episode: viewOf(row, { ep, hash: await currentHash(row, ep) }), script, ...(title ? { title } : {}) }
 }
 
 /**
@@ -899,15 +1039,14 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   if (error) return error
   const requestId = body?.requestId
   if (typeof requestId !== 'string' || !REQUEST_KEY.test(requestId)) return out(400, { error: 'invalid_request_id' })
-  const hash = await sourceHash(ep)
   const row = await getEpisode(db, ctx.uid, production.id, epId)
-  const show = async (r, st) => viewOf(r, { st: st ?? (r.run_id && r.status !== 'ready' && r.status !== 'idle' ? await runState(ctx, db, r) : null), ep, hash })
+  const show = async (r, st) => viewOf(r, { st: st ?? (r.run_id && r.status !== 'ready' && r.status !== 'idle' ? await runState(ctx, db, r) : null), ep, hash: await currentHash(r, ep) })
   const replay = async (r) => out(ACTIVE.includes(r.status) ? 202 : 200, { episode: await show(r), balance: (await ctx.acct('/balance')).balance, replay: true })
   // Même demande (double clic, nouvel essai après une coupure) : l'exécution qu'elle a lancée, sans rien relancer ni débiter.
   if (row?.request_id === requestId) return replay(row)
   if (row && ACTIVE.includes(row.status)) return out(409, { error: 'running', episode: await show(row) })
   // Vidéo faceless ou conte animé « Images + voix off » : son propre moteur (stills.js), mêmes règles de demande, de reprise et de réservation.
-  if (isNarrated(production.kind) && isStills(body?.model)) return generateStills(ctx, db, production, ep, row, body, { requestId, hash, show, replay })
+  if (isNarrated(production.kind) && isStills(body?.model)) return generateStills(ctx, db, production, ep, row, body, { requestId, show, replay })
 
   const model = findEpisodeModel(body.model ?? EPISODE_DEFAULT_MODEL)
   if (!model) return out(400, { error: 'unknown_model' })
@@ -969,6 +1108,13 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // L'exécution précédente est arrêtée (échec ou prête) : ses fusions réservées et jamais lancées sont rendues avant la nouvelle réservation.
   if (row.run_id) await releaseHolds(ctx, row)
 
+  // Empreinte de ce qui est lancé (titre, résumé et, pour une vidéo faceless ou un conte animé, le script). Reprise d’une vidéo
+  // faceless ou d’un conte animé : décidée sur les clips gardés (terminés ou en cours), voir resumeHash. Tous faits de la partie
+  // actuelle du script (empreinte de leur tentative), titre et résumé inchangés : à jour ; sinon la vidéo mêle deux versions (`stale`).
+  const kept = mode === 'resume' && isNarrated(production.kind)
+    ? await Promise.all(st.clips.filter((c) => !left.clips.includes(c.index)).map(async (c) => Boolean(c.row?.text_hash) && c.row.text_hash === (await textHash(texts[c.index]))))
+    : null
+  const hash = kept ? await resumeHash(production.kind, ep, script, row, kept) : await launchHash(production.kind, ep, script)
   const started = await startRun(db, row, { run: runId, request: requestId, model: model.id, resolution, ratio, seconds, hash })
   if (!started) {
     const now = await getEpisode(db, ctx.uid, production.id, epId)

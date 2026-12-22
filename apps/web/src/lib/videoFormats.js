@@ -19,7 +19,7 @@ export const VIDEO_FORMATS = [
   { id: 'clip', icon: 'music', title: 'Clip musical', desc: 'Un clip à partir de ton son' },
   { id: 'faceless', project: 'faceless', icon: 'speak', yt: true, title: 'Vidéo faceless', desc: 'Voix off, sans montrer de visage' },
   { id: 'podcast', project: 'podcast', icon: 'mic', yt: true, title: 'Podcast YouTube', desc: 'Une émission à deux voix' },
-  { id: 'conte', project: 'conte', icon: 'book', title: 'Conte animé', desc: 'Contes d’Afrique en voix off' },
+  { id: 'conte', project: 'conte', icon: 'book', title: 'Animation', desc: 'Histoires animées en voix off' },
   { id: 'explic', icon: 'bulb', title: 'Vidéo explicative', desc: 'Tutoriel, formation, prévention' },
   { id: 'mocku', icon: 'video', title: 'Mockumentaire', desc: 'Un faux documentaire' },
   { id: 'fairepart', icon: 'mail', title: 'Faire-part et vœux', desc: 'Mariage, baptême, anniversaire…' },

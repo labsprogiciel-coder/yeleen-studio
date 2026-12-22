@@ -5,7 +5,7 @@ import { VOICES, CONTE_VOICE_DEFAULT, FACELESS_VOICE_DEFAULT, voiceDefaultFor } 
 import {
   CONTE_STILLS_STYLE_TEXT, CONTE_STYLE_TEXT, clipStyleText, stillsStyleText,
   FACELESS_STYLE_TEXT, STILLS_ENGINE, STILLS_GAP_MS, STILLS_IMAGES_PER_PART, STILLS_MIN_IMAGE_MS, STILLS_NARRATION_MAX, STILLS_SECONDS,
-  STILLS_SHOTS, STILLS_STYLE_TEXT, STILLS_TAIL_MS, composeCost, composeInputs, composePayload, imagePrompt, imageSlots, imageSubstitutes,
+  STILLS_SHOTS, STILLS_STYLE_TEXT, STILLS_TAIL_MS, composeCost, composeInputs, composePayload, imagePrompt, imageSlots, imageSubstitutes, legacyImagePrompt, legacyStillsScene,
   isStills, narrationLength, narrationOf, parseStillsModel, partBlocks, stillsImageCost, stillsImageJob, stillsModelId, stillsModelView,
   stillsPartsIssue, stillsPlan, stillsQuote, stillsQuotes, stillsScene, stillsSeed, stillsTimeline, stillsVoice, stillsVoiceCost,
   stillsVoiceJob, timelineIssue,
@@ -206,6 +206,13 @@ test('scène de repli : titre de la vidéo et début du concept', () => {
   assert.equal(stillsScene({ data: { concept: 'Les grands empires\nd’Afrique de l’Ouest.' } }, { title: 'Mansa Musa' }), 'Mansa Musa : Les grands empires d’Afrique de l’Ouest.')
   assert.equal(stillsScene({ data: {} }, { title: ' Soundiata ' }), 'Soundiata')
   assert.equal([...stillsScene({ data: { concept: 'x'.repeat(500) } }, {})].length, 160)
+  // Vidéo ou conte fait seul, à partir d'une idée (le résumé), sans titre ni concept : la scène n'est pas vide.
+  assert.equal(stillsScene({ data: { concept: '' } }, { title: '', summary: ' Leuk le lièvre rend\nl’eau du puits au village. ' }), 'Leuk le lièvre rend l’eau du puits au village.')
+  assert.equal(stillsScene({ data: { concept: 'Contes de la savane.' } }, { title: 'Leuk', summary: 'Il partage l’eau.' }), 'Leuk : Il partage l’eau. Contes de la savane.')
+  assert.equal(stillsScene({ data: { concept: 'Contes de la savane.' } }, { title: '', summary: 'Leuk partage l’eau' }), 'Leuk partage l’eau : Contes de la savane.')
+  assert.equal(stillsScene({ data: {} }, {}), '')
+  const express = imageSlots([{ image: null, narration: 'Il était une fois.' }], 6, stillsScene({ data: { concept: '' } }, { title: '', summary: 'Leuk rend l’eau du puits.' }))
+  assert.ok(express.every((s) => s.line === 'Leuk rend l’eau du puits.'))
 })
 
 const production = { title: 'Empires d’Afrique', kind: 'faceless', data: { style: 'gravure', format: { ratio: '9:16' }, concept: 'Histoire' } }
@@ -222,7 +229,25 @@ test('texte d’une image : scène, cadrage, style d’image fixe, aucun visage 
   const h = imagePrompt({ production: { title: '', data: { style: 'inconnu' } }, ep: {}, line: 'Le fleuve Niger', shot: null, ratio: '16:9' })
   assert.match(h, /^Le fleuve Niger\.\n/)
   assert.match(h, new RegExp(`Style : ${STILLS_STYLE_TEXT.peinture}\\.`))
-  assert.match(h, /documentaire raconté « Sans titre »\.\n/)
+  // Sans nom de série : le titre de la vidéo seul ; sans l'un ni l'autre, rien (jamais « Sans titre » ni de guillemets vides).
+  assert.match(h, /\nImage fixe pour un documentaire raconté\.\n/)
+  const alone = imagePrompt({ production: { title: ' ', kind: 'faceless', data: {} }, ep: { title: 'Mansa Musa' }, line: 'Le fleuve Niger', ratio: '16:9' })
+  assert.match(alone, /\nImage fixe pour un documentaire raconté « Mansa Musa »\.\n/)
+  const tale = { title: '', kind: 'conte', data: { style: 'album' } }
+  assert.match(imagePrompt({ production: tale, ep: { title: 'Leuk et le puits' }, line: 'le puits', ratio: '16:9' }), /\nIllustration fixe pour un conte raconté aux enfants « Leuk et le puits »\.\n/)
+  assert.match(imagePrompt({ production: tale, ep: { title: '' }, line: 'le puits', ratio: '16:9' }), /\nIllustration fixe pour un conte raconté aux enfants\.\n/)
+  for (const p of [h, alone, imagePrompt({ production: tale, ep: {}, line: 'le puits' })]) assert.doesNotMatch(p, /Sans titre|«\s*»/)
+  // Animation au récit « Libre » : une histoire racontée, sans public d'enfants imposé, avec le même style d'illustration ; « conte » inchangé.
+  const libre = { ...tale, data: { ...tale.data, recit: 'libre' } }
+  assert.equal(imagePrompt({ production: libre, ep: { title: 'Le pont' }, line: 'un pont de lianes', ratio: '16:9' }), [
+    'Un pont de lianes.',
+    `Style : ${stillsStyleText('conte', 'album')}.`,
+    'Illustration fixe pour une histoire animée racontée « Le pont ».',
+    'Personnages dessinés ou illustrés, jamais photoréalistes. Aucun texte, aucune lettre, aucun logo, aucun filigrane.',
+    'Cadre horizontal 16:9.',
+  ].join('\n'))
+  assert.doesNotMatch(imagePrompt({ production: libre, ep: {}, line: 'le puits' }), /enfants|\bconte\b|effrayant/)
+  assert.equal(imagePrompt({ production: { ...tale, data: { ...tale.data, recit: 'conte' } }, ep: { title: 'T' }, line: 'le puits' }), imagePrompt({ production: tale, ep: { title: 'T' }, line: 'le puits' }))
   assert.match(h, /Cadre horizontal 16:9\.$/)
   assert.ok(!imagePrompt({ production, ep: {}, line: 'a@b' }).includes('@'))
   assert.ok(imagePrompt({ production, ep: {}, line: '', shot: null }).startsWith('Style : '))
@@ -251,6 +276,30 @@ test('texte d’une image d’un conte animé : illustration pour enfants, perso
     assert.match(h, /Cadre vertical 9:16\.$/)
   }
   assert.ok(!imagePrompt({ production: conte, ep: {}, line: 'a@b' }).includes('@'))
+})
+
+test('anciennes formules (avant « Départ express ») : texte d’une image et scène de repli inchangés, pour reconnaître les images déjà faites', () => {
+  // Les textes exacts de l’ancien code (commit eba0ca3) : « Sans titre » sans nom de série, scène sans le résumé.
+  const unnamed = { title: '', kind: 'faceless', data: { style: 'gravure', format: { ratio: '9:16' }, concept: 'Les grands empires.' } }
+  assert.equal(legacyImagePrompt({ production: unnamed, ep: { title: 'Soundiata', summary: 'Le lion du Mandé.' }, line: 'le fleuve', shot: 'plan large' }), [
+    'Le fleuve. Plan large.',
+    `Style : ${STILLS_STYLE_TEXT.gravure}.`,
+    'Image fixe pour un documentaire raconté « Sans titre » : Soundiata.',
+    'Aucun visage visible (personnages de dos, en silhouette, de loin ou hors champ). Aucun texte, aucune lettre, aucun logo, aucun filigrane.',
+    'Cadre vertical 9:16.',
+  ].join('\n'))
+  assert.match(legacyImagePrompt({ production: unnamed, ep: {}, line: 'le fleuve' }), /\nImage fixe pour un documentaire raconté « Sans titre »\.\n/)
+  assert.match(legacyImagePrompt({ production: { ...conte, title: ' ' }, ep: { title: 'Leuk' }, line: 'le puits' }), /\nIllustration fixe pour un conte raconté aux enfants « Sans titre » : Leuk\.\n/)
+  assert.equal(legacyStillsScene({ data: { concept: 'Contes de la savane.' } }, { title: 'Leuk', summary: 'Il partage l’eau.' }), 'Leuk : Contes de la savane.')
+  assert.equal(legacyStillsScene({ data: {} }, { title: '', summary: 'Leuk partage l’eau' }), '')
+  assert.equal([...legacyStillsScene({ data: { concept: 'x'.repeat(500) } }, {})].length, 160)
+  // Série nommée et vidéo titrée : les deux formules donnent le même texte (rien n’a changé pour ces images).
+  for (const ep of [{ title: 'Leuk et le puits magique' }, {}]) {
+    const args = { production: conte, ep, line: 'le lièvre', shot: 'plan large' }
+    assert.equal(legacyImagePrompt(args), imagePrompt(args))
+    assert.equal(legacyImagePrompt({ ...args, production }), imagePrompt({ ...args, production }))
+  }
+  assert.equal(legacyStillsScene(production, { title: 'Mansa Musa' }), stillsScene(production, { title: 'Mansa Musa' }))
 })
 
 test('styles : textes des clips inchangés, textes d’images fixes sans animation', () => {

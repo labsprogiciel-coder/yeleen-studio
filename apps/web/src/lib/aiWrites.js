@@ -274,6 +274,20 @@ export function scriptPlan(writes, episodes, { skip = null, busy = false, told =
 }
 
 /**
+ * Titres proposés avec les scripts des écritures terminées que `scriptPlan` accuse seulement (`ack`) : écrites pendant que la page
+ * ne les suivait pas (page fermée, « Retour », rechargement), leur titre n'a été remis à personne. Rend [{ ep, title }] des écritures
+ * réussies qui en portent un, sauf celles dont le titre a déjà été remis ici (`given(id)`) et celles dont l'épisode a déjà une
+ * génération dans la même lecture (`episodes[ep].run` : changer le titre périmerait la vidéo).
+ */
+export function ackTitles(writes, ack, { episodes = {}, given = () => false } = {}) {
+  const ids = new Set(Array.isArray(ack) ? ack : [])
+  return (Array.isArray(writes) ? writes : [])
+    .filter((w) => w && typeof w === 'object' && w.name === 'script' && ids.has(w.id) && w.status === 'done' && typeof w.ep === 'string' && w.ep
+      && typeof w.title === 'string' && w.title.trim() && !given(w.id) && !episodes?.[w.ep]?.run)
+    .map((w) => ({ ep: w.ep, title: w.title }))
+}
+
+/**
  * Épisode `ep` dont l'écriture du script est restée sans issue connue (demande restée sans réponse, attente abandonnée) : la page ne
  * sait pas si le serveur a réécrit le script, et le texte du champ reste retenu (`hold` : envoyé, il écraserait celui de l'IA). Ce
  * qu'en dit une lecture des épisodes partie après (`writes`) :

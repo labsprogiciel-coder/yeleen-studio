@@ -1,4 +1,4 @@
-import { scriptMax } from '@studio/catalog/episodes'
+import { isNarrated, scriptMax } from '@studio/catalog/episodes'
 import { ENHANCE_ENDPOINT } from './enhance.js'
 import { episodeOf, parseScript, savedScript } from './episodes.js'
 import { falClient } from './fal.js'
@@ -232,7 +232,8 @@ export function createWrites({ storage, env, account, wake }) {
         if (isBlocked(season.flatMap((e) => [e.title, e.summary]).join('\n'))) return failure('moderation', 422, { called: true })
         return { ok: true, result: { season } }
       }
-      const out = parseScript(r.output, { n: task.n, partial: r.partial === true, max: scriptMax(task.kind) })
+      const told = isNarrated(task.kind) && Object.hasOwn(SEASON_WRITERS, task.kind) ? SEASON_WRITERS[task.kind] : null
+      const out = parseScript(r.output, { n: task.n, partial: r.partial === true, max: scriptMax(task.kind), numbered: told?.numbered })
       if (!out) return failure('provider', 502, { called: true })
       if (out.refused) return failure('refused', 422, { called: true, reason: out.refused })
       if (isBlocked(out.script)) return failure('moderation', 422, { called: true })
@@ -248,7 +249,10 @@ export function createWrites({ storage, env, account, wake }) {
       // d'une minute) : le script est alors dans D1 malgré l'échec annoncé.
       const mine = await storage.get(keyOf(rec.id)).catch(() => rec)
       if (!mine || finished(mine) || mine.attempts !== rec.attempts) return failure('provider', 502, { called: true })
-      return { ok: true, result: await savedScript({ uid }, db, production, rec.ep, out.script) }
+      // Vidéo faceless et conte animé : le titre proposé avec le script part dans le résultat (jamais dans la production). Un titre que
+      // la modération refuserait n'est pas rendu : le script, lui, est bon.
+      const title = told && out.title && !isBlocked(out.title) ? out.title : ''
+      return { ok: true, result: await savedScript({ uid }, db, production, rec.ep, out.script, title) }
     } catch (e) {
       console.error(label, e?.message)
       return failure('provider', 502, { called: true })

@@ -37,6 +37,8 @@ export function ToolIcon({ icon }) {
  * `compactHead` (formats racontés sur téléphone, NarratedEditor.jsx) : le retour, l'icône et le titre sont montrés par la page, sur
  * la ligne de « Créer / Créations » (Cinema.jsx, `onHead`) ; l'en-tête du panneau ne garde que `aside` (l'état de l'enregistrement
  * et sa zone d'annonce) et ne prend de place qu'en cas de panne.
+ * `tabsAside` (formats racontés) : un bouton posé à droite des onglets, après un fin séparateur et hors de la liste d'onglets
+ * (« Réglages ») ; sans lui, les onglets sont rendus seuls, comme avant.
  *
  * <ProjectPanel title="Podcast YouTube" icon={{ brand: 'youtube' }} onBack={back}
  *   steps={steps} step={step} onStep={setStep} stepsLabel="Étapes du podcast"
@@ -44,7 +46,7 @@ export function ToolIcon({ icon }) {
  *   …sections de l'étape…
  * </ProjectPanel>
  */
-export default function ProjectPanel({ title, label, subtitle, phoneTitle, phoneTag, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, compactHead = false, steps = [], step, onStep, stepsLabel, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
+export default function ProjectPanel({ title, label, subtitle, phoneTitle, phoneTag, icon, tone = 'neutral', backLabel = 'Vidéo', backName, onBack, aside, compactHead = false, steps = [], step, onStep, stepsLabel, tabsAside, top, cta, footer, status, className = '', id: rootId, tabIndex, children }) {
   const id = useId()
   const hasTabs = steps.length > 0
   const footRef = useRef(null)
@@ -63,6 +65,7 @@ export default function ProjectPanel({ title, label, subtitle, phoneTitle, phone
     if (inner) body.scrollTop += hidden
     else window.scrollBy(0, hidden)
   }, [status])
+  const tabs = hasTabs && <StepTabs steps={steps} value={step} onChange={onStep} label={stepsLabel ?? `Étapes : ${title}`} idBase={id} />
   return (
     <aside className={`pk-panel${className ? ` ${className}` : ''}`} aria-label={label ?? title} id={rootId} tabIndex={tabIndex}>
       {compactHead ? (aside && <div className="pk-head is-compact"><div className="pk-aside">{aside}</div></div>) : (
@@ -80,7 +83,8 @@ export default function ProjectPanel({ title, label, subtitle, phoneTitle, phone
       </header>
       )}
       {top && <div className="pk-top">{top}</div>}
-      {hasTabs && <StepTabs steps={steps} value={step} onChange={onStep} label={stepsLabel ?? `Étapes : ${title}`} idBase={id} />}
+      {hasTabs && !tabsAside && tabs}
+      {hasTabs && tabsAside && <div className="pk-tabsbar">{tabs}<span className="pk-tabsbar-sep" aria-hidden="true" />{tabsAside}</div>}
       <div className="pk-body" id={`${id}-panel`} role={hasTabs ? 'tabpanel' : undefined} aria-labelledby={hasTabs ? `${id}-tab-${step}` : undefined} tabIndex={hasTabs ? 0 : undefined}>
         {children}
       </div>

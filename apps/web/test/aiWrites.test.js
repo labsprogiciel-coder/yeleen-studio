@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError } from '../src/lib/api.js'
 import {
-  APPLIED_KEY, APPLIED_MAX, NEWEST_KEY, WRITE_GIVE_UP, WRITE_POLL, WRITE_POLL_SLOW, WRITE_REPLY_WAIT, WRITE_SLOW_AFTER, appliedStore, awaitedScript,
+  APPLIED_KEY, APPLIED_MAX, NEWEST_KEY, WRITE_GIVE_UP, WRITE_POLL, WRITE_POLL_SLOW, WRITE_REPLY_WAIT, WRITE_SLOW_AFTER, ackTitles, appliedStore, awaitedScript,
   followWrite, isFinished, isOutcome, isPending, isStopped, lastOutcomes, newestStore, olderThan, recentIds, refusalCount, refusedWrites, resumeWrite, scriptPlan, seasonArrival,
   seasonPlan, settledWrites, writeError,
   writePollDelay, writeReplyWait, writeResult, writesOf,
@@ -312,6 +312,32 @@ test('écritures de saison d’une lecture : la plus récente terminée est int�
   assert.deepEqual(seasonPlan([failed('w5', 50)]).failures, [failed('w5', 50)])
   // Liste absente (API d'avant ce changement, épisodes pas encore lus) : rien.
   for (const none of [undefined, null, []]) assert.deepEqual(seasonPlan(none), { integrate: null, retire: [], failures: [], ack: [], resume: null })
+})
+
+test('ackTitles : le titre d’une écriture de script retrouvée terminée est remis avant l’accusé, une fois, jamais après une génération', () => {
+  const done = (id, ep, title, extra = {}) => ({ id, name: 'script', ep, status: 'done', startedAt: 5, episode: { id: ep, script: 'x', scriptAt: 500 }, script: 'x', title, ...extra })
+  const w1 = done('s1', 'e1', 'Leuk et le puits')
+  const eps = { e1: { id: 'e1', script: 'x', scriptAt: 500 } }
+  // Terminée pendant que la page ne la suivait pas : scriptPlan ne fait que l'accuser ; son titre part avec.
+  const plan = scriptPlan([w1], eps)
+  assert.deepEqual(plan.ack, ['s1'])
+  assert.deepEqual(ackTitles([w1], plan.ack, { episodes: eps }), [{ ep: 'e1', title: 'Leuk et le puits' }])
+  // Déjà remis ici (suivie jusqu'au bout, ou accusé perdu puis relu) : rien.
+  assert.deepEqual(ackTitles([w1], ['s1'], { episodes: eps, given: (id) => id === 's1' }), [])
+  // Conte déjà généré dans la même lecture : le titre périmerait la vidéo.
+  assert.deepEqual(ackTitles([w1], ['s1'], { episodes: { e1: { ...eps.e1, run: { seconds: 30 } } } }), [])
+  // Sans titre utilisable, en échec, pas accusée (relue d'abord), écriture de saison, épisode illisible : rien.
+  const failed = { id: 's2', name: 'script', ep: 'e2', status: 'failed', title: 'T', error: { error: 'provider' } }
+  const season = { id: 'w1', name: 'season', status: 'done', title: 'T', ep: 'e1' }
+  const noEp = done('s3', null, 'T')
+  const list = [done('s4', 'e4', ''), done('s5', 'e5', '   '), done('s6', 'e6'), failed, season, noEp, done('s7', 'e7', 'Pas accusée')]
+  assert.deepEqual(ackTitles(list, ['s4', 's5', 's6', 's2', 'w1', 's3'], { episodes: {} }), [])
+  // Lecture partie juste avant l'enregistrement : relue d'abord, le titre viendra avec l'accusé suivant.
+  const early = scriptPlan([w1], { e1: { id: 'e1', script: '', scriptAt: 100 } })
+  assert.deepEqual(early.ack, [])
+  assert.deepEqual(ackTitles([w1], early.ack, { episodes: {} }), [])
+  for (const none of [undefined, null, []]) assert.deepEqual(ackTitles(none, ['s1']), [])
+  assert.deepEqual(ackTitles([w1], null), [])
 })
 
 test('écritures de script d’une lecture : en cours reprise sur son épisode, terminée seulement accusée (relue une fois si la lecture la précède)', () => {

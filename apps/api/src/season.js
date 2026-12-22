@@ -5,6 +5,8 @@
  * enregistrée ici : le site l'intègre à son document et la sauvegarde automatique l'écrit (PATCH), comme toute autre modification.
  * Chaque `kind` qui s'écrit a son entrée dans SEASON_WRITERS : son prompt, les champs relus par la modération et les bornes de sa
  * saison (celles de `data.season`, productions.js), pour qu'une saison proposée passe la normalisation sans être coupée.
+ * En bas du fichier, « Proposer une idée avec l’IA » : une seule idée de vidéo faceless ou de conte animé à la fois (IDEA_WRITERS,
+ * route POST /productions/:id/idea), avec ses propres quotas.
  */
 import { CONTE_SEASON_LIMITS, DRAMA_SEASON_LIMITS, FACELESS_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
 
@@ -122,10 +124,13 @@ const FACELESS_STYLE_NAMES = {
   papier: 'Papier découpé (collages en couches, motifs bogolan)',
 }
 
-/** Le narrateur en une ligne : sa voix décrite (« une voix grave de conteur »), ou « une voix de conteur ». Son ancien prénom (`name`) n'est plus repris. */
-export function narratorLine(narrator = {}) {
+/**
+ * Le narrateur en une ligne : sa voix décrite (« une voix grave de conteur »), ou `fallback` (« une voix de conteur » par défaut). Son
+ * ancien prénom (`name`) n'est plus repris.
+ */
+export function narratorLine(narrator = {}, fallback = 'une voix de conteur') {
   const voice = String(narrator.voice ?? '').trim()
-  return voice ? `une voix ${voice}` : 'une voix de conteur'
+  return voice ? `une voix ${voice}` : fallback
 }
 
 /**
@@ -234,6 +239,12 @@ const NUMBERED = /^(?:épisode|ep\.?|vid[ée]o)\s*\d+\s*[:.–—-]\s*/iu
 // Recueil de contes : « Conte 3 : » et « Histoire 4 - » sont aussi des numéros (seulement là, un titre de série peut commencer par « Histoire »).
 export const NUMBERED_CONTE = /^(?:épisode|ep\.?|vid[ée]o|conte|histoire)\s*\d+\s*[:.–—-]\s*/iu
 const clean = (v, max, numbered) => cut(unquote(unquote(line(v)).replace(numbered, '')), max)
+/**
+ * Un titre proposé par le modèle de texte hors d'une saison (celui d'une vidéo ou d'un conte, rendu avec son script : voir parseScript
+ * dans episodes.js), nettoyé comme ceux d'une saison : une ligne, sans « @ » ni guillemets d'encadrement ni numéro en tête, `max`
+ * points de code au plus. Vide si rien d'utilisable.
+ */
+export const cleanTitle = (v, max, numbered = NUMBERED) => clean(v, max, numbered)
 
 /**
  * Saison tirée de la réponse : l'objet JSON (même entouré de texte ou de ```), {"episodes": [{"title", "summary"}]}. Chaque épisode :
@@ -292,4 +303,116 @@ export const SEASON_WRITERS = {
     numbered: NUMBERED_CONTE,
     screened: narratedScreened,
   },
+}
+
+/* Une idée à la fois (vidéo faceless et conte animé) -------------------------------------------------------------------------- */
+
+export const IDEA_TIMEOUT = 30_000 // ms : une seule idée, quelques dizaines de jetons en sortie (le délai d'un appel direct)
+
+export const SYSTEM_FACELESS_IDEA = `Tu proposes l'idée d'une vidéo YouTube « faceless » : un documentaire raconté par une voix off, sans aucun visage à l'écran, pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Burkina Faso).
+Règles :
+- Écris en français clair et vivant, avec un ton de conteur.
+- Une seule idée : un sujet concret (un personnage, un lieu, un événement, une idée), en accord avec le concept de la série s'il est donné.
+- Différente de chacune des vidéos déjà faites, s'il y en a : jamais le même sujet, ni le même angle.
+- Titre : court et accrocheur, comme un titre YouTube, 70 caractères au plus, sans numéro de vidéo.
+- Résumé : 1 à 2 phrases, 220 caractères au plus, qui disent ce que raconte la voix off et ce qui accroche dès le début.
+- Personnages historiques et faits établis : oui. Pas de chiffre ni de date dont tu n'es pas sûr ; pas de personne vivante nommée ; rien de diffamatoire, rien de sexuel, pas de violence détaillée ou gratuite.
+- Pas d'emoji, pas de hashtag, pas de mot commençant par @.
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"episodes": [{"title": "…", "summary": "…"}]}`
+
+export const SYSTEM_CONTE_IDEA = `Tu proposes l'idée d'un « conte animé » : une histoire racontée par la voix d'un conteur sur des illustrations, pour les enfants et les familles d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Mali, Burkina Faso).
+Règles :
+- Écris en français simple, chaleureux et imagé, comme un conteur à la veillée sous le grand arbre du village.
+- Une seule idée : un conte original dans l'esprit de la tradition orale (Leuk le lièvre malin, Bouki l'hyène gourmande, Kacou Ananzè l'araignée, la tortue patiente, le vieux baobab, le griot, les enfants du village), en accord avec le concept du recueil s'il est donné.
+- Le conte a un héros, une épreuve et une morale simple (le partage, la patience, l'honnêteté, le respect des anciens, l'entraide) ; la ruse sert la sagesse, jamais la méchanceté.
+- Différente de chacun des contes déjà faits, s'il y en a : un autre héros ou une autre épreuve, et une autre morale.
+- Titre : court et évocateur, 70 caractères au plus, sans numéro de conte.
+- Résumé : 1 à 2 phrases, 220 caractères au plus : le héros, ce qui lui arrive et la morale du conte.
+- Pour les enfants : rien d'effrayant, de violent, de cruel ni de sexuel ; personne ne meurt ni n'est blessé ; pas de personne réelle nommée ; ne reprends pas mot pour mot un conte déjà publié.
+- Pas d'emoji, pas de hashtag, pas de mot commençant par @.
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"episodes": [{"title": "…", "summary": "…"}]}`
+
+// Animation au récit « Libre » (`data.recit`, voir productions.js) : une histoire racontée par un narrateur, sans morale imposée ni
+// public d'enfants imposé. Même contrat de réponse que les autres.
+export const SYSTEM_LIBRE_IDEA = `Tu proposes l'idée d'un épisode d'animation : une histoire racontée par la voix d'un narrateur sur des images dessinées, pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Mali, Burkina Faso).
+Règles :
+- Écris en français clair, vivant et imagé.
+- Une seule idée : une histoire originale et complète (un personnage, ce qu'il veut, ce qui l'en empêche), en accord avec le concept de la série s'il est donné.
+- Différente de chacun des épisodes déjà faits, s'il y en a : une autre histoire, avec un autre problème.
+- Titre : court et évocateur, 70 caractères au plus, sans numéro d'épisode.
+- Résumé : 1 à 2 phrases, 220 caractères au plus : le personnage, ce qui lui arrive et ce qui est en jeu.
+- Pas de personne réelle nommée ; rien de sexuel ni de haineux, pas de violence détaillée ou gratuite ; ne reprends pas mot pour mot une histoire déjà publiée.
+- Pas d'emoji, pas de hashtag, pas de mot commençant par @.
+- Réponds uniquement par un objet JSON, sans texte autour :
+{"episodes": [{"title": "…", "summary": "…"}]}`
+
+// Les mots de chaque `kind` raconté pour le prompt d'une idée (voir ideaInput) ; `libre` : l'animation au récit « Libre ».
+const IDEA_WORDS = {
+  faceless: {
+    system: SYSTEM_FACELESS_IDEA, series: 'Série', one: (m) => `Une vidéo d'environ ${m} minutes`, voice: 'Voix off', style: 'Style visuel', styles: FACELESS_STYLE_NAMES,
+    fallback: 'peinture', done: 'Vidéos déjà faites (ne reprends aucun de ces sujets)', ask: 'Propose l\'idée d\'une nouvelle vidéo.',
+  },
+  conte: {
+    system: SYSTEM_CONTE_IDEA, series: 'Recueil', one: (m) => `Un conte d'environ ${m} minutes`, voice: 'Conteur', style: 'Style des illustrations', styles: CONTE_STYLE_NAMES,
+    fallback: 'aquarelle', done: 'Contes déjà faits (ne reprends aucune de ces histoires)', ask: 'Propose l\'idée d\'un nouveau conte.',
+  },
+  libre: {
+    system: SYSTEM_LIBRE_IDEA, series: 'Série', one: (m) => `Un épisode d'environ ${m} minutes`, voice: 'Narrateur', style: 'Style des illustrations', styles: CONTE_STYLE_NAMES,
+    fallback: 'aquarelle', done: 'Épisodes déjà faits (ne reprends aucune de ces histoires)', ask: 'Propose l\'idée d\'un nouvel épisode.', narrator: 'une voix de narrateur',
+  },
+}
+
+/** Les unités déjà dans la saison, une par ligne : « Titre : résumé », le titre seul ou le résumé seul (celles sans texte sont omises). */
+const doneUnits = (season) => season
+  .map((e) => ({ title: line(e.title), summary: line(e.summary) }))
+  .filter((e) => e.title || e.summary)
+  .map((e) => `- ${e.title && e.summary ? `${e.title} : ${e.summary}` : e.title || e.summary}`)
+
+/**
+ * Entrée du point d'accès fal (openrouter/router) pour proposer UNE idée de vidéo faceless ou de conte animé à partir de la production
+ * normalisée ({ kind, title, data }) : durée et cadre, narrateur (ou conteur), style, et les unités déjà dans la saison, pour ne pas
+ * les répéter. Le nom et le concept, facultatifs, ne sont cités que s'ils existent (jamais de ligne vide). La clé de la réponse reste
+ * `episodes`, avec une seule entrée (parseSeason, n = 1).
+ */
+export function ideaInput(production, model) {
+  const d = production.data
+  const w = IDEA_WORDS[production.kind === 'conte' && d.recit === 'libre' ? 'libre' : production.kind]
+  const name = line(production.title)
+  const concept = d.concept.trim()
+  const done = doneUnits(d.season)
+  return {
+    model,
+    system_prompt: w.system,
+    prompt: [
+      ...(name ? [`${w.series} : ${name}.`] : []),
+      `${w.one(d.format.minutes)}, ${d.format.ratio === '9:16' ? 'en vertical 9:16, pour le téléphone' : 'en 16:9, pour YouTube'}.`,
+      `${w.voice} : ${narratorLine(d.narrator, w.narrator)}.`,
+      `${w.style} : ${w.styles[d.style] ?? w.styles[w.fallback]}.`,
+      ...(concept ? [`Concept :\n${concept}`] : []),
+      ...(done.length ? [`${w.done} :\n${done.join('\n')}`] : []),
+      w.ask,
+    ].join('\n'),
+    temperature: 0.9,
+    max_tokens: 400,
+  }
+}
+
+/**
+ * Les `kind` pour lesquels l'IA propose une idée à la fois (POST /productions/:id/idea, voir index.js) : `input(production, model)` ;
+ * `screened(production)`, les textes relus par la modération avant tout envoi (tout ce que l'utilisateur a écrit et qui part dans le
+ * prompt : nom, concept, voix décrite, titres et résumés déjà dans la saison) ; `limits` et `numbered`, comme SEASON_WRITERS. Un
+ * `kind` absent n'en reçoit pas (400 not_writable).
+ */
+const ideaScreened = ({ title, data: d }) => [title, d.concept, d.narrator.voice, ...d.season.flatMap((e) => [e.title, e.summary])]
+export const IDEA_WRITERS = {
+  faceless: { input: ideaInput, limits: FACELESS_SEASON_LIMITS, screened: ideaScreened },
+  conte: { input: ideaInput, limits: CONTE_SEASON_LIMITS, numbered: NUMBERED_CONTE, screened: ideaScreened },
+}
+
+/** L'idée tirée de la réponse : { title, summary } (parseSeason avec une seule unité, mêmes nettoyages et mêmes bornes), ou null. */
+export function parseIdea(output, { partial = false, limits, numbered } = {}) {
+  const season = parseSeason(output, { n: 1, partial, limits, numbered })
+  return season ? { title: season[0].title, summary: season[0].summary } : null
 }

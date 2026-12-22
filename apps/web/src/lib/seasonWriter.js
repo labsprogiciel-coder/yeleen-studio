@@ -34,9 +34,9 @@ const WORDS = {
     not_saved: 'Ta série n’est pas encore enregistrée. Vérifie ta connexion, puis réessaie.',
   },
   conte: {
-    short: (min) => `Décris ton recueil en quelques phrases dans le concept (${min} caractères au moins) avant d’écrire les contes.`,
-    moderation: 'L’IA ne peut pas écrire ces contes. Reformule le nom, le concept, le déroulé ou le conteur, puis réessaie.',
-    not_saved: 'Ton recueil n’est pas encore enregistré. Vérifie ta connexion, puis réessaie.',
+    short: (min) => `Décris ta série en quelques phrases dans le concept (${min} caractères au moins) avant d’écrire les épisodes.`,
+    moderation: 'L’IA ne peut pas écrire ces épisodes. Reformule le nom, le concept, le déroulé ou le narrateur, puis réessaie.',
+    not_saved: 'Ta série n’est pas encore enregistrée. Vérifie ta connexion, puis réessaie.',
   },
 }
 const wordsOf = (kind) => (Object.hasOwn(WORDS, kind) ? WORDS[kind] : WORDS.podcast)
@@ -45,9 +45,9 @@ const wordsOf = (kind) => (Object.hasOwn(WORDS, kind) ? WORDS[kind] : WORDS.podc
 export const SEASON_MIN_CONCEPT = 20
 
 export const WRITING_TEXT = 'Écriture de la saison… une trentaine de secondes.'
-/** Annonce pendant l'écriture : celle de la saison, des vidéos d'une série faceless ou des contes d'un recueil. */
+/** Annonce pendant l'écriture : celle de la saison, des vidéos d'une série faceless ou des épisodes d'une animation. */
 export const writingText = (kind) => (kind === 'faceless' ? 'Écriture des vidéos… une trentaine de secondes.'
-  : kind === 'conte' ? 'Écriture des contes… une trentaine de secondes.' : WRITING_TEXT)
+  : kind === 'conte' ? 'Écriture des épisodes… une trentaine de secondes.' : WRITING_TEXT)
 export const REWRITE_CONFIRM_TEXT = 'Les titres et résumés actuels seront remplacés. Clique encore pour confirmer.'
 
 const ERRORS = {
@@ -99,11 +99,11 @@ export const applySeason = (data, season, kind = 'podcast') => ({ ...data, seaso
 
 /**
  * Annonce du succès : « Saison écrite : 12 épisodes. Encore 4 écritures aujourd’hui. » (`remaining` : écritures restantes du jour) ;
- * faceless : « 20 vidéos écrites. … » ; conte : « 10 contes écrits. … ».
+ * faceless : « 20 vidéos écrites. … » ; animation : « 10 épisodes écrits. … ».
  */
 export function writtenText(n, remaining, kind = 'podcast') {
   const s = n > 1 ? 's' : ''
-  const done = kind === 'faceless' ? `${n} vidéo${s} écrite${s}.` : kind === 'conte' ? `${n} conte${s} écrit${s}.` : `Saison écrite\u00a0: ${n} épisode${s}.`
+  const done = kind === 'faceless' ? `${n} vidéo${s} écrite${s}.` : kind === 'conte' ? `${n} épisode${s} écrit${s}.` : `Saison écrite\u00a0: ${n} épisode${s}.`
   if (!Number.isFinite(remaining)) return done
   if (remaining <= 0) return `${done} Plus d’écriture possible aujourd’hui.`
   return `${done} Encore ${remaining} écriture${remaining > 1 ? 's' : ''} aujourd’hui.`
@@ -111,24 +111,24 @@ export function writtenText(n, remaining, kind = 'podcast') {
 
 /**
  * Saison écrite pour un autre nombre d'épisodes que le format choisi : la note de l'étape Épisodes (Vidéos), sinon null. Faceless :
- * « La série écrite compte 12 vidéos ; réécris-la pour passer à 20. » Conte : « Le recueil écrit compte 6 contes ; réécris-le… ».
+ * « La série écrite compte 12 vidéos ; réécris-la pour passer à 20. » Animation : « La série écrite compte 6 épisodes ; réécris-la… ».
  */
 export function mismatchText(written, wanted, kind = 'podcast') {
   if (!(written > 0 && written !== wanted)) return null
-  const [what, noun, it] = kind === 'faceless' ? ['La série écrite', 'vidéo', 'la'] : kind === 'conte' ? ['Le recueil écrit', 'conte', 'le'] : ['La saison écrite', 'épisode', 'la']
+  const [what, noun, it] = kind === 'faceless' ? ['La série écrite', 'vidéo', 'la'] : kind === 'conte' ? ['La série écrite', 'épisode', 'la'] : ['La saison écrite', 'épisode', 'la']
   return `${what} compte ${written} ${noun}${written > 1 ? 's' : ''}\u00a0; réécris-${it} pour passer à ${wanted}.`
 }
 
 /**
  * Libellés des deux déclencheurs de l'étape Émission (bouton en pointillé, action tangerine) : écrire, réécrire (une saison existe
  * déjà) ou confirmer la réécriture (premier clic fait). Faceless (`kind`) : « Écrire les 20 vidéos avec l’IA », « Réécrire les vidéos »… ;
- * conte : « Écrire les 10 contes avec l’IA », « Réécrire les contes »…
+ * animation : « Écrire les 10 épisodes avec l’IA », « Réécrire les épisodes »…
  */
 export function seasonLabels({ episodes, written = 0, confirming = false, kind = 'podcast' }) {
   if (kind === 'conte') {
-    if (written > 0 && confirming) return { button: 'Confirmer\u00a0: réécrire les contes', cta: 'Confirmer\u00a0: réécrire les contes' }
-    if (written > 0) return { button: 'Réécrire les contes avec l’IA', cta: 'Réécrire les contes' }
-    return { button: `Écrire les ${episodes} contes avec l’IA`, cta: `Écrire les ${episodes} contes` }
+    if (written > 0 && confirming) return { button: 'Confirmer\u00a0: réécrire les épisodes', cta: 'Confirmer\u00a0: réécrire les épisodes' }
+    if (written > 0) return { button: 'Réécrire les épisodes avec l’IA', cta: 'Réécrire les épisodes' }
+    return { button: `Écrire les ${episodes} épisodes avec l’IA`, cta: `Écrire les ${episodes} épisodes` }
   }
   if (kind === 'faceless') {
     if (written > 0 && confirming) return { button: 'Confirmer\u00a0: réécrire les vidéos', cta: 'Confirmer\u00a0: réécrire les vidéos' }
