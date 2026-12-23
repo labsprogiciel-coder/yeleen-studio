@@ -58,3 +58,6 @@
 .mn-opt:disabled{cursor:not-allowed;color:var(--ink-3)}
 .mn-opt:disabled:hover{background:none}
 .mn-opt:disabled .ml{opacity:.5}
+
+/* Trait entre deux groupes d'une liste (item `line`). */
+.mn-line{height:1px;margin:6px 12px;background:var(--line)}

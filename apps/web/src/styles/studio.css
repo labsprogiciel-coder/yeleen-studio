@@ -159,6 +159,9 @@
 .cx-panel .ep-tile.off{display:none}
 .cx-panel .ep-add{min-height:56px;border:1px dashed var(--line-strong);border-radius:14px;background:none}
 .cx-panel .ep-chips>i{display:grid;place-items:center;width:30px;height:30px;border-radius:50%}
+/* « Ajouter des références » dans la grille, à droite des références jointes : la hauteur de leurs cases, le « + » au-dessus du texte. */
+.cx-panel .ep-tiles .ep-add.stack{min-height:88px;height:100%;padding:8px;font-size:13px;line-height:1.25}
+.cx-panel .ep-tiles.one{grid-template-columns:minmax(0,1fr)}
 .cx-panel .ep-prompt{min-height:200px;border:1px solid var(--line-strong);border-radius:14px;background:var(--card)}
 .cx-panel .ep-pfoot{margin-top:auto}
 /* Le panneau et la vitrine défilent sans barre visible. */
@@ -358,7 +361,7 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
   .cx-list button>span:last-child{min-width:0}
   .cx-list small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* « Ajouter des références » : libellé sur une ligne, et seulement les trois premiers types puis le « + ». */
-  .cx-panel .ep-add>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cx-panel .ep-add:not(.stack)>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cx-panel .ep-chips>i:nth-child(n+4):not(:last-child){display:none}
   .cx-body{grid-template-columns:minmax(0,1fr)}
   .cx-shell{overflow:visible}

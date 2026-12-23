@@ -51,7 +51,8 @@ export function QualityMenu({ s }) {
  * Case d'entrée : ouvre la bibliothèque (choisir un fichier ou en importer un), avec l'aperçu d'une image une fois remplie.
  * `accept` limite ce que la bibliothèque montre et importe ; `disabled` + `reason` : le modèle choisi n'accepte pas cette entrée ;
  * `required` : il l'exige. `onFile(file, asset)` reçoit le fichier choisi (null pour vider la case). `asset` : la case montre cet
- * asset de la bibliothèque au lieu d'un fichier (les modèles gardent l'asset, pas le fichier).
+ * asset de la bibliothèque au lieu d'un fichier (les modèles gardent l'asset, pas le fichier) ; avec un fichier vidéo, qui n'a pas
+ * d'aperçu, l'asset donne le sien et son nom.
  * `upload` ({ onFile(file), busy, progress? }) : la case ouvre le sélecteur de fichiers de l'appareil au lieu de la bibliothèque
  * (l'éditeur de modèles envoie le fichier au serveur) ; `busy` pendant l'envoi ; `progress` ({ sent, total }) : le pourcentage
  * s'affiche et le bord de la case se remplit dans le sens des aiguilles d'une montre, depuis le haut. × appelle toujours `onFile(null)`.
@@ -79,8 +80,8 @@ export function DropTile({ icon, label, accept, file, asset = null, onFile, disa
   const pick = async ([a]) => {
     try { onFile(await getFile(a), a) } catch { toast('Fichier introuvable : réimportez-le.') }
   }
-  const name = file?.name ?? asset?.name
-  const shown = !file && asset // un asset sans fichier : son aperçu de bibliothèque
+  const shown = (!file || file.type.startsWith('video')) && asset // un asset sans fichier, ou une vidéo : son aperçu de bibliothèque
+  const name = shown ? asset.name : file?.name
   const busy = Boolean(upload?.busy)
   const p = busy && upload.progress ? uploadPercent(upload.progress) : null
   return (
@@ -143,18 +144,22 @@ const CHIPS = [['img', 'image/'], ['vid', 'video/'], ['mus', 'audio/'], ['user']
 /**
  * Ligne « Ajouter un média » : ouvre la bibliothèque pour choisir plusieurs fichiers d'un coup. `onAdd(assets)` les reçoit
  * (Cinéma les cite dans le plan, voir pages/video/CreateTab.jsx) ; `accept` limite les types proposés. `style` / `onStyle` ajoutent
- * l'onglet Styles à la fenêtre (voir AssetModal). `taken` : identifiants déjà joints, que la fenêtre grise.
+ * l'onglet Styles à la fenêtre (voir AssetModal). `taken` : identifiants déjà joints, que la fenêtre grise. `tile` : une case de la grille,
+ * à droite des références jointes, avec le seul « + » au-dessus du libellé (Cinéma, voir RefsSection).
  */
-export function AddMedia({ label = 'Ajouter un média', onAdd, accept = 'image/*,video/*,audio/*', taken, style, onStyle }) {
+export function AddMedia({ label = 'Ajouter un média', onAdd, accept = 'image/*,video/*,audio/*', taken, style, onStyle, tile = false }) {
   const [picking, setPicking] = useState(false)
   return (
     <>
       {/* Les pastilles suivent `accept` : pas d'icône vidéo pour Happy Wan, qui n'en prend pas. */}
-      <AddRow icons={CHIPS.filter(([, type]) => !type || accept.includes(type)).map(([n]) => n)} aria-haspopup="dialog" onClick={() => setPicking(true)}>{label}</AddRow>
+      <AddRow stack={tile} icons={tile ? ['plus'] : CHIPS.filter(([, type]) => !type || accept.includes(type)).map(([n]) => n)} aria-haspopup="dialog" onClick={() => setPicking(true)}>{label}</AddRow>
       <AssetModal open={picking} onClose={() => setPicking(false)} onAdd={(assets) => onAdd?.(assets)} accept={accept} taken={taken} style={style} onStyle={onStyle} />
     </>
   )
 }
+
+/** Case qui attend son fichier (une vidéo envoyée depuis Créations, en cours de lecture) : rien à toucher, le nom dit ce qui arrive. */
+export const LoadingTile = ({ label }) => <div className="ep-tile has busy" role="status"><i className="busy-spin" aria-hidden="true" /><span>{label}</span></div>
 
 /**
  * Case d'une référence jointe (Cinéma) : son aperçu et son nom (« Image 1 »). Toucher la case la cite dans le texte ;

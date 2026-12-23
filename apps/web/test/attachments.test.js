@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { VIDEO_MODELS, findModel } from '@studio/catalog'
 import { attachmentTokens, labelAttachments, resolveAttachments } from '../src/lib/mentions.js'
 import {
-  acceptFor, addAttachments, citableNumbers, citedTokens, countLabel, dropToken, keptText, lostCitations, lostCitedText, lostText,
+  acceptFor, addAttachments, citableNumbers, citedTokens, dropToken, keptText, lostCitations, lostCitedText, lostText,
   missingAssets, numbersChanged, orphanText, overLimit, overText, refCounts, refLimits, refusalText, renumber, replaceAttachment, slotNote,
   slotRefs, strayText,
 } from '../src/lib/attachments.js'
@@ -66,13 +66,11 @@ test('acceptFor Happy Wan = image/*,audio/*', () => {
   assert.equal(acceptFor(kling.caps), 'image/*,video/*,audio/*')
 })
 
-test('countLabel et overLimit après passage de 40 images à Seedance (30)', () => {
+test('overLimit après passage de 40 images à Seedance (30)', () => {
   const pool = many('image', 40)
   const { att } = addAttachments([], pool, hw.caps, ids())
   const attached = labelAttachments(att, pool)
-  assert.equal(countLabel(hw.caps, attached), '40 / 50 images · 0 / 10 audio')
   assert.deepEqual(overLimit(hw.caps, attached), [])
-  assert.equal(countLabel(seedance.caps, attached), '40 / 30 images · 0 / 10 vidéos · 0 / 10 audio')
   const over = overLimit(seedance.caps, attached)
   assert.deepEqual(over, [{ kind: 'image', count: 40, max: 30, extra: 10, total: 30, slots: [] }])
   assert.equal(overText(over, seedance.name), 'Seedance 2.5 prend 30 images au plus : les 10 dernières ne seront pas envoyées.')
@@ -80,7 +78,6 @@ test('countLabel et overLimit après passage de 40 images à Seedance (30)', () 
   const r = resolveAttachments({ attached, texts: [''], caps: seedance.caps })
   assert.equal(r.references.length, 30)
   assert.deepEqual(r.items.slice(29, 31).map((i) => i.role), ['reference', 'unused'])
-  assert.equal(countLabel(kling.caps, attached), '')
   assert.deepEqual(overLimit(kling.caps, attached), [])
 })
 
@@ -198,12 +195,12 @@ test('un asset retiré de la bibliothèque ne décale pas la numérotation : sig
   assert.equal(lostText([]), '')
 })
 
-test('une pièce introuvable ne compte pas dans le plafond : 49 / 50 affiché, la 50e s’ajoute', () => {
+test('une pièce introuvable ne compte pas dans le plafond : la 50e s’ajoute', () => {
   const pool = many('image', 51)
   const { att } = addAttachments([], pool.slice(0, 50), hw.caps, ids())
   const left = pool.filter((a) => a.id !== 'image-0')
   const gone = missingAssets(att, left)
-  assert.equal(countLabel(hw.caps, labelAttachments(att, left)), '49 / 50 images · 0 / 10 audio')
+  assert.equal(labelAttachments(att, left).length, 49)
   const { att: next, refused } = addAttachments(att, [pool[50]], hw.caps, ids(), {}, gone)
   assert.equal(refused.image, 0)
   const attached = labelAttachments(next, left)

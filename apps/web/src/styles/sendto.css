@@ -7,3 +7,19 @@
 .mn-btn.send:hover{background:#000;border-color:rgba(255,255,255,.4)}
 .mn-btn.send:where(.icon){width:36px;padding:0;justify-content:center}
 .mn-btn.send>svg:last-child{display:none}
+
+/*
+ * « Avec cette vidéo » : le menu d'une vidéo, en liste sur ordinateur (.mn-list.vact) et en feuille sur téléphone (.pk-msheet.vact).
+ * Une action qui crée porte une description et une icône sur carré teinté ; bibliothèque, partage et téléchargement restent sur une ligne.
+ */
+.vact .mn-head{padding:8px 12px 6px;font-size:14px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
+.vact .mn-opt{align-items:center;min-height:44px;padding:8px 12px}
+.vact .mn-ic{display:grid;place-items:center;width:38px;margin:0}
+.vact .mn-opt:has(small){min-height:58px}
+.vact .mn-opt:has(small) .mn-ic{height:38px;border-radius:10px;background:var(--tint-video-bg);color:var(--tint-video)}
+.vact .mn-opt:disabled .mn-ic{opacity:.5}
+.vact .mn-opt:has(small) b{font-size:15px}
+.vact .mn-tx{gap:1px}
+.vact .mn-tx small{font-size:13px;line-height:1.35;color:var(--ink-2)}
+.vact .mn-aside{align-self:center;font-weight:400;color:var(--ink-3)}
+dialog.pk-msheet.vact h2{font-size:18px}

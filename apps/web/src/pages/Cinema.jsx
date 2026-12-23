@@ -36,6 +36,7 @@ import { RecipeForm, RunStrip } from '../components/cinema/Recipes.jsx'
 import { useAssets } from '../lib/assets.jsx'
 import { useBrand } from '../lib/brand.jsx'
 import { useHandoff } from '../lib/handoff.jsx'
+import { taskPlaceholder, videoAction } from '../lib/videoActions.js'
 import { jetons, useJobs } from '../lib/jobs.jsx'
 import { ATTACH_PATTERN } from '../lib/mentions.js'
 import { lostCitedText } from '../lib/attachments.js'
@@ -94,7 +95,7 @@ export default function Cinema() {
   const toast = useToast()
   const { jobs, submit, balance, running, queued } = useJobs()
   const busy = running + queued // générations en file ou en cours
-  const { assets, pool, adopt, getFile } = useAssets()
+  const { assets, pool, adopt, addUpload, getFile } = useAssets()
   const { pending, sendTo, take } = useHandoff()
   const { brand: kit, style } = useBrand()
   const area = useRef(null)
@@ -214,9 +215,14 @@ export default function Cinema() {
   const recipe = mode === 'recipe'
   const examples = (id) => Object.fromEntries(recipeById(id).texts.map((t) => [t.key, t.example ?? '']))
   const pickRecipe = (id) => { setRecipeId(id); setRtext(examples(id)); setRerror('') }
+  // « Avec cette vidéo » (menu d'une vidéo de Créations) : `sent` = { asset, action, file? } tant que l'outil ouvert par le menu l'est ;
+  // `file` arrive une fois la vidéo (ou sa dernière image) lue. Tout changement d'outil l'oublie, et une lecture finie après ne fait rien.
+  const [sent, setSent] = useState(null)
+  const sentAct = useRef(0)
+  const dropSent = () => { sentAct.current += 1; setSent(null) }
   // Un outil s'ouvre dans son onglet ; un modèle (workflow) prépare aussi son formulaire.
   const openTool = (id) => {
-    setError('')
+    setError(''); dropSent()
     if (id !== 'video-refs') setStartTpl(null) // l'image de départ d'une vidéo à refaire ne vaut que pour elle
     setGenTpl(null) // une vidéo à refaire par Genjutsu ne vaut que tant que son outil est ouvert (recreate la remet)
     setPview('creer') // la liste des outils comme un formulaire sont dans le panneau
@@ -282,7 +288,7 @@ export default function Cinema() {
     setParams((p) => { const n = new URLSearchParams(p); n.delete('p'); n.delete('m'); return n }, { replace: true })
   }, [landingKey]) // eslint-disable-line react-hooks/exhaustive-deps
   // Changer d'onglet montre la liste de ses outils (les formats pour l'onglet Vidéo).
-  const openTab = (t) => { setError(''); setTab(t); setTool(null); setStartTpl(null); setGenTpl(null); setPview('creer') }
+  const openTab = (t) => { setError(''); dropSent(); setTab(t); setTool(null); setStartTpl(null); setGenTpl(null); setPview('creer') }
   // « Vidéo » d'un projet : retour à la liste, le focus sur l'entrée du projet (le bouton cliqué a disparu avec le panneau du projet).
   const backFromProject = () => {
     const id = tool
@@ -314,6 +320,40 @@ export default function Cinema() {
     texts: video ? s.plans.map((p) => p.text) : [itext],
     onTexts: (fn) => (video ? s.plans.forEach((p, i) => s.patch(i, { text: fn(p.text) })) : setItext(fn)),
   })
+  // Une vidéo de Créations, envoyée par son menu « Avec cette vidéo » (lib/videoActions.js) : l'outil s'ouvre avec elle, le texte vide et
+  // prêt à écrire. Rien n'est dépensé avant Générer.
+  const [cue, setCue] = useState(0)
+  useEffect(() => { if (cue) area.current?.focus({ preventScroll: true }) }, [cue])
+  useEffect(() => {
+    if (pending?.target !== 'cinema.video') return
+    const h = take('cinema.video')
+    const asset = h && pool.find((x) => x.id === h.assetId)
+    const action = h && videoAction(h.action)
+    if (!asset || !action) { if (h) toast('Vidéo introuvable dans la bibliothèque.'); return }
+    openTool(action.tool)
+    const act = sentAct.current // une autre ouverture d'outil pendant la lecture : la vidéo n'y est pas jointe
+    const refs = action.tool === 'video-refs'
+    if (refs) {
+      setTpl(null); setStartTpl(null); setStyleId(null); clearAtt()
+      setRefsRun((n) => n + 1) // les images « avec l'IA » encore en cours pour la scène d'avant ne viendront pas dans celle-ci
+      setVideoId(CINEMA[0]); setTask(action.task); s.replacePlans([{ text: '', dur: 5 }])
+      setCue((n) => n + 1)
+    }
+    setSent({ asset, action: action.id })
+    if (refs && !action.frame) return void attach([asset])
+    getFile(asset, { frame: action.frame }).then(async (f) => {
+      // Même image envoyée deux fois : la date de la vidéo lui donne la même empreinte, la bibliothèque n'en garde qu'une.
+      const image = action.frame && sentAct.current === act ? await addUpload(new File([f], f.name, { type: f.type, lastModified: asset.createdAt })) : null
+      if (sentAct.current !== act) return
+      if (image) attach([image])
+      setSent({ asset, action: action.id, file: f })
+    }).catch(() => {
+      if (sentAct.current !== act) return
+      setSent(null)
+      toast('Vidéo illisible : réessayez, ou importez-la dans la bibliothèque.')
+    })
+  }, [pending]) // eslint-disable-line react-hooks/exhaustive-deps
+  const waiting = sent?.action === 'frame' && !sent.file // la dernière image arrive : Générer l'attend, sinon elle ne partirait pas
   // Vidéo à refaire avec des entrées : elles remplacent les pièces jointes libres (la numérotation doit suivre le texte du modèle).
   const tplIn = useMemo(() => tplInputs(startTpl), [startTpl])
   // Vidéo à refaire suivie : son modèle est verrouillé et aucun style (ni celui de la marque) ne s'ajoute, pour que le résultat ressemble à l'exemple.
@@ -372,7 +412,7 @@ export default function Cinema() {
     text: s.current.text, setText: (t) => s.patch(s.active, { text: t }), model: vmodel, ratio: s.ratios ? s.ratio : undefined,
     attached, attach, detach, replace, limits, limit: castLimit, hasIn, session: `${tool}|${refsRun}`, toast,
   })
-  const blocked = emptyPlan >= 0 || needsStart || needsClip || missing.length > 0 || tooLong || Boolean(stale)
+  const blocked = emptyPlan >= 0 || needsStart || needsClip || missing.length > 0 || tooLong || Boolean(stale) || waiting
 
   const generate = async () => {
     setError('')
@@ -558,6 +598,7 @@ export default function Cinema() {
         <Section id="cn-refs" title="Références">
           <RefsSection
             attached={hasIn ? [] : attached} roles={roles} caps={caps} modelName={vmodel.name} lost={hasIn ? [] : lost} onPurge={purge}
+            addTile loading={waiting ? 'Dernière image' : null}
             onAdd={hasIn ? null : attach} taken={att.map((x) => x.assetId)} style={tplOn ? undefined : styleId} onStyle={tplOn ? undefined : setStyleId}
             onCite={(token) => area.current?.insertAt(token)} onRemove={detach}
             extra={<>
@@ -604,7 +645,7 @@ export default function Cinema() {
             isRef={(t) => (hasIn ? tplTokens.some((x) => x.token === t) : attached.some((x) => x.token === t))}
             roles={roles}
             emptyHint={hasIn ? 'Cette vidéo à refaire n’a pas de fichier à citer.' : 'Joignez des fichiers dans Références : vous pourrez les citer ici.'}
-            placeholder={video ? (s.multi ? `Décrivez le plan ${s.active + 1}. Tapez @ pour citer une référence jointe.` : 'Décrivez la scène. Tapez @ pour citer une référence jointe.') : 'Décrivez l’image que vous imaginez.'}
+            placeholder={(video && !s.multi && !hasIn && taskPlaceholder(activeTask, sent && attached[0]?.token)) || (video ? (s.multi ? `Décrivez le plan ${s.active + 1}. Tapez @ pour citer une référence jointe.` : 'Décrivez la scène. Tapez @ pour citer une référence jointe.') : 'Décrivez l’image que vous imaginez.')}
             aria-label={video && s.multi ? `Plan ${s.active + 1}` : 'Description'}
             rows={4}
             data-prompt
@@ -728,7 +769,7 @@ export default function Cinema() {
       {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} onTool={openTool} onDone={launched} />}
       {tool && genTpl?.genjutsu.tool === tool
         ? <GenjutsuForm key={genTpl.id} template={genTpl} onClose={() => setGenTpl(null)} onDone={() => { setView('creations'); launched() }} />
-        : tool && toolJobs(tool) && <ToolForm key={tool} tool={tool} onDone={() => { setView('creations'); launched() }} />}
+        : tool && toolJobs(tool) && <ToolForm key={tool} tool={tool} sent={sent?.action === 'swap' ? sent : null} onDone={() => { setView('creations'); launched() }} />}
       {(tool === 'image' || tool === 'video-refs') && composer}
         {recipe && recipeId && (runBusy
           ? <p className="cx-note">Le modèle « {recipeById(recipeId).name} » est en cours : suivez-le dans Créations.</p>

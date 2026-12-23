@@ -64,7 +64,7 @@ const MentionTextarea = forwardRef(function MentionTextarea({ value, onChange, i
   }
 
   useImperativeHandle(ref, () => ({
-    focus: () => ta.current?.focus(),
+    focus: (opts) => ta.current?.focus(opts),
     /** Insère « @ » au curseur (ouvre la liste), ou directement un mot-clé si `token` est donné. */
     insertAt(token) {
       const el = ta.current
