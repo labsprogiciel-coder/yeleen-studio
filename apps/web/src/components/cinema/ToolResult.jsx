@@ -7,7 +7,7 @@ import { useAssets } from '../../lib/assets.jsx'
 import { jetonLabel, jetons, useJobs } from '../../lib/jobs.jsx'
 import { useShare } from '../../lib/shareDialog.jsx'
 import { useToast } from '../../lib/toasts.jsx'
-import { WORDS, demandLine, redoSpec, sizeBadge } from '../../lib/toolScreen.js'
+import { WORDS, demandLine, redoSpec, shownAgain, sizeBadge } from '../../lib/toolScreen.js'
 import { busyProps, useLaunch } from '../../lib/useLaunch.js'
 import AssetThumb, { useAssetUrl } from '../AssetThumb.jsx'
 import BusySpin from '../BusySpin.jsx'
@@ -18,6 +18,8 @@ import '../../styles/project-kit.css'
 import '../../styles/tool-screen.css'
 
 const NO_ASSET = {}
+// La dernière suppression, tant qu'elle peut s'annuler. Commune à tous les outils, comme la corbeille de la bibliothèque, qui n'en garde qu'une.
+const undo = { current: null }
 const artOf = ({ job, asset, key }) => (asset?.art ? gradient(asset.art.index, asset.art.palette) : gradient((job.seeds?.[0] ?? 0) + Number(key.split(':')[1]), job.kind))
 
 /** La vidéo prête : le grand bouton Lecture, puis les commandes du navigateur une fois lancée. */
@@ -63,10 +65,10 @@ function Redo({ spec }) {
 
 /**
  * Résultat d'un écran d'outil (Cinéma) : la scène, ses actions, les miniatures et, sur téléphone où il remplace la demande, le rappel de
- * celle-ci et « Télécharger » en bas. `items` : lib/toolScreen.js `screenItems`. `onNew` : une nouvelle demande ; `onDemand` : revoir la
- * sienne. Échec, remboursement et arrêt (avec sa question) : les mêmes pièces que partout (generation/shared.jsx).
+ * celle-ci et « Télécharger » en bas. `items` : lib/toolScreen.js `screenItems`. `onNew` : une nouvelle demande ; `onDemand(job)` : revoir
+ * celle d'une génération. `visible` : la vue est à l'écran. Échec, remboursement et arrêt (avec sa question) : les mêmes pièces que partout (generation/shared.jsx).
  */
-export default function ToolResult({ family, tool, items, phone, onNew, onDemand }) {
+export default function ToolResult({ family, items, phone, visible = true, onNew, onDemand }) {
   const words = WORDS[family]
   const lib = useAssets()
   const { dismiss } = useJobs()
@@ -75,12 +77,14 @@ export default function ToolResult({ family, tool, items, phone, onNew, onDemand
   const [picked, setPicked] = useState(null)
   const place = useRef(0)
   const strip = useRef(null)
-  const undo = useRef(null) // la dernière suppression, tant qu'elle peut s'annuler
+  const scene = useRef(null)
+  const inside = useRef(false) // le focus est dans le résultat
   const last = items.at(-1)?.job.id ?? null
   const first = items.find((x) => x.job.id === last)?.key ?? null
   useEffect(() => setPicked(first), [last]) // eslint-disable-line react-hooks/exhaustive-deps -- une génération lancée se montre tout de suite
-  // La miniature regardée a disparu (supprimée, relancée) : celle qui a pris sa place.
+  // La miniature regardée a disparu : une autre de la même génération (un lot qui échoue n'en garde qu'une), sinon celle qui a pris sa place.
   let at = items.findIndex((x) => x.key === picked)
+  if (at < 0 && picked) at = shownAgain(items, picked)
   if (at < 0) at = Math.min(place.current, items.length - 1)
   const item = items[at] ?? null
   useEffect(() => { if (at >= 0) place.current = at }, [at])
@@ -92,7 +96,13 @@ export default function ToolResult({ family, tool, items, phone, onNew, onDemand
     const right = Math.max(el.offsetLeft + el.offsetWidth, at === items.length - 1 && next ? next.offsetLeft + next.offsetWidth : 0) + 6
     if (right > box.scrollLeft + box.clientWidth) box.scrollLeft = right - box.clientWidth
     else if (el.offsetLeft - 6 < box.scrollLeft) box.scrollLeft = el.offsetLeft - 6
-  }, [at, items.length])
+  }, [at, items.length, visible])
+  // « Refaire » ou un arrêt retire le bouton qui avait le focus : il va à la scène, plutôt que de se perdre en haut de la page.
+  const seen = item ? `${item.key}|${item.state}` : ''
+  useEffect(() => {
+    const el = document.activeElement
+    if (inside.current && (!el || el === document.body)) scene.current?.focus({ preventScroll: true })
+  }, [seen])
 
   if (!item) return <div className={`ot-result is-${family}`}><div className="ot-scene is-empty"><p>{words.empty}</p></div></div>
 
@@ -106,7 +116,7 @@ export default function ToolResult({ family, tool, items, phone, onNew, onDemand
   const name = job.prompt ? `${words.one} : ${job.prompt}` : words.one
   const download = () => downloadAsset(lib, asset).catch(() => toast('Téléchargement impossible : fichier introuvable.'))
   const remove = () => {
-    if (items.length < 2) onDemand() // plus rien à montrer : retour à la demande
+    if (items.length < 2) onDemand(job) // plus rien à montrer : retour à la demande
     if (!asset) return dismiss(job.id)
     // Comme dans la bibliothèque : le fichier part pour de bon après quelques secondes, le temps d'un « Annuler ». Une seconde suppression
     // rend la première définitive (la corbeille ne garde que la dernière).
@@ -126,15 +136,15 @@ export default function ToolResult({ family, tool, items, phone, onNew, onDemand
   const notice = run ? stopNotice(job) : null
 
   return (
-    <div className={`ot-result is-${family}`}>
-      <div className={`ot-scene is-${state}${job.spec?.live?.modelId === 'remove-background' && state === 'ok' ? ' is-cut' : ''}`}>
+    <div className={`ot-result is-${family}`} onFocus={() => { inside.current = true }} onBlur={() => { inside.current = false }}>
+      <div ref={scene} tabIndex={-1} className={`ot-scene is-${state}${job.spec?.live?.modelId === 'remove-background' && state === 'ok' ? ' is-cut' : ''}`}>
         {state === 'ok' && <Shown item={item} name={name} />}
         {run && (
           <>
             <span className="pk-ep-run" aria-hidden="true" />
             <div className="ot-wait">
               <b>{mine.length > 1 ? words.many : words.busy}</b>
-              <span>{notice ?? 'Tu peux quitter la page.'}</span>
+              <span>{notice ?? (job.live && !job.remoteId ? 'Garde la page ouverte : ta demande part.' : 'Tu peux quitter la page.')}</span>
             </div>
             <AssetActions job={job} className="ot-stop" />
           </>
@@ -144,12 +154,12 @@ export default function ToolResult({ family, tool, items, phone, onNew, onDemand
             <FailureNotice job={job} />
             {job.status === 'CANCELED' && <b>Création arrêtée</b>}
             <RefundNote job={job} />
-            <AssetActions job={job} dir="row" className="inline" />
+            <AssetActions job={job} dir="row" className="inline" onEdit={() => { onDemand(job); requestAnimationFrame(() => document.querySelector('#cx-outils [data-prompt]')?.focus()) }} />
           </div>
         )}
         {badge && <span className="ot-size">{badge}</span>}
       </div>
-      <p className="sr-only" role="status">{run ? words.busy : state === 'ok' ? `${words.one} prête` : ''}</p>
+      <p className="sr-only" role="status">{run ? words.busy : state === 'ok' ? `${words.one} prête` : job.status === 'CANCELED' ? 'Création arrêtée' : ''}</p>
 
       {state === 'ok' && (
         <div className="ot-acts" role="group" aria-label={`Actions : ${words.one.toLowerCase()}`}>
@@ -178,7 +188,7 @@ export default function ToolResult({ family, tool, items, phone, onNew, onDemand
       </section>
 
       {phone && (
-        <button type="button" className="ot-demand" onClick={onDemand}>
+        <button type="button" className="ot-demand" onClick={() => onDemand(job)}>
           <span><b>Ta demande</b><small>{demandLine(job, jetons)}</small></span>
           <Icon name="pencil" size={18} />
         </button>

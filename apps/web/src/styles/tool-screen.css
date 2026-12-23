@@ -43,7 +43,10 @@
 .cx-panel.is-ot .ep-pfoot .ep-ai{margin-left:auto}
 .cx-panel.is-ot .ep-at{width:44px;height:44px;border:0}
 .cx-panel.is-ot .ot-ask{flex:1 0 auto}
-.cx-panel.is-ot .ot-ask .ep-prompt,.cx-panel.is-ot .ot-ask .ep-prompt :is(textarea,.mt,.mt-wrap){flex:1}
+.cx-panel.is-ot .ot-ask .ep-prompt,.cx-panel.is-ot .ot-ask .ep-prompt .mt-wrap{flex:1}
+/* Tout le cadre est le champ : la hauteur que MentionTextarea donne au texte devient un minimum. */
+.cx-panel.is-ot .ot-ask .mt-wrap{display:flex;flex-direction:column}
+.cx-panel.is-ot .ot-ask textarea.mt-ta{flex:1 0 auto}
 .cx-panel.is-ot .ep-gen{margin-top:auto}
 .cx-panel.is-ot .ot-ask .tf-hint{margin:0}
 
@@ -61,6 +64,7 @@
 .cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles:not(.ti-tiles) .ep-tile>.at~svg,.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles:not(.ti-tiles) .at-play{display:none}
 .cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles:not(.ti-tiles) .at-dur{right:auto;left:5px;bottom:5px}
 .cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles:not(.ti-tiles) .ep-tile>span{display:block;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:12.5px;font-weight:600;text-shadow:none;color:var(--ink-2)}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles:not(.ti-tiles) .ep-tile.unused{opacity:1}
 .cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles:not(.ti-tiles) .ep-tile.unused>.at{opacity:.45;filter:grayscale(1)}
 .cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles:not(.ti-tiles) .ep-tile.busy{display:grid;place-items:center;align-content:center;aspect-ratio:1;padding:4px;background:var(--fill)}
 .cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles:not(.ti-tiles) .ep-tile.busy>span{max-width:100%;white-space:normal;font-size:11.5px;line-height:1.2}
@@ -134,6 +138,7 @@ dialog.pk-msheet.ot-sheet{max-height:78vh;max-height:78dvh}
 .ot-acts>:is(button,.mn-btn.send):hover{background:var(--fill)}
 .ot-acts>button>svg{width:20px;height:20px}
 .ot-acts>.mn-btn.send>svg:last-child{display:none}
+@media (min-width:901px){@container (max-width:420px){.ot-acts{flex-wrap:wrap}.ot-acts>:is(button,.mn-btn.send){flex:1 1 84px}}}
 .ot-acts .busy-spin{width:18px;height:18px}
 
 .ot-strip{display:flex;flex-direction:column;gap:8px;min-width:0}

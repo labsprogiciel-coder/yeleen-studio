@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { askText, ctaLabel, demandLine, redoSpec, screenBadge, screenFamily, screenItems, screenJobs, sizeBadge } from '../src/lib/toolScreen.js'
+import { askText, ctaLabel, demandLine, redoSpec, screenBadge, screenFamily, screenItems, screenJobs, shownAgain, sizeBadge } from '../src/lib/toolScreen.js'
 
 const job = (o = {}) => ({ id: 'job-1', key: 'k1', kind: 'image', status: 'COMPLETED', count: 1, cost: 5.4, title: 'Nano Banana Pro', prompt: 'Deux femmes', spec: { live: { kind: 'image', modelId: 'nano', resolution: '1K' } }, ...o })
 const file = (i) => ({ id: `a${i}`, origin: { index: i } })
@@ -73,4 +73,10 @@ test('taille écrite sur une photo agrandie', () => {
   assert.equal(sizeBadge(job({ spec: { live: { modelId: 'upscaler', inputs: { target: '2160p' } } } }), options), '4K')
   assert.equal(sizeBadge(job({ spec: { live: { modelId: 'upscaler', inputs: {} } } }), options), 'HD')
   assert.equal(sizeBadge(job(), options), '')
+})
+
+test('un lot regardé qui échoue reste à l’écran, avec son message', () => {
+  const items = [{ key: 'a:0', job: { id: 'a' }, state: 'fail' }, { key: 'b:0', job: { id: 'b' }, state: 'run' }]
+  assert.equal(shownAgain(items, 'a:2'), 0)
+  assert.equal(shownAgain([{ key: 'a:0', job: { id: 'a' }, state: 'ok' }], 'a:1'), -1) // image supprimée : sa voisine, par sa place
 })

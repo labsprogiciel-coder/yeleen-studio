@@ -77,6 +77,9 @@ export function screenItems(jobs, byJob) {
   })
 }
 
+/** Place d'une miniature de la même génération que celle regardée (`key`), disparue de la bande quand son lot a échoué ou s'est arrêté ; -1 sinon. */
+export const shownAgain = (items, key) => items.findIndex((x) => x.state === 'fail' && key.startsWith(`${x.job.id}:`))
+
 /** Lien de l'en-tête, sur la demande : « En création » tant qu'une génération tourne, sinon « 1 prête », « 3 prêtes » ; rien s'il n'y a rien à voir. */
 export function screenBadge(items) {
   if (items.some((x) => x.state === 'run')) return 'En création'

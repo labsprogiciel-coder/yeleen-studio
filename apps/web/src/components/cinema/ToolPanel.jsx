@@ -20,26 +20,22 @@ export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, onFor
   const onTabKeys = useTabKeys()
   const tabs = Object.keys(TOOLS).filter((t) => t !== 'recipe' || tab === 'recipe')
   const open = tool ? toolById(tool) : null
-  if (head !== undefined) {
-    return (
-      <aside className="cx-panel is-ot" id="cx-outils" aria-label="Panneau de création" tabIndex={-1}>
-        {head}
-        <div className="cx-tool" id="cx-tool">{children}</div>
-      </aside>
-    )
-  }
+  const bare = head !== undefined
+  // `children` garde la même place avec ou sans `head` : passer par « Modèles » ne vide pas le formulaire de l'outil ouvert.
   return (
-    <aside className="cx-panel" id="cx-outils" aria-label="Panneau de création" tabIndex={-1}>
+    <aside className={`cx-panel${bare ? ' is-ot' : ''}`} id="cx-outils" aria-label="Panneau de création" tabIndex={-1}>
+      {bare ? head : (
       <div className={`cx-tabs${tabs.length > 4 ? ' is-5' : ''}`} role="tablist" aria-label="Type de création" onKeyDown={onTabKeys}>
         {tabs.map((t) => (
           <button key={t} type="button" role="tab" id={`cx-tab-${t}`} aria-selected={tab === t} aria-controls="cx-tool" tabIndex={tab === t ? 0 : -1} onClick={() => onTab(t)}>{TAB_LABEL[t]}</button>
         ))}
       </div>
+      )}
 
-      <div className="cx-tool" id="cx-tool" role="tabpanel" aria-labelledby={`cx-tab-${tab}`}>
+      <div className="cx-tool" id="cx-tool" {...(bare ? {} : { role: 'tabpanel', 'aria-labelledby': `cx-tab-${tab}` })}>
         {open ? (
           <>
-            <div className={`cx-head cx-head-${tab}`}>
+            {!bare && <div className={`cx-head cx-head-${tab}`}>
               <div>
                 <button type="button" className="cx-back" onClick={() => onTool(null)}><Icon name="chevL" size={14} />{TAB_LABEL[tab]}</button>
                 <h2>{open.title}</h2>
@@ -47,7 +43,7 @@ export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, onFor
               {tab === 'outils' && (
                 <button type="button" className="cx-tpl" onClick={onTemplates}><Icon name="layers" size={18} />Modèles</button>
               )}
-            </div>
+            </div>}
             {children}
           </>
         ) : tab === 'video' ? (
