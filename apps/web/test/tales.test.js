@@ -201,7 +201,8 @@ test('cartes du Résultat : progressHead et failureHead en une phrase, sans l’
   assert.match(stageMeta(stale, '', 'faceless'), / · à régénérer$/)
   assert.match(stageMeta(stale, '', 'drama'), / · ancienne version$/)
   assert.match(stageMeta(stale, '', 'podcast'), / · ancienne version$/)
-  assert.match(stageMeta({ ...stale, stale: false }, '', 'conte'), / · prêt$/)
+  assert.match(stageMeta({ ...stale, stale: false }, '', 'drama'), / · prêt$/)
+  assert.doesNotMatch(stageMeta({ ...stale, stale: false }, '', 'conte'), /prêt/)
 })
 
 test('retiredSeasonWrites : les écritures de saison terminées sont accusées une fois, jamais intégrées', () => {

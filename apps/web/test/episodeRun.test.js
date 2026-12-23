@@ -477,7 +477,7 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.equal(episodeTodoText('podcast', '', 6), 'Épisode pas encore écrit. Réécris la saison dans l’onglet Émission (toute la saison est réécrite), puis son script ici.')
   assert.equal(notWrittenText('podcast'), 'Épisode pas encore écrit\u00a0: écris la saison, puis son script.')
   assert.equal(notWrittenText('podcast', 6), 'Épisode pas encore écrit\u00a0: réécris la saison (toute la saison est réécrite), puis son script.')
-  assert.equal(stageMeta(ready, 'x', 'faceless'), '720p · 8\u00a0min · prête')
+  assert.equal(stageMeta(ready, 'x', 'faceless'), '720p · 8\u00a0min')
   assert.equal(stageMeta(ready, 'x'), '720p · 8\u00a0min · prêt')
   assert.deepEqual(unitOf('faceless'), { noun: 'vidéo', feminine: true })
   assert.deepEqual(unitOf('podcast'), { noun: 'épisode', feminine: false })
@@ -607,7 +607,7 @@ test('stills : avancement (images et voix), assemblage, échecs (voix, images, a
   assert.equal(montageCta({ n: 1, kind: 'faceless', episode: assembling }).label, 'Assemblage de la vidéo…')
   assert.equal(stageMeta(assembling, '', 'faceless'), 'Assemblage de la vidéo')
   assert.equal(stageMeta(busy, '', 'faceless'), 'Génération · 34/60 images')
-  assert.equal(stageMeta({ status: 'ready', run: srun, video: { url: 'u' } }, '', 'faceless'), '1K · 8 min · prête')
+  assert.equal(stageMeta({ status: 'ready', run: srun, video: { url: 'u' } }, '', 'faceless'), '1K · 8 min')
   // Échecs : la voix d'une partie (refusée ou non), trop d'images d'une partie, l'assemblage ; payé, remboursé, relance.
   const failed = { status: 'failed', run: srun, failure: 'part_failed', failedPart: 2, failedItem: 'voice', parts: [{ index: 2, status: 'failed', failure: 'provider' }], paid: 150.6, refunded: 3.6, resume: { cost: 8.8 } }
   assert.equal(failureText(failed), 'La voix de la partie 3 n’a pas abouti. 150,6 cauris payés pour les images et les voix réussies (gardées dans Créations), 3,6 cauris remboursés. Relancer ne facture que ce qui manque : 8,8 cauris.')
@@ -751,7 +751,7 @@ test('animation (id conte) : mots de l’épisode, élidés (« l’épisode »,
   assert.equal(staleText('conte'), 'L’idée ou le script a changé depuis la génération\u00a0: régénère l’épisode pour suivre la nouvelle version.')
   const ready = { status: 'ready', video: { url: 'https://x/v.mp4' }, run: { resolution: '1K', seconds: 300 } }
   assert.equal(settledText(ready, 3, 'conte'), 'Épisode 3 prêt\u00a0: il est dans le lecteur et dans Mes générations.')
-  assert.equal(stageMeta(ready, '', 'conte'), '1K · 5\u00a0min · prêt')
+  assert.equal(stageMeta(ready, '', 'conte'), '1K · 5\u00a0min')
   assert.equal(episodeErrorText(new ApiError(409, { error: 'already_ready' }), { kind: 'conte' }), 'Cet épisode est déjà prêt.')
   assert.equal(episodeErrorText(new ApiError(404, { error: 'episode_not_found' }), { kind: 'conte' }), 'Cet épisode n’est pas encore enregistré. Attends un instant, puis réessaie.')
   assert.equal(episodeErrorText(new ApiError(401, {}), { kind: 'conte' }), noApiText('conte'))

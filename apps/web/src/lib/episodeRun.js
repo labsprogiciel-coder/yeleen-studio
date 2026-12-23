@@ -597,7 +597,7 @@ export function runDuration(seconds, kind = 'drama') {
 
 /**
  * Méta du lecteur pour un épisode généré : « 720p · 60 s · prêt », « Génération · 1/2 clips », « Génération en échec » ; `fallback`
- * (texte de l'épisode écrit, pas encore généré) sinon. `kind` : l'accord (« 480p · 8 min · prête » d'une vidéo faceless).
+ * (texte de l'épisode écrit, pas encore généré) sinon. `kind` : vidéo faceless et animation, l'état n'est dit que s'il faut refaire la vidéo (« 480p · 8 min »).
  * `by` : le nom du modèle qui l'a généré (voir `runModelName`) ; donné, la méta suit la maquette de la série, sans la résolution :
  * « 48 s · prêt · généré avec Happy Wan ». Podcast, comme sa maquette : la durée réelle (`runDuration`) puis l'état, et `voices` (le
  * nombre d'animateurs, à ne donner que si le modèle a fait le son, voir `runSound`) : « 5 min 12 · prêt · 2 voix ».
@@ -608,7 +608,8 @@ export function stageMeta(e, fallback = '', kind = 'drama', { by = null, voices 
     if (kind === 'podcast') return [runDuration(e.run?.seconds, kind) || e.run?.resolution, state, voices > 0 ? `${voices}\u00a0voix` : null].filter(Boolean).join(' · ')
     const secs = e.run?.seconds ? secsText(e.run.seconds) : null
     if (by) return [secs, state, `généré${episodeWords(kind).e} avec ${by}`].filter(Boolean).join(' · ')
-    return [e.run?.resolution, secs, state].filter(Boolean).join(' · ')
+    // Vidéo faceless, animation : « prête » se lit déjà sur la vignette (pastille cochée) et dans le panneau.
+    return [e.run?.resolution, secs, isNarrated(kind) && !e.stale ? null : state].filter(Boolean).join(' · ')
   }
   if (isRunning(e)) return e.status === 'assembling' ? assemblingLabel(e).replace(/…$/, '') : ['Génération', progressShort(e)].filter(Boolean).join(' · ')
   if (e?.status === 'failed') return 'Génération en échec'

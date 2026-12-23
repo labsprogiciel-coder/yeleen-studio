@@ -17,7 +17,8 @@ import '../../styles/project-kit.css'
  * `more` : case finale « + 24 épisodes à écrire ». `meta` remplace le résumé « 1 prêt sur 12 ». `caption` (par unité, facultatif) :
  * la légende entière, à la place de « n · titre » (un épisode sans titre s'appelle « Épisode 3 », pas « 3 · Épisode 3 »).
  * `statusLabel` vide : pas de ligne d'état. `running` (grille) : une bordure animée à la place de l'état, qui reste dit aux lecteurs
- * d'écran. `add` (grille) : une tuile grise « + » après les autres, { label, onClick, full } ; `full` (texte, « 20 vidéos au plus »)
+ * d'écran. Unité prête et à jour (grille, lignes compactes) : une pastille verte cochée sur la vignette, à la place du mot « Prêt », lui
+ * aussi dit aux lecteurs d'écran ; une vidéo à refaire (`tone` « stale ») garde son texte. `add` (grille) : une tuile grise « + » après les autres, { label, onClick, full } ; `full` (texte, « 20 vidéos au plus »)
  * l'éteint et dit pourquoi.
  *
  * <EpisodeGrid title="Épisodes" unit={{ noun: 'épisode' }} items={eps} value={ep} onChange={setEp} />
@@ -34,17 +35,19 @@ export default function EpisodeGrid({ title, meta, items = [], value, onChange, 
           const custom = ready && renderThumb ? renderThumb(it) : null
           const st = it.statusLabel ?? statusLabel(it.status, unit)
           // Pas encore écrit (`lockTodo`) : le numéro et un cadenas l'un sur l'autre, sans titre d'attente (« Suite à venir »).
+          const done = ready && it.tone !== 'stale' && !it.running && !list
           const locked = lockTodo && it.status === 'todo' && !list
           return (
             <li key={it.id}>
               <button type="button" className="pk-ep" aria-pressed={it.id === value} onClick={() => onChange?.(it.id)}>
                 <span className={`pk-thumb${ready && it.thumb ? ' pic' : ''}`} style={ready && it.thumb ? { background: it.thumb } : undefined} aria-hidden="true">
                   {locked ? <span className="pk-thumb-lock">{badge}<Icon name="lock" size={14} /></span> : custom ?? ((!ready || !it.thumb || list) && badge)}
+                  {done && <span className="pk-thumb-ok"><Icon name="check" size={12} /></span>}
                 </span>
                 <span className="pk-ep-cap">
                   {locked ? <span className="sr-only">{badge} · </span> : <b title={it.title}>{it.caption ?? (list ? <><span className="sr-only">{badge} · </span>{it.title}</> : `${badge} · ${it.title}`)}</b>}
                   {list && it.sub && <small>{it.sub}</small>}
-                  {!list && st && (it.running ? <span className="sr-only">{st}</span> : <StatusPill status={it.status} tone={it.tone} label={st} plain />)}
+                  {!list && st && (it.running || done ? <span className="sr-only">{st}</span> : <StatusPill status={it.status} tone={it.tone} label={st} plain />)}
                 </span>
                 {list && <StatusPill status={it.status} tone={it.tone} label={st} />}
                 {!list && it.running && <span className="pk-ep-run" aria-hidden="true" />}
