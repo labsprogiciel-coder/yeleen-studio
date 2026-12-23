@@ -1,54 +1,74 @@
 /**
- * Règles du panneau d'un format raconté, vidéo faceless ou animation (components/project/NarratedPanel.jsx) : un seul écran, dans
- * l'ordre Modèle, « Décris ta vidéo », fichiers, « Générer la vidéo ». `kind` : 'faceless' ou 'conte' (durées, prix et textes en
- * dépendent). Sans React ni DOM (testé sous `node --test`, test/narratedPanel.test.js). Les prix sont ceux
+ * Règles du panneau d'un projet vidéo : vidéo faceless, animation, podcast ou série (components/project/NarratedPanel.jsx). Un seul
+ * écran, dans l'ordre Modèle, « Décris ta vidéo », fichiers (ou personnages, animateurs), « Générer la vidéo ». `kind` : 'faceless',
+ * 'conte', 'podcast' ou 'drama' (durées, prix et textes en dépendent). Sans React ni DOM (testé sous `node --test`, test/narratedPanel.test.js). Les prix sont ceux
  * de lib/episodeRun.js (`episodeQuote`) ; ce que prend chaque modèle vient du catalogue (`fileCaps`, `sortFiles`).
  */
-import { EPISODE_FILES_MAX, fileCaps, readBrief, scriptBrief, sortFiles } from '@studio/catalog/episodes'
+import { EPISODE_FILES_MAX, EPISODE_SECONDS, episodeSeconds, fileCaps, isNarrated, readBrief, scriptBrief, sortFiles } from '@studio/catalog/episodes'
 import { stillsQuote } from '@studio/catalog/stills'
 import { BRIEF_CHARS } from '@studio/catalog/text'
 import { isPending } from './aiWrites.js'
 import { ApiError } from './api.js'
 import { CONTE_FORMAT } from './conteData.js'
+import { DRAMA_FORMAT } from './dramaData.js'
 import { FACELESS_FORMAT } from './facelessData.js'
+import { PODCAST_FORMAT } from './podcastData.js'
 import {
   STILLS, cauris, caurisWord, engineOf, episodeErrorText, episodeQuote, isReady, isRunning, isStillsRun, nativeSound, resolutionLabel, runModelId, scriptErrorText,
 } from './episodeRun.js'
 
-const FORMATS = { faceless: FACELESS_FORMAT, conte: CONTE_FORMAT }
+// Podcast : les durées qui se génèrent seulement (3 et 5 min) ; les plus longues, encore permises dans les données, ne se font pas.
+const FORMATS = { faceless: FACELESS_FORMAT, conte: CONTE_FORMAT, podcast: { ...PODCAST_FORMAT, minutes: EPISODE_SECONDS.podcast.map((s) => s / 60) }, drama: DRAMA_FORMAT }
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`
 const orList = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ou ${names.at(-1)}`)
-const withMinutes = (data, minutes) => (data.format.minutes === minutes ? data : { ...data, format: { ...data.format, minutes } })
+
+/* Durée : en minutes, ou en secondes pour une série (`format.seconds`). `duration` partout ici : la valeur du format, dans cette unité. */
+const unitKey = (kind) => (kind === 'drama' ? 'seconds' : 'minutes')
+export const durationOf = (kind, data) => data.format[unitKey(kind)]
+export const withDuration = (kind, data, v) => (durationOf(kind, data) === v ? data : { ...data, format: { ...data.format, [unitKey(kind)]: v } })
+export const secondsOf = (kind, data) => episodeSeconds(kind, data)
+const durationText = (kind, v) => `${v}\u00a0${kind === 'drama' ? 's' : 'min'}`
+const durationFrom = (kind, seconds) => (!seconds ? null : kind === 'drama' ? seconds : Math.round(seconds / 60))
+/** Les données avec une durée proposée ici : celle du format, sinon la plus proche (podcast réglé sur 10, 15 ou 20 min). */
+export function doable(kind, data) {
+  const all = FORMATS[kind][unitKey(kind)]
+  const v = durationOf(kind, data)
+  return all.includes(v) ? data : withDuration(kind, data, all.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a)))
+}
 
 /** Les données avec le format d'une vidéo déjà lancée : sa durée et son cadre (les mêmes données si rien ne change). */
 export function withRun(kind, data, run) {
   const f = FORMATS[kind]
-  const minutes = run?.seconds ? Math.round(run.seconds / 60) : null
+  const key = unitKey(kind)
+  const v = durationFrom(kind, run?.seconds)
   const format = {
-    ...data.format, ...(f.minutes.includes(minutes) ? { minutes } : {}), ...(f.ratio.includes(run?.ratio) ? { ratio: run.ratio } : {}),
+    ...data.format, ...(f[key].includes(v) ? { [key]: v } : {}), ...(f.ratio.includes(run?.ratio) ? { ratio: run.ratio } : {}),
   }
-  return format.minutes === data.format.minutes && format.ratio === data.format.ratio ? data : { ...data, format }
+  return format[key] === data.format[key] && format.ratio === data.format.ratio ? data : { ...data, format }
 }
 
 /* Modèle, durée, qualité ---------------------------------------------------------------------------------------------------- */
 
 /**
- * Prix d'une vidéo de `minutes` avec ce modèle et cette qualité (episodeQuote). `photos` : photos jointes utilisées par « Images + voix
+ * Prix d'une vidéo de `duration` (l'unité du format) avec ce modèle et cette qualité (episodeQuote). `photos` : photos jointes utilisées par « Images + voix
  * off » ; chacune prend la place d'une image, qui n'est alors ni générée ni payée. Les clips animés coûtent autant avec ou sans fichiers.
  */
-export function quoteAt({ kind, view = null, data, minutes = data.format.minutes, model, resolution, photos = 0 }) {
-  const q = episodeQuote({ view, kind, data: withMinutes(data, minutes), model, resolution })
+export function quoteAt({ kind, view = null, data, duration = durationOf(kind, data), model, resolution, photos = 0 }) {
+  const q = episodeQuote({ view, kind, data: withDuration(kind, data, duration), model, resolution })
   if (!photos || !q.ok || engineOf(model) !== STILLS) return q
-  return { ...q, cost: stillsQuote({ seconds: minutes * 60, resolution, photos }).cost }
+  return { ...q, cost: stillsQuote({ seconds: duration * 60, resolution, photos }).cost }
 }
 
 /** Qualités que ce modèle peut faire pour cette durée (prix sous le plafond, fournisseur disponible) ; [] : pas pour cette durée. */
-export const qualitiesAt = ({ kind, view, data, minutes = data.format.minutes, model }) =>
-  (!model || model.available === false ? [] : model.resolutions.filter((r) => quoteAt({ kind, view, data, minutes, model, resolution: r }).ok))
+export const qualitiesAt = ({ kind, view, data, duration = durationOf(kind, data), model }) =>
+  (!model || model.available === false ? [] : model.resolutions.filter((r) => quoteAt({ kind, view, data, duration, model, resolution: r }).ok))
+
+/** Qualité sans choix : la moins chère, ou celle par défaut du modèle pour un podcast ou une série (720p en vertical). */
+const defaultQuality = (kind, model, all) => (!isNarrated(kind) && all.includes(model.defaultResolution) ? model.defaultResolution : all[0])
 
 /**
  * Modèle et qualité retenus : ceux choisis, sinon ceux de la dernière génération de cette vidéo, sinon « Images + voix off ». Un modèle
- * qui ne fait pas la durée choisie laisse la place au premier qui la fait. La qualité : la moins chère, sauf choix contraire.
+ * qui ne fait pas la durée choisie laisse la place au premier qui la fait. La qualité : `defaultQuality`, sauf choix contraire.
  */
 export function panelChoice({ kind, view, data, models, picked = null, run = null, defaultModel = STILLS }) {
   const find = (id) => (id ? models.find((m) => m.id === id) ?? null : null)
@@ -59,28 +79,28 @@ export function panelChoice({ kind, view, data, models, picked = null, run = nul
   const model = can(wanted).length ? wanted : models.find((m) => can(m).length) ?? wanted
   const all = can(model)
   const asked = [picked?.model === model.id ? picked.resolution : null, ran === model.id ? run.resolution : null]
-  return { model, resolution: asked.find((r) => all.includes(r)) ?? all[0] ?? model.resolutions[0] }
+  return { model, resolution: asked.find((r) => all.includes(r)) ?? defaultQuality(kind, model, all) ?? model.resolutions[0] }
 }
 
 /**
- * La liste des modèles : [{ id, name, text, cost, off }]. Le prix est celui de la qualité choisie pour le modèle ouvert, de la moins chère
- * pour les autres ; `photosFor(modèle)` : photos que chacun utiliserait. Un modèle qui ne fait pas cette durée est éteint et le dit.
+ * La liste des modèles : [{ id, name, text, cost, off }]. Le prix est celui de la qualité choisie pour le modèle ouvert, de celle sans choix
+ * (`defaultQuality`) pour les autres ; `photosFor(modèle)` : photos que chacun utiliserait. Un modèle qui ne fait pas cette durée est éteint et le dit.
  */
 export function modelRows({ kind, view, data, models, choice, photosFor = () => 0 }) {
   return models.map((m) => {
     const all = qualitiesAt({ kind, view, data, model: m })
     const off = !all.length
-    const resolution = m.id === choice.model?.id && all.includes(choice.resolution) ? choice.resolution : all[0]
+    const resolution = m.id === choice.model?.id && all.includes(choice.resolution) ? choice.resolution : defaultQuality(kind, m, all)
     const text = m.available === false ? 'Indisponible pour l’instant'
-      : off ? `Pas disponible en ${data.format.minutes} min`
+      : off ? `Pas disponible en ${durationText(kind, durationOf(kind, data)).replace('\u00a0', ' ')}`
         : engineOf(m) === STILLS ? 'Images fixes, voix ElevenLabs' : nativeSound(m) ? 'Clips animés, son inclus' : 'Clips animés'
     return { id: m.id, name: m.name, text, off, cost: off ? null : quoteAt({ kind, view, data, model: m, resolution, photos: photosFor(m) }).cost }
   })
 }
 
 /** Durées du format : [{ id, label, aria, off }] ; éteintes quand le modèle choisi n'a pas de prix pour elles. */
-export const durationRows = ({ kind, view, data, model }) => FORMATS[kind].minutes.map((m) => ({
-  id: m, label: `${m}\u00a0min`, aria: `${m} minutes`, off: !qualitiesAt({ kind, view, data, minutes: m, model }).length,
+export const durationRows = ({ kind, view, data, model }) => FORMATS[kind][unitKey(kind)].map((v) => ({
+  id: v, label: durationText(kind, v), aria: `${v} ${kind === 'drama' ? 'secondes' : 'minutes'}`, off: !qualitiesAt({ kind, view, data, duration: v, model }).length,
 }))
 /** Qualités du modèle pour cette durée : « Standard », « HD », ou « 480p », « 720p », « 1080p ». */
 export const qualityRows = ({ kind, view, data, model }) => qualitiesAt({ kind, view, data, model }).map((r) => ({ id: r, label: resolutionLabel(model, r) || r, aria: resolutionLabel(model, r) || r }))
@@ -150,8 +170,8 @@ export function filesNotice({ kind, files, model, models, view, data }) {
 
 /* Demande, script, états ------------------------------------------------------------------------------------------------------ */
 
-/** La demande telle qu'elle s'enregistre : retours à la ligne gardés, 1 000 caractères au plus. */
-export const cleanRequest = (text) => [...String(text ?? '')].slice(0, BRIEF_CHARS).join('')
+/** La demande telle qu'elle s'enregistre : retours à la ligne gardés (sauf `flat` : podcast, série), `max` caractères au plus. */
+export const cleanRequest = (text, max = BRIEF_CHARS, { flat = false } = {}) => [...(flat ? String(text ?? '').replace(/[\r\n]+/g, ' ') : String(text ?? ''))].slice(0, max).join('')
 
 /** Empreinte de la demande dont le script serait tiré maintenant (la même que celle du serveur : @studio/catalog/episodes). */
 export const briefOf = ({ kind, data, summary, modelId }) => scriptBrief({ kind, data, ep: { summary }, modelId })
@@ -211,10 +231,10 @@ export function subjectOf(text) {
   const first = /^.*?[.!?…](?=\s|$)/.exec(t)?.[0] ?? t
   return first.replace(/[.…]+$/, '')
 }
-/** « L’histoire de Mansa Musa. Images + voix off, 3 min, 64,9 cauris, 2 fichiers ». */
-export function requestLine({ text, model, minutes, cost = null, files = 0 }) {
+/** « L’histoire de Mansa Musa. Images + voix off, 3 min, 64,9 cauris, 2 fichiers ». `duration` : dans l'unité du format. */
+export function requestLine({ kind, text, model, duration, cost = null, files = 0 }) {
   const s = subjectOf(text)
-  const facts = [model, minutes ? `${minutes}\u00a0min` : null, Number.isFinite(cost) && cost > 0 ? caurisWord(cost) : null, files ? plural(files, 'fichier') : null].filter(Boolean).join(', ')
+  const facts = [model, duration ? durationText(kind, duration) : null, Number.isFinite(cost) && cost > 0 ? caurisWord(cost) : null, files ? plural(files, 'fichier') : null].filter(Boolean).join(', ')
   return [s && (/[!?]$/.test(s) ? s : `${s}.`), facts].filter(Boolean).join(' ')
 }
 

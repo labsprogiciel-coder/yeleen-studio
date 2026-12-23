@@ -20,12 +20,12 @@ const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama, faceless: nor
 const WORDS = {
   podcast: {
     short: (min) => `Décris ton émission en quelques phrases (${min} caractères au moins) avant de l’écrire.`,
-    moderation: 'L’IA ne peut pas écrire cette saison. Reformule le nom, le concept ou le déroulé, puis réessaie.',
+    moderation: 'L’IA ne peut pas écrire cette saison. Reformule le nom, la description ou le déroulé, puis réessaie.',
     not_saved: 'Ton émission n’est pas encore enregistrée. Vérifie ta connexion, puis réessaie.',
   },
   drama: {
-    short: (min) => `Raconte ta série en quelques phrases dans le pitch (${min} caractères au moins) avant de l’écrire.`,
-    moderation: 'L’IA ne peut pas écrire cette saison. Reformule le nom, le pitch, les personnages ou les décors, puis réessaie.',
+    short: (min) => `Raconte ta série en quelques phrases (${min} caractères au moins) avant de l’écrire.`,
+    moderation: 'L’IA ne peut pas écrire cette saison. Reformule le nom, l’histoire, les personnages ou les décors, puis réessaie.',
     not_saved: 'Ta série n’est pas encore enregistrée. Vérifie ta connexion, puis réessaie.',
   },
   faceless: {
@@ -48,7 +48,7 @@ export const WRITING_TEXT = 'Écriture de la saison… une trentaine de secondes
 /** Annonce pendant l'écriture : celle de la saison, des vidéos d'une série faceless ou des épisodes d'une animation. */
 export const writingText = (kind) => (kind === 'faceless' ? 'Écriture des vidéos… une trentaine de secondes.'
   : kind === 'conte' ? 'Écriture des épisodes… une trentaine de secondes.' : WRITING_TEXT)
-export const REWRITE_CONFIRM_TEXT = 'Les titres et résumés actuels seront remplacés. Clique encore pour confirmer.'
+export const REWRITE_CONFIRM_TEXT = 'Les titres et descriptions actuels seront remplacés. Clique encore pour confirmer.'
 
 const ERRORS = {
   daily_failures: 'Trop d’écritures ont échoué aujourd’hui. Reviens demain.',
@@ -94,8 +94,19 @@ export const seasonBlocker = (data) => (String(data?.concept ?? '').trim().lengt
 /**
  * Données avec la saison reçue, normalisée comme par l'API (podcast : 24 épisodes au plus, titres 70, résumés 220 ; série : 30, 60, 200 ;
  * faceless et conte : 20, 70, 220) ; le reste tel quel. `kind` : 'podcast' (par défaut), 'drama', 'faceless' ou 'conte'.
+ * Chaque épisode garde l'identifiant de celui qu'il remplace, à la même place : sa vidéo déjà faite lui reste. `made` (ids des épisodes déjà
+ * générés) : ceux d'une saison plus longue que la nouvelle restent à la suite ; les autres s'effacent.
  */
-export const applySeason = (data, season, kind = 'podcast') => ({ ...data, season: (Object.hasOwn(SHAPES, kind) ? SHAPES[kind] : SHAPES.podcast)({ season }).season })
+export function applySeason(data, season, kind = 'podcast', made = null) {
+  const shape = Object.hasOwn(SHAPES, kind) ? SHAPES[kind] : SHAPES.podcast
+  const old = Array.isArray(data?.season) ? data.season : []
+  const next = shape({ season }).season
+  const taken = new Set(old.map((e) => e.id))
+  const free = (id) => { let x = id; for (let k = 2; taken.has(x); k++) x = `${id}-${k}`; taken.add(x); return x }
+  const written = next.map((e, i) => ({ ...e, id: old[i]?.id ?? free(e.id) }))
+  const rest = made && next.length ? old.slice(next.length).filter((e) => made.has(e.id)) : []
+  return { ...data, season: rest.length ? shape({ season: [...written, ...rest] }).season : written }
+}
 
 /**
  * Annonce du succès : « Saison écrite : 12 épisodes. Encore 4 écritures aujourd’hui. » (`remaining` : écritures restantes du jour) ;
@@ -107,37 +118,6 @@ export function writtenText(n, remaining, kind = 'podcast') {
   if (!Number.isFinite(remaining)) return done
   if (remaining <= 0) return `${done} Plus d’écriture possible aujourd’hui.`
   return `${done} Encore ${remaining} écriture${remaining > 1 ? 's' : ''} aujourd’hui.`
-}
-
-/**
- * Saison écrite pour un autre nombre d'épisodes que le format choisi : la note de l'étape Épisodes (Vidéos), sinon null. Faceless :
- * « La série écrite compte 12 vidéos ; réécris-la pour passer à 20. » Animation : « La série écrite compte 6 épisodes ; réécris-la… ».
- */
-export function mismatchText(written, wanted, kind = 'podcast') {
-  if (!(written > 0 && written !== wanted)) return null
-  const [what, noun, it] = kind === 'faceless' ? ['La série écrite', 'vidéo', 'la'] : kind === 'conte' ? ['La série écrite', 'épisode', 'la'] : ['La saison écrite', 'épisode', 'la']
-  return `${what} compte ${written} ${noun}${written > 1 ? 's' : ''}\u00a0; réécris-${it} pour passer à ${wanted}.`
-}
-
-/**
- * Libellé `cta` de l'action tangerine qui écrit la saison (étape Émission, Bible) : écrire, réécrire (une saison existe
- * déjà) ou confirmer la réécriture (premier clic fait). Faceless (`kind`) : « Écrire les 20 vidéos », « Réécrire les vidéos »… ;
- * animation : « Écrire les 10 épisodes », « Réécrire les épisodes »…
- */
-export function seasonLabels({ episodes, written = 0, confirming = false, kind = 'podcast' }) {
-  if (kind === 'conte') {
-    if (written > 0 && confirming) return { cta: 'Confirmer\u00a0: réécrire les épisodes' }
-    if (written > 0) return { cta: 'Réécrire les épisodes' }
-    return { cta: `Écrire les ${episodes} épisodes` }
-  }
-  if (kind === 'faceless') {
-    if (written > 0 && confirming) return { cta: 'Confirmer\u00a0: réécrire les vidéos' }
-    if (written > 0) return { cta: 'Réécrire les vidéos' }
-    return { cta: `Écrire les ${episodes} vidéos` }
-  }
-  if (written > 0 && confirming) return { cta: 'Confirmer\u00a0: réécrire la saison' }
-  if (written > 0) return { cta: 'Réécrire la saison' }
-  return { cta: 'Écrire la saison' }
 }
 
 /**

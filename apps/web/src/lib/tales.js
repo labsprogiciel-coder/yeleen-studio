@@ -1,5 +1,5 @@
 /**
- * Les formats racontés (animation, vidéo faceless) : un épisode à la fois. Règles et textes communs au panneau et à la scène
+ * Les projets vidéo (animation, vidéo faceless, podcast, série) : un épisode à la fois. Règles et textes communs au panneau et à la scène
  * (components/project/NarratedPanel.jsx, NarratedStage.jsx), sans React ni DOM (testés sous `node --test`).
  *
  * Un conte est une entrée de la saison de la production, `{ id, title, summary, files? }` (voir lib/facelessData.js `narratedShape`) :
@@ -9,9 +9,15 @@
  * Un conte est « commencé » dès qu'il a un titre, une idée, un script ou une génération : les listes et les compteurs ne montrent
  * que ceux-là, sans compléter jusqu'au nombre du format (`format.episodes` n'est plus lu par ces écrans).
  */
+import { DRAMA_LIMITS } from './dramaData.js'
+import { PODCAST_LIMITS } from './podcastData.js'
 import { isReady, isRunning, isStillsRun, episodeWords, settledText } from './episodeRun.js'
 
 export const TALES_MAX = 20 // entrées de la saison, comme l'API
+/** Podcast et série : une saison s'y écrit aussi d'un coup, plus longue. */
+export const talesMax = (kind) => ({ podcast: PODCAST_LIMITS.season, drama: DRAMA_LIMITS.season })[kind] ?? TALES_MAX
+/** Podcast ou série : la saison s'écrit d'un coup si on veut, et chaque épisode porte son numéro (« Générer l’épisode 2 »). */
+export const isShow = (kind) => kind === 'podcast' || kind === 'drama'
 export const TALE_TITLE_MAX = 70
 
 const list = (season) => (Array.isArray(season) ? season : [])
@@ -36,13 +42,13 @@ export const counterText = (n, max) => `${Number(n).toLocaleString('fr-FR')} / $
 
 /**
  * La saison avec le conte `id` modifié par `patch` ({ title?, summary?, files? }), ajouté en fin de saison s'il n'y est pas encore (le
- * brouillon devient un conte à la première frappe). Saison pleine (`TALES_MAX`) : rien n'est ajouté, la saison est rendue telle quelle.
+ * brouillon devient un conte à la première frappe). Saison pleine (`max`, voir talesMax) : rien n'est ajouté, la saison est rendue telle quelle.
  */
-export function upsertTale(season, id, patch = {}) {
+export function upsertTale(season, id, patch = {}, max = TALES_MAX) {
   const all = list(season)
   if (typeof id !== 'string' || !id) return all
   if (all.some((e) => e.id === id)) return all.map((e) => (e.id === id ? { ...e, ...patch } : e))
-  if (all.length >= TALES_MAX) return all
+  if (all.length >= max) return all
   return [...all, { id, title: '', summary: '', ...patch }]
 }
 
@@ -50,7 +56,7 @@ export function upsertTale(season, id, patch = {}) {
  * Le conte ouvert est un brouillon (`currentTale`) dans une saison pleine : rien n'y peut être tapé ni proposé. Les chemins du
  * parcours n'y mènent pas (`newTale`, `startTale`) ; seule une saison remplacée ailleurs (conflit d'enregistrement) le peut.
  */
-export const isFullDraft = (tales, cur) => Boolean(cur?.draft) && (tales ?? []).length >= TALES_MAX
+export const isFullDraft = (tales, cur, max = TALES_MAX) => Boolean(cur?.draft) && (tales ?? []).length >= max
 
 /**
  * Titre proposé par l'IA avec le script : posé seulement si le conte n'en a pas et n'a encore aucune génération (`run` : le changer
@@ -113,10 +119,10 @@ export function taleList(season, byId = {}, scripts = {}) {
 /** Les contes commencés seulement (listes, compteurs, grille de la scène). */
 export const startedTales = (tales) => (tales ?? []).filter((t) => t.started)
 /** Ceux de la scène : les commencés et celui qui est ouvert, même vide (sauf saison pleine). */
-export function stageTales(tales, cur) {
+export function stageTales(tales, cur, max = TALES_MAX) {
   const all = tales ?? []
   const shown = all.filter((t) => t.started || t.id === cur?.id)
-  return cur?.draft && !isFullDraft(all, cur) ? [...shown, cur] : shown
+  return cur?.draft && !isFullDraft(all, cur, max) ? [...shown, cur] : shown
 }
 /** Une vidéo existe pour ce conte (« Prêt », « À régénérer » compris). */
 export const hasVideo = (t) => t?.status === 'ready' || t?.status === 'stale'
@@ -133,37 +139,48 @@ export function currentTale(tales, id, total = (tales ?? []).length) {
  * Un conte neuf (« Nouvel épisode ») : une entrée restée vide de la saison si elle en a une (elle n'est dans aucune liste), sinon
  * un brouillon. null : saison pleine.
  */
-export function newTale(tales, clock) {
+export function newTale(tales, clock, max = TALES_MAX) {
   const all = tales ?? []
   const blank = all.find((t) => !t.started)
-  return blank ? { id: blank.id, n: blank.n, draft: false } : freshTale(all, clock)
+  return blank ? { id: blank.id, n: blank.n, draft: false } : freshTale(all, clock, max)
 }
-const freshTale = (all, clock) => (all.length >= TALES_MAX ? null : { id: taleId(clock, all), n: all.length + 1, draft: true })
+const freshTale = (all, clock, max) => (all.length >= max ? null : { id: taleId(clock, all), n: all.length + 1, draft: true })
 
 /**
  * La vidéo qu'ouvre la tuile « + » de la scène : celle qui est ouverte si elle est encore vide (pas deux vides d'affilée), sinon une
  * neuve (`newTale`). null : saison pleine.
  */
-export const tileTale = (tales, cur, clock) => (cur && !cur.started && !isFullDraft(tales, cur) ? cur : newTale(tales, clock))
+export const tileTale = (tales, cur, clock, max = TALES_MAX) => (cur && !cur.started && !isFullDraft(tales, cur, max) ? cur : newTale(tales, clock, max))
+
+/** « Faire un autre épisode » d'une saison déjà écrite : le prochain épisode à faire après `cur`, sinon un neuf (`newTale`). */
+export const nextTale = (tales, cur, clock, max = TALES_MAX) =>
+  startedTales(tales).find((t) => t.n > (cur?.n ?? 0) && (t.status === 'idea' || t.status === 'written')) ?? newTale(tales, clock, max)
 
 /**
  * Le conte ouvert à l'arrivée : le premier commencé qui n'a pas encore de vidéo, sinon le dernier commencé, sinon un conte neuf
  * (`newTale`). Rend son id (null seulement pour une saison pleine d'entrées vides, qui n'existe pas en pratique).
  */
-export function startTale(tales, clock) {
+export function startTale(tales, clock, max = TALES_MAX) {
   const started = startedTales(tales)
   const open = started.find((t) => !hasVideo(t))
   if (open) return open.id
   if (started.length) return started[started.length - 1].id
-  return newTale(tales, clock)?.id ?? (tales?.[0]?.id ?? null)
+  return newTale(tales, clock, max)?.id ?? (tales?.[0]?.id ?? null)
 }
 
-/** « Aucun épisode prêt », « 1 prêt », « 2 prêts » (« Aucune vidéo prête », « 2 prêtes ») : à côté du titre de la grille. */
+/** Podcast et série : la saison a-t-elle été écrite ? Un titre sans vidéo ni script vient d'elle (un épisode fait seul reçoit les deux). */
+export const seasonWritten = (tales) => {
+  const titled = startedTales(tales).filter((t) => t.title)
+  return titled.length >= 6 || titled.some((t) => t.status === 'idea')
+}
+
+/** « Aucun épisode prêt », « 1 prêt », « 2 prêts » (« Aucune vidéo prête », « 2 prêtes »), « 1 prêt sur 30 » (saison) : à côté du titre de la grille. */
 export function readyLabel(tales, kind = 'conte') {
   const w = episodeWords(kind)
-  const n = startedTales(tales).filter(hasVideo).length
+  const all = startedTales(tales)
+  const n = all.filter(hasVideo).length
   if (!n) return `Aucun${w.e} ${w.noun} ${w.ready}`
-  return `${n} ${w.ready}${n > 1 ? 's' : ''}`
+  return `${n} ${w.ready}${n > 1 ? 's' : ''}${isShow(kind) && all.length > 1 ? ` sur ${all.length}` : ''}`
 }
 
 const tally = (t) => (t && Number.isFinite(t.done) && Number.isFinite(t.total) && t.total > 0 ? `${t.done}/${t.total}` : '')
@@ -182,22 +199,27 @@ export function keptText(e) {
 
 /**
  * Textes du parcours selon le format (« épisode » d’une animation, « vidéo » d’une chaîne faceless), accordés et élidés (`episodeWords`). Une ligne chacun.
+ * `n` : le numéro de l'épisode, dit par l'action d'un podcast ou d'une série (« Générer l’épisode 2 »).
  */
-export function taleWords(kind = 'conte') {
+export function taleWords(kind = 'conte', n = null) {
   const w = episodeWords(kind)
   const f = kind === 'faceless'
+  const max = talesMax(kind)
+  const no = isShow(kind) && n ? `\u00a0${n}` : ''
   const Ton = f ? 'Ta vidéo' : 'Ton épisode'
   return {
     fresh: w.New,
-    full: `${TALES_MAX} ${w.noun}s au plus`,
-    fullWhy: `${TALES_MAX} ${w.noun}s au plus.`,
+    full: `${max} ${w.noun}s au plus`,
+    fullWhy: `${max} ${w.noun}s au plus.`,
     ask: `Décris ${f ? 'ta vidéo' : 'ton épisode'}`,
-    askPlaceholder: f ? 'Le sujet, l’ambiance, ce qu’on doit voir.' : 'Qui, où, et ce qui arrive.',
+    askPlaceholder: {
+      faceless: 'Le sujet, l’ambiance, ce qu’on doit voir.', podcast: 'Le sujet, les questions, le ton.', drama: 'Ce qui se passe, où, et comment ça finit.',
+    }[kind] ?? 'Qui, où, et ce qui arrive.',
     askFirst: `Décris d’abord ${f ? 'ta vidéo' : 'ton épisode'}.`,
-    make: `Générer ${w.the}`,
-    making: `Génération ${w.of}…`,
-    remake: `Refaire ${w.the}`,
-    relaunch: `Relancer ${w.the}`,
+    make: `Générer ${w.the}${no}`,
+    making: `Génération ${w.of}${no}…`,
+    remake: `Refaire ${w.the}${no}`,
+    relaunch: `Relancer ${w.the}${no}`,
     another: `Faire un${w.e} autre ${w.noun}`,
     keep: f ? 'Garder la vidéo actuelle' : 'Garder l’épisode actuel',
     downloadOld: f ? 'Télécharger la vidéo actuelle' : 'Télécharger l’épisode actuel',

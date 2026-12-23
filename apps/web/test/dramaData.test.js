@@ -4,12 +4,10 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DRAMA } from '../src/components/project/examples.js'
 import {
-  DRAMA_FORMAT, DRAMA_FORMAT_DEFAULT, DRAMA_LIMITS, DRAMA_SUBTITLES, MAX_DATA_BYTES, PROMPT_FROM_BIBLE, castTiles, citedText, dataBytes,
-  dramaEpisodePrompt, dramaEpisodes, dramaExports, dramaFinishes, dramaFormat, dramaMentions, dramaPromptEmpty, dramaSpecs, dramaStartStep,
-  dramaSubtitles, dramaTodoText, fichesLabel, isTall, normalizeDrama, normalizeTitle, secondsLabel, setTiles,
+  DRAMA_FORMAT, DRAMA_FORMAT_DEFAULT, DRAMA_LIMITS, DRAMA_SUBTITLES, MAX_DATA_BYTES, castTiles, dataBytes, normalizeDrama, normalizeTitle, setTiles,
+  freeId, seriesName,
 } from '../src/lib/dramaData.js'
 import { PRODUCTION_KINDS, normalizeProductionData } from '../src/lib/productions.js'
-import { mentionParts } from '../src/lib/projectKit.js'
 
 const EMPTY = { concept: '', format: { ratio: '9:16', episodes: 30, seconds: 60 }, cast: [], sets: [], subtitles: '', options: {}, exports: {}, season: [] }
 
@@ -78,29 +76,6 @@ test('saison : 30 épisodes au plus, titre 60 et résumé 200 sur une ligne ; pl
 
 /* Affichage ---------------------------------------------------------------------------------------------------------------- */
 
-test('format affiché : cadre, libellés, épisodes de la saison et note de ce qui reste à écrire', () => {
-  assert.equal(dramaFormat('16:9').label, 'Épisodes · 16:9')
-  assert.equal(dramaFormat('9:16').label, 'Short drama · 9:16')
-  assert.equal(dramaFormat('4:3').id, '9:16')
-  assert.deepEqual([isTall('9:16'), isTall('16:9'), isTall(undefined)], [true, false, true])
-  assert.equal(secondsLabel(60), '≈\u00a060\u00a0s') // insécables : « ≈ 60 s » reste sur une ligne
-  const eps = dramaEpisodes({ episodes: 30 }, 6, [{ id: 'ep1', title: 'Le verre de trop', summary: 'Karim boit.' }, { id: 'ep2', title: '', summary: '' }])
-  assert.deepEqual(eps.items.map((e) => [e.id, e.title, e.status]), [
-    ['ep1', 'Le verre de trop', 'written'], ['ep2', 'Épisode 2', 'written'],
-    ['ep3', 'Suite à venir', 'todo'], ['ep4', 'Suite à venir', 'todo'], ['ep5', 'Suite à venir', 'todo'], ['ep6', 'Suite à venir', 'todo'],
-  ])
-  assert.deepEqual([eps.total, eps.written, eps.rest, eps.meta, eps.more], [30, 2, 24, '2 écrits · 28 à écrire', '+ 24 épisodes à écrire'])
-  assert.equal(dramaEpisodes({ episodes: 7 }).total, 30) // nombre inconnu : le défaut
-  // Avec le nombre d'épisodes générés : « N prêt(s) sur 30 », comme la maquette (épisode au masculin).
-  assert.deepEqual([0, 1, 2].map((ready) => dramaEpisodes({ episodes: 30 }, 6, [], { ready }).meta), ['0 prêt sur 30', '1 prêt sur 30', '2 prêts sur 30'])
-  assert.equal(dramaEpisodes({ episodes: 6 }, 6, [], { ready: 1 }).meta, '1 prêt sur 6')
-  assert.equal(dramaEpisodes({ episodes: 6 }, 6).more ?? null, null)
-  assert.equal(dramaTodoText(6, 30), 'Épisodes 7 à 30 : à écrire dans la Bible')
-  assert.equal(dramaTodoText(29, 30), 'Épisode 30 : à écrire dans la Bible')
-  assert.equal(dramaTodoText(30, 30), null)
-  assert.equal(dramaTodoText(10, 6), null)
-})
-
 test('casting : initiales sur la couleur du personnage, homonymes départagés, sans nom « Personnage n » ; décors en dégradés', () => {
   const tiles = castTiles(normalizeDrama({ cast: [{ name: 'Karim' }, { name: 'Diop' }, { name: 'Doumbia' }, { name: '  ' }, { name: 'Mama Aïcha' }] }).cast)
   assert.deepEqual(tiles.map((t) => [t.name, t.label, t.initials]), [
@@ -112,7 +87,6 @@ test('casting : initiales sur la couleur du personnage, homonymes départagés, 
   const sets = setTiles(normalizeDrama({ sets: [{ name: 'Tente' }, { name: '' }] }).sets)
   assert.deepEqual(sets.map((s) => [s.name, s.label, s.initials, s.ink]), [['Tente', undefined, '', '#ffffff'], ['Décor 2', 'Décor 2', '', '#ffffff']])
   assert.deepEqual(sets.map((s) => s.color), DRAMA.setSwatches.slice(0, 2))
-  assert.deepEqual([fichesLabel(8), fichesLabel(1), fichesLabel(0)], ['Créer les 8 fiches', 'Créer la fiche', 'Créer les fiches'])
 })
 
 test('casting : « @nom » (12 px gras) lisible sur chaque couleur de personnage, contraste d’au moins 4,5:1', () => {
@@ -124,51 +98,6 @@ test('casting : « @nom » (12 px gras) lisible sur chaque couleur de personnage
     const [hi, lo] = [lum(color), lum(ink)].sort((a, b) => b - a)
     assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, `${ink} sur ${color}`)
   }
-})
-
-test('prompt d’un épisode écrit : genre et cadre, titre, résumé, personnages et décors en mentions, règles du 9:16, durée', () => {
-  const data = normalizeDrama({
-    format: { seconds: 45 },
-    cast: [{ name: 'Karim', role: 'Le chef' }, { name: 'Mama Aïcha', role: 'la tante' }, { name: '' , role: 'ignoré' }],
-    sets: [{ name: 'Tente', desc: 'Mariage, guirlandes' }],
-    season: [{ title: 'Le verre de trop', summary: 'Karim boit le verre' }, { title: '', summary: '' }],
-  })
-  assert.equal(dramaEpisodePrompt(data, 0),
-    'Short drama, vertical 9:16, gros plans. Épisode 1\u00a0: «\u00a0Le verre de trop\u00a0». Karim boit le verre. '
-    + 'Personnages\u00a0: @Karim (le chef), @Mama-Aïcha (la tante). Décors\u00a0: @Tente (mariage, guirlandes). '
-    + 'Accroche dans les 3 premières secondes, cliffhanger à la fin. Durée ≈\u00a045\u00a0s.')
-  assert.equal(dramaEpisodePrompt({ ...data, format: { ...data.format, ratio: '16:9' } }, 1),
-    'Série, cinéma 16:9. Épisode 2. Personnages\u00a0: @Karim (le chef), @Mama-Aïcha (la tante). Décors\u00a0: @Tente (mariage, guirlandes). Durée ≈\u00a045\u00a0s.')
-  for (const i of [2, -1, 0.5, '0', undefined]) assert.equal(dramaEpisodePrompt(data, i), '')
-  // Résumé saisi avec des espaces ordinaires : guillemets et « : » ne se séparent pas de leur mot en fin de ligne.
-  assert.match(dramaEpisodePrompt(normalizeDrama({ season: [{ title: 'L’Ordre', summary: 'Il appelle : « Qu’aucun ne revienne. »' }] }), 0),
-    /Il appelle\u00a0: «\u00a0Qu’aucun ne revienne\.\u00a0»/)
-  assert.equal(dramaEpisodePrompt(undefined, 0), '')
-  // Mentions surlignées : personnages et décors nommés seulement.
-  const known = dramaMentions(data)
-  assert.deepEqual(known, ['Karim', 'Mama-Aïcha', 'Tente'])
-  assert.deepEqual(mentionParts(dramaEpisodePrompt(data, 0), known).filter((p) => p.mention).map((p) => p.text), ['@Karim', '@Mama-Aïcha', '@Tente'])
-  assert.equal(citedText(dramaEpisodePrompt(data, 0), known), '3 personnages et décors cités')
-  assert.equal(citedText('Avec @Karim et @Karim.', known), '1 personnage ou décor cité')
-  assert.equal(citedText('Personne.', known), 'Aucun personnage ni décor cité')
-  assert.equal(PROMPT_FROM_BIBLE, 'Écrit par l’IA à partir de la Bible')
-  assert.equal(dramaPromptEmpty(), 'Pas encore de prompt. Écris la saison dans la Bible. Le prompt est écrit avec l’épisode.')
-  assert.equal(dramaPromptEmpty(' Awa fuit la fête '), 'Pas encore de prompt. Idée\u00a0: Awa fuit la fête. Le prompt est écrit avec l’épisode.')
-})
-
-test('montage : sous-titres du cadre par défaut, ouverture et fin (rappel désactivé à l’épisode 1), exports du cadre', () => {
-  assert.deepEqual([dramaSubtitles(normalizeDrama()), dramaSubtitles({ format: { ratio: '16:9' } }), dramaSubtitles({ subtitles: 'bold' })], ['outline', 'none', 'bold'])
-  const first = dramaFinishes(normalizeDrama(), { index: 0, name: ' Feu Ami ' })
-  assert.deepEqual(first.map((f) => [f.id, f.checked, Boolean(f.disabled)]), [['title', true, false], ['recap', false, true], ['end', true, false], ['logo', false, false]])
-  assert.equal(first[0].label, 'Titre « Feu Ami » en ouverture')
-  assert.equal(first[1].hint, 'Dès l’épisode 2')
-  assert.ok(first[3].pro)
-  const later = dramaFinishes({ options: { recap: false, end: false, logo: true } }, { index: 3 })
-  assert.deepEqual(later.map((f) => [f.id, f.checked, Boolean(f.disabled), f.hint]), [['title', true, false, undefined], ['recap', false, false, undefined], ['end', false, false, undefined], ['logo', true, false, undefined]])
-  assert.equal(later[0].label, 'Titre de la série en ouverture')
-  assert.equal(dramaFinishes({}, { index: 1 })[1].checked, true)
-  assert.deepEqual(dramaExports(normalizeDrama()).map((x) => x.id), ['tiktok', 'reels', 'shorts'])
-  assert.deepEqual(dramaExports({ format: { ratio: '16:9' }, exports: { youtube: false, mp4: true } }).map((x) => [x.id, x.checked]), [['youtube', false], ['facebook', undefined], ['mp4', true]])
 })
 
 test('série d’exemple « Feu Ami » : quatre étapes, casting de 8, pas de prix', () => {
@@ -213,12 +142,10 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   assert.equal(normalizeTitle('Feu\nAmi'), 'FeuAmi')
 })
 
-test('étape d’ouverture et puces du cadre : Épisodes dès que la saison est écrite, « 9:16 » et « Son ON »', () => {
-  assert.equal(dramaStartStep(normalizeDrama({ season: [{ id: 'ep1', title: 'L’Ordre', summary: '' }] })), 'units')
-  assert.equal(dramaStartStep(normalizeDrama()), 'concept') // série neuve : rien à montrer à l'étape Épisodes
-  assert.equal(dramaStartStep(undefined), 'concept') // pas encore chargée
-  assert.deepEqual(dramaSpecs('9:16', true), ['9:16', 'Son ON'])
-  assert.deepEqual(dramaSpecs('16:9', true), ['16:9', 'Son ON'])
-  assert.deepEqual(dramaSpecs('16:9', false), ['16:9']) // pas de son natif : rien plutôt qu'un « Son ON » faux
-  assert.deepEqual(dramaSpecs(undefined), ['9:16'])
+
+test('personnage ajouté : premier identifiant libre ; nom affiché de la série', () => {
+  assert.equal(freeId('perso', []), 'perso-1')
+  assert.equal(freeId('perso', [{ id: 'perso-2' }]), 'perso-3')
+  assert.equal(freeId('decor', [{ id: 'a' }, { id: 'decor-3' }]), 'decor-4')
+  assert.deepEqual([seriesName('  '), seriesName(' Feu Ami ')], ['Ta série', 'Feu Ami'])
 })

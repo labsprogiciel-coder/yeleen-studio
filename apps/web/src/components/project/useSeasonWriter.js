@@ -51,7 +51,9 @@ import { REWRITE_CONFIRM_TEXT, applySeason, confirmable, lateSeasons, seasonBloc
  *
  * const { write, writing, confirming } = useSeasonWriter({ prod, step, say: setNotice, kind: 'drama', onDone, writes: episodes.view?.writes })
  */
-export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podcast', writes = null }) {
+export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podcast', writes = null, made = null }) {
+  const madeNow = useRef(made)
+  madeNow.current = made
   const [writing, setWriting] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const busy = useRef(false) // une écriture est suivie ici (lancée ou reprise) : un seul envoi, une seule reprise
@@ -81,7 +83,7 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
     newestSeasons.raise(pid, age)
     const at = age == null ? NaN : Number(age)
     if (Number.isFinite(at) && !(landed.current.get(pid) >= at)) landed.current.set(pid, at)
-    update((x) => ({ ...x, data: applySeason(x.data, season, kind) }))
+    update((x) => ({ ...x, data: applySeason(x.data, season, kind, madeNow.current?.()) }))
     said.current = null
     done.current(season.length, remaining, from)
   }

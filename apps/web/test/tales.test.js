@@ -4,6 +4,7 @@ import { failureHead, progressHead, stageMeta } from '../src/lib/episodeRun.js'
 import {
   TALES_MAX, TALE_STATUSES, TALE_TITLE_MAX, applyTitle, cleanTitle, counterText, currentTale, hasVideo, isFullDraft, keptText, newTale, noticeShown, readyLabel, retiredSeasonWrites, stageTales,
   startTale, startedTales, statusPill, statusText, taleId, taleList, taleName, taleStatus, taleWords, tileTale, upsertTale,
+  talesMax, nextTale, seasonWritten,
 } from '../src/lib/tales.js'
 import { CONTE, FACELESS } from '../src/components/project/examples.js'
 
@@ -325,4 +326,30 @@ test('kits Animation et Faceless : mêmes libellés `ui`, tous remplis', () => {
     for (const [k, v] of Object.entries(kit.ui)) { assert.equal(typeof v, 'string', k); assert.ok(v.trim(), k) }
     assert.ok(kit.styles.length >= 2 && kit.styles.every((s) => s.id && s.name && s.swatch))
   }
+})
+
+test('podcast et série : saison plus longue, « 1 prêt sur 30 », numéro de l’épisode', () => {
+  assert.deepEqual(['conte', 'faceless', 'podcast', 'drama'].map(talesMax), [20, 20, 24, 30])
+  const at = (n, status, title = 'T') => ({ id: `ep${n}`, n, title, status, started: true })
+  const season = [at(1, 'ready'), at(2, 'written'), at(3, 'idea')]
+  assert.equal(readyLabel(season, 'drama'), '1 prêt sur 3')
+  assert.equal(readyLabel(season, 'conte'), '1 prêt')
+  assert.equal(readyLabel([at(1, 'ready')], 'podcast'), '1 prêt')
+  assert.match(taleWords('drama', 2).full, /^30 épisodes/)
+})
+
+test('épisode suivant : le premier de la saison pas encore fait, après celui-ci, sinon un neuf', () => {
+  const at = (n, status) => ({ id: `ep${n}`, n, title: 'T', status, started: true })
+  const season = [at(1, 'idea'), at(2, 'ready'), at(3, 'ready'), at(4, 'written')]
+  assert.equal(nextTale(season, season[1], 1e12, 30).id, 'ep4')
+  const fresh = nextTale(season, season[3], 1e12, 30)
+  assert.equal(season.some((t) => t.id === fresh.id), false)
+})
+
+test('saison écrite : un titre sans script, ou six titres ; un seul épisode titré par l’IA ne suffit pas', () => {
+  const at = (n, status, title = 'T') => ({ id: `ep${n}`, n, title, status, started: true })
+  assert.equal(seasonWritten([at(1, 'ready')]), false)
+  assert.equal(seasonWritten([at(1, 'ready'), at(2, 'idea', '')]), false)
+  assert.equal(seasonWritten([at(1, 'ready'), at(2, 'idea')]), true)
+  assert.equal(seasonWritten([1, 2, 3, 4, 5, 6].map((n) => at(n, 'ready'))), true)
 })

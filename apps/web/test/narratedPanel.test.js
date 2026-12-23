@@ -9,6 +9,7 @@ import { placement } from '../src/lib/launchFiles.js'
 import {
   briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualitiesAt,
   qualityRows, quoteAt, requestLine, resolveFiles, shortText, splitFiles, subjectOf, taskRows, unknownOutcome, withRun, withRunRecit,
+  durationOf, withDuration, doable,
 } from '../src/lib/narratedPanel.js'
 
 const view = null // sans API : les prix du catalogue
@@ -123,9 +124,9 @@ test('étapes : script, images et voix comptées, montage ; clips animés', () =
 
 test('« Ta demande » : le sujet puis les réglages ; solde insuffisant', () => {
   assert.equal(subjectOf('L’histoire de Mansa Musa. Ambiance  chaude.'), 'L’histoire de Mansa Musa')
-  assert.equal(plain(requestLine({ text: 'L’histoire de Mansa Musa. Ambiance chaude.', model: 'Images + voix off', minutes: 3, cost: 64.9, files: 2 })),
+  assert.equal(plain(requestLine({ kind: 'faceless', text: 'L’histoire de Mansa Musa. Ambiance chaude.', model: 'Images + voix off', duration: 3, cost: 64.9, files: 2 })),
     'L’histoire de Mansa Musa. Images + voix off, 3 min, 64,9 cauris, 2 fichiers')
-  assert.equal(plain(requestLine({ text: 'Pourquoi le ciel est bleu ?', model: 'Happy Wan', minutes: 5 })), 'Pourquoi le ciel est bleu ? Happy Wan, 5 min')
+  assert.equal(plain(requestLine({ kind: 'faceless', text: 'Pourquoi le ciel est bleu ?', model: 'Happy Wan', duration: 5 })), 'Pourquoi le ciel est bleu ? Happy Wan, 5 min')
   assert.equal(plain(shortText(12.4)), 'Solde insuffisant : il manque 12,4 cauris.')
   assert.equal(plain(shortText(1)), 'Solde insuffisant : il manque 1 cauri.')
 })
@@ -210,4 +211,16 @@ test('animation : un épisode déjà lancé garde son récit, quel que soit celu
   const redone = keptBrief(briefOf({ kind: 'conte', data: libre, summary: 'Leuk', modelId: 'stills' }), 'y', { past, before: 'x' })
   assert.equal(withRunRecit({ ...o, data: conte, known: redone }), conte)
   assert.equal(withRunRecit({ ...o, data: conte, known: redone, script: 'y' }).recit, 'libre')
+})
+
+test('durée : en secondes pour une série, en minutes sinon ; une durée qui ne se génère plus passe à la plus proche', () => {
+  const drama = { format: { ratio: '9:16', episodes: 30, seconds: 60 } }
+  const podcast = { format: { ratio: '16:9', episodes: 12, minutes: 20 } }
+  assert.equal(durationOf('drama', drama), 60)
+  assert.equal(withDuration('drama', drama, 60), drama)
+  assert.equal(withDuration('drama', drama, 90).format.seconds, 90)
+  assert.equal(doable('drama', drama), drama)
+  assert.equal(doable('podcast', podcast).format.minutes, 5)
+  assert.equal(podcast.format.minutes, 20) // les données enregistrées ne bougent pas
+  assert.equal(plain(requestLine({ kind: 'drama', text: 'Le camp est encerclé.', model: 'Happy Wan', duration: 60 })), 'Le camp est encerclé. Happy Wan, 60 s')
 })

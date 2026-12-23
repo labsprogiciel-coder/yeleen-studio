@@ -1,12 +1,16 @@
+import { useState } from 'react'
 import { minutesLabel, shortTitle } from '../../lib/facelessData.js'
 import { isReady, progressText, stageMeta, videoRatio } from '../../lib/episodeRun.js'
 import { fill } from '../../lib/projectKit.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
-import { currentTale, hasVideo, readyLabel, stageTales, statusPill, taleList, taleName, taleWords, tileTale } from '../../lib/tales.js'
+import { currentTale, hasVideo, isShow, readyLabel, stageTales, statusPill, taleList, taleName, taleWords, talesMax, tileTale } from '../../lib/tales.js'
 import PlayerFrame from './PlayerFrame.jsx'
 import EpisodeGrid from './EpisodeGrid.jsx'
 import { useEpisodeVideo } from './EpisodeStep.jsx'
 import '../../styles/project-kit.css'
+
+// Une saison entière : les dix premiers épisodes, puis une tuile « + 20 » qui montre le reste.
+const SHOWN = 11
 
 /** Lecteur vide : l'idée du conte si elle est écrite, sinon où l'écrire. `ui` : libellés du kit. */
 function EmptyVideo({ ui, n, summary }) {
@@ -29,26 +33,34 @@ function EmptyVideo({ ui, n, summary }) {
  *   `name` (nom affiché), `style`, `voice` (voix ElevenLabs du narrateur), `tile` (sa tuile), `recit` (animation).
  * `onNew` : la grille finit par une tuile « + » qui ouvre une vidéo neuve ; elle montre aussi la vidéo ouverte encore vide. Une vidéo
  * sans script n'a pas de ligne d'état (« Idée » n'apprend rien) ; une vidéo en création a une bordure animée au lieu de « En cours ».
+ * Podcast et série (`season` : useSeasonWriter.js) : le décor vient de `data.stage` ; à côté du compte des épisodes prêts, le lien « Écrire
+ * la saison » (« Modifier la saison » une fois écrite) ouvre sa feuille (`onSeason`) ; une longue saison se replie sur `SHOWN` tuiles.
  */
-export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPISODES, ep, onEp, onNew, as: Tag = 'div', className = '', ...rest }) {
+export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPISODES, ep, onEp, onNew, season = null, onSeason, as: Tag = 'div', className = '', ...rest }) {
   const { doc } = prod
   const d = doc.data
   const ui = kit.ui
   const name = data.name(doc.title)
-  const style = data.style(d.style)
+  const show = isShow(kind)
+  const max = talesMax(kind)
+  const [whole, setWhole] = useState(false)
+  const background = data.stage ? data.stage(d) : data.style(d.style).stage
   const tales = taleList(d.season, episodes.byId, episodes.scripts)
   const cur = currentTale(tales, ep)
   const e = cur.e
   // Vignette d'un conte prêt : le décor du style visuel (pas d'image d'aperçu dans la génération), son titre court par-dessus.
   const add = prod.load === 'ready' && ep != null
-    ? { label: taleWords(kind).fresh, onClick: onNew, full: tileTale(tales, cur, 0) ? '' : taleWords(kind).full } : undefined
+    ? { label: taleWords(kind).fresh, onClick: onNew, full: tileTale(tales, cur, 0, max) ? '' : taleWords(kind).full } : undefined
   // Bordure animée dès l'écriture du script.
   const running = (t) => t.status === 'busy' || episodes.writing === t.id || episodes.launching === t.id
   const stateOf = (t) => (running(t) ? { ...statusPill('busy', kind), running: true } : { ...statusPill(t.status, kind), ...(t.status === 'idea' ? { statusLabel: '' } : {}) })
-  const tiles = stageTales(tales, cur).map((t) => ({
+  const tiles = stageTales(tales, cur, max).map((t) => ({
     id: t.id, badge: String(t.n), title: taleName(kind, t.title, t.n), caption: t.title ? `${t.n} · ${t.title}` : taleName(kind, t.title, t.n),
-    ...stateOf(t), thumb: hasVideo(t) ? style.stage : undefined,
+    ...stateOf(t), thumb: hasVideo(t) ? background : undefined,
   }))
+  // Repliée, sauf si l'épisode ouvert est plus loin.
+  const cut = show && !whole && tiles.length > SHOWN && tiles.findIndex((t) => t.id === cur.id) < SHOWN - 1
+  const seasonLink = show && !season?.writing && <button type="button" className="pk-tlink" aria-haspopup="dialog" onClick={onSeason}>{season?.written ? 'Modifier la saison' : 'Écrire la saison'}</button>
   // Cadre du lecteur : celui de la vidéo prête (le format a pu changer depuis), sinon celui choisi.
   const aspect = videoRatio(e, d.format.ratio)
   const tall = aspect === '9:16'
@@ -56,17 +68,18 @@ export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPI
   const video = useEpisodeVideo(e, fill(ui.file, at))
   const progress = progressText(e)
   // Script en cours d'écriture : pas encore de génération à décrire, mais la vidéo est bien en création.
-  const todo = running(cur) ? 'En création' : cur.script.trim() ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta
+  const todo = running(cur) ? 'En création' : show ? ui.todoMeta : cur.script.trim() ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta
   const ready = isReady(e)
   return (
     <Tag className={`pk-stage pk-narrated pk-${kind}${className ? ` ${className}` : ''}`} {...rest}>
-      <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={style.stage} ready={ready} noun={kit.player.noun} badge={kit.player.badge}
+      <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={background} ready={ready} noun={kit.player.noun} badge={kit.player.badge}
         video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
-        label={fill(ui.playerLabel, at)} eyebrow={fill(ui.eyebrow, at)} title={cur.title || undefined}
-        meta={stageMeta(e, todo, kind)}
-        emptyText={progress || <EmptyVideo ui={ui} n={cur.n} summary={cur.summary.trim()} />} />
+        label={fill(ui.playerLabel, at)} eyebrow={fill(ui.eyebrow, at)} title={cur.title || (show ? taleName(kind, '', cur.n) : undefined)}
+        meta={show && ready ? undefined : stageMeta(e, todo, kind)}
+        emptyText={show ? (running(cur) ? fill(ui.busyTitle, { n: cur.n }) : progress || fill(ui.emptyTitle, { n: cur.n })) : progress || <EmptyVideo ui={ui} n={cur.n} summary={cur.summary.trim()} />} />
       {add && (
-        <EpisodeGrid title={ui.gridTitle} unit={kit.unit} items={tiles} value={cur.id} onChange={onEp} meta={readyLabel(tales, kind)} add={add}
+        <EpisodeGrid title={ui.gridTitle} unit={kit.unit} items={cut ? tiles.slice(0, SHOWN - 1) : tiles} value={cur.id} onChange={onEp} add={add}
+          meta={season?.writing ? 'Écriture de la saison…' : readyLabel(tales, kind)} action={seasonLink} rest={cut ? { n: tiles.length - SHOWN + 1, onClick: () => setWhole(true) } : undefined}
           renderThumb={(it) => <span className="pk-thumb-t">{shortTitle(it.title)}</span>} />
       )}
     </Tag>

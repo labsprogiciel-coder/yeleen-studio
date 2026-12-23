@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { durationLabel, initials, itemLabel, mentionNames, mentionOf, mentionParts, mmss, seasonEpisodes, proChecked, projectCrumb, rangeLabel, readySummary, readyText, statusLabel, stepNav, timelineSegments, timelineTail, unitWords, nounForms, withProDefaults } from '../src/lib/projectKit.js'
+import {
+  durationLabel, initials, itemLabel, mentionNames, mentionOf, mentionParts, mmss, projectCrumb, rangeLabel, readySummary, readyText, statusLabel, stepNav,
+  timelineSegments, timelineTail, unitWords, nounForms,
+} from '../src/lib/projectKit.js'
 
 test('les mentions @ sont isolées, lettres accentuées comprises', () => {
   assert.deepEqual(mentionParts('@Inès parle à @Gaïndé.'), [
@@ -141,14 +144,6 @@ test('libellés d’état et résumé « n prêts sur N »', () => {
   assert.equal(readySummary([], {}), '0 prêt sur 0')
 })
 
-test('exports : le premier gratuit et coché, les suivants PRO et décochés, sauf choix explicite', () => {
-  const out = withProDefaults([{ id: 'yt' }, { id: 'shorts' }, { id: 'mp3', checked: true }])
-  assert.deepEqual(out.map((o) => [o.id, o.pro, o.checked]), [['yt', false, true], ['shorts', true, false], ['mp3', true, true]])
-  assert.deepEqual(withProDefaults([{ id: 'a' }, { id: 'b', pro: false }], 0).map((o) => o.pro), [true, false])
-  assert.equal(proChecked(out), 1)
-  assert.deepEqual(withProDefaults(undefined), [])
-})
-
 test('frise : total connu mais scènes pas encore minutées → largeurs égales, sans plage « 0:00–0:00 »', () => {
   const segs = timelineSegments([{ id: 's1', title: 'Intro' }, { id: 's2', title: 'Refrain' }], 200)
   assert.deepEqual(segs.map((s) => [s.flex, s.share, s.gap, s.range, s.label]), [[1, 0, 0, '', 'Intro'], [1, 0, 0, '', 'Refrain']])
@@ -181,56 +176,12 @@ test('mentionOf : un nom devient une mention (espaces et apostrophes en traits d
   for (const v of ['2Pac', '  ', '', null, undefined, '@@']) assert.equal(mentionOf(v), null, String(v))
 })
 
-test('seasonEpisodes : épisodes écrits puis à venir, total, méta et case finale (partagé par le podcast et la série courte)', () => {
-  const season = [{ id: 'a', title: ' Le verre ', summary: ' Karim boit. ' }, { id: 'b', title: '', summary: '' }]
-  const r = seasonEpisodes(10, 4, season, { todoTitle: 'Suite à venir' })
-  // Les épisodes écrits gardent l'identifiant de la saison (celui de l'API) ; ceux à venir prennent leur rang.
-  assert.deepEqual(r.items, [
-    { id: 'a', title: 'Le verre', summary: 'Karim boit.', status: 'written' },
-    { id: 'b', title: 'Épisode 2', summary: '', status: 'written' },
-    { id: 'ep3', title: 'Suite à venir', status: 'todo' },
-    { id: 'ep4', title: 'Suite à venir', status: 'todo' },
-  ])
-  assert.deepEqual([r.total, r.rest, r.written, r.meta, r.more], [10, 6, 2, '2 écrits · 8 à écrire', '+ 6 épisodes à écrire'])
-  assert.equal(seasonEpisodes(3, 6).items[0].title, 'À venir')
-  assert.deepEqual([seasonEpisodes(3, 6).more, seasonEpisodes(3, 6).meta], [null, '3 à écrire'])
-  // Saison plus longue que le nombre choisi : tout est montré ; épisodes cachés tous écrits, ou mêlés.
-  const long = Array.from({ length: 8 }, (_, i) => ({ title: `T${i}`, summary: '' }))
-  assert.deepEqual([seasonEpisodes(6, 6, long).total, seasonEpisodes(6, 6, long).more], [8, '+ 2 épisodes écrits'])
-  assert.equal(seasonEpisodes(10, 6, long).more, '+ 4 épisodes')
-  assert.equal(seasonEpisodes(0, 6, 'x').total, 0)
-  // Sans `unit` ou avec l'unité épisode : sorties identiques.
-  const ep = { noun: 'épisode', feminine: false }
-  assert.deepEqual(seasonEpisodes(10, 4, season, { todoTitle: 'Suite à venir', unit: ep }), r)
-  assert.deepEqual(seasonEpisodes(10, 6, long, { unit: ep }), seasonEpisodes(10, 6, long))
-})
-
-test('seasonEpisodes avec une unité au féminin (vidéo faceless) : « Vidéo 2 », « 2 écrites », « + 6 vidéos à écrire »', () => {
-  const unit = { noun: 'vidéo', feminine: true }
-  const season = [{ title: 'Mansa Musa', summary: '' }, { title: ' ', summary: '' }]
-  const r = seasonEpisodes(10, 4, season, { todoTitle: 'Sujet à venir', unit })
-  assert.deepEqual(r.items.map((it) => it.title), ['Mansa Musa', 'Vidéo 2', 'Sujet à venir', 'Sujet à venir'])
-  assert.deepEqual([r.meta, r.more], ['2 écrites · 8 à écrire', '+ 6 vidéos à écrire'])
-  assert.equal(seasonEpisodes(3, 6, season.slice(0, 1), { unit }).meta, '1 écrite · 2 à écrire')
-  const long = Array.from({ length: 8 }, (_, i) => ({ title: `T${i}`, summary: '' }))
-  assert.equal(seasonEpisodes(6, 6, long, { unit }).more, '+ 2 vidéos écrites')
-  assert.equal(seasonEpisodes(7, 6, long, { unit }).more, '+ 2 vidéos écrites')
-  assert.equal(seasonEpisodes(10, 6, long, { unit }).more, '+ 4 vidéos')
-  assert.equal(seasonEpisodes(10, 9, long, { unit }).more, '+ 1 vidéo à écrire')
-})
-
-test('« N prête(s) sur 20 » : readyText, et seasonEpisodes avec `ready` (sans `ready`, le résumé écrit/à écrire reste le même)', () => {
+test('« N prête(s) sur 20 » : readyText', () => {
   const vid = { noun: 'vidéo', feminine: true }
   assert.equal(readyText(1, 20, vid), '1 prête sur 20')
   assert.equal(readyText(2, 20, vid), '2 prêtes sur 20')
   assert.equal(readyText(0, 20, vid), '0 prête sur 20')
   assert.equal(readyText(3, 12), '3 prêts sur 12')
-  const season = [{ id: 'ep1', title: 'A', summary: '' }, { id: 'ep2', title: 'B', summary: '' }]
-  assert.equal(seasonEpisodes(20, 6, season, { unit: vid }).meta, '2 écrites · 18 à écrire')
-  assert.equal(seasonEpisodes(20, 6, season, { unit: vid, ready: 1 }).meta, '1 prête sur 20')
-  assert.equal(seasonEpisodes(20, 6, season, { unit: vid, ready: 0 }).meta, '0 prête sur 20')
-  assert.equal(seasonEpisodes(6, 12, season).meta, '2 écrits · 4 à écrire') // podcast et série : inchangé
-  assert.equal(seasonEpisodes(6, 12, season, { ready: null }).meta, '2 écrits · 4 à écrire')
 })
 
 test('fil d’Ariane d’un projet : « nom · format », le format seul sans nom', () => {

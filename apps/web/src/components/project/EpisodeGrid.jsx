@@ -6,7 +6,7 @@ import '../../styles/chrome.css' // .sr-only
 import '../../styles/project-kit.css'
 
 /**
- * Liste des unités dans la zone principale, synchronisée avec ItemPicker et le lecteur : boutons `aria-pressed`.
+ * Liste des unités dans la zone principale, synchronisée avec le lecteur : boutons `aria-pressed`.
  * `layout="grid"` : vignettes 16:9 sur `columns` colonnes (6 par défaut), légende « n · titre » et état coloré ;
  * `layout="list"` : lignes à vignette 9:16 (repère sur la vignette, répété pour les lecteurs d'écran : « A · titre » ;
  * sous-ligne `sub`, pastille d'état) ; `layout="rows"` : lignes compactes de la série verticale, étroite vignette 9:16 à gauche,
@@ -19,15 +19,15 @@ import '../../styles/project-kit.css'
  * `statusLabel` vide : pas de ligne d'état. `running` (grille) : une bordure animée à la place de l'état, qui reste dit aux lecteurs
  * d'écran. Unité prête et à jour (grille, lignes compactes) : une pastille verte cochée sur la vignette, à la place du mot « Prêt », lui
  * aussi dit aux lecteurs d'écran ; une vidéo à refaire (`tone` « stale ») garde son texte. `add` (grille) : une tuile grise « + » après les autres, { label, onClick, full } ; `full` (texte, « 20 vidéos au plus »)
- * l'éteint et dit pourquoi.
+ * l'éteint et dit pourquoi. `rest` (grille) : une tuile « + 20 » avant elle, { n, onClick }, pour montrer le reste. `action` : un lien en tête.
  *
  * <EpisodeGrid title="Épisodes" unit={{ noun: 'épisode' }} items={eps} value={ep} onChange={setEp} />
  */
-export default function EpisodeGrid({ title, meta, items = [], value, onChange, scheme = 'number', unit = {}, layout = 'grid', columns = 6, more, renderThumb, lockTodo = false, add }) {
+export default function EpisodeGrid({ title, meta, items = [], value, onChange, scheme = 'number', unit = {}, layout = 'grid', columns = 6, more, renderThumb, lockTodo = false, add, rest, action }) {
   const list = layout === 'list'
   const rows = layout === 'rows'
   return (
-    <Section title={title} meta={meta === undefined ? readySummary(items, unit) : meta}>
+    <Section title={title} meta={meta === undefined ? readySummary(items, unit) : meta} action={action}>
       <ul className={`pk-eps${list ? ' list' : rows ? ' rows' : ''}`} style={list || rows ? undefined : { '--n': columns }}>
         {items.map((it, i) => {
           const badge = it.badge ?? itemLabel(i, scheme)
@@ -55,6 +55,14 @@ export default function EpisodeGrid({ title, meta, items = [], value, onChange, 
             </li>
           )
         })}
+        {rest && (
+          <li>
+            <button type="button" className="pk-ep pk-ep-add" aria-label={`Voir les ${rest.n} autres épisodes`} title="Voir tous les épisodes" onClick={rest.onClick}>
+              <span className="pk-thumb" aria-hidden="true">+ {rest.n}</span>
+              <span className="pk-ep-cap" aria-hidden="true"><i /></span>
+            </button>
+          </li>
+        )}
         {add && (
           <li>
             <button type="button" className="pk-ep pk-ep-add" aria-label={add.full ? `${add.label}\u00a0: ${add.full}` : add.label} title={add.full || add.label} disabled={Boolean(add.full)} onClick={add.onClick}>

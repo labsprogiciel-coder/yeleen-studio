@@ -8,8 +8,8 @@ import { normalizeFaceless } from '../src/lib/facelessData.js'
 import { normalizeConte } from '../src/lib/conteData.js'
 import { writeSeason } from '../src/lib/productions.js'
 import {
-  CONFIRM_DELAY, REWRITE_CONFIRM_TEXT, SEASON_MIN_CONCEPT, WRITING_TEXT, applySeason, confirmable, lateSeasons, mismatchText, seasonBlocker,
-  seasonErrorText, seasonInbox, seasonLabels, writingText, writtenText,
+  CONFIRM_DELAY, REWRITE_CONFIRM_TEXT, SEASON_MIN_CONCEPT, WRITING_TEXT, applySeason, confirmable, lateSeasons, seasonBlocker, seasonErrorText, seasonInbox,
+  writingText, writtenText,
 } from '../src/lib/seasonWriter.js'
 
 test('messages d’échec : chaque code de la route, avec les bornes du corps, en français', () => {
@@ -34,7 +34,7 @@ test('messages d’échec : chaque code de la route, avec les bornes du corps, e
   const texts = [
     'daily_limit', 'daily_failures', 'busy', 'moderation', 'provider', 'unreachable', 'unavailable', 'not_saved', 'account_blocked', 'concept_too_short', 'write_pending',
   ].map(seasonErrorText).concat(seasonErrorText(new ApiError(429, { error: 'daily_limit', max: 5 })), WRITING_TEXT, REWRITE_CONFIRM_TEXT,
-    writtenText(12, 3), mismatchText(12, 6), ...Object.values(seasonLabels({ episodes: 12, written: 12, confirming: true })))
+    writtenText(12, 3))
   for (const t of texts) { assert.doesNotMatch(t, /'/, t); assert.doesNotMatch(t, / [:;?!]/, t) }
 })
 
@@ -66,14 +66,7 @@ test('annonces : succès avec les écritures restantes, note de format, libellé
   assert.equal(writtenText(6, 1), 'Saison écrite\u00a0: 6 épisodes. Encore 1 écriture aujourd’hui.')
   assert.equal(writtenText(6, 0), 'Saison écrite\u00a0: 6 épisodes. Plus d’écriture possible aujourd’hui.')
   assert.equal(writtenText(8), 'Saison écrite\u00a0: 8 épisodes.')
-  assert.equal(mismatchText(12, 6), 'La saison écrite compte 12 épisodes\u00a0; réécris-la pour passer à 6.')
-  assert.equal(mismatchText(12, 12), null)
-  assert.equal(mismatchText(0, 12), null)
-  assert.deepEqual(seasonLabels({ episodes: 12 }), { cta: 'Écrire la saison' })
-  assert.deepEqual(seasonLabels({ episodes: 12, written: 12 }), { cta: 'Réécrire la saison' })
-  assert.deepEqual(seasonLabels({ episodes: 12, written: 12, confirming: true }), { cta: 'Confirmer\u00a0: réécrire la saison' })
-  assert.deepEqual(seasonLabels({ episodes: 8, confirming: true }), seasonLabels({ episodes: 8 })) // rien à confirmer sans saison
-  assert.equal(REWRITE_CONFIRM_TEXT, 'Les titres et résumés actuels seront remplacés. Clique encore pour confirmer.')
+  assert.equal(REWRITE_CONFIRM_TEXT, 'Les titres et descriptions actuels seront remplacés. Clique encore pour confirmer.')
   assert.equal(WRITING_TEXT, 'Écriture de la saison… une trentaine de secondes.')
 })
 
@@ -150,8 +143,8 @@ test('saison en retard d’une demande plus ancienne : n’écrase pas une saiso
 
 test('série courte : messages qui nomment la série, le reste commun au podcast ; typographie', () => {
   assert.equal(seasonErrorText(new ApiError(400, { error: 'concept_too_short', min: 20 }), 'drama'),
-    'Raconte ta série en quelques phrases dans le pitch (20 caractères au moins) avant de l’écrire.')
-  assert.match(seasonErrorText(new ApiError(422, { error: 'moderation' }), 'drama'), /le nom, le pitch, les personnages ou les décors/)
+    'Raconte ta série en quelques phrases (20 caractères au moins) avant de l’écrire.')
+  assert.match(seasonErrorText(new ApiError(422, { error: 'moderation' }), 'drama'), /le nom, l’histoire, les personnages ou les décors/)
   assert.match(seasonErrorText(new ApiError(404, { error: 'not_found' }), 'drama'), /^Ta série n’est pas encore enregistrée\./)
   for (const code of ['daily_limit', 'daily_failures', 'busy', 'provider', 'unreachable', 'unavailable', 'account_blocked']) {
     assert.equal(seasonErrorText(code, 'drama'), seasonErrorText(code), code)
@@ -178,16 +171,9 @@ test('faceless : messages qui nomment les vidéos, libellés « Écrire les 20 v
   for (const code of ['daily_limit', 'daily_failures', 'busy', 'provider', 'unreachable', 'unavailable', 'account_blocked']) {
     assert.equal(seasonErrorText(code, 'faceless'), seasonErrorText(code), code)
   }
-  assert.deepEqual(seasonLabels({ episodes: 20, kind: 'faceless' }), { cta: 'Écrire les 20 vidéos' })
-  assert.deepEqual(seasonLabels({ episodes: 20, written: 20, kind: 'faceless' }), { cta: 'Réécrire les vidéos' })
-  assert.deepEqual(seasonLabels({ episodes: 20, written: 20, confirming: true, kind: 'faceless' }), { cta: 'Confirmer\u00a0: réécrire les vidéos' })
-  assert.deepEqual(seasonLabels({ episodes: 12, kind: 'drama' }), seasonLabels({ episodes: 12 }))
   assert.equal(writtenText(20, 4, 'faceless'), '20 vidéos écrites. Encore 4 écritures aujourd’hui.')
   assert.equal(writtenText(1, 0, 'faceless'), '1 vidéo écrite. Plus d’écriture possible aujourd’hui.')
   assert.equal(writtenText(12, 4, 'drama'), writtenText(12, 4))
-  assert.equal(mismatchText(12, 20, 'faceless'), 'La série écrite compte 12 vidéos\u00a0; réécris-la pour passer à 20.')
-  assert.equal(mismatchText(20, 20, 'faceless'), null)
-  assert.equal(mismatchText(12, 6, 'drama'), mismatchText(12, 6))
   assert.equal(writingText('faceless'), 'Écriture des vidéos… une trentaine de secondes.')
   assert.equal(writingText('podcast'), WRITING_TEXT)
   assert.equal(writingText('drama'), WRITING_TEXT)
@@ -211,15 +197,9 @@ test('animation (id conte) : messages qui nomment la série et les épisodes, li
   for (const code of ['daily_limit', 'daily_failures', 'busy', 'provider', 'unreachable', 'unavailable', 'account_blocked']) {
     assert.equal(seasonErrorText(code, 'conte'), seasonErrorText(code), code)
   }
-  assert.deepEqual(seasonLabels({ episodes: 10, kind: 'conte' }), { cta: 'Écrire les 10 épisodes' })
-  assert.deepEqual(seasonLabels({ episodes: 10, written: 10, kind: 'conte' }), { cta: 'Réécrire les épisodes' })
-  assert.deepEqual(seasonLabels({ episodes: 10, written: 10, confirming: true, kind: 'conte' }), { cta: 'Confirmer\u00a0: réécrire les épisodes' })
   assert.equal(writtenText(10, 4, 'conte'), '10 épisodes écrits. Encore 4 écritures aujourd’hui.')
   assert.equal(writtenText(1, 0, 'conte'), '1 épisode écrit. Plus d’écriture possible aujourd’hui.')
   assert.equal(writtenText(3, undefined, 'conte'), '3 épisodes écrits.')
-  assert.equal(mismatchText(6, 10, 'conte'), 'La série écrite compte 6 épisodes\u00a0; réécris-la pour passer à 10.')
-  assert.equal(mismatchText(1, 10, 'conte'), 'La série écrite compte 1 épisode\u00a0; réécris-la pour passer à 10.')
-  assert.equal(mismatchText(10, 10, 'conte'), null)
   assert.equal(writingText('conte'), 'Écriture des épisodes… une trentaine de secondes.')
   for (const t of ['concept_too_short', 'moderation', 'not_saved'].map((c) => seasonErrorText(c, 'conte'))) { assert.doesNotMatch(t, /'/, t); assert.doesNotMatch(t, / [:;?!]/, t) }
 })
@@ -319,4 +299,15 @@ test('ordre des demandes : la même écriture suivie par deux demandes n’est p
   assert.equal(other.claim('p', null, 'w0'), true)
   assert.equal(other.claim('p', mine, 'w1'), true)
   assert.equal(other.claim(null, mine, 'w1'), false)
+})
+
+test('réécriture : chaque épisode garde son identifiant à sa place ; ceux déjà générés restent au-delà de la nouvelle saison', () => {
+  const ep = (id, title) => ({ id, title, summary: '' })
+  const data = normalizeDrama({ season: [ep('t1', 'A'), ep('ep7', 'B'), ep('t3', 'C'), ep('t4', 'D')] })
+  const next = applySeason(data, [ep('ep1', 'X'), ep('ep2', 'Y')], 'drama', new Set(['t4']))
+  assert.deepEqual(next.season.map((e) => [e.id, e.title]), [['t1', 'X'], ['ep7', 'Y'], ['t4', 'D']])
+  // Un épisode de plus : un identifiant neuf, jamais celui d'un ancien.
+  const more = applySeason(normalizeDrama({ season: [ep('ep2', 'A')] }), [ep('ep1', 'X'), ep('ep2', 'Y')], 'drama')
+  assert.equal(more.season[0].id, 'ep2')
+  assert.equal(new Set(more.season.map((e) => e.id)).size, 2)
 })

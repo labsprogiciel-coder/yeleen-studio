@@ -2,7 +2,6 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import useMedia from '../../lib/useMedia.js'
 import Icon from '../../lib/icons.jsx'
 import { PHONE_MAX } from '../../lib/accountMenu.js'
-import { radioKeys } from '../../lib/radioKeys.js'
 import { useJobs } from '../../lib/jobs.jsx'
 import { useAssets } from '../../lib/assets.jsx'
 import { useRecharge } from '../../lib/rechargeDialog.jsx'
@@ -13,10 +12,10 @@ import {
   EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, STILLS, caurisWord, engineOf, episodeCta, episodeDefaultModel, episodeModels, failureHead, isReady, isRunning, launchModelId, narratorVoiceId,
   noApiText, quoteErrorText, replacedText, runDuration, runModelId, runVoice, scriptErrorText, scriptMax, scriptStateText, settledText, videoRatio,
 } from '../../lib/episodeRun.js'
-import { applyTitle, counterText, currentTale, isFullDraft, keptText, newTale, noticeShown, taleList, taleName, taleWords, upsertTale } from '../../lib/tales.js'
+import { applyTitle, counterText, currentTale, isFullDraft, keptText, newTale, nextTale, noticeShown, taleList, taleName, taleWords, talesMax, upsertTale } from '../../lib/tales.js'
 import {
-  briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualityRows, quoteAt,
-  requestLine, resolveFiles, shortText, splitFiles, taskRows, unknownOutcome, withRun, withRunRecit,
+  briefOf, cleanRequest, doable, durationOf, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualityRows, quoteAt,
+  requestLine, resolveFiles, secondsOf, shortText, splitFiles, taskRows, unknownOutcome, withDuration, withRun, withRunRecit,
 } from '../../lib/narratedPanel.js'
 import { FileError, fileErrorText, sendFiles } from '../../lib/launchFiles.js'
 import { Amount } from '../Cauri.jsx'
@@ -26,6 +25,8 @@ import ModelLogo from '../ModelLogo.jsx'
 import AssetThumb from '../AssetThumb.jsx'
 import AssetModal from '../cinema/AssetModal.jsx'
 import SaveState from './SaveState.jsx'
+import PanelChoice from './PanelChoice.jsx'
+import Field from './Field.jsx'
 import ProjectPanel, { ToolIcon } from './ProjectPanel.jsx'
 import Section from './Section.jsx'
 import DashedButton from './DashedButton.jsx'
@@ -39,23 +40,6 @@ import '../../styles/edit-panel.css' // .ep-msel, .ep-ell
 import '../../styles/project-kit.css'
 
 const PHONE = `(max-width:${PHONE_MAX}px)`
-
-/** Une ligne de réglage du bloc Modèle : l'intitulé à gauche, les choix à droite (radiogroup : ← → changent le choix). */
-function Choice({ label, items, value, onChange, disabled }) {
-  const free = items.filter((x) => !x.off)
-  const at = free.some((x) => x.id === value) ? value : free[0]?.id
-  return (
-    <div className="pk-fp-set">
-      <b aria-hidden="true">{label}</b>
-      <div className="pk-fp-opts" role="radiogroup" aria-label={label} onKeyDown={disabled ? undefined : (e) => radioKeys(e, free.map((x) => x.id), at, onChange)}>
-        {items.map((x) => (
-          <button key={x.id} data-id={x.id} type="button" role="radio" aria-checked={x.id === value} aria-label={x.aria} tabIndex={x.id === at ? 0 : -1}
-            disabled={x.off || disabled || undefined} onClick={() => onChange(x.id)}>{x.label}</button>
-        ))}
-      </div>
-    </div>
-  )
-}
 
 /** Les fichiers joints : une vignette par fichier, cinq par rangée, chacune avec son ×. `used` : ceux que le modèle utilisera. */
 function Files({ files, used, onRemove, onAdd, canAdd, addRef }) {
@@ -105,16 +89,17 @@ function Card({ title, text, icon, disabled, onClick, ...rest }) {
   )
 }
 
-/** Feuille « Le script » : le texte écrit par l'IA, modifiable, enregistré tout seul. */
-function ScriptSheet({ open, onClose, kind, eps, ep, script }) {
+/** Feuille « Le script » : le texte écrit par l'IA, modifiable, enregistré tout seul ; le titre aussi pour un podcast ou une série (`onTitle`). */
+function ScriptSheet({ open, onClose, kind, eps, ep, script, title, titleMax, onTitle, locked }) {
   const id = useId()
   const s = eps.scripts[ep]
   const state = s?.state ?? (script ? 'saved' : null)
   const max = eps.view?.limits?.script ?? scriptMax(kind)
   return (
-    <Sheet open={open} onClose={onClose} title="Le script" note="Écrit par l’IA, à relire si tu veux" className="pk-fp-script" focus="textarea">
-      <label className="sr-only" htmlFor={id}>{taleWords(kind).scriptOf}</label>
-      <textarea id={id} className="pk-input" rows={16} value={script} maxLength={max} readOnly={!eps.loaded || eps.writing === ep || undefined} onChange={(e) => eps.setScript(ep, e.target.value)} />
+    <Sheet open={open} onClose={onClose} title="Le script" note={onTitle ? undefined : 'Écrit par l’IA, à relire si tu veux'} className={`pk-fp-script${onTitle ? ' pk-show' : ''}`} focus="textarea">
+      {onTitle && <Field label="Titre de l’épisode" value={title} maxLength={titleMax} readOnly={locked || undefined} onChange={onTitle} />}
+      <label className={onTitle ? 'pk-show-l' : 'sr-only'} htmlFor={id}>{onTitle ? 'Texte' : taleWords(kind).scriptOf}</label>
+      <textarea id={id} className="pk-input" rows={onTitle ? 11 : 16} value={script} maxLength={max} readOnly={!eps.loaded || eps.writing === ep || locked || undefined} onChange={(e) => eps.setScript(ep, e.target.value)} />
       <div className="pk-script-foot">
         <span className="pk-nfield-count" aria-hidden="true">{counterText(script.length, max)}</span>
         {state && <p className={`pk-script-state${state === 'error' ? ' err' : ''}`} role={state === 'error' ? 'alert' : undefined}>{state === 'error' ? `${scriptStateText(state)}\u00a0: ${scriptErrorText(s.error, { kind })}` : scriptStateText(state)}</p>}
@@ -124,7 +109,7 @@ function ScriptSheet({ open, onClose, kind, eps, ep, script }) {
 }
 
 /**
- * Panneau d'un format raconté (vidéo faceless, épisode d'animation), sans étapes ni onglets, dans l'ordre où l'on y pense : le modèle
+ * Panneau d'un projet vidéo (vidéo faceless, épisode d'animation, de podcast ou de série), sans étapes ni onglets, dans l'ordre où l'on y pense : le modèle
  * (et la durée, la qualité : ce sont eux qui font le prix ; le récit d'une animation), « Décris ta vidéo », les fichiers, puis « Générer la vidéo ». Le script n'est jamais demandé : Qreativ l'écrit et
  * lance la vidéo dans la foulée, côté serveur (`writeScript` avec `launch`, lib/useEpisodes.js) ; il se relit une fois la vidéo prête.
  * Le même écran montre ensuite l'avancement, puis la vidéo prête (Partager, « Ta demande » à modifier, « Le script », Télécharger).
@@ -135,12 +120,16 @@ function ScriptSheet({ open, onClose, kind, eps, ep, script }) {
  * Les fichiers joints sont gardés avec la vidéo (`files` de la saison : identifiants de la bibliothèque) et envoyés au lancement. Avec
  * « Images + voix off », chaque photo prend la place d'une image, qui n'est ni générée ni payée ; un modèle de clips les reçoit en
  * références.
+ * Podcast et série (`data.show`, voir ShowParts.jsx) : pas de fichiers ; à leur place `Blocks` (personnages et décors, ou animateurs et
+ * plateau), et la feuille des réglages est `Sheets` (« Ta série », « Ton émission »), où la saison s'écrit d'un coup si on veut (`season` :
+ * useSeasonWriter.js). Pendant cette écriture, le panneau attend : la saison reçue remplace titres et descriptions.
  */
-export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = NO_EPISODES, ep, onEp, notice, say, open = '', onOpen, onBack, onHead, ask = 0, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
+export default function NarratedPanel({ kind, kit, data, season = null, prod, episodes: eps = NO_EPISODES, ep, onEp, notice, say, open = '', onOpen, onBack, onHead, ask = 0, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
   const { doc, update, load } = prod
   const all = doc.data
   const ui = kit.ui
-  const tw = taleWords(kind)
+  const show = data.show ?? null
+  const max = talesMax(kind)
   const ready = load === 'ready' && ep != null
   const setData = (fn) => update((x) => ({ ...x, data: fn(x.data) }))
   const phone = useMedia(PHONE)
@@ -158,9 +147,10 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
   // La vidéo ouverte (un brouillon tant que rien n'y est écrit) et son épisode sur le serveur.
   const tales = taleList(all.season, eps.byId, eps.scripts)
   const cur = currentTale(tales, ep)
-  const full = isFullDraft(tales, cur)
+  const full = isFullDraft(tales, cur, max)
+  const tw = taleWords(kind, cur.n)
   const e = cur.e
-  const patch = (tale, p) => setData((x) => ({ ...x, season: upsertTale(x.season, tale, p) }))
+  const patch = (tale, p) => setData((x) => ({ ...x, season: upsertTale(x.season, tale, p, max) }))
   const epNow = useRef(ep)
   epNow.current = ep
 
@@ -172,16 +162,16 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
   // Durée, cadre, récit, modèle, qualité et voix sont communs aux vidéos. Une vidéo déjà lancée garde les siens tant que sa demande n'est pas rouverte :
   // ceux choisis pour une autre ne changent ni sa relance ni son prix.
   const ran = e?.run && !edit ? e.run : null
-  const ranMinutes = e?.run?.seconds ? Math.round(e.run.seconds / 60) : null
   const known = eps.view?.briefs?.[cur.id]
-  const d = ran ? withRunRecit({ kind, data: withRun(kind, all, ran), recits: kit.recits, withRecit: data.recit, known, script: cur.script, summary: cur.summary, modelId: runModelId(ran.model) }) : all
+  const base = doable(kind, all)
+  const d = ran ? withRunRecit({ kind, data: withRun(kind, base, ran), recits: kit.recits, withRecit: data.recit, known, script: cur.script, summary: cur.summary, modelId: runModelId(ran.model) }) : base
   // Pose dans la série le format et le récit donnés (ceux de cette vidéo, que le serveur lit dans la production).
   const adopt = (x, from) => ({ ...(kit.recits && x.recit !== from.recit ? data.recit(x, from.recit) : x), format: from.format })
   const models = episodeModels(eps.view, kind)
   const choice = panelChoice({ kind, view: eps.view, data: d, models, picked: ran ? null : eps.picked, run: e?.run, defaultModel: episodeDefaultModel(eps.view, kind) })
   const { model, resolution } = choice
   const at = { kind, view: eps.view, data: d, model }
-  const seconds = d.format.minutes * 60
+  const seconds = secondsOf(kind, d)
   const { pool, synced, getFile, addUpload } = useAssets()
   const files = resolveFiles(cur.files, pool)
   const photosFor = (m) => (engineOf(m) === STILLS ? splitFiles(files, m.id, seconds).used.length : 0)
@@ -205,16 +195,20 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
   const goingNow = useRef(false)
   const mine = going?.id === cur.id ? going : null
   const scripting = eps.writing === cur.id || Boolean(mine?.scripting)
+  const seasonal = Boolean(season?.writing) // la saison s'écrit : elle remplacera titres et descriptions
   const view = panelView({ e, busy: scripting || Boolean(mine) || eps.launching === cur.id, editing })
   useEffect(() => { if (isRunning(e)) endEdit(cur.id) }, [e?.status]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Podcast et série : descriptions et titres tapés pendant cette visite. Un titre tapé reste ; celui d'une description refaite est repris du nouveau script.
+  const typed = useRef({ text: new Set(), title: new Set() })
   // « Améliorer » peut répondre (ou « Annuler » être touché) après le lancement : la demande d'une vidéo lancée ne bouge plus.
   const writable = useRef(null)
-  writable.current = ready && view === 'input' && !full ? cur.id : null
+  writable.current = ready && view === 'input' && !full && !seasonal ? cur.id : null
   const setRequest = (tale, text) => {
     if (!alive.current || writable.current !== tale) return false
     if (notice) say('')
-    patch(tale, { summary: cleanRequest(text) })
+    typed.current.text.add(tale)
+    patch(tale, { summary: show ? cleanRequest(text, data.limits.episodeSummary, { flat: true }) : cleanRequest(text) })
     return true
   }
 
@@ -273,7 +267,7 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
     // Une reprise « Images + voix off » garde les photos du lancement ; des clips refaits ont besoin de leurs références.
     const send = resume && voice ? [] : used
     // Autre demande : l'ancien titre, tiré de l'ancien texte, laisse la place à celui du nouveau script.
-    const retitle = write && cur.title && cur.summary.trim() && (cur.summary !== opened.current[tale]?.summary || e?.stale)
+    const retitle = write && cur.title && cur.summary.trim() && (show ? typed.current.text.has(tale) && !typed.current.title.has(tale) : cur.summary !== opened.current[tale]?.summary || e?.stale)
     setGoing({ id: tale, sending: send.length > 0, scripting: write })
     say('')
     try {
@@ -282,14 +276,15 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
       if (prod.conflicts() !== since) { tell(launchErrorText('changed_elsewhere', { kind })); return }
       setGoing({ id: tale, sending: false, scripting: write })
       if (d !== all) setData((x) => adopt(x, d))
-      if (!resume) patch(tale, { files: files.map((f) => (f.asset ? fileId(f.asset) : f.id)), ...(retitle ? { title: '' } : {}) })
-      const spec = { model: launchModelId(model, voice), resolution, expectedCost: cost, since, asked: JSON.stringify([cur.summary, write ? null : cur.script, d.style, d.format, d.recit]) }
+      if (!resume) patch(tale, { ...(show ? {} : { files: files.map((f) => (f.asset ? fileId(f.asset) : f.id)) }), ...(retitle ? { title: '' } : {}) })
+      const spec = { model: launchModelId(model, voice), resolution, expectedCost: cost, since, asked: JSON.stringify([cur.summary, write ? null : cur.script, d.style, d.format, d.recit, ...(show ? [d.cast, d.sets, d.hosts, d.studio] : [])]) }
       const r = write
         ? await eps.writeScript(tale, { model: spec.model, since, asked: spec.asked, launch: { resolution, expectedCost: cost, ...(sent.length ? { files: sent } : {}) } })
         : await eps.generate(tale, { ...spec, files: sent, fresh: !resume && Boolean(e?.run) })
       if (!alive.current) return
       if (r.ok) {
         endEdit(tale)
+        typed.current.text.delete(tale)
         opened.current[tale] = { brief, summary: cur.summary }
         if (r.episode?.status === 'failed') tell(settledText(r.episode, n, kind))
         return
@@ -316,7 +311,8 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
   }
   const keep = () => {
     say('')
-    setData((x) => ({ ...adopt(x, edit), season: upsertTale(x.season, cur.id, { title: edit.title, summary: edit.summary, files: edit.files }) }))
+    setData((x) => ({ ...adopt(x, edit), season: upsertTale(x.season, cur.id, { title: edit.title, summary: edit.summary, ...(show ? {} : { files: edit.files }) }, max) }))
+    typed.current.text.delete(cur.id)
     eps.setPicked(edit.picked)
     // Script réécrit ou retouché entre-temps : celui de la vidéo revient aussi, sinon elle resterait « à régénérer ».
     if (cur.script !== edit.script) {
@@ -325,9 +321,10 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
     }
     endEdit(cur.id)
   }
-  const fresh = newTale(tales, 0)
+  const upNext = show ? nextTale : (all, _, clock) => newTale(all, clock)
+  const fresh = upNext(tales, cur, 0, max)
   const another = () => {
-    const t = newTale(tales, Date.now())
+    const t = upNext(tales, cur, Date.now(), max)
     if (!t) return
     say('')
     wantField.current = true
@@ -348,7 +345,7 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
       <button type="button" className="pk-cta" aria-haspopup="dialog" onClick={() => openRecharge({ pack: s.pack.id })}><span>Recharger mon solde</span></button>
     </>
   )
-  const wait = going || (rewrite && eps.writing) ? tw.waitOther : undefined
+  const wait = seasonal ? 'La saison s’écrit\u00a0: attends un instant.' : going || (rewrite && eps.writing) ? tw.waitOther : undefined
   // Fichiers joints pas encore lus sur le compte : lancer maintenant se ferait sans eux.
   const unread = files.some((f) => !f.asset) && synced !== 'ready'
     ? synced === 'failed' ? 'Tes fichiers n’ont pas pu être chargés\u00a0: vérifie ta connexion, ou retire-les.' : 'Chargement de tes fichiers…' : undefined
@@ -375,7 +372,7 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
     return <>{adviceLine}<PriceButton label={label} price={quote.ok ? quote.cost : null} disabled={Boolean(why)} why={why} onClick={go} /></>
   }
   const downloadCta = <button type="button" className="pk-cta" onClick={video?.download}><span>Télécharger</span><Icon name="download" size={20} /></button>
-  const anotherBtn = <button type="button" className="pk-fp-second" disabled={!fresh} onClick={another}>{fresh ? tw.another : tw.full}</button>
+  const anotherBtn = <button type="button" className="pk-fp-second" disabled={!fresh || seasonal} onClick={another}>{fresh ? tw.another : tw.full}</button>
   let footer
   if (!ready) footer = <PriceButton label={tw.make} disabled />
   else if (view === 'running') {
@@ -384,7 +381,7 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
     // Mêmes réglages et même texte : la relance ne paie que ce qui manque. Sinon la vidéo est refaite.
     const cta = episodeCta({ n: cur.n, kind, limits: eps.view?.limits, episode: e, quote, choice, ratio: d.format.ratio, script: cur.script, balance, voice, loaded: eps.loaded })
     // `price` seul ne suffit pas : après un échec complet, reprendre coûte autant que refaire, et le serveur refuserait une reprise d'autres réglages.
-    const same = d.format.ratio === e.run?.ratio && d.format.minutes === ranMinutes && model?.id === runModelId(e.run?.model) && resolution === e.run?.resolution
+    const same = d.format.ratio === e.run?.ratio && seconds === e.run?.seconds && model?.id === runModelId(e.run?.model) && resolution === e.run?.resolution
     const resumes = !rewrite && same && Number.isFinite(e.resume?.cost)
     footer = (
       <>
@@ -403,17 +400,19 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
 
   // Fin ou échec de cette vidéo : la carte le dit déjà.
   const told = Boolean(notice) && ready && (!noticeShown(notice, { kind, n: cur.n, e }) || (view === 'ready' && notice === settledText(e, cur.n, kind)))
+  const gear = show?.label ?? 'Style et voix'
   const settings = ready && view === 'input' && (
-    <button type="button" className="pk-fp-gear" aria-haspopup="dialog" aria-label="Style et voix" title="Style et voix" onClick={() => onOpen?.('settings')}><Icon name="settings" size={20} /></button>
+    <button type="button" className="pk-fp-gear" aria-haspopup="dialog" aria-label={gear} title={gear} onClick={() => onOpen?.('settings')}><Icon name="settings" size={20} /></button>
   )
   // Ce qui a été lancé (réglages de la génération) tant que la demande n'est pas rouverte ; sinon les choix du panneau.
-  const shown = e?.run?.id && !scripting && !mine ? { model: models.find((m) => m.id === runModelId(e.run.model))?.name, minutes: ranMinutes ?? d.format.minutes, cost: done ? e.cost : null } : { model: model?.name, minutes: d.format.minutes, cost: quote.cost }
-  const requestCard = <Card title="Ta demande" text={requestLine({ text: cur.summary || cur.title, files: files.length, ...shown })} icon="pencil" disabled={view === 'running'} onClick={startEdit} />
-  const scriptCard = cur.script.trim() && <Card title="Le script" text="Écrit par l’IA, à relire si tu veux" icon="chevR" aria-haspopup="dialog" onClick={() => onOpen?.('script')} />
+  const shown = e?.run?.id && !scripting && !mine ? { model: models.find((m) => m.id === runModelId(e.run.model))?.name, duration: durationOf(kind, d), cost: done ? e.cost : null } : { model: model?.name, duration: durationOf(kind, d), cost: quote.cost }
+  const requestCard = <Card title="Ta demande" text={requestLine({ kind, text: cur.summary || cur.title, files: files.length, ...shown })} icon="pencil" disabled={view === 'running'} onClick={startEdit} />
+  const scriptCard = cur.script.trim() && <Card title="Le script" text={show ? taleName(kind, cur.title, cur.n) : 'Écrit par l’IA, à relire si tu veux'} icon="chevR" aria-haspopup="dialog" onClick={() => onOpen?.('script')} />
   const items = modelRows({ kind, view: eps.view, data: d, models, choice, photosFor }).map((r) => ({
     id: r.id, title: r.name, desc: r.text, logo: modelLogo(models.find((m) => m.id === r.id)), cauris: r.cost, disabled: r.off,
   }))
-  const locked = !ready || full
+  const locked = !ready || full || seasonal
+  const stage = data.stage ? data.stage(d) : data.style(d.style).stage
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-narrated pk-${kind} pk-fp${compact ? ' pk-compact' : ''}${className ? ` ${className}` : ''}`} title={kit.panelTitle} label={kit.title} icon={kit.icon}
       onBack={onBack} backLabel={backLabel} backName={backName} compactHead={compact} status={told ? '' : notice} footer={footer}
@@ -436,20 +435,21 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
               <ModelLogo logo={modelLogo(model)} size={20} /><span className="ep-ell">{model.name}</span>{quote.ok && <span className="pk-fp-price"><Amount n={quote.cost} size={16} /></span>}
             </Menu>
             <div className="pk-fp-sets">
-              <Choice label="Durée" items={durationRows(at)} value={d.format.minutes} disabled={locked} onChange={(v) => setData((x) => ({ ...x, format: { ...x.format, minutes: v } }))} />
-              <Choice label="Qualité" items={qualityRows(at)} value={resolution} disabled={locked} onChange={(v) => eps.setPicked({ model: model.id, resolution: v })} />
-              {kit.recits && <Choice label={kit.recitTitle} items={kit.recits} value={d.recit} disabled={locked} onChange={(v) => setData((x) => data.recit(x, v))} />}
+              <PanelChoice label="Durée" items={durationRows(at)} value={durationOf(kind, d)} disabled={locked} onChange={(v) => setData((x) => withDuration(kind, x, v))} />
+              <PanelChoice label="Qualité" items={qualityRows(at)} value={resolution} disabled={locked} onChange={(v) => eps.setPicked({ model: model.id, resolution: v })} />
+              {show?.ratios && <PanelChoice label="Cadre" items={show.ratios} value={d.format.ratio} disabled={locked} onChange={(v) => setData((x) => ({ ...x, format: { ...x.format, ratio: v } }))} />}
+              {kit.recits && <PanelChoice label={kit.recitTitle} items={kit.recits} value={d.recit} disabled={locked} onChange={(v) => setData((x) => data.recit(x, v))} />}
             </div>
           </div>
           <div className="pk-fp-ask">
             <label htmlFor={`${id ?? kind}-texte`}>{tw.ask}</label>
             <div className="pk-fp-box">
-              <textarea ref={field} id={`${id ?? kind}-texte`} rows={4} value={cur.summary} maxLength={data.limits.episodeSummary} readOnly={full || undefined}
+              <textarea ref={field} id={`${id ?? kind}-texte`} rows={4} value={cur.summary} maxLength={data.limits.episodeSummary} readOnly={full || seasonal || undefined}
                 placeholder={tw.askPlaceholder} onChange={(ev) => setRequest(cur.id, ev.target.value)} />
-              {!full && <div className="pk-fp-boxf"><EnhanceButton key={cur.id} kind="brief" minutes={d.format.minutes} text="Améliorer" tu value={cur.summary} onChange={(text) => setRequest(cur.id, text)} /></div>}
+              {!full && !seasonal && <div className="pk-fp-boxf"><EnhanceButton key={cur.id} kind="brief" {...(show ? { show: kind, seconds } : { minutes: d.format.minutes })} text="Améliorer" tu value={cur.summary} onChange={(text) => setRequest(cur.id, text)} /></div>}
             </div>
           </div>
-          {files.length ? <Files files={files} used={used} onRemove={removeFile} onAdd={() => setLibrary(true)} canAdd={Boolean(accept) && room > 0} addRef={addBtn} /> : (
+          {show ? <show.Blocks d={all} setData={setData} onOpen={onOpen} locked={!ready} /> : files.length ? <Files files={files} used={used} onRemove={removeFile} onAdd={() => setLibrary(true)} canAdd={Boolean(accept) && room > 0} addRef={addBtn} /> : (
             <button ref={addBtn} type="button" className="pk-fp-drop" aria-haspopup="dialog" disabled={!accept || full} onClick={() => setLibrary(true)}>
               <Icon name="plus" size={20} />
               <span className="pk-tx"><b>Ajouter tes fichiers</b><small>{filesHint(model, seconds)}</small></span>
@@ -473,7 +473,7 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
         <>
           <div className="pk-fp-state ok">
             {phone && video && (
-              <PlayerFrame aspect={videoRatio(e, d.format.ratio)} width={videoRatio(e, d.format.ratio) === '9:16' ? 200 : undefined} background={data.style(d.style).stage} ready video={e.video.url}
+              <PlayerFrame aspect={videoRatio(e, d.format.ratio)} width={videoRatio(e, d.format.ratio) === '9:16' ? 200 : undefined} background={stage} ready video={e.video.url}
                 noun={kit.player.noun} label={fill(ui.playerLabel, { name: data.name(doc.title), n: cur.n })} />
             )}
             <div className="pk-fp-okrow">
@@ -501,11 +501,16 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
 
       {ready && (
         <>
-          <ScriptSheet open={open === 'script'} onClose={() => onOpen?.('')} kind={kind} eps={eps} ep={cur.id} script={cur.script} />
-          <NarratedSettings open={open === 'settings'} onClose={() => onOpen?.('')} kit={kit} data={data} prod={prod} engine={engineOf(model)}>
-            <StylePicker grid={kind === 'conte'} title={ui.styleTitle} options={kit.styles} value={d.style} onChange={(v) => setData((x) => ({ ...x, style: v }))} />
-          </NarratedSettings>
-          <AssetModal open={library} onClose={() => setLibrary(false)} onAdd={addFiles} accept={accept} max={Math.max(0, room)} taken={files.filter((f) => f.asset).map((f) => f.asset.id)} />
+          <ScriptSheet open={open === 'script'} onClose={() => onOpen?.('')} kind={kind} eps={eps} ep={cur.id} script={cur.script} locked={seasonal}
+            {...(show ? { title: all.season.find((x) => x.id === cur.id)?.title ?? '', titleMax: data.limits.episodeTitle, onTitle: (title) => { typed.current.title.add(cur.id); patch(cur.id, { title }) } } : {})} />
+          {show ? <show.Sheets prod={prod} d={all} setData={setData} open={open} onOpen={onOpen} season={season} eps={eps} say={say} /> : (
+            <>
+              <NarratedSettings open={open === 'settings'} onClose={() => onOpen?.('')} kit={kit} data={data} prod={prod} engine={engineOf(model)}>
+                <StylePicker grid={kind === 'conte'} title={ui.styleTitle} options={kit.styles} value={d.style} onChange={(v) => setData((x) => ({ ...x, style: v }))} />
+              </NarratedSettings>
+              <AssetModal open={library} onClose={() => setLibrary(false)} onAdd={addFiles} accept={accept} max={Math.max(0, room)} taken={files.filter((f) => f.asset).map((f) => f.asset.id)} />
+            </>
+          )}
         </>
       )}
     </ProjectPanel>

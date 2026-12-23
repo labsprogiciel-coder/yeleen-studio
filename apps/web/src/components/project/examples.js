@@ -26,6 +26,20 @@ const MUSIC = [
 export const PODCAST = {
   id: 'podcast',
   title: 'Podcast YouTube',
+  panelTitle: 'Podcast',
+  ui: {
+    loading: 'Chargement de ton émission…',
+    loadFailed: 'Ton émission n’a pas pu être chargée.',
+    failedTitle: 'Émission',
+    failedText: 'Ton émission n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
+    gridTitle: 'Épisodes',
+    file: '{name} · Épisode {n}.mp4',
+    playerLabel: '{name}, épisode {n}',
+    eyebrow: '{name} · Épisode {n}',
+    todoMeta: 'Décris-le, puis génère.',
+    emptyTitle: 'Ton épisode {n} s’affichera ici.',
+    busyTitle: 'Ton épisode {n} se prépare. Tu peux quitter la page.',
+  },
   crumb: 'Podcast', // le format dans le fil d'Ariane de la barre du haut (« Projet personnel / Le Grin · Podcast »)
   icon: { brand: 'youtube' },
   project: 'Le Grin',
@@ -102,7 +116,7 @@ export const PODCAST = {
 /* Série courte « Feu Ami » : short drama vertical 9:16 (ou série en épisodes 16:9)                                    */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-// Exports d'une série selon le cadre : le premier gratuit, les suivants PRO (ExportList).
+// Exports d'une série selon le cadre : le premier gratuit, les suivants PRO.
 const TALL_EXPORTS = [
   { id: 'tiktok', label: 'TikTok', meta: '1080 × 1920' },
   { id: 'reels', label: 'Instagram Reels', meta: '1080 × 1920' },
@@ -117,7 +131,21 @@ const WIDE_EXPORTS = [
 export const DRAMA = {
   id: 'drama',
   title: 'Série et short drama',
-  icon: null, // en-tête sans icône, teinté (`tone`)
+  panelTitle: 'Série',
+  icon: { brand: 'youtube' },
+  ui: {
+    loading: 'Chargement de ta série…',
+    loadFailed: 'Ta série n’a pas pu être chargée.',
+    failedTitle: 'Série',
+    failedText: 'Ta série n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
+    gridTitle: 'Épisodes',
+    file: '{name} · Épisode {n}.mp4',
+    playerLabel: '{name}, épisode {n}',
+    eyebrow: '{name} · Épisode {n}',
+    todoMeta: 'Décris-le, puis génère.',
+    emptyTitle: 'Ton épisode {n} s’affichera ici.',
+    busyTitle: 'Ton épisode {n} se prépare. Tu peux quitter la page.',
+  },
   tone: 'accent',
   project: 'Feu Ami',
   steps: steps(['Bible', 'Casting', 'Épisodes', 'Montage']),
