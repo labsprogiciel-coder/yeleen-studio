@@ -337,6 +337,14 @@ button.pk-tile{cursor:pointer}
 .pk-ep-cap{display:flex;flex-direction:column;gap:1px;min-width:0;padding:0 2px 2px}
 .pk-ep-cap b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk-ep-cap .pk-st{font-size:11.5px}
+/* Unité en création (EpisodeGrid `running`) : un trait orange fait le tour du cadre. Le masque ne garde que l'épaisseur de la bordure ; seul
+   le dégradé tourne (transform). Mouvement réduit : bordure orange fixe. */
+.pk-eps .pk-ep{position:relative}
+.pk-ep-run{position:absolute;inset:-2px;box-sizing:border-box;padding:2px;border-radius:12px;overflow:hidden;pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.pk-ep-run::before{content:"";position:absolute;top:50%;left:-50%;width:200%;aspect-ratio:1;margin-top:-100%;background:conic-gradient(transparent 35%,var(--lime) 92%,transparent 92%);animation:pk-spin 1.8s linear infinite}
+@media (prefers-reduced-motion:reduce){.pk-ep-run::before{background:var(--lime);animation:none}}
+@media (forced-colors:active){.pk-ep-run{border:2px dashed Highlight;-webkit-mask:none;mask:none}.pk-ep-run::before{content:none}}
 /* Tuile « + » (EpisodeGrid `add`) : le gabarit gris d'une vignette, sans cadre ; la barre tient la place du titre. */
 .pk-eps .pk-ep-add{border-color:transparent;background:none}
 .pk-eps .pk-ep-add .pk-thumb{background:var(--fill);color:var(--ink);transition:background-color .15s}

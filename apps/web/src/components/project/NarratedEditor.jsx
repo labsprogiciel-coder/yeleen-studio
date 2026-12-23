@@ -588,7 +588,8 @@ function EmptyVideo({ ui, n, summary }) {
  * élément racine. `episodes` (lib/useEpisodes.js) : une vidéo générée se lit dans le lecteur (Télécharger, Partager, badge du kit) ;
  * la vignette d'un conte prêt prend le décor du style visuel avec son titre court (les générations n'ont pas encore d'image d'aperçu).
  * `kind`, `kit`, `data` : voir plus haut. `onNew` (vidéo faceless) : la grille finit par une tuile « + » qui ouvre une vidéo neuve ; elle
- * montre alors aussi la vidéo ouverte encore vide, et une vidéo sans script n'a pas de ligne d'état (« Idée » n'apprend rien).
+ * montre alors aussi la vidéo ouverte encore vide, une vidéo sans script n'a pas de ligne d'état (« Idée »
+ * n'apprend rien) et une vidéo en création a une bordure animée au lieu de « En cours ».
  */
 export function NarratedEditorStage({ kind, kit, data, prod, episodes = NO_EPISODES, ep, onEp, onNew, as: Tag = 'div', className = '', ...rest }) {
   const { doc } = prod
@@ -602,16 +603,19 @@ export function NarratedEditorStage({ kind, kit, data, prod, episodes = NO_EPISO
   // Vignette d'un conte prêt : le décor du style visuel (pas d'image d'aperçu dans la génération), son titre court par-dessus.
   const add = onNew && prod.load === 'ready' && ep != null
     ? { label: taleWords(kind).fresh, onClick: onNew, full: tileTale(tales, cur, 0) ? '' : taleWords(kind).full } : undefined
+  // Avec la tuile « + », une vidéo en création a une bordure animée, dès l'écriture de son script.
+  const running = (t) => t.status === 'busy' || episodes.writing === t.id || episodes.launching === t.id
+  const stateOf = (t) => (running(t) ? { ...statusPill('busy', kind), running: true } : { ...statusPill(t.status, kind), ...(t.status === 'idea' ? { statusLabel: '' } : {}) })
   const tiles = (add ? stageTales(tales, cur) : startedTales(tales)).map((t) => ({
     id: t.id, badge: String(t.n), title: taleName(kind, t.title, t.n), caption: t.title ? `${t.n} · ${t.title}` : taleName(kind, t.title, t.n),
-    ...statusPill(t.status, kind), ...(add && t.status === 'idea' ? { statusLabel: '' } : {}), thumb: hasVideo(t) ? style.stage : undefined,
+    ...(add ? stateOf(t) : statusPill(t.status, kind)), thumb: hasVideo(t) ? style.stage : undefined,
   }))
   // Cadre du lecteur : celui de la vidéo prête (le format a pu changer depuis), sinon celui choisi.
   const aspect = videoRatio(e, d.format.ratio)
   const tall = aspect === '9:16'
   const at = { name, n: cur.n }
   const video = useEpisodeVideo(e, fill(ui.file, at))
-  const running = progressText(e)
+  const progress = progressText(e)
   const ready = isReady(e)
   // Chapitres : seulement une vidéo prête, et ceux qui commencent avant sa fin (le déroulé peut être plus long que la vidéo).
   const chapters = ready ? chaptersWithin(data.chapters(d.outline), e.run?.seconds) : []
@@ -621,7 +625,7 @@ export function NarratedEditorStage({ kind, kit, data, prod, episodes = NO_EPISO
         video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
         label={fill(ui.playerLabel, at)} eyebrow={fill(ui.eyebrow, at)} title={cur.title || undefined}
         meta={`${stageMeta(e, cur.script.trim() ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta, kind)}`}
-        emptyText={running || <EmptyVideo ui={ui} n={cur.n} summary={cur.summary.trim()} />} />
+        emptyText={progress || <EmptyVideo ui={ui} n={cur.n} summary={cur.summary.trim()} />} />
       {(tiles.length > 0 || add) && (
         <EpisodeGrid title={ui.gridTitle} unit={kit.unit} items={tiles} value={cur.id} onChange={onEp} meta={readyLabel(tales, kind)} add={add}
           renderThumb={(it) => <span className="pk-thumb-t">{shortTitle(it.title)}</span>} />

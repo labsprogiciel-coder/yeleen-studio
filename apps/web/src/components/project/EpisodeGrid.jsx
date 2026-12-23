@@ -16,8 +16,9 @@ import '../../styles/project-kit.css'
  * (« À écrire ») : pas de titre d'attente (« Suite à venir »). Sauf en `list`.
  * `more` : case finale « + 24 épisodes à écrire ». `meta` remplace le résumé « 1 prêt sur 12 ». `caption` (par unité, facultatif) :
  * la légende entière, à la place de « n · titre » (un épisode sans titre s'appelle « Épisode 3 », pas « 3 · Épisode 3 »).
- * `statusLabel` vide : pas de ligne d'état. `add` (grille) : une tuile grise « + » après les autres, { label, onClick, full } ;
- * `full` (texte, « 20 vidéos au plus ») l'éteint et dit pourquoi.
+ * `statusLabel` vide : pas de ligne d'état. `running` (grille) : une bordure animée à la place de l'état, qui reste dit aux lecteurs
+ * d'écran. `add` (grille) : une tuile grise « + » après les autres, { label, onClick, full } ; `full` (texte, « 20 vidéos au plus »)
+ * l'éteint et dit pourquoi.
  *
  * <EpisodeGrid title="Épisodes" unit={{ noun: 'épisode' }} items={eps} value={ep} onChange={setEp} />
  */
@@ -43,9 +44,10 @@ export default function EpisodeGrid({ title, meta, items = [], value, onChange, 
                 <span className="pk-ep-cap">
                   {locked ? <span className="sr-only">{badge} · </span> : <b title={it.title}>{it.caption ?? (list ? <><span className="sr-only">{badge} · </span>{it.title}</> : `${badge} · ${it.title}`)}</b>}
                   {list && it.sub && <small>{it.sub}</small>}
-                  {!list && st && <StatusPill status={it.status} tone={it.tone} label={st} plain />}
+                  {!list && st && (it.running ? <span className="sr-only">{st}</span> : <StatusPill status={it.status} tone={it.tone} label={st} plain />)}
                 </span>
                 {list && <StatusPill status={it.status} tone={it.tone} label={st} />}
+                {!list && it.running && <span className="pk-ep-run" aria-hidden="true" />}
               </button>
             </li>
           )
