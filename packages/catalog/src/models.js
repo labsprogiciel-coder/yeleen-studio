@@ -738,6 +738,14 @@ export const videoCost = (model, seconds, res, { inputSecs = 0, sound = true } =
  * à la seconde au-dessus (comme les outils facturés à la seconde), dans les limites du modèle.
  */
 export const audioBilledSecs = (range, secs) => Math.min(Math.max(Math.ceil(secs - 0.05), range.min), range.max)
+/**
+ * Secondes facturées d'une vidéo modifiée (`range` : caps.duration) : la sortie dure autant que la source, arrondie à la seconde
+ * au-dessus dans les limites du modèle. Même règle à l'écran et au serveur : le prix affiché est le prix débité. Une vidéo générée de
+ * « 5 s » en dure souvent 5,1 (dernière image, fin du son) : jusqu'à un quart de seconde n'en ajoute pas une. Durée inconnue : le maximum.
+ */
+export const editBilledSecs = (range, secs) => (secs > 0 ? Math.min(Math.max(Math.ceil(Math.round(secs * 10) / 10 - 0.25), range.min), range.max) : range.max)
+/** Vidéo trop longue pour être modifiée : une demi-seconde de tolérance, comme les autres fichiers mesurés. */
+export const editTooLong = (range, secs) => secs > range.max + 0.5
 
 // Mouvements de caméra (camera_motion) : « auto » n'envoie rien.
 export const CAMERA_MOTIONS = [

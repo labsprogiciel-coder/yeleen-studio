@@ -59,7 +59,7 @@ export function refCounts(list) {
  * les plafonds du modèle : le surplus n'est pas joint et se retrouve compté dans `refused`. `caps` null ou sans `references` : aucun
  * plafond (Cinéma, Kling). `files` : les cases remplies, qui réduisent les plafonds (voir refLimits). `makeId()` donne l'identifiant
  * d'une nouvelle pièce. `gone` : les pièces dont l'asset a disparu (voir missingAssets) ; elles ne sont plus envoyées et ne comptent
- * donc pas dans le plafond, comme dans le compteur affiché.
+ * donc pas dans le plafond.
  * Rend { att, refused: { image, video, audio } } ; `att` est un nouveau tableau, l'ancien n'est pas modifié.
  */
 export function addAttachments(att, assets, caps, makeId, files = {}, gone = []) {
@@ -98,14 +98,6 @@ export function refusalText(refused, caps, modelName, files = {}) {
     const dont = total > limits[`${k}s`] && slots.length ? `, dont ${slotsName(slots)}` : ''
     return `${modelName} prend ${total} ${total > 1 ? PLURAL[k] : ONE[k]} au plus${dont} : ${refused[k]} ${refused[k] > 1 ? PLURAL[k] : ONE[k]} non ${k === 'audio' ? 'ajouté' : 'ajoutée'}${refused[k] > 1 ? 's' : ''}.`
   }).join(' ')
-}
-
-/** Compteur sous les vignettes : « 3 / 50 images · 1 / 10 audio ». Les types que le modèle ne prend pas n'y figurent pas. */
-export function countLabel(caps, attached, files = {}) {
-  const limits = refLimits(caps, files)
-  if (!limits) return ''
-  const n = refCounts(attached)
-  return KINDS.filter((k) => limits[`${k}s`] > 0).map((k) => `${n[k]} / ${limits[`${k}s`]} ${PLURAL[k]}`).join(' · ')
 }
 
 /**

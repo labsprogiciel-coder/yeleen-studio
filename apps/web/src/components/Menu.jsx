@@ -7,7 +7,8 @@ import '../styles/menu.css'
 /**
  * Liste déroulante accessible (listbox). Le menu est en `position: fixed` pour ne pas
  * être rogné par un panneau défilant. Clavier : flèches, Début/Fin, Entrée, Échap.
- * Un élément `disabled` reste lisible (son `desc` dit pourquoi) mais ne se choisit pas ; `cauris` : son prix, avec le cauri.
+ * Un élément `disabled` reste lisible (son `desc` dit pourquoi) mais ne se choisit pas ; `cauris` : son prix, avec le cauri ;
+ * `line` : un trait le sépare de ceux d'avant.
  *
  * <Menu items={[{ id, title, desc, icon, badge }]} value={id} onChange={setId} label="Outil" heading="Modes">
  *   contenu du bouton
@@ -64,7 +65,13 @@ export default function Menu({ items, value, onChange, label, heading, menuWidth
     // Écran tactile : pas de focus automatique sur la recherche, il ouvrirait le clavier par-dessus la liste.
     const touch = window.matchMedia?.('(pointer: coarse)').matches
     if (search && !touch) list.current?.querySelector('.mn-search input')?.focus()
-    else list.current?.querySelector('[aria-selected="true"]')?.focus()
+    else {
+      // Liste d'actions, sans choix en cours (« Avec cette vidéo ») : le focus y entre quand même, sinon ni flèches ni Échap. Sans
+      // faire défiler la page : un défilement ferme le menu.
+      const first = value == null ? list.current?.querySelector('[role="option"]:not(:disabled)') : null
+      if (first) first.focus({ preventScroll: true })
+      else list.current?.querySelector('[aria-selected="true"]')?.focus()
+    }
     return () => {
       document.removeEventListener('pointerdown', onDown)
       window.removeEventListener('resize', onAway)
@@ -106,6 +113,7 @@ export default function Menu({ items, value, onChange, label, heading, menuWidth
           {shown.map((it, i) => (
             <Fragment key={it.id}>
             {it.group && it.group !== shown[i - 1]?.group && <div className="mn-group"><Icon name="sparkle" size={14} />{it.group}</div>}
+            {it.line && i > 0 && <div className="mn-line" aria-hidden="true" />}
             <button type="button" role="option" aria-selected={it.id === value} disabled={it.disabled || undefined} className={`mn-opt${it.id === value ? ' on' : ''}${it.specs ? ' model' : ''}`} onClick={() => { onChange(it.id); close(true) }}>
               {it.logo ? <span className="mn-ic logo"><ModelLogo logo={it.logo} size={22} /></span> : it.icon && <span className="mn-ic"><Icon name={it.icon} size={it.specs ? 20 : 18} /></span>}
               <span className="mn-tx">

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Menu from '../Menu.jsx'
 import Segmented from '../Segmented.jsx'
 import MentionTextarea from '../MentionTextarea.jsx'
-import { Section, DropTile, GenerateButton, PromptBox } from '../GenPanel.jsx'
+import { Section, DropTile, GenerateButton, LoadingTile, PromptBox } from '../GenPanel.jsx'
 import { jetons, useJobs } from '../../lib/jobs.jsx'
 import { findTool, isFileField, toolCarry, toolCheck, toolCost } from '@studio/catalog/tools'
 import { findEditModel } from '@studio/catalog/edit-models'
@@ -43,11 +43,11 @@ function useMediaInfo(file, kind) {
 const MEASURED = { video: 'video/mp4,video/quicktime', audio: 'audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a' }
 
 /** Tuile d'un fichier vidéo ou audio : remonte sa durée et son plus petit côté. */
-function MediaTile({ field, file, onFile, onInfo, limited }) {
+function MediaTile({ field, file, asset, onFile, onInfo, limited }) {
   const kind = one(field.type) === 'video' ? 'video' : 'audio'
   const info = useMediaInfo(file, kind)
   useEffect(() => onInfo(info), [info]) // eslint-disable-line react-hooks/exhaustive-deps
-  return <DropTile icon={ICON[field.type]} label={field.label} accept={limited ? MEASURED[kind] : `${kind}/*`} file={file} onFile={onFile} required />
+  return <DropTile icon={ICON[field.type]} label={field.label} accept={limited ? MEASURED[kind] : `${kind}/*`} file={file} asset={file && kind === 'video' ? asset : null} onFile={onFile} required />
 }
 
 /** Liste de fichiers : une tuile par fichier posé, plus une tuile vide tant que le maximum n'est pas atteint. */
@@ -91,19 +91,28 @@ function ModelChoice({ field, value, onChange, costOf }) {
 /**
  * Formulaire d'un outil du catalogue (packages/catalog/src/tools.js) : fichiers, textes, choix et nombres, prix du catalogue,
  * puis une génération `tool` (les fichiers sont déposés chez fal avant l'envoi, voir lib/jobs.jsx). `onDone` : après l'envoi.
+ * `sent` ({ asset, file }) : une vidéo envoyée depuis Créations (« Remplacer un personnage ») remplit la case `video` ; sans `file`, elle
+ * est encore en cours de lecture et la case attend.
  */
-export default function ToolForm({ tool: uiTool, onDone }) {
+export default function ToolForm({ tool: uiTool, sent = null, onDone }) {
   const variants = toolJobs(uiTool)
   const [variant, setVariant] = useState(variants[0].id)
   const tool = findTool(variant)
   const { submit } = useJobs()
   const [values, setValues] = useState({})
   const [files, setFiles] = useState({})
+  const [from, setFrom] = useState({}) // { [clé]: asset } : d'où vient le fichier d'une case, pour l'aperçu d'une vidéo
   const [media, setMedia] = useState({}) // { [clé]: { secs, short } }
   const secs = Object.fromEntries(Object.entries(media).map(([k, m]) => [k, m?.secs]))
   const [error, setError] = useState('')
   const set = (key) => (v) => { setValues((o) => ({ ...o, [key]: v })); setError('') }
-  const setFile = (key) => (f) => { setFiles((o) => ({ ...o, [key]: f })); setError('') }
+  const setFile = (key) => (f, a = null) => { setFiles((o) => ({ ...o, [key]: f })); setFrom((o) => ({ ...o, [key]: a })); setError('') }
+  // Dès l'envoi, la vidéo d'avant quitte sa case : pendant la lecture de la nouvelle, Générer ne doit pas partir avec l'ancienne.
+  useEffect(() => {
+    if (!sent) return
+    setFile('video')(sent.file ?? null, sent.asset)
+    if (!sent.file) setMedia((o) => ({ ...o, video: sent.asset.secs > 0 ? { secs: sent.asset.secs } : null })) // le prix de sa durée connue
+  }, [sent]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Éditeur de clips : la fin se cale sur la durée du clip dès qu'elle est connue.
   const clip = secs.video
@@ -121,9 +130,10 @@ export default function ToolForm({ tool: uiTool, onDone }) {
   const cost = toolCost(tool, priced, tool.bySecs ? secs[tool.bySecs] : undefined) // à la seconde de la source : sa durée mesurée
   const modelField = fields.find((f) => f.type === 'model')
 
+  const lacking = fields.find((f) => isFileField(f) && (f.type.endsWith('s') ? (files[f.key]?.filter(Boolean).length ?? 0) < f.min : !files[f.key]))
   const blocker = (() => {
     for (const f of fields) {
-      if (isFileField(f) && f.type.endsWith('s') ? (files[f.key]?.filter(Boolean).length ?? 0) < f.min : isFileField(f) && !files[f.key]) return `Ajoutez : ${lower(f.label)}.`
+      if (f === lacking) return `Ajoutez : ${lower(f.label)}.`
       if (f.type === 'text' && f.required && !values[f.key]?.trim()) return `Renseignez : ${lower(f.label)}.`
       if (f.type === 'text' && (values[f.key]?.length ?? 0) > f.max) return `${f.label} : ${f.max} caractères au maximum.`
       if (f.type === 'number' && !(typeof values[f.key] === 'number' && values[f.key] >= f.min && values[f.key] <= f.max)) return `${f.label} : entre ${f.min} et ${f.max}.`
@@ -143,6 +153,9 @@ export default function ToolForm({ tool: uiTool, onDone }) {
     if (issue) return 'La fin doit venir après le début.'
     return null
   })()
+
+  // « Remplacer un personnage » : une case vide porte déjà « requis », pas besoin de le redire sous le formulaire.
+  const why = lacking && uiTool === 'motion-transfer' ? null : blocker
 
   const onGenerate = () => {
     const text = fields.filter((f) => f.type === 'text').map((f) => values[f.key]?.trim()).filter(Boolean).join(' / ')
@@ -187,7 +200,8 @@ export default function ToolForm({ tool: uiTool, onDone }) {
               ? <FileList key={f.key} field={f} files={files[f.key]} onFiles={setFile(f.key)} />
               : f.type === 'image'
                 ? <DropTile key={f.key} icon="img" label={f.label} accept="image/*" file={files[f.key] ?? null} onFile={setFile(f.key)} required />
-                : <MediaTile key={f.key} field={f} file={files[f.key] ?? null} onFile={setFile(f.key)} onInfo={(m) => setMedia((o) => ({ ...o, [f.key]: m }))} limited={Boolean(tool.maxSecs || tool.maxP)} />))}
+                : f.key === 'video' && sent && !sent.file ? <LoadingTile key={f.key} label={f.label} />
+                : <MediaTile key={f.key} field={f} file={files[f.key] ?? null} asset={from[f.key]} onFile={setFile(f.key)} onInfo={(m) => setMedia((o) => ({ ...o, [f.key]: m }))} limited={Boolean(tool.maxSecs || tool.maxP)} />))}
           </div>
         </Section>
       )}
@@ -221,8 +235,8 @@ export default function ToolForm({ tool: uiTool, onDone }) {
         </Section>
       ))}
 
-      {blocker && <p className="tf-hint" role="status">{blocker}</p>}
-      <GenerateButton price={cost} disabled={Boolean(blocker)} error={error} title={blocker ?? undefined} onClick={onGenerate} />
+      {why && <p className="tf-hint" role="status">{why}</p>}
+      <GenerateButton price={cost} disabled={Boolean(blocker)} error={error} title={why ?? undefined} onClick={onGenerate} />
     </div>
   )
 }

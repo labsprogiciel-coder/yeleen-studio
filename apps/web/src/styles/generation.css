@@ -176,6 +176,7 @@ dialog.gx-stop-dlg .gx-stop{background:#1a0d26;box-shadow:0 12px 32px rgba(0,0,0
 .gx-norefund{color:var(--ink-2)}
 /* Placement de la capsule : à droite et centrée en hauteur (marges auto, pas de `transform`) pour la vidéo et la voix, en haut à droite pour l'image. */
 .ib-act{top:8px;right:8px}
+.vs-canvas:has(.vs-act .mn-btn.open){z-index:var(--z-menu)} /* le menu ouvert dépasse de la scène : au-dessus des cartes qui la suivent */
 .vs-act{top:0;bottom:0;right:12px;height:max-content;margin-block:auto}
 .vo-act{top:0;bottom:0;right:10px;height:max-content;margin-block:auto}
 .ib-fail .ax>button,.vo-failed .ax>button{background:var(--fill);border-color:var(--line-strong)}

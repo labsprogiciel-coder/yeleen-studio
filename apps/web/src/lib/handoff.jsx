@@ -8,12 +8,13 @@ import { useToast } from './toasts.jsx'
  * à son montage avec `take(target)` (une seule fois) et remplit l'entrée correspondante.
  *
  * Cibles : `video.create` ({ slot: 'start' | 'end' | 'audio', assetId, frame?, modelId? }),
- *          `video.edit` ({ tool, assetId }), `cinema.recipe` ({ recipeId, assetId }).
+ *          `video.edit` ({ tool, assetId }), `cinema.recipe` ({ recipeId, assetId }),
+ *          `cinema.video` ({ action, assetId } : une action de lib/videoActions.js).
  */
 const Ctx = createContext(null)
 export const useHandoff = () => useContext(Ctx)
 
-const ROUTES = { 'video.create': '/video', 'video.edit': '/video', 'cinema.recipe': '/cinema' }
+const ROUTES = { 'video.create': '/video', 'video.edit': '/video', 'cinema.recipe': '/cinema', 'cinema.video': '/cinema' }
 
 export function HandoffProvider({ children }) {
   const navigate = useNavigate()

@@ -19,7 +19,7 @@ function setup(fal, vars = {}) {
     return new Response(JSON.stringify(r.body), { status: r.status ?? 200 })
   }
   const req = (path, init) => app.fetch(new Request(`http://api${path}`, init), env)
-  return { req, restore: () => { globalThis.fetch = real } }
+  return { req, store, restore: () => { globalThis.fetch = real } }
 }
 const post = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 const image = { kind: 'image', modelId: 'nano-banana-pro', prompt: 'un chat', resolution: '1K', count: 1 }
@@ -490,6 +490,45 @@ test('sans taille d’image lisible, une vidéo est refusée par un outil limit�
     assert.equal((await (await t.req('/jobs', post({ kind: 'tool', modelId: 'voice-changer', inputs: { audio: up.url } }))).json()).error, 'media_too_long')
     assert.equal((await (await t.req('/wallet')).json()).balance, start)
     assert.equal(submitted, 0)
+  } finally { t.restore() }
+})
+
+test('modifier une vidéo : débitée sur sa durée mesurée, celle de la première vidéo jointe ; trop longue ou non mesurée, refusée avant le débit', async () => {
+  const { VIDEO_MODELS, editBilledSecs, findModel, videoCost } = await import('@studio/catalog')
+  const { mp4, media } = await import('./media.test.js')
+  const seed = findModel(VIDEO_MODELS, 'seedance-2-5')
+  let n = 0
+  const sent = []
+  const t = setup((url, init) => {
+    if (url.includes('storage/upload/initiate')) { n++; return { body: { file_url: `https://v3b.fal.media/files/v${n}.mp4`, upload_url: `https://v3b.fal.media/upload/${n}` } } }
+    if (url.startsWith('https://api.runware.ai')) { sent.push(...JSON.parse(init.body)); return { body: { data: [{ taskUUID: 'x' }] } } }
+    return { body: {} }
+  }, { RUNWARE_KEY: 'r' })
+  const upload = async (secs, ...track) => { const buf = mp4(secs, 1280, 720, ...track); return (await (await t.req('/uploads?name=a.mp4', { method: 'POST', headers: { 'content-type': 'video/mp4', 'content-length': String(buf.byteLength) }, body: buf })).json()).url }
+  const edit = async (urls, secs, resolution = '720p') => { const res = await t.req('/jobs', post({ kind: 'video', modelId: seed.id, task: 'editing', plans: [{ text: 'il neige', dur: 5 }], secs, resolution, ratio: 'auto', references: urls.map((url) => ({ kind: 'video', url })) })); return { ...await res.json(), http: res.status } }
+  const price = (secs, res = '720p') => videoCost(seed, secs, res, { inputSecs: 1 })
+  const balance = async () => (await (await t.req('/wallet')).json()).balance
+  try {
+    const start = await balance()
+    const five = await upload(5.1)
+    const twelve = await upload(12)
+    const a = await edit([five], 5, '480p')
+    assert.deepEqual([a.http, a.cost, Math.round((start - a.balance) * 10) / 10], [202, price(5, '480p'), price(5, '480p')])
+    assert.equal(a.cost, price(editBilledSecs(seed.caps.duration, 5.1), '480p')) // le calcul de l'écran
+    assert.equal(sent.find((x) => x.inputs)?.duration, 'auto')
+    // Annoncée plus courte ou plus longue : la mesure fait foi. À plusieurs vidéos, c'est la première qui est modifiée.
+    assert.equal((await edit([twelve], 4, '480p')).cost, price(12, '480p'))
+    assert.equal((await edit([five, twelve], 17, '480p')).cost, price(5, '480p'))
+    // 1080p : 5 s passent sous le plafond d'une demande (facturées 30 s, elles étaient refusées).
+    assert.equal((await edit([five], 5, '1080p')).cost, price(5, '1080p'))
+    const before = await balance()
+    assert.deepEqual([(await edit([await upload(42)], 4)).error, (await edit(['https://v3b.fal.media/files/ailleurs.mp4'], 5)).error], ['invalid_duration', 'unmeasured_media'])
+    // En-tête réécrit à 4 s sur 30 s d'images : refusée, et non facturée 4 s.
+    assert.equal((await edit([await upload(4, media(30))], 4)).error, 'unmeasured_media')
+    // Mesurée avant ce contrôle : rien ne dit que l'en-tête est juste, elle est refusée aussi.
+    t.store.set(`media:${five}`, { secs: 5.1, short: 720 })
+    assert.equal((await edit([five], 5)).error, 'unmeasured_media')
+    assert.equal(await balance(), before)
   } finally { t.restore() }
 })
 

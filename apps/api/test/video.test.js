@@ -151,10 +151,12 @@ test('Seedance : une vidéo de référence fait passer au tarif « vidéo en ent
   assert.equal(priceJob({ ...SB, references: [{ kind: 'video', url: V }], inputSecs: 999 }).cost, worst)
 })
 
-test('Seedance : une modification est facturée à la durée maximale, quelle que soit celle annoncée', () => {
-  const edit = (secs) => priceJob({ ...SB, task: 'editing', secs, references: [{ kind: 'video', url: V }], inputSecs: 2 })
-  assert.equal(edit(4).cost, videoCost(seed, seed.caps.duration.max, '720p', { inputSecs: 30.2 }))
-  assert.equal(edit(4).cost, edit(30).cost)
+test('Seedance : une modification est facturée à la durée mesurée de la vidéo (sans mesure : la maximale), quelle que soit celle annoncée', () => {
+  const edit = (secs, mesure) => priceJob({ ...SB, task: 'editing', secs, references: [{ kind: 'video', url: V }], inputSecs: 2 }, { secs: mesure })
+  const cost = (secs) => videoCost(seed, secs, '720p', { inputSecs: 30.2 })
+  assert.deepEqual([edit(4, 5).cost, edit(30, 5).cost], [cost(5), cost(5)])
+  assert.deepEqual([edit(4, 2).cost, edit(4, 12.4).cost, edit(4, 30.2).cost], [cost(4), cost(13), cost(30)])
+  assert.deepEqual([edit(4).cost, edit(30).cost], [cost(30), cost(30)])
   assert.equal(edit(40).error, 'invalid_duration')
 })
 
