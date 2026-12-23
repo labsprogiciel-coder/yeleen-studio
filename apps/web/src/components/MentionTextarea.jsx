@@ -31,8 +31,10 @@ const MentionTextarea = forwardRef(function MentionTextarea({ value, onChange, i
   useLayoutEffect(() => {
     const el = ta.current
     if (!el) return
+    el.style.flex = 'none' // un écran peut l'étirer pour remplir la place : on mesure son texte, pas cette place
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight}px`
+    el.style.flex = ''
     const capped = el.scrollHeight > el.clientHeight + 1
     wrap.current.toggleAttribute('data-capped', capped)
     sync()

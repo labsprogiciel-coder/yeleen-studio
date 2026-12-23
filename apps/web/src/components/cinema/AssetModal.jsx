@@ -161,7 +161,7 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
     const timer = setTimeout(() => { purge(ids); setUndo((u) => (u?.ids === ids ? null : u)) }, UNDO_MS)
     setUndo({ ids, timer, name: a.name })
   }
-  const cancelDelete = () => { clearTimeout(undo.timer); restore(); setUndo(null) }
+  const cancelDelete = () => { clearTimeout(undo.timer); restore(undo.ids); setUndo(null) }
   const act = (a, id) => {
     if (id === 'share') openShare(a)
     if (id === 'dl') downloadAsset(assetsCtx, a).catch(() => toast('Téléchargement impossible : fichier introuvable.'))

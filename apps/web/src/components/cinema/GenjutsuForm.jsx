@@ -11,12 +11,13 @@ const RES = [{ id: '480p', title: '480p' }, { id: '720p', title: '720p' }]
  * Vidéo à refaire par Genjutsu (Higgsfield) : la vidéo du modèle est la source. L'utilisateur n'ajoute qu'une photo par rôle (dans
  * l'ordre des rôles) et choisit la résolution ; la source, sa durée et la consigne sont fixées par le serveur (voir apps/api, /jobs
  * avec `template`). Le prix suit la durée de la source. `onClose` : revenir à l'outil sans la vidéo ; `onDone` : après l'envoi.
+ * `template.again` (le `live` d'une génération passée) : ses photos et sa résolution sont remises.
  */
 export default function GenjutsuForm({ template: t, onClose, onDone }) {
   const tool = findTool(t.genjutsu.tool)
   const roles = t.genjutsu.roles
-  const [photos, setPhotos] = useState(() => roles.map(() => null))
-  const [resolution, setResolution] = useState('480p')
+  const [photos, setPhotos] = useState(() => roles.map((_, i) => t.again?.inputFiles.images[i] ?? null))
+  const [resolution, setResolution] = useState(t.again?.inputs.resolution ?? '480p')
   const [error, setError] = useState('')
   const { submit } = useJobs()
   const cost = toolCost(tool, { resolution }, t.genjutsu.secs)
@@ -30,6 +31,7 @@ export default function GenjutsuForm({ template: t, onClose, onDone }) {
       kind: 'video', title: t.name, prompt: t.name, cost,
       meta: [tool.name, `${String(Math.round(t.genjutsu.secs * 10) / 10).replace('.', ',')} s`, resolution].join(' · '),
       live: { kind: 'tool', modelId: tool.id, template: t.id, inputs: { resolution }, inputFiles: { images: photos } },
+      draft: { tpl: t },
     })
     if (!r.ok) return setError(`Solde insuffisant : il manque ${jetons(r.missing)} cauris.`)
     onDone?.()

@@ -48,7 +48,7 @@ export function AssetsProvider({ children }) {
   const [synced, setSynced] = useState(null) // bibliothèque du compte lue : null (pas encore) | 'ready' | 'failed'
   const [adopted, setAdopted] = useState([]) // éléments de la Bibliothèque Qreativ utilisés comme références : hors « Ma bibliothèque », mais retrouvables par id
   const ingested = useRef(new Set())
-  const trash = useRef([])
+  const trash = useRef([]) // assets retirés, encore annulables : chaque suppression a son délai et son « Annuler »
 
   // Enregistrement différé : la liste entière est sérialisée, on ne le fait pas à chaque changement (ni pendant une rafale).
   const latest = useRef(assets)
@@ -194,18 +194,20 @@ export function AssetsProvider({ children }) {
 
   const remove = useCallback((ids) => {
     setAssets((xs) => {
-      trash.current = xs.filter((a) => ids.includes(a.id))
-      for (const a of trash.current) doomed.current.set(a.id, a.remoteId ?? null)
+      const out = xs.filter((a) => ids.includes(a.id))
+      trash.current = [...trash.current.filter((a) => !ids.includes(a.id)), ...out]
+      for (const a of out) doomed.current.set(a.id, a.remoteId ?? null)
       return xs.filter((a) => !ids.includes(a.id))
     })
   }, [])
-  const restore = useCallback(() => {
-    const back = trash.current
-    trash.current = []
+  const restore = useCallback((ids) => {
+    const back = trash.current.filter((a) => ids.includes(a.id))
+    trash.current = trash.current.filter((a) => !ids.includes(a.id))
     for (const a of back) doomed.current.delete(a.id)
     setAssets((xs) => [...xs, ...back].sort((a, b) => b.createdAt - a.createdAt))
   }, [])
   const purge = useCallback((ids) => ids.forEach((id) => {
+    trash.current = trash.current.filter((a) => a.id !== id)
     files.current.delete(id)
     blobDelete(id)
     const remoteId = doomed.current.get(id)

@@ -76,12 +76,23 @@ function Tour({ tool }) {
  * lue en tête de Créations ; tant qu'il y en a une, les cartes « Commencer à créer » et « Modèles en vedette » s'effacent.
  * `hideModels` (téléphone, génération en file ou en cours) : la section « Modèles » de Créations laisse la place aux générations.
  */
-export default function Showcase({ view, onView, tool, hideModels = false, onPickTemplate, templates = [], onRecreate, picked = null, onUnpick, top = null }) {
+export default function Showcase({ view, onView, tool, hideModels = false, onPickTemplate, templates = [], onRecreate, picked = null, onUnpick, top = null, head = null, result = null }) {
   const { jobs } = useJobs()
   const { openLibrary } = useLibrary()
   const onTabKeys = useTabKeys()
   const { current } = useProjects()
   const kinds = KINDS.filter((k) => jobs.some((j) => j.kind === k && inProject(j, current)))
+  if (result && view === 'creations') {
+    return (
+      <main className="cx-main is-ot" id="main" tabIndex={-1}>
+        {head}
+        <div className="cx-view">
+          {picked && <PickedTemplate t={picked} onClear={onUnpick} />}
+          {result}
+        </div>
+      </main>
+    )
+  }
   return (
     <main className="cx-main" id="main" tabIndex={-1}>
       {view === 'templates' && <div className="cx-mtop"><TemplatesBanner /></div>}

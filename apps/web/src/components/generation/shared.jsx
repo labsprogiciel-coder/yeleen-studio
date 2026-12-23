@@ -172,12 +172,12 @@ const FRESH_MS = 700
  * survol ou au focus de l'asset (`ax-idle`).
  * Stop n'arrête pas tout de suite : il pose d'abord la question (StopConfirm).
  */
-export function AssetActions({ job, dir = 'col', className = '', children }) {
+export function AssetActions({ job, dir = 'col', className = '', onEdit, children }) {
   const { cancel, retry, rerun, dismiss } = useJobs()
   const toast = useToast()
   const { status } = job
   const retryable = job.failure && FAILURES[job.failure].retry
-  const focusPrompt = () => document.querySelector('[data-prompt]')?.focus()
+  const focusPrompt = onEdit ?? (() => document.querySelector('[data-prompt]')?.focus()) // `onEdit` : la demande est dans une autre vue
   const redo = (label, fn, main) => <RedoButton key={job.id} job={job} label={label} onRun={fn} main={main} />
   const ax = useRef(null)
   const stop = useRef(null)

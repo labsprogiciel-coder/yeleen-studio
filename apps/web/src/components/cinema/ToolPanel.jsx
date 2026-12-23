@@ -13,23 +13,29 @@ import ListGroup from './ListGroup.jsx'
  * L'onglet Vidéo liste les formats de projet (FormatList) : `onFormat(id)` ouvre celui touché, comme un outil des autres onglets ;
  * son panneau de projet remplace alors ce panneau (pages/Cinema.jsx). Les autres listes sont en deux groupes, « Créer » et
  * « Retoucher » (lib/cinemaTools.js `toolGroups`).
+ * `head` : l'en-tête d'un écran d'outil image ou vidéo (ToolHead.jsx) à la place des onglets et du titre.
+ * Absent (`undefined`) : le panneau d'avant (listes, audio, modèles).
  */
-export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, onFormat, children }) {
+export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, onFormat, head, children }) {
   const onTabKeys = useTabKeys()
   const tabs = Object.keys(TOOLS).filter((t) => t !== 'recipe' || tab === 'recipe')
   const open = tool ? toolById(tool) : null
+  const bare = head !== undefined
+  // `children` garde la même place avec ou sans `head` : passer par « Modèles » ne vide pas le formulaire de l'outil ouvert.
   return (
-    <aside className="cx-panel" id="cx-outils" aria-label="Panneau de création" tabIndex={-1}>
+    <aside className={`cx-panel${bare ? ' is-ot' : ''}`} id="cx-outils" aria-label="Panneau de création" tabIndex={-1}>
+      {bare ? head : (
       <div className={`cx-tabs${tabs.length > 4 ? ' is-5' : ''}`} role="tablist" aria-label="Type de création" onKeyDown={onTabKeys}>
         {tabs.map((t) => (
           <button key={t} type="button" role="tab" id={`cx-tab-${t}`} aria-selected={tab === t} aria-controls="cx-tool" tabIndex={tab === t ? 0 : -1} onClick={() => onTab(t)}>{TAB_LABEL[t]}</button>
         ))}
       </div>
+      )}
 
-      <div className="cx-tool" id="cx-tool" role="tabpanel" aria-labelledby={`cx-tab-${tab}`}>
+      <div className="cx-tool" id="cx-tool" {...(bare ? {} : { role: 'tabpanel', 'aria-labelledby': `cx-tab-${tab}` })}>
         {open ? (
           <>
-            <div className={`cx-head cx-head-${tab}`}>
+            {!bare && <div className={`cx-head cx-head-${tab}`}>
               <div>
                 <button type="button" className="cx-back" onClick={() => onTool(null)}><Icon name="chevL" size={14} />{TAB_LABEL[tab]}</button>
                 <h2>{open.title}</h2>
@@ -37,7 +43,7 @@ export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, onFor
               {tab === 'outils' && (
                 <button type="button" className="cx-tpl" onClick={onTemplates}><Icon name="layers" size={18} />Modèles</button>
               )}
-            </div>
+            </div>}
             {children}
           </>
         ) : tab === 'video' ? (

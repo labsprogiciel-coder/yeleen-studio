@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import Menu from '../Menu.jsx'
 import Segmented from '../Segmented.jsx'
+import PickMenu from './PickMenu.jsx'
+import PanelChoice from '../project/PanelChoice.jsx'
+import { Amount } from '../Cauri.jsx'
 import MentionTextarea from '../MentionTextarea.jsx'
 import { Section, DropTile, GenerateButton, LoadingTile, PromptBox } from '../GenPanel.jsx'
 import { jetons, useJobs } from '../../lib/jobs.jsx'
@@ -79,12 +82,12 @@ function ModelChoice({ field, value, onChange, costOf }) {
   const current = findEditModel(value) ?? findEditModel(field.options[0].id)
   const items = field.options.map((o) => {
     const m = findEditModel(o.id)
-    return { id: m.id, icon: 'img', logo: logoFor(m.id), title: m.name, desc: m.tagline, specs: [], price: { n: costOf(m.id) } }
+    return { id: m.id, icon: 'img', logo: logoFor(m.id), title: m.name, desc: m.tagline, cauris: costOf(m.id) }
   })
   return (
-    <Menu items={items} value={current.id} onChange={onChange} label="Modèle" menuWidth={420} className="ep-msel">
-      {logoFor(current.id) ? <ModelLogo logo={logoFor(current.id)} size={18} /> : <Icon name="img" size={18} />}<span className="ep-ell">{current.name}</span>
-    </Menu>
+    <PickMenu items={items} value={current.id} onChange={onChange} label={`Modèle : ${current.name}`} title="Modèle" menuWidth={400} className="ep-msel">
+      {logoFor(current.id) ? <ModelLogo logo={logoFor(current.id)} size={20} /> : <Icon name="img" size={20} />}<span className="ep-ell">{current.name}</span><span className="ot-price"><Amount n={costOf(current.id)} size={16} /></span>
+    </PickMenu>
   )
 }
 
@@ -92,9 +95,10 @@ function ModelChoice({ field, value, onChange, costOf }) {
  * Formulaire d'un outil du catalogue (packages/catalog/src/tools.js) : fichiers, textes, choix et nombres, prix du catalogue,
  * puis une génération `tool` (les fichiers sont déposés chez fal avant l'envoi, voir lib/jobs.jsx). `onDone` : après l'envoi.
  * `sent` ({ asset, file }) : une vidéo envoyée depuis Créations (« Remplacer un personnage ») remplit la case `video` ; sans `file`, elle
- * est encore en cours de lecture et la case attend.
+ * est encore en cours de lecture et la case attend. `again` : la demande d'une génération passée, reprise si le formulaire est vide ;
+ * `onTemplate(again)` : la même chose quand elle venait d'une vidéo à refaire, qui a son propre formulaire (GenjutsuForm).
  */
-export default function ToolForm({ tool: uiTool, sent = null, onDone }) {
+export default function ToolForm({ tool: uiTool, sent = null, again = null, onTemplate, onDone }) {
   const variants = toolJobs(uiTool)
   const [variant, setVariant] = useState(variants[0].id)
   const tool = findTool(variant)
@@ -113,6 +117,15 @@ export default function ToolForm({ tool: uiTool, sent = null, onDone }) {
     setFile('video')(sent.file ?? null, sent.asset)
     if (!sent.file) setMedia((o) => ({ ...o, video: sent.asset.secs > 0 ? { secs: sent.asset.secs } : null })) // le prix de sa durée connue
   }, [sent]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // « Ta demande » (`again` : le `live` d'une génération passée) : son formulaire est repris s'il est vide.
+  useEffect(() => {
+    if (!again || !variants.some((v) => v.id === again.modelId)) return
+    const filled = Object.values(files).some((f) => (Array.isArray(f) ? f.some(Boolean) : f)) || Object.values(values).some((v) => (typeof v === 'string' ? v.trim() : typeof v === 'number'))
+    if (filled) return
+    if (again.template) return onTemplate?.(again)
+    setVariant(again.modelId); setValues({ ...again.inputs }); setFiles({ ...again.inputFiles }); setFrom({})
+  }, [again]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Éditeur de clips : la fin se cale sur la durée du clip dès qu'elle est connue.
   const clip = secs.video
@@ -154,8 +167,8 @@ export default function ToolForm({ tool: uiTool, sent = null, onDone }) {
     return null
   })()
 
-  // « Remplacer un personnage » : une case vide porte déjà « requis », pas besoin de le redire sous le formulaire.
-  const why = lacking && uiTool === 'motion-transfer' ? null : blocker
+  // Une case vide porte déjà « requis » (ou prend toute la place) : pas besoin de le redire sous le formulaire.
+  const why = lacking ? null : blocker
 
   const onGenerate = () => {
     const text = fields.filter((f) => f.type === 'text').map((f) => values[f.key]?.trim()).filter(Boolean).join(' / ')
@@ -173,6 +186,9 @@ export default function ToolForm({ tool: uiTool, sent = null, onDone }) {
   }
 
   const fileFields = fields.filter(isFileField)
+  // Une seule photo à donner : une grande case. Les choix courts (taille, qualité) tiennent sur une ligne, dans la carte du haut.
+  const solo = tool.output === 'image' && fileFields.length === 1 && fileFields[0].type === 'image' ? fileFields[0] : null
+  const rows = fields.filter((f) => f.type === 'select' && f.options.length <= 4 && f.options.reduce((n, o) => n + o.label.length, 0) <= 16)
   // « Améliorer » dans les textes des outils image : une retouche quand l'outil part d'une image (pour le modèle choisi), sinon une
   // image à créer. Les autres outils (vidéo, audio) n'en ont pas.
   const enhanceFor = (f) => (tool.output !== 'image' ? null : {
@@ -181,19 +197,27 @@ export default function ToolForm({ tool: uiTool, sent = null, onDone }) {
   })
   return (
     <div className="ep">
-      {variants.length > 1 && (
-        <Section id="tf-variant" title={VARIANT_LABEL[uiTool] ?? 'Version'}>
-          <Segmented items={variants} value={variant} onChange={(v) => { setVariant(v); setValues((o) => toolCarry(findTool(v), o)); setError('') }} label={VARIANT_LABEL[uiTool] ?? 'Version'} />
-        </Section>
+      {(variants.length > 1 || modelField || rows.length > 0) && (
+        <div className="ot-card">
+          {modelField && <ModelChoice field={modelField} value={values.model} onChange={set('model')} costOf={(id) => toolCost(tool, { ...priced, model: id })} />}
+          {(variants.length > 1 || rows.length > 0) && (
+            <div className="ot-sets">
+              {variants.length > 1 && (
+                <PanelChoice label={VARIANT_LABEL[uiTool] ?? 'Version'} items={variants.map((v) => ({ id: v.id, label: v.title }))} value={variant}
+                  onChange={(v) => { setVariant(v); setValues((o) => toolCarry(findTool(v), o)); setError('') }} />
+              )}
+              {rows.map((f) => <PanelChoice key={f.key} label={f.label} items={f.options.map((o) => ({ id: o.id, label: o.label }))} value={values[f.key] ?? f.options[0].id} onChange={set(f.key)} />)}
+            </div>
+          )}
+        </div>
       )}
 
-      {modelField && (
-        <Section id="tf-model" title="Modèle">
-          <ModelChoice field={modelField} value={values.model} onChange={set('model')} costOf={(id) => toolCost(tool, { ...priced, model: id })} />
-        </Section>
+      {solo && (
+        <div className="ot-solo">
+          <DropTile icon="plus" label="Ajouter une photo" accept="image/*" file={files[solo.key] ?? null} onFile={setFile(solo.key)} />
+        </div>
       )}
-
-      {fileFields.length > 0 && (
+      {!solo && fileFields.length > 0 && (
         <Section id="tf-files" title={tool.maxSecs ? `Fichiers · ${[`${tool.maxSecs} s`, tool.maxP && `${tool.maxP}p`].filter(Boolean).join(', ')} au maximum` : 'Fichiers'}>
           <div className={`ep-tiles${fileFields.length === 1 && !fileFields[0].type.endsWith('s') ? ' one' : ''}`}>
             {fileFields.map((f) => (f.type.endsWith('s')
@@ -229,7 +253,7 @@ export default function ToolForm({ tool: uiTool, sent = null, onDone }) {
         </Section>
       )}
 
-      {fields.filter((f) => f.type === 'select').map((f) => (
+      {fields.filter((f) => f.type === 'select' && !rows.includes(f)).map((f) => (
         <Section key={f.key} id={`tf-${f.key}`} title={f.label}>
           <Choice field={f} value={values[f.key]} onChange={set(f.key)} />
         </Section>

@@ -79,6 +79,9 @@ export default function useGenSettings(model, { audioSecs = null } = {}) {
       setPlans((ps) => [...ps, { text: '', dur: 5 }])
       setActive(plans.length)
     },
+    /** Les réglages d'une demande, pour la reprendre plus tard (`restore`, une fois le même modèle en place). */
+    settings: { plans, res, ratio, sound, fps, camera, refs },
+    restore: (d) => { setPlans(d.plans); setActive(0); setRes(d.res); setRatio(d.ratio); setSound(d.sound); setFps(d.fps); setCamera(d.camera); setRefs(d.refs) },
     /** Remplace tous les plans (découpage par « Améliorer »), sauf si `expected` est donné et que les plans ont changé depuis. */
     replacePlans: (ps, expected) => {
       setPlans((cur) => (expected && cur !== expected ? cur : ps))

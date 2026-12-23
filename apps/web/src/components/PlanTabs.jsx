@@ -6,14 +6,14 @@ import '../styles/plan-tabs.css'
 /**
  * Intitulé « Plan(s) », onglets numérotés (quand il y a plusieurs plans) et bouton d'ajout, pilotés par `useGenSettings`.
  * Partagé par l'éditeur Vidéo, l'écran Cinéma et l'éditeur de modèles ; `controls` : id de la zone de texte du plan affiché ;
- * `level` : niveau du titre (3 dans l'éditeur de modèles, dont les sections ont des titres h3).
+ * `title` : l'intitulé d'un plan unique ; `level` : niveau du titre (3 dans l'éditeur de modèles, dont les sections ont des titres h3).
  */
-export default function PlanTabs({ s, single = false, singleReason, controls = 'plan-panel', headingId = 'ep-plan', level = 2 }) {
+export default function PlanTabs({ s, single = false, singleReason, controls = 'plan-panel', headingId = 'ep-plan', level = 2, title = 'Plan' }) {
   const onTabKeys = useTabKeys()
   const H = `h${level}`
   return (
     <div className="ep-plans">
-      <H id={headingId}>{s.multi ? 'Plans' : 'Plan'}</H>
+      <H id={headingId}>{s.multi ? 'Plans' : title}</H>
       {s.multi && (
         <div className="ep-ptabs" role="tablist" aria-label="Plans" onKeyDown={onTabKeys}>
           {s.plans.map((_, i) => (
