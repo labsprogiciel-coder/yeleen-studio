@@ -243,7 +243,7 @@ export async function prepareJob(ctx, input, { trusted: serverTrusted = [] } = {
   const edited = req.kind === 'video' && req.task === 'editing' && Array.isArray(req.references) ? req.references.find((r) => r?.kind === 'video') : null
   const clip = typeof edited?.url === 'string' ? await measured(ctx, edited.url) : null
   const range = VIDEO_MODELS.find((m) => m.id === req.modelId)?.caps.duration
-  const sure = clip?.secs > 0 && !clip.unsure
+  const sure = clip?.secs > 0 && clip.unsure === false // une mesure d'avant ce contrôle ne dit rien : le fichier est à renvoyer (l'application le fait à chaque envoi)
   if (sure && range) {
     if (editTooLong(range, clip.secs)) return { error: out(400, { error: 'invalid_duration' }) }
     req = { ...req, secs: editBilledSecs(range, clip.secs) }

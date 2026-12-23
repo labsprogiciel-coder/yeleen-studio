@@ -19,7 +19,7 @@ function setup(fal, vars = {}) {
     return new Response(JSON.stringify(r.body), { status: r.status ?? 200 })
   }
   const req = (path, init) => app.fetch(new Request(`http://api${path}`, init), env)
-  return { req, restore: () => { globalThis.fetch = real } }
+  return { req, store, restore: () => { globalThis.fetch = real } }
 }
 const post = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 const image = { kind: 'image', modelId: 'nano-banana-pro', prompt: 'un chat', resolution: '1K', count: 1 }
@@ -525,6 +525,9 @@ test('modifier une vidéo : débitée sur sa durée mesurée, celle de la premi�
     assert.deepEqual([(await edit([await upload(42)], 4)).error, (await edit(['https://v3b.fal.media/files/ailleurs.mp4'], 5)).error], ['invalid_duration', 'unmeasured_media'])
     // En-tête réécrit à 4 s sur 30 s d'images : refusée, et non facturée 4 s.
     assert.equal((await edit([await upload(4, media(30))], 4)).error, 'unmeasured_media')
+    // Mesurée avant ce contrôle : rien ne dit que l'en-tête est juste, elle est refusée aussi.
+    t.store.set(`media:${five}`, { secs: 5.1, short: 720 })
+    assert.equal((await edit([five], 5)).error, 'unmeasured_media')
     assert.equal(await balance(), before)
   } finally { t.restore() }
 })
