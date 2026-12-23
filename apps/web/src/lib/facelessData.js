@@ -15,6 +15,7 @@
  *   à l'écran, mais `format.episodes` et `season` dans les données.
  */
 import { EPISODE_FILES_MAX } from '@studio/catalog/episodes'
+import { BRIEF_CHARS } from '@studio/catalog/text'
 import { FACELESS_VOICE_DEFAULT, VOICES } from '@studio/catalog/voices'
 import { FACELESS } from '../components/project/examples.js'
 import { podcastChapters } from './podcastData.js'
@@ -30,7 +31,7 @@ const fileIds = (v, max) => [...new Set(Array.isArray(v) ? v.filter((x) => typeo
 /** Longueurs maximales (attribut maxLength des champs, mêmes bornes que l'API). */
 export const FACELESS_LIMITS = {
   title: 80, concept: 600, outline: 8, segmentTitle: 60, segmentDuration: 12, narratorName: 40, narratorVoice: 60, options: 20, exports: 10,
-  season: 20, episodeTitle: 70, episodeSummary: 1000, files: EPISODE_FILES_MAX,
+  season: 20, episodeTitle: 70, episodeSummary: BRIEF_CHARS, files: EPISODE_FILES_MAX,
 }
 /** Choix du format : nombre de vidéos, durée d'une vidéo (minutes), cadre. Défauts : 20, 8, 16:9 (ceux de la maquette). */
 export const FACELESS_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], ratio: ['16:9', '9:16'] }

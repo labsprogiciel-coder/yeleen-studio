@@ -20,6 +20,7 @@ import {
 import { FileError, fileErrorText, sendFiles } from '../../lib/launchFiles.js'
 import { Amount } from '../Cauri.jsx'
 import Menu from '../Menu.jsx'
+import EnhanceButton from '../EnhanceButton.jsx'
 import ModelLogo from '../ModelLogo.jsx'
 import AssetThumb from '../AssetThumb.jsx'
 import AssetModal from '../cinema/AssetModal.jsx'
@@ -203,6 +204,16 @@ export default function FacelessPanel({ kit, data, prod, episodes: eps = NO_EPIS
   const scripting = eps.writing === cur.id || Boolean(mine?.scripting)
   const view = panelView({ e, busy: scripting || Boolean(mine) || eps.launching === cur.id, editing })
   useEffect(() => { if (isRunning(e)) endEdit(cur.id) }, [e?.status]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // « Améliorer » peut répondre (ou « Annuler » être touché) après le lancement : la demande d'une vidéo lancée ne bouge plus.
+  const writable = useRef(null)
+  writable.current = ready && view === 'input' && !full ? cur.id : null
+  const setRequest = (tale, text) => {
+    if (!alive.current || writable.current !== tale) return false
+    if (notice) say('')
+    patch(tale, { summary: cleanRequest(text) })
+    return true
+  }
 
   // Focus : le bouton cliqué disparaît quand l'écran change ; le corps du panneau le prend s'il s'est perdu (jamais la page).
   const anchor = useRef(null)
@@ -426,8 +437,11 @@ export default function FacelessPanel({ kit, data, prod, episodes: eps = NO_EPIS
           </div>
           <div className="pk-fp-ask">
             <label htmlFor={`${id ?? 'faceless'}-texte`}>Décris ta vidéo</label>
-            <textarea ref={field} id={`${id ?? 'faceless'}-texte`} rows={4} value={cur.summary} maxLength={data.limits.episodeSummary} readOnly={full || undefined}
-              placeholder="Le sujet, l’ambiance, ce qu’on doit voir." onChange={(ev) => { if (full) return; if (notice) say(''); patch(cur.id, { summary: cleanRequest(ev.target.value) }) }} />
+            <div className="pk-fp-box">
+              <textarea ref={field} id={`${id ?? 'faceless'}-texte`} rows={4} value={cur.summary} maxLength={data.limits.episodeSummary} readOnly={full || undefined}
+                placeholder="Le sujet, l’ambiance, ce qu’on doit voir." onChange={(ev) => setRequest(cur.id, ev.target.value)} />
+              {!full && <div className="pk-fp-boxf"><EnhanceButton key={cur.id} kind="brief" minutes={d.format.minutes} text="Améliorer" tu value={cur.summary} onChange={(text) => setRequest(cur.id, text)} /></div>}
+            </div>
           </div>
           {files.length ? <Files files={files} used={used} onRemove={removeFile} onAdd={() => setLibrary(true)} canAdd={Boolean(accept) && room > 0} addRef={addBtn} /> : (
             <button ref={addBtn} type="button" className="pk-fp-drop" aria-haspopup="dialog" disabled={!accept || full} onClick={() => setLibrary(true)}>

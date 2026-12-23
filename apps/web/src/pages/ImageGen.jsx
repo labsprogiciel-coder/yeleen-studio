@@ -20,7 +20,7 @@ import '../styles/image.css'
 import Cauri from '../components/Cauri.jsx'
 import BusySpin from '../components/BusySpin.jsx'
 import { busyProps, useLaunch } from '../lib/useLaunch.js'
-import { EnhanceButton } from '../components/GenPanel.jsx'
+import EnhanceButton from '../components/EnhanceButton.jsx'
 
 const g = (i) => gradient(i, 'image')
 const COLLAGE = [
