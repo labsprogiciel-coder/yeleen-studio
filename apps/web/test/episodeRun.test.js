@@ -305,12 +305,11 @@ test('divers : relecture régulière, champs du script, index des épisodes', ()
   assert.equal(pollEvery(true), 60_000)
   assert.deepEqual(scriptFields({ id: 'ep1', status: 'idle', script: 'x', scriptAt: 2, updatedAt: 3 }), { script: 'x', scriptAt: 2, updatedAt: 3 })
   assert.deepEqual(scriptFields(null), { script: '', scriptAt: null, updatedAt: null })
-  // Formats racontés : la réponse d'une route du script dit aussi si la vidéo prête est devenue périmée ; ailleurs, rien de plus.
-  assert.deepEqual(savedFields({ id: 't1', status: 'ready', script: 'x', scriptAt: 2, updatedAt: 3, stale: true }, 'conte'), { script: 'x', scriptAt: 2, updatedAt: 3, stale: true })
-  assert.deepEqual(savedFields({ script: 'x', scriptAt: 2, updatedAt: 3, stale: false }, 'faceless'), { script: 'x', scriptAt: 2, updatedAt: 3, stale: false })
-  assert.deepEqual(savedFields({ script: 'x', scriptAt: 2, updatedAt: 3 }, 'conte'), { script: 'x', scriptAt: 2, updatedAt: 3 })
-  for (const k of ['podcast', 'drama']) assert.deepEqual(savedFields({ script: 'x', scriptAt: 2, updatedAt: 3, stale: true }, k), { script: 'x', scriptAt: 2, updatedAt: 3 })
-  assert.deepEqual(savedFields(null, 'conte'), { script: '', scriptAt: null, updatedAt: null })
+  // La réponse d'une route du script dit aussi si la vidéo prête est devenue périmée.
+  assert.deepEqual(savedFields({ id: 't1', status: 'ready', script: 'x', scriptAt: 2, updatedAt: 3, stale: true }), { script: 'x', scriptAt: 2, updatedAt: 3, stale: true })
+  assert.deepEqual(savedFields({ script: 'x', scriptAt: 2, updatedAt: 3, stale: false }), { script: 'x', scriptAt: 2, updatedAt: 3, stale: false })
+  assert.deepEqual(savedFields({ script: 'x', scriptAt: 2, updatedAt: 3 }), { script: 'x', scriptAt: 2, updatedAt: 3 })
+  assert.deepEqual(savedFields(null), { script: '', scriptAt: null, updatedAt: null })
   assert.deepEqual(Object.keys(byId([{ id: 'a' }, { id: 'b' }, {}, null])), ['a', 'b'])
   assert.deepEqual(byId(undefined), {})
 })
@@ -320,17 +319,16 @@ test('keepAcrossRead : une lecture partie avant un enregistrement du script gard
   const read = { id: 't1', status: 'ready', run, script: 'ancien', scriptAt: 1, updatedAt: 1, stale: false, video: { url: 'v' } }
   const shown = { ...read, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: true }
   // Même exécution : le script enregistré ici et la vidéo devenue « à régénérer » restent ; le reste vient de la lecture.
-  assert.deepEqual(keepAcrossRead(shown, read, 'conte'), { ...read, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: true })
+  assert.deepEqual(keepAcrossRead(shown, read), { ...read, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: true })
   // Une autre exécution (lancée entre-temps) : son « stale » vient de la lecture, jamais de l'écran.
   const other = { ...read, run: { id: 'r2' }, status: 'running' }
-  assert.deepEqual(keepAcrossRead(shown, other, 'faceless'), { ...other, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: false })
-  // Ni l'un ni l'autre lancé : même cas que la même exécution. Format non raconté : les champs du script seuls.
-  assert.equal(keepAcrossRead({ ...shown, run: null }, { ...read, run: null }, 'faceless').stale, true)
-  assert.equal(keepAcrossRead(shown, read, 'serie').stale, false)
+  assert.deepEqual(keepAcrossRead(shown, other), { ...other, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: false })
+  // Ni l'un ni l'autre lancé : même cas que la même exécution.
+  assert.equal(keepAcrossRead({ ...shown, run: null }, { ...read, run: null }).stale, true)
   // Frappe sans enregistrement (annulée avant l'envoi) : le script de l'écran n'est pas plus récent, la lecture décide du « stale ».
-  assert.equal(keepAcrossRead({ ...read, stale: false }, { ...read, stale: true }, 'conte').stale, true)
+  assert.equal(keepAcrossRead({ ...read, stale: false }, { ...read, stale: true }).stale, true)
   // Lecture faite après l'enregistrement (même scriptAt) : elle décide aussi.
-  assert.equal(keepAcrossRead({ ...shown, stale: false }, { ...read, script: 'nouveau', scriptAt: 2, stale: true }, 'conte').stale, true)
+  assert.equal(keepAcrossRead({ ...shown, stale: false }, { ...read, script: 'nouveau', scriptAt: 2, stale: true }).stale, true)
 })
 
 /* Vidéo faceless (kind 'faceless') : le moteur des épisodes, « la vidéo » à l'écran ------------------------------------------ */

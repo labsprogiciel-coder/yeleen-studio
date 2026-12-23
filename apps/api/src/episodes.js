@@ -676,6 +676,15 @@ export async function resumeHash(kind, ep, script, row, kept, redone = null) {
   return same ? `${MIXED}:${source}` : MIXED
 }
 /**
+ * La même chose pour un podcast ou une série, sur le script seul : les parties gardées toutes faites du script actuel, la vidéo est à jour ;
+ * sinon elle mêle deux versions (MIXED). Rien de refait (`redone` 0) : l'empreinte gardée décrit toujours la vidéo, si elle couvre le script.
+ */
+export async function showResumeHash(ep, script, row, kept, redone = null) {
+  if (kept.every(Boolean)) return showHash(ep, script)
+  const stored = String(row?.source_hash ?? '')
+  return redone === 0 && stored.startsWith(SOURCE_V3) ? stored : MIXED
+}
+/**
  * Empreinte actuelle d'un épisode, calculée avec la formule de celle que sa ligne garde (`source_hash`, préfixée ou non) : différente,
  * la vidéo vient d'une version précédente (`stale`). null si l'épisode n'est plus dans la saison.
  */
@@ -1176,13 +1185,12 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // L'exécution précédente est arrêtée (échec ou prête) : ses fusions réservées et jamais lancées sont rendues avant la nouvelle réservation.
   if (row.run_id) await releaseHolds(ctx, row)
 
-  // Empreinte de ce qui est lancé (voir launchHash). Reprise d’une vidéo
-  // faceless ou d’un conte animé : décidée sur les clips gardés (terminés ou en cours), voir resumeHash. Tous faits de la partie
+  // Empreinte de ce qui est lancé (voir launchHash). Reprise : décidée sur les clips gardés (terminés ou en cours), voir resumeHash et showResumeHash. Tous faits de la partie
   // actuelle du script (empreinte de leur tentative), titre et résumé inchangés : à jour ; sinon la vidéo mêle deux versions (`stale`).
-  const kept = mode === 'resume' && isNarrated(production.kind)
+  const kept = mode === 'resume'
     ? await Promise.all(st.clips.filter((c) => !left.clips.includes(c.index)).map(async (c) => Boolean(c.row?.text_hash) && c.row.text_hash === (await textHash(texts[c.index]))))
     : null
-  const hash = kept ? await resumeHash(production.kind, ep, script, row, kept, left.clips.length) : await launchHash(production.kind, ep, script)
+  const hash = kept ? await (isNarrated(production.kind) ? resumeHash(production.kind, ep, script, row, kept, left.clips.length) : showResumeHash(ep, script, row, kept, left.clips.length)) : await launchHash(production.kind, ep, script)
   const started = await startRun(db, row, { run: runId, request: requestId, model: model.id, resolution, ratio, seconds, hash })
   if (!started) {
     const now = await getEpisode(db, ctx.uid, production.id, epId)

@@ -48,7 +48,7 @@ export const WRITING_TEXT = 'Écriture de la saison… une trentaine de secondes
 /** Annonce pendant l'écriture : celle de la saison, des vidéos d'une série faceless ou des épisodes d'une animation. */
 export const writingText = (kind) => (kind === 'faceless' ? 'Écriture des vidéos… une trentaine de secondes.'
   : kind === 'conte' ? 'Écriture des épisodes… une trentaine de secondes.' : WRITING_TEXT)
-export const REWRITE_CONFIRM_TEXT = 'Les titres et descriptions actuels seront remplacés. Clique encore pour confirmer.'
+export const REWRITE_CONFIRM_TEXT = 'Les titres et descriptions des épisodes pas encore générés seront remplacés. Clique encore pour confirmer.'
 
 const ERRORS = {
   daily_failures: 'Trop d’écritures ont échoué aujourd’hui. Reviens demain.',
@@ -94,8 +94,9 @@ export const seasonBlocker = (data) => (String(data?.concept ?? '').trim().lengt
 /**
  * Données avec la saison reçue, normalisée comme par l'API (podcast : 24 épisodes au plus, titres 70, résumés 220 ; série : 30, 60, 200 ;
  * faceless et conte : 20, 70, 220) ; le reste tel quel. `kind` : 'podcast' (par défaut), 'drama', 'faceless' ou 'conte'.
- * Chaque épisode garde l'identifiant de celui qu'il remplace, à la même place : sa vidéo déjà faite lui reste. `made` (ids des épisodes déjà
- * générés) : ceux d'une saison plus longue que la nouvelle restent à la suite ; les autres s'effacent.
+ * Chaque épisode prend l'identifiant de celui qu'il remplace, à la même place. `made` (ids des épisodes déjà générés, ou en train de
+ * l'être) : ceux-là restent entiers à leur place, titre et description compris, et à la suite au-delà de la nouvelle saison : une vidéo
+ * payée ne change jamais d'épisode. Les autres épisodes en trop s'effacent.
  */
 export function applySeason(data, season, kind = 'podcast', made = null) {
   const shape = Object.hasOwn(SHAPES, kind) ? SHAPES[kind] : SHAPES.podcast
@@ -103,7 +104,7 @@ export function applySeason(data, season, kind = 'podcast', made = null) {
   const next = shape({ season }).season
   const taken = new Set(old.map((e) => e.id))
   const free = (id) => { let x = id; for (let k = 2; taken.has(x); k++) x = `${id}-${k}`; taken.add(x); return x }
-  const written = next.map((e, i) => ({ ...e, id: old[i]?.id ?? free(e.id) }))
+  const written = next.map((e, i) => (made?.has(old[i]?.id) ? old[i] : { ...e, id: old[i]?.id ?? free(e.id) }))
   const rest = made && next.length ? old.slice(next.length).filter((e) => made.has(e.id)) : []
   return { ...data, season: rest.length ? shape({ season: [...written, ...rest] }).season : written }
 }

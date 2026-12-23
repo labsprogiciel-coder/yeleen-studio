@@ -6,14 +6,14 @@ import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
 import { createJob } from '../src/createJob.js'
 import { sealWebhook } from '../src/jobs.js'
-import { createProduction } from '../src/productions.js'
+import { createProduction, getProduction } from '../src/productions.js'
 import {
   MIXED, SCRIPT_MAX, SCRIPT_TITLE_MAX, scriptTitleMax, SYSTEM_CONTE_SCRIPT, SYSTEM_CONTE_STILLS_SCRIPT, SYSTEM_DRAMA_SCRIPT, SYSTEM_FACELESS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT,
   SYSTEM_LIBRE_SCRIPT, SYSTEM_LIBRE_STILLS_SCRIPT,
   SYSTEM_PODCAST_SCRIPT, cleanScript, clipPrompt, label, parseScript, scriptChars, scriptInput, scriptParts, scriptScreened, splitScript,
 } from '../src/episodes.js'
 import { NUMBERED_CONTE } from '../src/season.js'
-import { EPISODE_SECONDS, episodePlan, findEpisodeModel, splitSecs } from '@studio/catalog/episodes'
+import { EPISODE_SECONDS, episodePlan, findEpisodeModel, readBrief, scriptBrief, splitSecs } from '@studio/catalog/episodes'
 import { normalizeConte, normalizeDrama, normalizeFaceless, normalizePodcast } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
@@ -592,6 +592,47 @@ test('échec partiel : clip échoué remboursé, l’autre reste payé ; la repr
     assert.equal(fresh.status, 202)
     assert.notEqual(fresh.body.episode.run.id, ep.run.id)
     assert.equal(await t.balance(), 23.2)
+  } finally { t.restore() }
+})
+
+test('série : reprise après un script modifié → stale si un clip gardé vient de l’ancien texte, à jour si seule la partie refaite a changé', async () => {
+  for (const [first, stale] of [[true, true], [false, false]]) {
+    const t = setup()
+    try {
+      const id = await t.drama()
+      await t.setScript(id, SCRIPT)
+      const ep = (await t.generate(id, GO)).body.episode
+      await t.finish(ep.parts[0].jobId)
+      await t.finish(ep.parts[1].jobId, 'FAILED')
+      const [one, two] = SCRIPT.split('\n\n')
+      await t.setScript(id, first ? `${one} Vraiment.\n\n${two}` : `${one}\n\n${two} Vraiment.`)
+      const r = await t.generate(id, { ...GO, requestId: 'go-reprise-1', expectedCost: 54.4 })
+      assert.deepEqual([r.status, r.body.mode], [202, 'resume'], JSON.stringify(r.body))
+      await t.finish(r.body.episode.parts[1].jobId)
+      await t.finish((await t.episode(id)).merges[0].jobId)
+      const now = await t.episode(id)
+      assert.deepEqual([now.status, now.stale], ['ready', stale])
+    } finally { t.restore() }
+  }
+})
+
+test('demandes supposées : vidéo de série déjà à régénérer → aucune ; podcast réglé sur 10 min → la durée que montre le panneau', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama({ format: { episodes: 6, seconds: 30 } })
+    await t.setScript(id, SCRIPT)
+    const r = await t.generate(id, { ...GO, expectedCost: 54 })
+    await t.finish(r.body.episode.parts[0].jobId)
+    t.db.raw.prepare("UPDATE productions SET data = json_set(data, '$.season[0].summary', 'Autre idée') WHERE id = ?").run(id)
+    const view = (await t.episodes(id)).body
+    assert.equal(view.episodes[0].stale, true)
+    assert.equal(readBrief(view.briefs.ep1, view.episodes[0].script).brief, '?')
+    const pod = await t.podcast({ format: { episodes: 6, minutes: 10 } })
+    await t.setScript(pod, SCRIPT)
+    const p = await getProduction(t.db, 'demo', pod)
+    const seen = (await t.episodes(pod)).body
+    const at = { ...p.data, format: { ...p.data.format, minutes: 5 } }
+    assert.equal(readBrief(seen.briefs.ep1, seen.episodes[0].script).brief, scriptBrief({ kind: 'podcast', data: at, ep: at.season[0], modelId: seen.defaultModel }))
   } finally { t.restore() }
 })
 

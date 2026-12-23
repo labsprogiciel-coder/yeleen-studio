@@ -13,6 +13,9 @@ import '../../styles/project-kit.css'
  * enregistre seul, comme le reste du panneau.
  */
 
+// Le bouton qui a ouvert la feuille a pu disparaître (élément retiré, lien de la saison) : le focus va au début du panneau.
+const panelAnchor = () => document.querySelector('.pk-fp-anchor')
+
 /**
  * « Ta série », « Ton émission » : le nom, l'histoire, le nombre d'épisodes, et « Écrire la saison » (gratuit, useSeasonWriter.js : le
  * titre et la description de chaque épisode). Une saison déjà là n'est remplacée qu'au second clic. La feuille se ferme dès que
@@ -28,8 +31,9 @@ export function SeasonSheet({ open, onClose, text, rows, limits, prod, d, setDat
   const verb = season?.written ? 'réécrire la saison' : 'écrire la saison'
   const confirming = Boolean(season?.confirming)
   const blocked = Boolean(seasonBlocker(d))
+  const waiting = Boolean(season?.waiting) // épisodes pas encore lus : on ne sait pas lesquels garder
   return (
-    <Sheet open={open} onClose={onClose} title={text.title} className="pk-show" focus=".pk-input">
+    <Sheet open={open} onClose={onClose} title={text.title} className="pk-show" focus=".pk-input" fallback={panelAnchor}>
       <Field label={text.name} value={prod.doc.title} maxLength={limits.title} placeholder={text.namePlaceholder} autoComplete="off"
         onChange={(v) => prod.update((x) => ({ ...x, title: v }))} />
       <Field label={text.about} multiline rows={4} counter value={d.concept} maxLength={limits.concept} placeholder={text.aboutPlaceholder}
@@ -57,10 +61,11 @@ export function SeasonSheet({ open, onClose, text, rows, limits, prod, d, setDat
       <p className={`pk-show-note${confirming ? ' is-warn' : ''}`} role="status">
         {confirming ? REWRITE_CONFIRM_TEXT
           : blocked ? `Écris au moins ${SEASON_MIN_CONCEPT} caractères pour lancer la saison.`
-            : 'Qreativ écrit le titre et la description de chaque épisode. Tu peux tout changer ensuite.'}
+            : waiting ? 'Chargement de tes épisodes…'
+              : 'Qreativ écrit le titre et la description de chaque épisode. Tu peux tout changer ensuite.'}
       </p>
       <PriceButton label={writing ? 'Écriture de la saison…' : confirming ? `Confirmer\u00a0: ${verb}` : verb[0].toUpperCase() + verb.slice(1)} note="Gratuit"
-        disabled={blocked} busy={writing} onClick={() => season?.write()} />
+        disabled={blocked || waiting} busy={writing} onClick={() => season?.write()} />
     </Sheet>
   )
 }
@@ -71,7 +76,7 @@ export function SeasonSheet({ open, onClose, text, rows, limits, prod, d, setDat
  */
 export function ItemSheet({ item, onClose, title, fields, onChange, remove }) {
   return (
-    <Sheet open={Boolean(item)} onClose={onClose} title={title} className="pk-show" focus=".pk-input">
+    <Sheet open={Boolean(item)} onClose={onClose} title={title} className="pk-show" focus=".pk-input" fallback={panelAnchor}>
       {item && fields.map((f) => (
         <Field key={`${item.id}-${f.key}`} label={f.label} value={item[f.key]} maxLength={f.max} placeholder={f.placeholder} autoComplete="off" onChange={(v) => onChange({ [f.key]: v })} />
       ))}

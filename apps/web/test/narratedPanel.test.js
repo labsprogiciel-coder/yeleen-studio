@@ -85,6 +85,7 @@ test('avis : ce que le modèle ne prend pas, et vers quels modèles aller', () =
 
 test('demande : retours à la ligne gardés, 1 000 caractères ; script à réécrire seulement si la demande a changé', () => {
   assert.equal(cleanRequest('a\nb'), 'a\nb')
+  assert.equal(cleanRequest('a\n\nb\tc\u0007d', 50, { flat: true }), 'a b cd') // une ligne, comme l'API l'enregistre
   assert.equal([...cleanRequest('😀'.repeat(1200))].length, 1000)
   const brief = briefOf({ kind, data: at(3), summary: 'Mansa Musa', modelId: 'stills' })
   assert.notEqual(brief, briefOf({ kind, data: at(5), summary: 'Mansa Musa', modelId: 'stills' }))
@@ -92,6 +93,14 @@ test('demande : retours à la ligne gardés, 1 000 caractères ; script à réé
   assert.equal(needsScript({ script: '  ', brief, known: keptBrief(brief, 'x') }), true)
   assert.equal(needsScript({ script: 'x', brief, known: keptBrief(brief, 'x') }), false)
   assert.equal(needsScript({ script: 'x', brief, known: keptBrief('autre', 'x'), opened: brief }), true)
+  // Série : un personnage ajouté ne demande un nouveau script qu'à un épisode pas encore lancé, ou rouvert.
+  const show = (cast, summary = 'Le camp') => briefOf({ kind: 'drama', data: { format: { seconds: 60 }, concept: 'Un mensonge', cast, sets: [] }, summary, modelId: 'happy-wan-1-1' })
+  const alone = show([])
+  const joined = show([{ name: 'Karim', role: 'chef' }])
+  assert.equal(needsScript({ script: 'x', brief: joined, known: keptBrief(alone, 'x') }), true)
+  assert.equal(needsScript({ script: 'x', brief: joined, known: keptBrief(alone, 'x'), own: true }), false)
+  assert.equal(needsScript({ script: 'x', brief: show([], 'La fuite'), known: keptBrief(alone, 'x'), own: true }), true)
+  assert.equal(needsScript({ script: 'x', brief: alone, known: '?.y.?', own: true }), true)
   // Script retouché à la main : il sert toujours à la même demande ; le remplacer se dit avant.
   assert.equal(needsScript({ script: 'x modifié', brief, known: keptBrief(brief, 'x') }), false)
   assert.deepEqual([handWritten({ script: 'x', known: keptBrief(brief, 'x') }), handWritten({ script: 'x modifié', known: keptBrief(brief, 'x') }), handWritten({ script: 'x' }), handWritten({ script: '' })], [false, true, true, false])

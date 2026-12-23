@@ -187,7 +187,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   if (ready && eps.loaded && brief && !opened.current[cur.id]) opened.current[cur.id] = { brief, summary: cur.summary }
   const kept = useRef({}) // script remis par « Garder la vidéo actuelle », avec sa demande : { script, brief }
   const back = kept.current[cur.id]
-  const rewrite = needsScript({ script: cur.script, brief, known, opened: opened.current[cur.id]?.brief }) && !(back?.brief === brief && back.script === cur.script)
+  const rewrite = needsScript({ script: cur.script, brief, known, opened: opened.current[cur.id]?.brief, own: Boolean(ran) }) && !(back?.brief === brief && back.script === cur.script)
 
   const editing = Boolean(edit)
   // Lancement parti d'ici, de l'envoi des fichiers à la réponse du serveur : { id, sending, scripting }.
@@ -200,15 +200,16 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   useEffect(() => { if (isRunning(e)) endEdit(cur.id) }, [e?.status]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Podcast et série : descriptions et titres tapés pendant cette visite. Un titre tapé reste ; celui d'une description refaite est repris du nouveau script.
-  const typed = useRef({ text: new Set(), title: new Set() })
+  const typed = useRef({ text: new Map(), title: new Set() })
   // « Améliorer » peut répondre (ou « Annuler » être touché) après le lancement : la demande d'une vidéo lancée ne bouge plus.
   const writable = useRef(null)
   writable.current = ready && view === 'input' && !full && !seasonal ? cur.id : null
   const setRequest = (tale, text) => {
     if (!alive.current || writable.current !== tale) return false
     if (notice) say('')
-    typed.current.text.add(tale)
-    patch(tale, { summary: show ? cleanRequest(text, data.limits.episodeSummary, { flat: true }) : cleanRequest(text) })
+    const summary = show ? cleanRequest(text, data.limits.episodeSummary, { flat: true }) : cleanRequest(text)
+    typed.current.text.set(tale, summary)
+    patch(tale, { summary })
     return true
   }
 
@@ -267,7 +268,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     // Une reprise « Images + voix off » garde les photos du lancement ; des clips refaits ont besoin de leurs références.
     const send = resume && voice ? [] : used
     // Autre demande : l'ancien titre, tiré de l'ancien texte, laisse la place à celui du nouveau script.
-    const retitle = write && cur.title && cur.summary.trim() && (show ? typed.current.text.has(tale) && !typed.current.title.has(tale) : cur.summary !== opened.current[tale]?.summary || e?.stale)
+    const retitle = write && cur.title && cur.summary.trim() && (show ? typed.current.text.get(tale) === cur.summary && !typed.current.title.has(tale) : cur.summary !== opened.current[tale]?.summary || e?.stale)
     setGoing({ id: tale, sending: send.length > 0, scripting: write })
     say('')
     try {

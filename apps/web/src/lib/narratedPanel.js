@@ -4,7 +4,7 @@
  * 'conte', 'podcast' ou 'drama' (durées, prix et textes en dépendent). Sans React ni DOM (testé sous `node --test`, test/narratedPanel.test.js). Les prix sont ceux
  * de lib/episodeRun.js (`episodeQuote`) ; ce que prend chaque modèle vient du catalogue (`fileCaps`, `sortFiles`).
  */
-import { EPISODE_FILES_MAX, EPISODE_SECONDS, episodeSeconds, fileCaps, isNarrated, readBrief, scriptBrief, sortFiles } from '@studio/catalog/episodes'
+import { EPISODE_FILES_MAX, EPISODE_SECONDS, episodeSeconds, fileCaps, isNarrated, ownBrief, readBrief, scriptBrief, sortFiles } from '@studio/catalog/episodes'
 import { stillsQuote } from '@studio/catalog/stills'
 import { BRIEF_CHARS } from '@studio/catalog/text'
 import { isPending } from './aiWrites.js'
@@ -170,8 +170,8 @@ export function filesNotice({ kind, files, model, models, view, data }) {
 
 /* Demande, script, états ------------------------------------------------------------------------------------------------------ */
 
-/** La demande telle qu'elle s'enregistre : retours à la ligne gardés (sauf `flat` : podcast, série), `max` caractères au plus. */
-export const cleanRequest = (text, max = BRIEF_CHARS, { flat = false } = {}) => [...(flat ? String(text ?? '').replace(/[\r\n]+/g, ' ') : String(text ?? ''))].slice(0, max).join('')
+/** La demande telle qu'elle s'enregistre : retours à la ligne gardés (sauf `flat` : podcast, série, sur une ligne et sans caractère de contrôle, comme l'API), `max` caractères au plus. */
+export const cleanRequest = (text, max = BRIEF_CHARS, { flat = false } = {}) => [...(flat ? String(text ?? '').replace(/[\t\r\n]+/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '') : String(text ?? ''))].slice(0, max).join('')
 
 /** Empreinte de la demande dont le script serait tiré maintenant (la même que celle du serveur : @studio/catalog/episodes). */
 export const briefOf = ({ kind, data, summary, modelId }) => scriptBrief({ kind, data, ep: { summary }, modelId })
@@ -189,9 +189,13 @@ export function withRunRecit({ kind, data, recits, withRecit, known, script, sum
 /**
  * Il faut écrire un script avant de générer : il n'y en a pas, ou celui qui est là vient d'une autre demande (texte, durée, récit ou type
  * de modèle changés). `known` : empreinte gardée avec le script (`view.briefs`) ; sans elle (script d'avant ce panneau), le script sert tant
- * que rien n'a changé depuis l'ouverture (`opened`).
+ * que rien n'a changé depuis l'ouverture (`opened`). `own` (épisode déjà lancé, demande pas rouverte) : seul compte ce qui est à lui ; les
+ * personnages, les animateurs ou l'histoire d'un podcast ou d'une série ont pu changer pour un autre épisode, son script et sa relance restent.
  */
-export const needsScript = ({ script, brief, known, opened }) => !String(script ?? '').trim() || (readBrief(known, script)?.brief ?? opened ?? brief) !== brief
+export function needsScript({ script, brief, known, opened, own = false }) {
+  const same = own ? ownBrief : (x) => x
+  return !String(script ?? '').trim() || same(readBrief(known, script)?.brief ?? opened ?? brief) !== same(brief)
+}
 /** Le script qu'un nouveau remplacerait porte des modifications à la main (ou l'on n'en sait rien) : à dire avant de le réécrire. */
 export const handWritten = ({ script, known }) => Boolean(String(script ?? '').trim()) && (readBrief(known, script)?.edited ?? true)
 

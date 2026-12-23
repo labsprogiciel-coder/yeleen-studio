@@ -32,6 +32,14 @@ function hostsLine(hosts = []) {
   return 'Deux animateurs.'
 }
 
+/** « Épisodes déjà faits » (`made` : [{ n, title, summary }]), à garder à leur place dans la saison ; rien sans eux. */
+const madeLines = (made, n) => {
+  const kept = (made ?? []).filter((e) => e.n <= n && (e.title.trim() || e.summary.trim()))
+  return kept.length
+    ? ['Épisodes déjà faits, à reprendre tels quels à leur numéro ; les autres s’accordent avec eux sans les répéter :', ...kept.map((e) => `Épisode ${e.n} : ${[e.title.trim(), e.summary.trim()].filter(Boolean).join(' — ')}`)]
+    : []
+}
+
 /**
  * Entrée du point d'accès fal (openrouter/router) pour une production podcast normalisée ({ title, data }) : nom, concept, nombre
  * d'épisodes, durée, déroulé « titre (durée) » et animateurs. `max_tokens` laisse la place à 24 épisodes.
@@ -53,6 +61,7 @@ export function seasonInput(production, model) {
       hostsLine(d.hosts),
       `Déroulé de chaque épisode : ${outline.length ? outline.join(' ; ') : 'libre'}.`,
       `Concept :\n${d.concept.trim()}`,
+      ...madeLines(production.made, n),
       `Écris les ${n} épisodes de la saison.`,
     ].join('\n'),
     temperature: 0.8,
@@ -97,6 +106,7 @@ export function dramaSeasonInput(production, model) {
       `Personnages : ${cast.length ? cast.join(' ; ') : 'à inventer'}.`,
       `Décors : ${sets.length ? sets.join(' ; ') : 'libres'}.`,
       `Pitch :\n${d.concept.trim()}`,
+      ...madeLines(production.made, n),
       `Écris les ${n} épisodes de la saison.`,
     ].join('\n'),
     temperature: 0.8,

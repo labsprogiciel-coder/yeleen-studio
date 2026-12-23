@@ -659,22 +659,21 @@ export function randomRequestId() {
 export const scriptFields = (e) => ({ script: e?.script ?? '', scriptAt: e?.scriptAt ?? null, updatedAt: e?.updatedAt ?? null })
 
 /**
- * Les mêmes champs, pour une route du script d'un format raconté (`isNarrated`) : sa réponse dit aussi si la vidéo prête est devenue
- * périmée (`stale` suit le script, pour ces formats) ; l'état « À régénérer » n'attend pas la relecture suivante. Ailleurs : les
- * champs du script seuls, comme avant.
+ * Les mêmes champs, pour une route du script : sa réponse dit aussi si la vidéo prête est devenue périmée (`stale` suit le script) ;
+ * l'état « À régénérer » n'attend pas la relecture suivante.
  */
-export const savedFields = (e, kind) => (isNarrated(kind) && typeof e?.stale === 'boolean' ? { ...scriptFields(e), stale: e.stale } : scriptFields(e))
+export const savedFields = (e) => (typeof e?.stale === 'boolean' ? { ...scriptFields(e), stale: e.stale } : scriptFields(e))
 
 /**
  * Épisode d'une lecture partie avant un changement du script ici (`was` : l'épisode à l'écran, `e` : celui de la lecture) : les champs
- * du script restent ceux de l'écran (la lecture rend l'ancien). Ce que leur enregistrement a dit de la vidéo (`stale`, formats
- * racontés) ne reste que si cet enregistrement est arrivé ici après la lecture (script de l'écran plus récent que celui de la lecture,
+ * du script restent ceux de l'écran (la lecture rend l'ancien). Ce que leur enregistrement a dit de la vidéo (`stale`)
+ * ne reste que si cet enregistrement est arrivé ici après la lecture (script de l'écran plus récent que celui de la lecture,
  * `scriptAt`) et pour la même exécution ; une frappe sans enregistrement (annulée avant l'envoi) ne suffit pas, et une génération lancée
  * entre-temps a sa propre empreinte : la lecture décide alors.
  */
-export const keepAcrossRead = (was, e, kind) => ({
+export const keepAcrossRead = (was, e) => ({
   ...e,
-  ...((was?.run?.id ?? null) === (e?.run?.id ?? null) && Number(was?.scriptAt ?? 0) > Number(e?.scriptAt ?? 0) ? savedFields(was, kind) : scriptFields(was)),
+  ...((was?.run?.id ?? null) === (e?.run?.id ?? null) && Number(was?.scriptAt ?? 0) > Number(e?.scriptAt ?? 0) ? savedFields(was) : scriptFields(was)),
 })
 
 /** Liste d'épisodes de l'API → { id: épisode }. */

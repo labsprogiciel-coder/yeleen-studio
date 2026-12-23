@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import useProduction, { CONFLICT_TEXT } from '../../lib/useProduction.js'
 import useEpisodes from '../../lib/useEpisodes.js'
-import { LEAVE_UNSAVED_TEXT } from '../../lib/episodeRun.js'
+import { LEAVE_UNSAVED_TEXT, isRunning } from '../../lib/episodeRun.js'
 import { seenProductionWrite } from '../../lib/productions.js'
 import { projectCrumb } from '../../lib/projectKit.js'
 import { REWRITE_CONFIRM_TEXT, writingText, writtenText } from '../../lib/seasonWriter.js'
@@ -80,13 +80,16 @@ export default function NarratedProject({ kind, kit, Panel, Stage, crumbOf, onBa
   // Podcast et série : l'écriture de la saison, une seule pour le panneau et la scène. La mise en garde et l'attente se lisent déjà
   // dans la feuille et sur la scène, pas en plus au pied du panneau.
   const landed = useRef(false)
+  const going = useRef([]) // épisode dont le script s'écrit ou la génération part : pas encore d'exécution connue, déjà payé ou presque
+  going.current = [episodes.writing, episodes.launching].filter(Boolean)
   const writer = useSeasonWriter({
     prod, step: open, kind, writes: show ? episodes.view?.writes : null,
-    made: () => new Set(Object.keys(runs.current).filter((x) => runs.current[x]?.run)),
+    ready: settled && episodes.loaded,
+    made: () => new Set([...Object.keys(runs.current).filter((x) => runs.current[x]?.run || isRunning(runs.current[x])), ...going.current]),
     say: (t) => setNotice(t === REWRITE_CONFIRM_TEXT || t === writingText(kind) ? '' : t),
     onDone: (n, remaining) => { landed.current = true; setNotice(writtenText(n, remaining, kind)) },
   })
-  const season = show ? { ...writer, written: seasonWritten(taleList(prod.doc.data.season, episodes.byId, episodes.scripts)) } : null
+  const season = show ? { ...writer, waiting: !episodes.loaded, written: seasonWritten(taleList(prod.doc.data.season, episodes.byId, episodes.scripts)) } : null
   useEffect(() => {
     if (!landed.current) return
     landed.current = false

@@ -107,7 +107,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
       if (!id) throw new ApiError(0, { error: 'not_saved' })
       const r = await saveEpisodeScript(id, ep, text)
       noteScript(ep, r.episode)
-      if (alive.current) put(r.episode, savedFields(r.episode, kind))
+      if (alive.current) put(r.episode, savedFields(r.episode))
       // Relance refusée tant qu'une partie refusée pour son contenu n'a pas changé : le serveur relit le script enregistré.
       if (alive.current && known.current[ep]?.resume?.refused?.length) refreshRef.current?.()
     },
@@ -163,7 +163,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
       if (wid != null) settledWrites.add(wid)
       saver.server(ep, r.script ?? r.episode?.script ?? '', { force: true })
       noteScript(ep, r.episode)
-      if (alive.current) put(r.episode, savedFields(r.episode, kind))
+      if (alive.current) put(r.episode, savedFields(r.episode))
       if (alive.current) {
         giveTitle(ep, r.title, Boolean(r.launch?.ok))
         if (wid != null) titledWrites.add(wid)
@@ -212,7 +212,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
         reread.current.add(w.id) // le script vient de l'écriture elle-même : aucune relecture à refaire pour lui
         saver.server(ep, w.script ?? w.episode?.script ?? '', { force: true })
         noteScript(ep, w.episode)
-        put({ id: ep, ...w.episode }, savedFields(w.episode, kind))
+        put({ id: ep, ...w.episode }, savedFields(w.episode))
         // Titre proposé par l'écriture : jamais sur un épisode déjà lancé (une génération partie d'ailleurs, vue par cette lecture).
         if (w.launch?.ok || !next[ep]?.run) giveTitle(ep, w.title, Boolean(w.launch?.ok))
         titledWrites.add(w.id)
@@ -277,7 +277,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
         for (const e of Object.values(next)) {
           const was = m[e.id]
           if (!was || !saver.changedSince(e.id, mark)) continue
-          out[e.id] = keepAcrossRead(was, e, kind)
+          out[e.id] = keepAcrossRead(was, e)
         }
         return out
       })

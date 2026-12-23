@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { minutesLabel, shortTitle } from '../../lib/facelessData.js'
 import { isReady, progressText, stageMeta, videoRatio } from '../../lib/episodeRun.js'
 import { fill } from '../../lib/projectKit.js'
@@ -44,6 +44,9 @@ export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPI
   const show = isShow(kind)
   const max = talesMax(kind)
   const [whole, setWhole] = useState(false)
+  const root = useRef(null)
+  // « + 20 » disparaît en montrant le reste : le focus passe au premier épisode découvert.
+  useEffect(() => { if (whole) root.current?.querySelectorAll('.pk-ep')[SHOWN - 1]?.focus({ preventScroll: true }) }, [whole])
   const background = data.stage ? data.stage(d) : data.style(d.style).stage
   const tales = taleList(d.season, episodes.byId, episodes.scripts)
   const cur = currentTale(tales, ep)
@@ -71,7 +74,7 @@ export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPI
   const todo = running(cur) ? 'En création' : show ? ui.todoMeta : cur.script.trim() ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta
   const ready = isReady(e)
   return (
-    <Tag className={`pk-stage pk-narrated pk-${kind}${className ? ` ${className}` : ''}`} {...rest}>
+    <Tag ref={root} className={`pk-stage pk-narrated pk-${kind}${className ? ` ${className}` : ''}`} {...rest}>
       <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={background} ready={ready} noun={kit.player.noun} badge={kit.player.badge}
         video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
         label={fill(ui.playerLabel, at)} eyebrow={fill(ui.eyebrow, at)} title={cur.title || (show ? taleName(kind, '', cur.n) : undefined)}

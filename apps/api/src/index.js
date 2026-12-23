@@ -7,7 +7,7 @@ import { legacyOpen } from './legacy.js'
 import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
 import { REFS_CHARS } from '@studio/catalog/text'
-import { assumedBrief, scriptBrief } from '@studio/catalog/episodes'
+import { EPISODE_SECONDS, allowedSeconds, assumedBrief, episodeSeconds, isNarrated, scriptBrief } from '@studio/catalog/episodes'
 import { isStills } from '@studio/catalog/stills'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
@@ -28,7 +28,7 @@ import { handleUserCreated, verifySvix } from './clerk.js'
 import { templateUploadApp } from './adminTemplates.js'
 import { REQUEST_KEY, createJob, jobView, refreshJob } from './createJob.js'
 import {
-  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isRunningRow, askedFor, launchFiles, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
+  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isRunningRow, askedFor, launchFiles, listEpisodes, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
   scriptParts, scriptScreened,
 } from './episodes.js'
 
@@ -485,7 +485,10 @@ app.post('/productions/:id/season', notBlocked, withDb(async (c, db) => {
   const d = production.data
   if (d.concept.trim().length < SEASON_MIN_CONCEPT) return c.json({ error: 'concept_too_short', min: SEASON_MIN_CONCEPT }, 400)
   if (isBlocked(writer.screened(production).join('\n'))) return c.json({ error: 'moderation' }, 422)
-  const input = writer.input(production, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
+  // Podcast et série : les épisodes déjà générés restent (le site les garde à leur place) ; la saison s'écrit autour d'eux.
+  const ran = isNarrated(production.kind) ? null : new Set((await listEpisodes(db, accountId(c), id)).filter((r) => r.run_id).map((r) => r.ep_id))
+  const made = ran ? d.season.map((e, i) => ({ ...e, n: i + 1 })).filter((e) => ran.has(e.id)) : []
+  const input = writer.input({ ...production, made }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
   return startWrite(c, {
     name: 'season', production: production.id, ep: null, wait: !(await wantsAsync(c)),
     max: Number(c.env.MAX_SEASON_PER_DAY ?? 5), failures: Number(c.env.MAX_SEASON_FAILURES_PER_DAY ?? 5),
@@ -550,7 +553,9 @@ const EP_ID = /^[\w-]{1,40}$/
 /**
  * Demandes dont viennent les scripts d'une production. Un script d'avant ces empreintes est tenu pour tiré de la demande telle
  * qu'elle est à cette première lecture (durée et modèle de sa dernière génération, s'il y en a une), et c'est gardé : une demande changée
- * ensuite, puis rouverte plus tard, appelle bien un nouveau script.
+ * ensuite, puis rouverte plus tard, appelle bien un nouveau script. Podcast et série : une vidéo déjà « à régénérer » à cette première
+ * lecture a un script d'avant sa description actuelle ; il n'est tenu pour tiré d'aucune demande, la refaire en écrit un nouveau. Une durée
+ * réglée qui ne se génère plus (podcast de 10 à 20 min) compte comme la plus proche, celle que le panneau montre.
  */
 async function scriptBriefs(c, production, view) {
   const kept = await readAccount(c, `/write/briefs?production=${production.id}`)
@@ -561,7 +566,9 @@ async function scriptBriefs(c, production, view) {
     if (!ep || kept[e.id] || !String(e.script ?? '').trim()) continue
     const ran = isStills(e.run?.model) ? view.defaultModel : e.run?.model
     const modelId = view.models.some((m) => m.id === ran) ? ran : view.defaultModel
-    const secs = e.run?.seconds
+    if (e.stale && !isNarrated(kind)) { assumed[e.id] = assumedBrief('?', e.script); continue }
+    const wanted = episodeSeconds(kind, data)
+    const secs = e.run?.seconds ?? (kind === 'podcast' && !allowedSeconds(kind, wanted) ? EPISODE_SECONDS.podcast.reduce((a, b) => (Math.abs(b - wanted) < Math.abs(a - wanted) ? b : a)) : null)
     const at = secs ? { ...data, format: { ...data.format, ...(kind === 'drama' ? { seconds: secs } : { minutes: Math.round(secs / 60) }) } } : data
     assumed[e.id] = assumedBrief(scriptBrief({ kind, data: at, ep, modelId }), e.script)
   }

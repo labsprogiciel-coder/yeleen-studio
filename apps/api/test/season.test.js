@@ -95,6 +95,19 @@ test('seasonInput : nom, concept, nombre d’épisodes, minutes, déroulé « ti
   for (const re of [/Afrique de l'Ouest francophone/, /uniquement par un objet JSON/, /personnes réelles/, /emoji/, /diffamatoire/, /"episodes"/]) assert.match(SYSTEM_SEASON, re)
 })
 
+test('saison d’un podcast ou d’une série : les épisodes déjà générés sont donnés au modèle, à leur numéro', async () => {
+  const t = setup(answer(episodes(6)))
+  try {
+    const season = [1, 2, 3].map((n) => ({ id: `ep${n}`, title: `Titre ${n}`, summary: `Résumé ${n}.` }))
+    const id = await t.createDrama({ season })
+    t.db.raw.prepare("INSERT INTO episodes (production_id, ep_id, user_id, script, status, run_id, created_at, updated_at) VALUES (?, 'ep2', 'demo', 'x', 'ready', 'r1', 1, 1), (?, 'ep3', 'demo', 'x', 'idle', NULL, 1, 1)").run(id, id)
+    assert.equal((await t.write(id)).status, 200)
+    const { prompt } = t.calls[0].body
+    assert.match(prompt, /Épisodes déjà faits[^\n]*\nÉpisode 2 : Titre 2 — Résumé 2\.\nÉcris les 6 épisodes/)
+    assert.doesNotMatch(prompt, /Titre 1|Titre 3/) // un script seul ne compte pas
+  } finally { t.restore() }
+})
+
 /* Lecture de la réponse ------------------------------------------------------------------------------------------------------ */
 
 test('parseSeason : JSON entouré de texte ou de ```, n premiers gardés, identifiants ep1…epn', () => {

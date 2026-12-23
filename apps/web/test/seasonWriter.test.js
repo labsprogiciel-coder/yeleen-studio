@@ -66,7 +66,7 @@ test('annonces : succès avec les écritures restantes, note de format, libellé
   assert.equal(writtenText(6, 1), 'Saison écrite\u00a0: 6 épisodes. Encore 1 écriture aujourd’hui.')
   assert.equal(writtenText(6, 0), 'Saison écrite\u00a0: 6 épisodes. Plus d’écriture possible aujourd’hui.')
   assert.equal(writtenText(8), 'Saison écrite\u00a0: 8 épisodes.')
-  assert.equal(REWRITE_CONFIRM_TEXT, 'Les titres et descriptions actuels seront remplacés. Clique encore pour confirmer.')
+  assert.equal(REWRITE_CONFIRM_TEXT, 'Les titres et descriptions des épisodes pas encore générés seront remplacés. Clique encore pour confirmer.')
   assert.equal(WRITING_TEXT, 'Écriture de la saison… une trentaine de secondes.')
 })
 
@@ -306,6 +306,9 @@ test('réécriture : chaque épisode garde son identifiant à sa place ; ceux d�
   const data = normalizeDrama({ season: [ep('t1', 'A'), ep('ep7', 'B'), ep('t3', 'C'), ep('t4', 'D')] })
   const next = applySeason(data, [ep('ep1', 'X'), ep('ep2', 'Y')], 'drama', new Set(['t4']))
   assert.deepEqual(next.season.map((e) => [e.id, e.title]), [['t1', 'X'], ['ep7', 'Y'], ['t4', 'D']])
+  // Au milieu : l'épisode déjà généré garde son titre et sa description, la saison remplit les autres.
+  const mid = applySeason(data, [ep('ep1', 'X'), ep('ep2', 'Y'), ep('ep3', 'Z')], 'drama', new Set(['ep7']))
+  assert.deepEqual(mid.season.map((e) => [e.id, e.title]), [['t1', 'X'], ['ep7', 'B'], ['t3', 'Z']])
   // Un épisode de plus : un identifiant neuf, jamais celui d'un ancien.
   const more = applySeason(normalizeDrama({ season: [ep('ep2', 'A')] }), [ep('ep1', 'X'), ep('ep2', 'Y')], 'drama')
   assert.equal(more.season[0].id, 'ep2')
