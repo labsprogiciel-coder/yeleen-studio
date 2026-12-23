@@ -735,12 +735,15 @@ export default function Cinema() {
   const screen = Boolean(family) && !(inResult && view === 'templates')
   const cta = screen ? ctaLabel(tool, { count: iN, task: activeTask }) : 'Générer'
   // « Ta demande » d'une génération (`job`) : le formulaire la reprend s'il est vide (outil quitté puis rouvert), sans jamais effacer ce
-  // qui y est écrit. Elle s'ouvre dans l'outil qui l'a faite.
-  const refill = (job) => {
+  // qui y est écrit. Elle s'ouvre dans l'outil qui l'a faite ; `stay` (dernier résultat supprimé) : seulement si c'est l'outil ouvert.
+  const refill = (job, stay) => {
     const { live, draft: d } = job.spec ?? {}
     if (live?.kind === 'tool') return genTpl ? undefined : setAgain({ ...live, tpl: d?.tpl }) // la vidéo à refaire ouverte garde son formulaire
     if (!d) return
-    if (d.tool !== tool) openTool(d.tool)
+    if (d.tool !== tool) {
+      if (stay) return
+      openTool(d.tool)
+    }
     if (d.tool === 'image') {
       if (itext.trim()) return
       setItext(d.text); setImageId(d.modelId); setIRes(d.res); setIRatio(d.ratio); setICount(d.count); setStyleId(d.styleId)
@@ -751,8 +754,8 @@ export default function Cinema() {
       else setRedraft(d)
     } else setAgain({ ...d })
   }
-  const toDemand = (job) => {
-    if (job?.spec) refill(job)
+  const toDemand = (job, { stay = false } = {}) => {
+    if (job?.spec) refill(job, stay)
     if (phone) return setPview('creer')
     document.querySelector('#cx-outils [data-prompt], #cx-outils .ep-pick, #cx-outils .ep-add')?.focus()
   }
