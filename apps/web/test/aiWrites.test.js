@@ -191,7 +191,7 @@ test('abandon : après 6 min sans issue, `write_pending` (l’écriture continue
   assert.equal(seasonErrorText(e), 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: tu la retrouveras en rouvrant ce projet.')
   assert.equal(seasonErrorText(e, 'conte'), seasonErrorText(e))
   assert.equal(scriptErrorText(e), 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.')
-  assert.equal(scriptErrorText(e, { kind: 'faceless' }), scriptErrorText(e))
+  assert.equal(scriptErrorText(e, { kind: 'faceless' }), 'La préparation prend plus de temps que prévu. Elle continue\u00a0: ta vidéo apparaîtra ici.')
   for (const t of [seasonErrorText(e), scriptErrorText(e)]) { assert.doesNotMatch(t, /'/); assert.doesNotMatch(t, / [:;?!]/) }
   // Page gelée pendant une attente (téléphone verrouillé dix minutes) : la relecture du réveil passe avant l'abandon.
   const frozen = clock({ jump: () => 10 * 60_000 })
@@ -326,6 +326,10 @@ test('ackTitles : le titre d’une écriture de script retrouvée terminée est 
   assert.deepEqual(ackTitles([w1], ['s1'], { episodes: eps, given: (id) => id === 's1' }), [])
   // Conte déjà généré dans la même lecture : le titre périmerait la vidéo.
   assert.deepEqual(ackTitles([w1], ['s1'], { episodes: { e1: { ...eps.e1, run: { seconds: 30 } } } }), [])
+  // Sauf si c'est cette écriture qui a lancé la vidéo (`launch`) : elle est faite avec ce titre. Lancement refusé : la règle d'avant.
+  const ran = { episodes: { e1: { ...eps.e1, run: { seconds: 180 } } } }
+  assert.deepEqual(ackTitles([done('s1', 'e1', 'Leuk', { launch: { ok: true, cost: 64.9 } })], ['s1'], ran), [{ ep: 'e1', title: 'Leuk', launched: true }])
+  assert.deepEqual(ackTitles([done('s1', 'e1', 'Leuk', { launch: { ok: false, error: 'running' } })], ['s1'], ran), [])
   // Sans titre utilisable, en échec, pas accusée (relue d'abord), écriture de saison, épisode illisible : rien.
   const failed = { id: 's2', name: 'script', ep: 'e2', status: 'failed', title: 'T', error: { error: 'provider' } }
   const season = { id: 'w1', name: 'season', status: 'done', title: 'T', ep: 'e1' }

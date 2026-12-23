@@ -16,6 +16,7 @@ const OPS = { list: listProductions, get: getProduction, create: createProductio
  *        outcome: null | { state: 'saved' | 'error', error } }.
  * `save` suit chaque étape (« Enregistrement… ») ; `outcome` est la dernière issue connue (un envoi réussi ou raté, ou la version
  * chargée) : il ne bouge pas pendant la frappe ni pendant un envoi, de quoi annoncer l'état aux lecteurs d'écran sans les tromper.
+ * `conflicts()` : combien de fois la version d'un autre appareil a remplacé celle de l'écran (à comparer avant et après `sync`).
  * `sync()` : enregistre tout de suite et rend l'id de la production une fois tout confirmé (null sinon), avant une action du serveur.
  */
 export default function useProduction(kind, { delay = SAVE_DELAY, onConflict, ops = OPS } = {}) {
@@ -51,6 +52,7 @@ export default function useProduction(kind, { delay = SAVE_DELAY, onConflict, op
   const update = useCallback((fn) => saver.update(fn), [saver])
   const flush = useCallback((o) => saver.flush(o), [saver])
   const sync = useCallback(() => saver.sync(), [saver])
+  const conflicts = useCallback(() => saver.state.conflicts, [saver])
   const retry = useCallback(() => saver.load(), [saver])
 
   useEffect(() => {
@@ -68,5 +70,5 @@ export default function useProduction(kind, { delay = SAVE_DELAY, onConflict, op
     }
   }, [saver])
 
-  return { load, retry, doc, update, flush, sync, save, error, outcome, id }
+  return { load, retry, doc, update, flush, sync, conflicts, save, error, outcome, id }
 }

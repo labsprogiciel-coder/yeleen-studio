@@ -109,8 +109,8 @@ test('taille : un podcast plein, saison accentuée de 24 épisodes comprise, res
     hosts: [{ name: '😀'.repeat(40), voice: '😀'.repeat(40) }, { name: '😀'.repeat(40), voice: '😀'.repeat(40) }],
     season: Array.from({ length: 24 }, (_, i) => ({ id: `ep${i + 1}`, title: 'é'.repeat(70), summary: 'é'.repeat(220) })),
   })
-  assert.equal(MAX_DATA_BYTES, 32 * 1024)
-  assert.ok(dataBytes(big) > 16 * 1024 && dataBytes(big) < MAX_DATA_BYTES, String(dataBytes(big)))
+  assert.equal(MAX_DATA_BYTES, 128 * 1024)
+  assert.ok(dataBytes(big) > 16 * 1024 && dataBytes(big) < 32 * 1024, String(dataBytes(big)))
 })
 
 test('durées écrites à la main et chapitres déduits du déroulé', () => {

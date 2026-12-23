@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { SOON_TEXT, VIDEO_FORMATS, formatById, formatRows, isLive } from '../src/lib/videoFormats.js'
+import { SOON_TEXT, VIDEO_FORMATS, formatById, formatGroups, isLive } from '../src/lib/videoFormats.js'
 
 const ids = (list) => list.map((f) => f.id)
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -41,16 +41,11 @@ test('un format vivant ouvre son panneau au clic, sans parcours guidé interméd
   assert.match(src, /const pickFormat = \(id\) => \{ const f = formatById\(id\); if \(isLive\(f\)\) openTool\(f\.project\) \}/)
 })
 
-test('formatRows : les formats non vivants sont grisés et disent « Bientôt disponible »', () => {
-  const rows = formatRows()
-  assert.deepEqual(ids(rows), ids(VIDEO_FORMATS))
-  assert.deepEqual(rows.filter((r) => r.disabled).map((r) => r.id), ['pub', 'clip', 'explic', 'mocku', 'fairepart'])
-  for (const r of rows) {
-    const f = formatById(r.id)
-    assert.equal(r.desc, r.disabled ? SOON_TEXT : f.desc, r.id)
-    assert.equal(r.title, f.title)
-    assert.equal(r.icon, f.icon)
-  }
+test('formatGroups : une vidéo, puis une série ; ce qui n’ouvre rien à part, sans rien perdre', () => {
+  const { groups, soon } = formatGroups()
+  assert.deepEqual(groups.map((g) => [g.title, ids(g.items)]), [['Une vidéo', ['faceless', 'conte']], ['Une série d’épisodes', ['drama', 'podcast']]])
+  assert.deepEqual(ids(soon), ['pub', 'clip', 'explic', 'mocku', 'fairepart'])
+  assert.equal(groups.flatMap((g) => g.items).length + soon.length, VIDEO_FORMATS.length) // un format vivant sans groupe se perdrait
   assert.equal(SOON_TEXT, 'Bientôt disponible')
-  assert.deepEqual(rows.filter((r) => r.yt).map((r) => r.id), ['faceless', 'podcast'])
+  assert.deepEqual(formatGroups([]), { groups: [], soon: [] })
 })

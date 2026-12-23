@@ -3,12 +3,15 @@ import { ApiError } from './api.js'
 import { useJobs } from './jobs.jsx'
 import { episodesAvailable, generateEpisode, listEpisodes, productionWrite, saveEpisodeScript, seenProductionWrite, writeEpisodeScript } from './productions.js'
 import {
-  byId, episodeSeconds, episodesLoaded, isReady, isRunning, keepAcrossRead, loadRetryDelay, pollEvery, requestIds, savedFields, scriptErrorText, scriptWrittenText, settledText,
+  byId, episodeErrorText, episodeSeconds, episodesLoaded, isReady, isRunning, keepAcrossRead, loadRetryDelay, pollEvery, requestIds, savedFields, scriptErrorText, scriptWrittenText, settledText,
 } from './episodeRun.js'
 import { leaveGate, scriptSaver } from './episodeScripts.js'
 import {
   ackTitles, awaitedScript, followWrite, isFinished, isOutcome, isPending, isStopped, recentIds, refusedWrites, resumeWrite, scriptPlan, settledWrites, writeError,
 } from './aiWrites.js'
+
+// Refus du lancement demandé avec un script (`launch` d'une écriture de vidéo faceless), en erreur d'API : même texte qu'un refus direct.
+const refusal = (l) => (l && l.ok === false ? new ApiError(l.status ?? 0, l) : null)
 
 // Écritures de script dont le titre a déjà été remis au panneau (pour la page : un panneau rouvert ne le remet pas une seconde fois).
 const titledWrites = recentIds()
@@ -20,7 +23,10 @@ const titledWrites = recentIds()
  *
  * `prod` : l'objet de useProduction ; `kind` : 'podcast' | 'drama' | 'faceless' | 'conte' ; `say(texte)` : annonces (vidéo prête, échec d'une
  * génération suivie, issue d'une écriture de script reprise). `onTitle(ep, titre)` (formats racontés, lib/tales.js) : le titre que
- * l'IA propose avec un script qu'elle vient d'écrire (écriture lancée ici, reprise, ou retrouvée terminée), à poser sur l'épisode.
+ * l'IA propose avec un script qu'elle vient d'écrire (écriture lancée ici, reprise, ou retrouvée terminée), à poser sur l'épisode ;
+ * `onTitle(ep, titre, { launched: true })` : la vidéo est déjà lancée avec ce titre.
+ * Vidéo faceless : `writeScript(ep, { model, launch })` demande aussi la génération une fois le script écrit (« Générer la vidéo » en un
+ * clic, faite par le serveur, page ouverte ou non) ; son issue revient avec l'écriture (`launch`).
  * Rend { available, load, loaded, view, byId, picked, setPicked, scripts, setScript, writing, writeScript, launching, generate, refresh, leave }.
  * - Lecture : à l'ouverture, puis quand la durée, le cadre ou la saison enregistrés changent (le devis du serveur suit la production
  *   enregistrée), et toutes les 15 s (60 s onglet masqué) tant qu'un épisode est en cours ; plus rien quand rien ne tourne.
@@ -56,7 +62,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
   const titled = useRef(onTitle)
   titled.current = onTitle
   // Titre proposé avec le script (`title`, absent quand il n'est pas utilisable) : remis au panneau, qui décide de le poser.
-  const giveTitle = (ep, title) => { if (typeof title === 'string' && title.trim()) titled.current?.(ep, title) }
+  const giveTitle = (ep, title, launched = false) => { if (typeof title === 'string' && title.trim()) titled.current?.(ep, title, { launched }) }
   const prodRef = useRef(prod)
   prodRef.current = prod
   const alive = useRef(true)
@@ -110,6 +116,21 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
   useEffect(() => () => saver.stop(), [saver])
 
   /*
+   * Lancement fait par le serveur après le script (`launch`) : accepté, l'épisode est montré en cours tout de suite puis relu, et le
+   * solde suit ; refusé, seul le solde est mis à jour (le script, lui, est gardé).
+   */
+  const heedLaunch = useCallback((ep, launch) => {
+    if (!launch || !alive.current) return
+    if (Number.isFinite(launch.balance)) wallet.current.syncBalance?.(launch.balance)
+    else if (launch.ok) wallet.current.reloadWallet?.()
+    if (!launch.ok) return
+    ids.current?.settle()
+    put({ id: ep, status: 'busy' }, { status: 'busy' })
+    known.current = { ...known.current, [ep]: { ...known.current[ep], id: ep, status: 'busy' } }
+    refreshRef.current?.()
+  }, [put])
+
+  /*
    * Écriture du script de `ep` par l'IA, suivie jusqu'à son issue (lib/aiWrites.js), champ fermé pendant ce temps (`writing`) : celle
    * lancée ici (`run` envoie la demande) ou une écriture en cours retrouvée dans `view.writes` (`run` la reprend ; `known` : son id).
    * Rend { ok, remaining, title? } ou { ok: false, error }. Le script écrit remplace celui du champ.
@@ -144,10 +165,12 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
       noteScript(ep, r.episode)
       if (alive.current) put(r.episode, savedFields(r.episode, kind))
       if (alive.current) {
-        giveTitle(ep, r.title)
+        giveTitle(ep, r.title, Boolean(r.launch?.ok))
         if (wid != null) titledWrites.add(wid)
+        if (r.brief) setView((v) => ({ ...v, briefs: { ...v?.briefs, [ep]: r.brief } }))
+        heedLaunch(ep, r.launch)
       }
-      return { ok: true, remaining: r.remaining, title: typeof r.title === 'string' ? r.title : undefined }
+      return { ok: true, remaining: r.remaining, title: typeof r.title === 'string' ? r.title : undefined, ...(r.launch ? { launch: r.launch } : {}) }
     } catch (error) {
       const stopped = isStopped(error)
       // Relectures sans réponse (réseau, API), ou demande restée sans réponse (réseau coupé : elle a pu arriver quand même) :
@@ -172,7 +195,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
       // Une seule écriture est suivie à la fois : s'il en courait une autre, les épisodes sont relus pour la reprendre à son tour.
       if (alive.current && moreWrites.current) { moreWrites.current = false; refreshRef.current?.() }
     }
-  }, [saver, put, noteScript])
+  }, [saver, put, noteScript, heedLaunch])
 
   // Écritures de script rendues par une lecture des épisodes (`next` : ses épisodes, `my` : son numéro). Rend vrai s'il faut relire.
   const heedWrites = useCallback((id, writes, next, my) => {
@@ -191,9 +214,12 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
         noteScript(ep, w.episode)
         put({ id: ep, ...w.episode }, savedFields(w.episode, kind))
         // Titre proposé par l'écriture : jamais sur un épisode déjà lancé (une génération partie d'ailleurs, vue par cette lecture).
-        if (!next[ep]?.run) giveTitle(ep, w.title)
+        if (w.launch?.ok || !next[ep]?.run) giveTitle(ep, w.title, Boolean(w.launch?.ok))
         titledWrites.add(w.id)
-        announce.current?.(scriptWrittenText(w.remaining))
+        if (w.brief) setView((v) => ({ ...v, briefs: { ...v?.briefs, [ep]: w.brief } }))
+        if (!w.launch) announce.current?.(scriptWrittenText(w.remaining))
+        else if (!w.launch.ok) announce.current?.(episodeErrorText(refusal(w.launch), { kind }))
+        else ids.current?.settle()
       } else if (out.take) saver.server(ep, next[ep]?.script ?? '', { force: true })
       else saver.release(ep)
     }
@@ -209,7 +235,11 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
     }
     // Terminée sans que la page la suive (fermée, « Retour », rechargée) : son titre est remis comme celui d'une écriture suivie,
     // avant l'accusé (le panneau ne le pose que sur un conte sans titre ni génération).
-    for (const t of ackTitles(writes, plan.ack, { episodes: next, given: (wid) => titledWrites.has(wid) })) giveTitle(t.ep, t.title)
+    for (const t of ackTitles(writes, plan.ack, { episodes: next, given: (wid) => titledWrites.has(wid) })) giveTitle(t.ep, t.title, Boolean(t.launched))
+    // Lancement refusé pendant que la page était fermée (solde, prix changé…) : dit une fois ; le script est là, il suffit de relancer.
+    for (const w of Array.isArray(writes) ? writes : []) {
+      if (w?.launch?.ok === false && plan.ack.includes(w.id) && !titledWrites.has(w.id) && !isRunning(next[w.ep])) announce.current?.(episodeErrorText(refusal(w.launch), { kind }))
+    }
     for (const wid of plan.ack) {
       titledWrites.add(wid)
       seenProductionWrite(id, wid).catch(() => { /* au mieux : il repart à la prochaine lecture */ })
@@ -220,7 +250,9 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
     if (running) {
       trackWrite(running.ep, () => resumeWrite({ write: running, ...writeIo(id) }), running.id).then((r) => {
         if (!alive.current || isStopped(r.error)) return
-        announce.current?.(r.ok ? scriptWrittenText(r.remaining) : scriptErrorText(r.error, { kind }))
+        const no = refusal(r.launch)
+        if (r.launch?.ok) return // la vidéo est en cours : le panneau le montre
+        announce.current?.(no ? episodeErrorText(no, { kind }) : r.ok ? scriptWrittenText(r.remaining) : scriptErrorText(r.error, { kind }))
       })
     }
     return plan.reread.length > 0
@@ -280,7 +312,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
 
   // Ouverture (production chargée et enregistrée), puis relecture quand ce qui fait le devis ou le « périmé » change, une fois enregistré.
   const d = prod.doc?.data
-  const fmtKey = d ? `${episodeSeconds(kind, d)}|${d.format?.ratio}|${(d.season ?? []).map((e) => `${e.id}:${e.title}:${e.summary}`).join('|')}` : ''
+  const fmtKey = d ? `${episodeSeconds(kind, d)}|${d.format?.ratio}|${(d.season ?? []).map((e) => `${e.id}:${e.title}:${e.summary}:${(e.files ?? []).join(',')}`).join('|')}` : ''
   const fetched = useRef(null)
   useEffect(() => {
     if (!available || prod.load !== 'ready' || prod.id == null) return
@@ -334,28 +366,42 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
    * « Écrire le script avec l'IA » : { ok, remaining, title? } ou { ok: false, error }. Le script écrit remplace celui du champ. `error`
    * `write_pending` : la page a cessé d'attendre, l'écriture continue et son script arrivera par la lecture des épisodes (de même
    * après une demande restée sans réponse, `unreachable`, si elle était arrivée au serveur).
+   * `launch` ({ resolution, expectedCost, files? }, vidéo faceless) : le serveur lance la vidéo dès le script écrit. Accepté : `launch.ok`
+   * dans le résultat. Refusé : { ok: false, error, written: true, title? }, le script est gardé et un nouveau clic relance sans le réécrire.
    */
-  const writeScript = useCallback(async (ep, { model } = {}) => {
+  const ids = useRef(null)
+  ids.current ??= requestIds()
+  // Production enregistrée, avant une action payante : son id. Refus si elle ne l'est pas, ou si la version d'un autre appareil vient de
+  // remplacer celle de l'écran (`since` : prod.conflicts() au clic) : on paierait une autre demande que celle affichée.
+  const settled = useCallback(async (since) => {
+    const id = await prodRef.current.sync()
+    if (!id) throw new ApiError(0, { error: 'not_saved' })
+    if ((prodRef.current.conflicts?.() ?? 0) !== since) throw new ApiError(0, { error: 'changed_elsewhere' })
+    return id
+  }, [])
+  const writeScript = useCallback(async (ep, { model, launch = null, asked, since = prodRef.current.conflicts?.() ?? 0 } = {}) => {
     if (busyWrite.current) return { ok: false, error: 'busy_local' }
     if (!loadedRef.current) return { ok: false, error: 'not_loaded' } // le script enregistré n'est pas encore connu : rien ne le remplace
     const r = await trackWrite(ep, async (onWrite) => {
-      const id = await prodRef.current.sync()
-      if (!id) throw new ApiError(0, { error: 'not_saved' })
-      return followWrite({ start: () => writeEpisodeScript(id, ep, { model }), onWrite, ...writeIo(id) })
+      const id = await settled(launch ? since : prodRef.current.conflicts?.() ?? 0)
+      // Même demande tant qu'elle n'a pas été acceptée : un nouvel essai après une coupure ne lance pas deux vidéos.
+      const ask = launch && { requestId: ids.current.take({ id, ep, model, by: 'script', asked, ...launch }), ...launch }
+      return followWrite({ start: () => writeEpisodeScript(id, ep, { model, ...(ask ? { launch: ask } : {}) }), onWrite, ...writeIo(id) })
     })
+    const no = refusal(r.launch)
+    if (no) return { ok: false, error: no, written: true, title: r.title }
     // Panneau fermé pendant l'attente : rien à annoncer (comme un clic ignoré), l'écriture continue côté serveur.
     return !r.ok && isStopped(r.error) ? { ok: false, error: 'busy_local' } : r
-  }, [trackWrite, writeIo])
+  }, [trackWrite, writeIo, settled])
 
   /**
    * Lance (ou relance) la génération : { model, resolution, expectedCost, fresh } ; le script en attente est enregistré d'abord. Rend
    * { ok: true, mode, cost } ou { ok: false, error } (ApiError). Les réglages identiques réutilisent la même demande tant qu'elle n'a pas
-   * été acceptée : un nouvel essai après une coupure ne facture pas deux fois.
+   * été acceptée : un nouvel essai après une coupure ne facture pas deux fois. `files` : fichiers joints ([{ kind, url }], faceless) ; `asked` :
+   * ce qui est demandé (texte, script, style…), pour qu'une autre demande aux mêmes réglages ne passe pas pour la même.
    */
-  const ids = useRef(null)
-  ids.current ??= requestIds()
   const busyLaunch = useRef(false)
-  const generate = useCallback(async (ep, { model, resolution, expectedCost, fresh = false }) => {
+  const generate = useCallback(async (ep, { model, resolution, expectedCost, fresh = false, files = [], asked, since = prodRef.current.conflicts?.() ?? 0 }) => {
     if (busyLaunch.current) return { ok: false, error: 'busy_local' }
     if (!loadedRef.current) return { ok: false, error: 'busy_local' } // épisodes pas encore lus : l'action est éteinte, rien n'est lancé
     busyLaunch.current = true
@@ -363,10 +409,9 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
     try {
       const saved = await saver.flush(ep)
       if (saved.state === 'error') throw saved.error ?? new ApiError(0, { error: 'not_saved' })
-      const id = await prodRef.current.sync()
-      if (!id) throw new ApiError(0, { error: 'not_saved' })
-      const spec = { model, resolution, expectedCost, ...(fresh ? { fresh: true } : {}) }
-      const requestId = ids.current.take({ id, ep, ...spec })
+      const id = await settled(since)
+      const spec = { model, resolution, expectedCost, ...(fresh ? { fresh: true } : {}), ...(files.length ? { files } : {}) }
+      const requestId = ids.current.take({ id, ep, asked, ...spec })
       const r = await generateEpisode(id, ep, { requestId, ...spec })
       ids.current.settle()
       if (alive.current) {
@@ -385,7 +430,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
       busyLaunch.current = false
       if (alive.current) setLaunching(null)
     }
-  }, [saver, put, refresh])
+  }, [saver, put, refresh, settled])
 
   /**
    * « Retour » : `leave(go, stay)` enregistre d'abord les scripts pas encore enregistrés, puis appelle `go()` (quitter) ou, au premier

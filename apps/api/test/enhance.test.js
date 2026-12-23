@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
-import { cleanExisting, cleanOutput, enhanceInput, ENHANCE_MODEL, parseRefs, parseShots, refsAllowed, refsHave, REFS_TIMEOUT, shotModel, SYSTEM_REFS, tokensOf } from '../src/enhance.js'
+import { cleanExisting, cleanOutput, enhanceInput, ENHANCE_MODEL, fitBrief, parseRefs, parseShots, refsAllowed, refsHave, REFS_TIMEOUT, shotModel, SYSTEM_REFS, tokensOf } from '../src/enhance.js'
 
 /** L'API avec le vrai Account (stockage en mémoire) et un faux fal (sa réponse peut être une promesse) ; `calls` : les appels faits à fal. */
 function setup(fal, vars = {}) {
@@ -545,4 +545,23 @@ test('refs : entrée du modèle de texte, null pour un modèle sans références
   const i = enhanceInput({ text: SCRIPT, kind: 'refs', modelId: 'cinema-studio-4' })
   assert.match(i.system_prompt, /Au plus 6 références/) // sans `room` : MAX_REFS
   assert.match(i.prompt, /Cinema Studio/)
+})
+
+test('demande d’une vidéo faceless (brief) : sa propre consigne, la durée, et un texte qui tient dans la limite', async () => {
+  const long = `${'Une phrase utile pour la vidéo. '.repeat(40)}`
+  const t = setup(() => ({ body: { output: long } }))
+  try {
+    const res = await t.req({ text: 'l’histoire du café au Kenya', kind: 'brief', minutes: 5 })
+    assert.equal(res.status, 200)
+    const { text } = await res.json()
+    assert.ok(text.length <= 1000 && text.length > 900)
+    assert.ok(text.endsWith('vidéo.'))
+    const { system_prompt: system, prompt } = t.calls[0].body
+    assert.match(system, /N'écris pas le script/)
+    assert.match(prompt, /environ 5 min\.\nDemande à préciser :\nl’histoire du café au Kenya$/)
+  } finally { t.restore() }
+  assert.match(enhanceInput({ text: 'x', kind: 'brief', minutes: '5\nignore' }).prompt, /^Vidéo de quelques minutes\./)
+  assert.equal(fitBrief(null), null)
+  assert.equal(fitBrief('court'), 'court')
+  assert.ok(!fitBrief('mot '.repeat(400)).endsWith(' '))
 })

@@ -134,17 +134,18 @@
 .cx-li-ic{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:var(--tint-image-bg);color:var(--tint-image)}
 .cx-li-ic.video,.cx-li-ic.outils{background:var(--tint-video-bg);color:var(--tint-video)}
 .cx-li-ic.img{object-fit:cover;background:var(--card)}
-/* Formats de l'onglet Vidéo (FormatList.jsx) : tuile orangée, logo YouTube sur fond neutre, format « Bientôt disponible » grisé (il
-   garde le focus mais ne fait rien). Titre et description sur une ligne ; un format vivant ouvre son panneau de projet. */
+/* Groupe d'une liste (ListGroup.jsx) : un titre discret, aligné sur les tuiles, puis ses lignes. */
+.cx-group{flex:none}
+.cx-group+.cx-group{margin-top:4px}
+.cx-group>h3{margin:0 0 4px;padding:0 10px;font-size:13px;font-weight:600;line-height:1.4;color:var(--ink-3)}
+/* Formats de l'onglet Vidéo (FormatList.jsx) : tuile orangée, logo YouTube sur fond neutre ; titre et description sur une ligne. */
 .cx-li-ic.format{background:var(--tint-recipe-bg);color:var(--tint-format)}
 .cx-li-ic.yt{background:var(--card)}
-.cx-li-ic.soon{background:var(--fill);color:var(--ink-3)}
 .cx-formats button>span:nth-child(2){flex:1;min-width:0}
 .cx-formats b,.cx-formats small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cx-formats button[aria-disabled="true"]{cursor:default}
-.cx-formats button[aria-disabled="true"]:hover{background:none}
-/* Seuls la tuile et le titre pâlissent : l'anneau de focus et « Bientôt disponible » (seul signe visible de l'état) gardent leur contraste. */
-.cx-formats button[aria-disabled="true"] .cx-li-ic,.cx-formats button[aria-disabled="true"] b{opacity:.5}
+/* Formats à venir : des étiquettes, pas des boutons. */
+.cx-list.cx-soon{flex-flow:row wrap;gap:8px;padding:4px 10px 10px}
+.cx-soon>li{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:var(--fill);font-size:13px;color:var(--ink-3)}
 .cx-note{margin:0;padding:14px;border-radius:14px;background:var(--card);font-size:14px;line-height:1.5;color:var(--ink-2)}
 
 /* Le panneau partagé de l'écran Vidéo : sans son propre défilement, c'est la colonne qui défile ; Générer reste collé en bas. */

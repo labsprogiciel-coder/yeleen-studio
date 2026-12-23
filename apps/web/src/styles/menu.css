@@ -53,3 +53,8 @@
 /* Titres de groupes dans une liste (par ex. « Modèles cinéma ») */
 .mn-group{display:flex;align-items:center;gap:8px;padding:12px 12px 4px;font-size:12px;font-weight:600;color:var(--ink-3)}
 .mn-group svg{color:var(--ink-4)}
+
+/* Choix éteint : lisible (sa ligne de description dit pourquoi), mais pas cliquable. */
+.mn-opt:disabled{cursor:not-allowed;color:var(--ink-3)}
+.mn-opt:disabled:hover{background:none}
+.mn-opt:disabled .ml{opacity:.5}

@@ -120,24 +120,24 @@ export function mismatchText(written, wanted, kind = 'podcast') {
 }
 
 /**
- * Libellés des deux déclencheurs de l'étape Émission (bouton en pointillé, action tangerine) : écrire, réécrire (une saison existe
- * déjà) ou confirmer la réécriture (premier clic fait). Faceless (`kind`) : « Écrire les 20 vidéos avec l’IA », « Réécrire les vidéos »… ;
- * animation : « Écrire les 10 épisodes avec l’IA », « Réécrire les épisodes »…
+ * Libellé `cta` de l'action tangerine qui écrit la saison (étape Émission, Bible) : écrire, réécrire (une saison existe
+ * déjà) ou confirmer la réécriture (premier clic fait). Faceless (`kind`) : « Écrire les 20 vidéos », « Réécrire les vidéos »… ;
+ * animation : « Écrire les 10 épisodes », « Réécrire les épisodes »…
  */
 export function seasonLabels({ episodes, written = 0, confirming = false, kind = 'podcast' }) {
   if (kind === 'conte') {
-    if (written > 0 && confirming) return { button: 'Confirmer\u00a0: réécrire les épisodes', cta: 'Confirmer\u00a0: réécrire les épisodes' }
-    if (written > 0) return { button: 'Réécrire les épisodes avec l’IA', cta: 'Réécrire les épisodes' }
-    return { button: `Écrire les ${episodes} épisodes avec l’IA`, cta: `Écrire les ${episodes} épisodes` }
+    if (written > 0 && confirming) return { cta: 'Confirmer\u00a0: réécrire les épisodes' }
+    if (written > 0) return { cta: 'Réécrire les épisodes' }
+    return { cta: `Écrire les ${episodes} épisodes` }
   }
   if (kind === 'faceless') {
-    if (written > 0 && confirming) return { button: 'Confirmer\u00a0: réécrire les vidéos', cta: 'Confirmer\u00a0: réécrire les vidéos' }
-    if (written > 0) return { button: 'Réécrire les vidéos avec l’IA', cta: 'Réécrire les vidéos' }
-    return { button: `Écrire les ${episodes} vidéos avec l’IA`, cta: `Écrire les ${episodes} vidéos` }
+    if (written > 0 && confirming) return { cta: 'Confirmer\u00a0: réécrire les vidéos' }
+    if (written > 0) return { cta: 'Réécrire les vidéos' }
+    return { cta: `Écrire les ${episodes} vidéos` }
   }
-  if (written > 0 && confirming) return { button: 'Confirmer\u00a0: réécrire la saison', cta: 'Confirmer\u00a0: réécrire la saison' }
-  if (written > 0) return { button: 'Réécrire la saison avec l’IA', cta: 'Réécrire la saison' }
-  return { button: `Écrire les ${episodes} épisodes avec l’IA`, cta: 'Écrire la saison' }
+  if (written > 0 && confirming) return { cta: 'Confirmer\u00a0: réécrire la saison' }
+  if (written > 0) return { cta: 'Réécrire la saison' }
+  return { cta: 'Écrire la saison' }
 }
 
 /**

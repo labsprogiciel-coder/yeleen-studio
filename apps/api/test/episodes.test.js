@@ -13,7 +13,7 @@ import {
   SYSTEM_PODCAST_SCRIPT, cleanScript, clipPrompt, label, parseScript, scriptChars, scriptInput, scriptParts, scriptScreened, splitScript,
 } from '../src/episodes.js'
 import { NUMBERED_CONTE } from '../src/season.js'
-import { EPISODE_SECONDS, episodePlan } from '@studio/catalog/episodes'
+import { EPISODE_SECONDS, episodePlan, findEpisodeModel, splitSecs } from '@studio/catalog/episodes'
 import { normalizeConte, normalizeDrama, normalizeFaceless, normalizePodcast } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
@@ -2370,5 +2370,31 @@ test('stale (conte en clips) : vidéo mêlée, texte remis, titre changé pendan
     retitle(title)
     const now = await resumeTale(t, id, 'conte-mixed-4')
     assert.deepEqual([now.status, now.stale], ['ready', false])
+  } finally { t.restore() }
+})
+
+test('fichiers joints à une vidéo faceless en clips : références de chaque clip, citées ; même prix ; refusés par un modèle qui n’en prend pas', async () => {
+  const t = setup()
+  try {
+    await t.acct('/credit', { paymentId: 'pay-files', amount: 700 })
+    const id = await t.faceless({ format: { episodes: 6, minutes: 3 } })
+    const secs = splitSecs(180, findEpisodeModel('happy-wan').caps.duration)
+    await t.setScript(id, secs.map((s, k) => facelessPart(k + 1, 300)).join('\n\n'))
+    const files = [{ kind: 'image', url: 'https://v3.fal.media/files/a.jpg' }, { kind: 'audio', url: 'https://v3.fal.media/files/b.mp3' }, { kind: 'image', url: 'https://v3.fal.media/files/c.jpg' }]
+    const cost = episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds: 180 }).cost
+    const go = { requestId: 'fichiers-0001', resolution: '480p', expectedCost: cost, files }
+    assert.equal((await t.generate(id, { ...go, model: 'wan-3', expectedCost: 1 })).body.error, 'references_unsupported')
+    const r = await t.generate(id, { ...go, model: 'happy-wan' })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.equal(r.body.cost, cost)
+    for (const x of t.fal.reqs.values()) {
+      assert.deepEqual(x.input.reference_image_urls, [files[0].url, files[2].url])
+      assert.deepEqual(x.input.reference_audio_urls, [files[1].url])
+      assert.match(x.input.prompt, /Images fournies .* : Image 1, Image 2\./)
+      assert.match(x.input.prompt, /Son fourni.* : Audio 1\./)
+    }
+    const conte = await t.conte({ format: { episodes: 6, minutes: 3 } })
+    await t.setScript(conte, secs.map((s, k) => facelessPart(k + 1, 300)).join('\n\n'))
+    assert.equal((await t.generate(conte, { ...go, requestId: 'fichiers-0002', model: 'happy-wan' })).body.error, 'references_unsupported')
   } finally { t.restore() }
 })

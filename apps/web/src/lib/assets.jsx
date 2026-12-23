@@ -45,6 +45,7 @@ export function AssetsProvider({ children }) {
   const remote = apiEnabled && ready && signedIn
   const [assets, setAssets] = useState(read)
   const files = useRef(new Map()) // id → File importé, pour la session en cours
+  const [synced, setSynced] = useState(null) // bibliothèque du compte lue : null (pas encore) | 'ready' | 'failed'
   const [adopted, setAdopted] = useState([]) // éléments de la Bibliothèque Qreativ utilisés comme références : hors « Ma bibliothèque », mais retrouvables par id
   const ingested = useRef(new Set())
   const trash = useRef([])
@@ -126,13 +127,14 @@ export function AssetsProvider({ children }) {
         const favs = favoriteSets(favorites).mine
         const opts = { complete: list.length < REMOTE_PAGE }
         setAssets((xs) => mergeRemote(xs, list, favs, opts).list)
+        setSynced('ready')
         for (const id of mergeRemote(latest.current, list, favs, opts).push) api.setFavorite('mine', id, true).catch(() => {}) // étoiles posées avant la connexion
         for (const a of pendingImports(latest.current)) { // imports faits avant la connexion : envoyés un par un
           if (!alive) break
           const file = files.current.get(a.id) ?? await blobGet(a.id).then((b) => b && new File([b], a.fileName ?? a.name, { type: a.type }))
           if (file) await pushImport.current(a, file)
         }
-      } catch { /* API ou base indisponible : la liste locale reste */ }
+      } catch { if (alive) setSynced((x) => x ?? 'failed') } // API ou base indisponible : la liste locale reste
     }
     sync()
     const onShow = () => { if (!document.hidden) sync() }
@@ -259,6 +261,6 @@ export function AssetsProvider({ children }) {
 
   const byJob = useCallback((jobKey) => assets.filter((a) => a.origin?.jobKey === jobKey).sort((a, b) => a.origin.index - b.origin.index), [assets])
 
-  const value = useMemo(() => ({ assets, pool, adopt, addUpload, update, remove, restore, purge, getFile, byJob, files }), [assets, pool, adopt, addUpload, update, remove, restore, purge, getFile, byJob])
+  const value = useMemo(() => ({ assets, pool, synced: remote ? synced ?? 'loading' : apiEnabled && !ready ? 'loading' : 'ready', adopt, addUpload, update, remove, restore, purge, getFile, byJob, files }), [assets, pool, synced, remote, ready, adopt, addUpload, update, remove, restore, purge, getFile, byJob])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

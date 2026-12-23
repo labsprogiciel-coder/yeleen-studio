@@ -1,0 +1,510 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import useMedia from '../../lib/useMedia.js'
+import Icon from '../../lib/icons.jsx'
+import { PHONE_MAX } from '../../lib/accountMenu.js'
+import { radioKeys } from '../../lib/radioKeys.js'
+import { useJobs } from '../../lib/jobs.jsx'
+import { useAssets } from '../../lib/assets.jsx'
+import { useRecharge } from '../../lib/rechargeDialog.jsx'
+import { shortfall } from '../../lib/topups.js'
+import { NO_EPISODES } from '../../lib/useEpisodes.js'
+import {
+  EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, STILLS, caurisWord, engineOf, episodeCta, episodeDefaultModel, episodeModels, failureHead, isReady, isRunning, launchModelId, narratorVoiceId,
+  noApiText, quoteErrorText, replacedText, runDuration, runModelId, runVoice, scriptErrorText, scriptMax, scriptStateText, settledText, videoRatio,
+} from '../../lib/episodeRun.js'
+import { applyTitle, counterText, currentTale, isFullDraft, keptText, newTale, noticeShown, taleList, taleWords, upsertTale } from '../../lib/tales.js'
+import {
+  briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualityRows, quoteAt,
+  requestLine, resolveFiles, shortText, splitFiles, taskRows, unknownOutcome, withRun,
+} from '../../lib/facelessPanel.js'
+import { FileError, fileErrorText, sendFiles } from '../../lib/launchFiles.js'
+import { Amount } from '../Cauri.jsx'
+import Menu from '../Menu.jsx'
+import EnhanceButton from '../EnhanceButton.jsx'
+import ModelLogo from '../ModelLogo.jsx'
+import AssetThumb from '../AssetThumb.jsx'
+import AssetModal from '../cinema/AssetModal.jsx'
+import SaveState from './SaveState.jsx'
+import ProjectPanel, { ToolIcon } from './ProjectPanel.jsx'
+import Section from './Section.jsx'
+import DashedButton from './DashedButton.jsx'
+import PriceButton from './PriceButton.jsx'
+import PlayerFrame from './PlayerFrame.jsx'
+import Sheet from './Sheet.jsx'
+import NarratedSettings from './NarratedSettings.jsx'
+import { StylePicker } from './NarratedEditor.jsx'
+import { modelLogo, useEpisodeVideo } from './EpisodeStep.jsx'
+import '../../styles/edit-panel.css' // .ep-msel, .ep-ell
+import '../../styles/project-kit.css'
+
+const PHONE = `(max-width:${PHONE_MAX}px)`
+const KIND = 'faceless'
+const TW = taleWords(KIND)
+
+/** Une ligne de réglage du bloc Modèle : l'intitulé à gauche, les choix à droite (radiogroup : ← → changent le choix). */
+function Choice({ label, items, value, onChange, disabled }) {
+  const free = items.filter((x) => !x.off)
+  const at = free.some((x) => x.id === value) ? value : free[0]?.id
+  return (
+    <div className="pk-fp-set">
+      <b aria-hidden="true">{label}</b>
+      <div className="pk-fp-opts" role="radiogroup" aria-label={label} onKeyDown={disabled ? undefined : (e) => radioKeys(e, free.map((x) => x.id), at, onChange)}>
+        {items.map((x) => (
+          <button key={x.id} data-id={x.id} type="button" role="radio" aria-checked={x.id === value} aria-label={x.aria} tabIndex={x.id === at ? 0 : -1}
+            disabled={x.off || disabled || undefined} onClick={() => onChange(x.id)}>{x.label}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Les fichiers joints : une vignette par fichier, cinq par rangée, chacune avec son ×. `used` : ceux que le modèle utilisera. */
+function Files({ files, used, onRemove, onAdd, canAdd, addRef }) {
+  return (
+    <div className="pk-fp-files">
+      <div className="pk-fp-filesh">
+        <b>Tes fichiers <span>{files.length}</span></b>
+        {canAdd && <button ref={addRef} type="button" className="pk-fp-add" aria-haspopup="dialog" onClick={onAdd}>Ajouter</button>}
+      </div>
+      <ul className="pk-fp-grid">
+        {files.map((f) => (
+          <li key={f.id} className={used.includes(f) ? undefined : 'off'}>
+            <span className="pk-fp-tile" role="img" aria-label={used.includes(f) ? f.name : `${f.name}, ne servira pas`} title={f.name}>
+              {f.asset ? <AssetThumb asset={f.asset} /> : <Icon name="alert" size={18} />}
+            </span>
+            <button type="button" aria-label={`Retirer ${f.name}`} onClick={() => onRemove(f)}><span aria-hidden="true"><Icon name="close" size={11} /></span></button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Où en est la vidéo : une ligne par étape, faite, en cours ou à venir. */
+function Tasks({ rows }) {
+  const said = { done: 'Fait', on: 'En cours', todo: 'À venir' }
+  return (
+    <ul className="pk-fp-tasks">
+      {rows.map((t) => (
+        <li key={t.id} data-state={t.state}>
+          {t.state === 'on' ? <span className="pk-spin" role="img" aria-label={said.on} /> : <span className="pk-fp-dot" role="img" aria-label={said[t.state]}>{t.state === 'done' && <Icon name="check" size={15} />}</span>}
+          <b>{t.name}</b>
+          {t.count && <span>{t.count}</span>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Carte à toucher : un titre, une ligne dessous, une icône à droite. */
+function Card({ title, text, icon, disabled, onClick, ...rest }) {
+  return (
+    <button type="button" className="pk-fp-card" disabled={disabled} onClick={onClick} {...rest}>
+      <span className="pk-tx"><b>{title}</b><small>{text}</small></span>
+      {icon && !disabled && <Icon name={icon} size={18} />}
+    </button>
+  )
+}
+
+/** Feuille « Le script » : le texte écrit par l'IA, modifiable, enregistré tout seul. */
+function ScriptSheet({ open, onClose, eps, ep, script }) {
+  const id = useId()
+  const s = eps.scripts[ep]
+  const state = s?.state ?? (script ? 'saved' : null)
+  const max = eps.view?.limits?.script ?? scriptMax(KIND)
+  return (
+    <Sheet open={open} onClose={onClose} title="Le script" note="Écrit par l’IA, à relire si tu veux" className="pk-fp-script" focus="textarea">
+      <label className="sr-only" htmlFor={id}>Script de la vidéo</label>
+      <textarea id={id} className="pk-input" rows={16} value={script} maxLength={max} readOnly={!eps.loaded || eps.writing === ep || undefined} onChange={(e) => eps.setScript(ep, e.target.value)} />
+      <div className="pk-script-foot">
+        <span className="pk-nfield-count" aria-hidden="true">{counterText(script.length, max)}</span>
+        {state && <p className={`pk-script-state${state === 'error' ? ' err' : ''}`} role={state === 'error' ? 'alert' : undefined}>{state === 'error' ? `${scriptStateText(state)}\u00a0: ${scriptErrorText(s.error, { kind: KIND })}` : scriptStateText(state)}</p>}
+      </div>
+    </Sheet>
+  )
+}
+
+/**
+ * Panneau d'une vidéo faceless, sans étapes ni onglets, dans l'ordre où l'on y pense : le modèle (et la durée, la qualité : ce sont eux
+ * qui font le prix), « Décris ta vidéo », les fichiers, puis « Générer la vidéo ». Le script n'est jamais demandé : Qreativ l'écrit et
+ * lance la vidéo dans la foulée, côté serveur (`writeScript` avec `launch`, lib/useEpisodes.js) ; il se relit une fois la vidéo prête.
+ * Le même écran montre ensuite l'avancement, puis la vidéo prête (Partager, « Ta demande » à modifier, « Le script », Télécharger).
+ * Mêmes props que NarratedEditorPanel, sans les étapes : `prod`, `episodes`, `ep`/`onEp`, `notice`/`say`, `open`/`onOpen` ('settings' :
+ * « Style et voix », 'script'), `onHead` (en-tête sur la ligne de « Créer / Créations » au téléphone). Règles et textes :
+ * lib/facelessPanel.js ; envoi des fichiers : lib/launchFiles.js.
+ * `ask` : change quand la tuile « + » de la scène ouvre une vidéo neuve, le focus va à sa description.
+ * Les fichiers joints sont gardés avec la vidéo (`files` de la saison : identifiants de la bibliothèque) et envoyés au lancement. Avec
+ * « Images + voix off », chaque photo prend la place d'une image, qui n'est ni générée ni payée ; un modèle de clips les reçoit en
+ * références.
+ */
+export default function FacelessPanel({ kit, data, prod, episodes: eps = NO_EPISODES, ep, onEp, notice, say, open = '', onOpen, onBack, onHead, ask = 0, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
+  const { doc, update, load } = prod
+  const all = doc.data
+  const ui = kit.ui
+  const ready = load === 'ready' && ep != null
+  const setData = (fn) => update((x) => ({ ...x, data: fn(x.data) }))
+  const phone = useMedia(PHONE)
+  const compact = phone && Boolean(onHead)
+  const backNow = useRef(onBack)
+  backNow.current = onBack
+  useLayoutEffect(() => {
+    if (!onHead) return undefined
+    onHead({ title: kit.panelTitle, icon: <ToolIcon icon={kit.icon} />, onBack: () => backNow.current?.() })
+    return () => onHead(null)
+  }, [onHead, kit])
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+
+  // La vidéo ouverte (un brouillon tant que rien n'y est écrit) et son épisode sur le serveur.
+  const tales = taleList(all.season, eps.byId, eps.scripts)
+  const cur = currentTale(tales, ep)
+  const full = isFullDraft(tales, cur)
+  const e = cur.e
+  const patch = (tale, p) => setData((x) => ({ ...x, season: upsertTale(x.season, tale, p) }))
+  const epNow = useRef(ep)
+  epNow.current = ep
+
+  // Modèle, durée, qualité et prix.
+  // Demande en cours de modification après une vidéo, par vidéo : ce qu'elle était, pour « Garder la vidéo actuelle ».
+  const [edits, setEdits] = useState({})
+  const edit = edits[cur.id] ?? null
+  const endEdit = (tale) => setEdits(({ [tale]: _, ...rest }) => rest)
+  // Durée, cadre, modèle, qualité et voix sont communs aux vidéos. Une vidéo déjà lancée garde les siens tant que sa demande n'est pas rouverte :
+  // ceux choisis pour une autre ne changent ni sa relance ni son prix.
+  const ran = e?.run && !edit ? e.run : null
+  const ranMinutes = e?.run?.seconds ? Math.round(e.run.seconds / 60) : null
+  const d = ran ? withRun(all, ran) : all
+  const models = episodeModels(eps.view, KIND)
+  const choice = panelChoice({ view: eps.view, data: d, models, picked: ran ? null : eps.picked, run: e?.run, defaultModel: episodeDefaultModel(eps.view, KIND) })
+  const { model, resolution } = choice
+  const at = { view: eps.view, data: d, model }
+  const seconds = d.format.minutes * 60
+  const { pool, synced, getFile, addUpload } = useAssets()
+  const files = resolveFiles(cur.files, pool)
+  const photosFor = (m) => (engineOf(m) === STILLS ? splitFiles(files, m.id, seconds).used.length : 0)
+  const { used } = splitFiles(files, model?.id, seconds)
+  const quote = quoteAt({ ...at, resolution, photos: photosFor(model) })
+  const voice = engineOf(model) === STILLS ? (ran && runVoice(ran)) || narratorVoiceId(d, model) : null
+  const { balance = null } = useJobs() ?? {}
+  const { openRecharge } = useRecharge()
+
+  // Script : celui qui est là sert-il encore à cette demande ? (voir needsScript)
+  const brief = model ? briefOf({ data: d, summary: cur.summary, modelId: model.id }) : null
+  const opened = useRef({}) // demande de chaque vidéo à son ouverture : { brief, summary }
+  if (ready && eps.loaded && brief && !opened.current[cur.id]) opened.current[cur.id] = { brief, summary: cur.summary }
+  const known = eps.view?.briefs?.[cur.id]
+  const kept = useRef({}) // script remis par « Garder la vidéo actuelle », avec sa demande : { script, brief }
+  const back = kept.current[cur.id]
+  const rewrite = needsScript({ script: cur.script, brief, known, opened: opened.current[cur.id]?.brief }) && !(back?.brief === brief && back.script === cur.script)
+
+  const editing = Boolean(edit)
+  // Lancement parti d'ici, de l'envoi des fichiers à la réponse du serveur : { id, sending, scripting }.
+  const [going, setGoing] = useState(null)
+  const goingNow = useRef(false)
+  const mine = going?.id === cur.id ? going : null
+  const scripting = eps.writing === cur.id || Boolean(mine?.scripting)
+  const view = panelView({ e, busy: scripting || Boolean(mine) || eps.launching === cur.id, editing })
+  useEffect(() => { if (isRunning(e)) endEdit(cur.id) }, [e?.status]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // « Améliorer » peut répondre (ou « Annuler » être touché) après le lancement : la demande d'une vidéo lancée ne bouge plus.
+  const writable = useRef(null)
+  writable.current = ready && view === 'input' && !full ? cur.id : null
+  const setRequest = (tale, text) => {
+    if (!alive.current || writable.current !== tale) return false
+    if (notice) say('')
+    patch(tale, { summary: cleanRequest(text) })
+    return true
+  }
+
+  // Focus : le bouton cliqué disparaît quand l'écran change ; le corps du panneau le prend s'il s'est perdu (jamais la page).
+  const anchor = useRef(null)
+  const field = useRef(null)
+  const wantField = useRef(false)
+  const asked = useRef(ask)
+  useEffect(() => {
+    if (asked.current !== ask) { asked.current = ask; wantField.current = true }
+    const on = document.activeElement
+    if (wantField.current && field.current) { wantField.current = false; field.current.focus(); return }
+    if (!on || on === document.body) anchor.current?.focus({ preventScroll: true })
+  }, [view, cur.id, ask])
+
+  // Fichiers : ajoutés depuis la bibliothèque ; un élément de la bibliothèque Qreativ (gardé pour la visite seulement) est copié.
+  const [library, setLibrary] = useState(false)
+  const addBtn = useRef(null)
+  const room = filesMax(model?.id, seconds) - files.length
+  const accept = filesAccept(model?.id, seconds)
+  async function addFiles(list) {
+    const tale = cur.id
+    try {
+      const own = await Promise.all(list.map(async (a) => {
+        if (a.source !== 'yeleen') return a
+        const f = await getFile(a)
+        return addUpload(new File([f], f.name, { type: f.type, lastModified: 1 })) // même date : ajouté deux fois, il n'est copié qu'une
+      }))
+      const ids = own.filter(Boolean).map(fileId)
+      setData((x) => {
+        const now = x.season.find((s) => s.id === tale)?.files ?? []
+        return { ...x, season: upsertTale(x.season, tale, { files: [...new Set([...now, ...ids])].slice(0, data.limits.files) }) }
+      })
+    } catch {
+      say('Ce fichier n’a pas pu être ajouté. Réessaie.')
+    }
+  }
+  const removeFile = (f) => {
+    patch(cur.id, { files: (cur.files ?? []).filter((x) => x !== f.id) })
+    setTimeout(() => { if (document.activeElement === document.body) addBtn.current?.focus() })
+  }
+  // Import pas encore copié sur le compte quand il a été joint : son identifiant de compte le remplace (valable sur tous les appareils),
+  // tant qu'aucune vidéo n'en est faite (le changer la ferait paraître modifiée).
+  const swap = !e?.run && files.some((f) => f.asset && fileId(f.asset) !== f.id)
+  useEffect(() => { if (swap && !goingNow.current) patch(cur.id, { files: files.map((f) => (f.asset ? fileId(f.asset) : f.id)) }) }, [swap]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // « Générer la vidéo » : fichiers envoyés, script écrit s'il le faut, puis génération ; `resume` : seulement ce qui manque après un échec.
+  async function launch({ cost, resume = false }) {
+    if (goingNow.current) return
+    goingNow.current = true
+    const since = prod.conflicts()
+    const tale = cur.id
+    const n = cur.n
+    const write = rewrite && !resume
+    const tell = (text) => { if (alive.current) say(epNow.current === tale ? text : `Vidéo ${n}\u00a0: ${text}`) }
+    // Une reprise « Images + voix off » garde les photos du lancement ; des clips refaits ont besoin de leurs références.
+    const send = resume && voice ? [] : used
+    // Autre demande : l'ancien titre, tiré de l'ancien texte, laisse la place à celui du nouveau script.
+    const retitle = write && cur.title && cur.summary.trim() && (cur.summary !== opened.current[tale]?.summary || e?.stale)
+    setGoing({ id: tale, sending: send.length > 0, scripting: write })
+    say('')
+    try {
+      const sent = send.length ? await sendFiles(send, { getFile, stills: Boolean(voice), ratio: d.format.ratio }) : []
+      if (!alive.current) return // page quittée pendant l'envoi : rien n'est lancé
+      if (prod.conflicts() !== since) { tell(launchErrorText('changed_elsewhere')); return }
+      setGoing({ id: tale, sending: false, scripting: write })
+      if (d !== all) setData((x) => ({ ...x, format: d.format })) // le format de cette vidéo, que le serveur lit dans la production
+      if (!resume) patch(tale, { files: files.map((f) => (f.asset ? fileId(f.asset) : f.id)), ...(retitle ? { title: '' } : {}) })
+      const spec = { model: launchModelId(model, voice), resolution, expectedCost: cost, since, asked: JSON.stringify([cur.summary, write ? null : cur.script, d.style, d.format]) }
+      const r = write
+        ? await eps.writeScript(tale, { model: spec.model, since, asked: spec.asked, launch: { resolution, expectedCost: cost, ...(sent.length ? { files: sent } : {}) } })
+        : await eps.generate(tale, { ...spec, files: sent, fresh: !resume && Boolean(e?.run) })
+      if (!alive.current) return
+      if (r.ok) {
+        endEdit(tale)
+        opened.current[tale] = { brief, summary: cur.summary }
+        if (r.episode?.status === 'failed') tell(settledText(r.episode, n, KIND))
+        return
+      }
+      // Lancement refusé : le titre du nouveau script s'il est écrit, sinon celui d'avant (issue inconnue : il arrivera avec le script).
+      if (retitle && (r.written || !unknownOutcome(r.error))) setData((x) => ({ ...x, season: applyTitle(x.season, tale, (r.written && r.title) || cur.title) }))
+      if (r.error === 'busy_local') return
+      if (['price_changed', 'running'].includes(r.error?.body?.error)) eps.refresh()
+      tell(launchErrorText(r.error, { scripting: write && !r.written }))
+    } catch (error) {
+      tell(error instanceof FileError ? fileErrorText(error) : launchErrorText(error))
+    } finally {
+      goingNow.current = false
+      if (alive.current) setGoing(null)
+    }
+  }
+
+  const startEdit = () => {
+    say('')
+    setEdits((x) => ({ ...x, [cur.id]: { title: cur.title, summary: cur.summary, files: cur.files ?? [], script: cur.script, brief: rewrite ? null : brief, format: all.format, picked: eps.picked } }))
+    // Le panneau s'ouvre sur les réglages de cette vidéo.
+    if (d !== all) setData((x) => ({ ...x, format: d.format }))
+    eps.setPicked({ model: model?.id, resolution })
+  }
+  const keep = () => {
+    say('')
+    setData((x) => ({ ...x, format: edit.format, season: upsertTale(x.season, cur.id, { title: edit.title, summary: edit.summary, files: edit.files }) }))
+    eps.setPicked(edit.picked)
+    // Script réécrit ou retouché entre-temps : celui de la vidéo revient aussi, sinon elle resterait « à régénérer ».
+    if (cur.script !== edit.script) {
+      if (edit.brief) kept.current[cur.id] = { script: edit.script, brief: edit.brief }
+      eps.setScript(cur.id, edit.script)
+    }
+    endEdit(cur.id)
+  }
+  const fresh = newTale(tales, 0)
+  const another = () => {
+    const t = newTale(tales, Date.now())
+    if (!t) return
+    say('')
+    wantField.current = true
+    onEp(t.id)
+  }
+
+  const video = useEpisodeVideo(e, `${data.name(doc.title)} · Vidéo ${cur.n}.mp4`)
+  const done = isReady(e)
+  const redo = Boolean(e?.run)
+  // Vidéo prête dont le script ou la demande a changé depuis : la refaire passe avant le téléchargement.
+  const stale = done && Boolean(e.stale)
+
+  /* Pied : une seule action orange. */
+  const short = shortfall(balance, quote.cost)
+  const shortFoot = (s) => (
+    <>
+      <p className="pk-fp-short" role="status">{shortText(s.missing)}</p>
+      <button type="button" className="pk-cta" aria-haspopup="dialog" onClick={() => openRecharge({ pack: s.pack.id })}><span>Recharger mon solde</span></button>
+    </>
+  )
+  const wait = going || (rewrite && eps.writing) ? 'Une autre vidéo se prépare\u00a0: attends un instant.' : undefined
+  // Fichiers joints pas encore lus sur le compte : lancer maintenant se ferait sans eux.
+  const unread = files.some((f) => !f.asset) && synced !== 'ready'
+    ? synced === 'failed' ? 'Tes fichiers n’ont pas pu être chargés\u00a0: vérifie ta connexion, ou retire-les.' : 'Chargement de tes fichiers…' : undefined
+  // L'avis, juste au-dessus du bouton : fichiers qui ne serviront pas ; script modifié à la main qui sera remplacé.
+  const advice = ready
+    ? [view === 'input' && !unread ? filesNotice({ files, model, models, view: eps.view, data: d }) : '', rewrite && handWritten({ script: cur.script, known }) ? 'Ta demande a changé\u00a0: un nouveau script remplacera l’actuel.' : ''].filter(Boolean).join(' ')
+    : ''
+  const adviceLine = advice && <p className="pk-fp-advice" role="status">{advice}</p>
+  const makeFoot = (label) => {
+    const why = !eps.available ? noApiText(KIND)
+      : !eps.loaded ? (eps.load === 'failed' ? EPISODES_LOAD_FAILED_TEXT : EPISODES_LOADING_TEXT)
+        : full ? TW.fullWhy
+          : !quote.ok ? quoteErrorText(quote.error, { kind: KIND, quote, limits: eps.view?.limits })
+            : wait ?? unread
+    if (!why && short) return <>{adviceLine}{shortFoot(short)}</>
+    const go = () => {
+      // La description, pas le titre (qui ne se voit pas ici) ; un script d'avant ce panneau peut s'en passer.
+      if (cur.summary.trim() || !rewrite) return launch({ cost: quote.cost })
+      if (view !== 'input') { wantField.current = true; startEdit() }
+      say('Décris d’abord ta vidéo.')
+      field.current?.focus()
+      return undefined
+    }
+    return <>{adviceLine}<PriceButton label={label} price={quote.ok ? quote.cost : null} disabled={Boolean(why)} why={why} onClick={go} /></>
+  }
+  const downloadCta = <button type="button" className="pk-cta" onClick={video?.download}><span>Télécharger</span><Icon name="download" size={20} /></button>
+  const anotherBtn = <button type="button" className="pk-fp-second" disabled={!fresh} onClick={another}>{fresh ? 'Faire une autre vidéo' : TW.full}</button>
+  let footer
+  if (!ready) footer = <PriceButton label="Générer la vidéo" disabled />
+  else if (view === 'running') {
+    footer = <button type="button" className="pk-cta pk-cta-run" aria-disabled="true" aria-busy="true"><span>{mine?.sending ? 'Envoi de tes fichiers…' : 'Génération de la vidéo…'}</span></button>
+  } else if (view === 'failed') {
+    // Mêmes réglages et même texte : la relance ne paie que ce qui manque. Sinon la vidéo est refaite.
+    const cta = episodeCta({ n: cur.n, kind: KIND, limits: eps.view?.limits, episode: e, quote, choice, ratio: d.format.ratio, script: cur.script, balance, voice, loaded: eps.loaded })
+    // `price` seul ne suffit pas : après un échec complet, reprendre coûte autant que refaire, et le serveur refuserait une reprise d'autres réglages.
+    const same = d.format.ratio === e.run?.ratio && d.format.minutes === ranMinutes && model?.id === runModelId(e.run?.model) && resolution === e.run?.resolution
+    const resumes = !rewrite && same && Number.isFinite(e.resume?.cost)
+    footer = (
+      <>
+        {!resumes ? makeFoot('Refaire la vidéo') : cta.short ? shortFoot(cta.short)
+          : <PriceButton label="Relancer la vidéo" price={cta.price} disabled={cta.disabled || Boolean(wait)} why={cta.why ?? wait} onClick={() => launch({ cost: cta.price, resume: true })} />}
+        {anotherBtn}
+      </>
+    )
+  } else if (view === 'ready') {
+    footer = stale
+      ? <>{makeFoot('Refaire la vidéo')}<button type="button" className="pk-fp-second" onClick={video?.download}>Télécharger la vidéo actuelle</button></>
+      : <>{downloadCta}{anotherBtn}</>
+  } else {
+    footer = <>{makeFoot(redo ? 'Refaire la vidéo' : 'Générer la vidéo')}{editing && <button type="button" className="pk-fp-second" onClick={keep}>{done ? 'Garder la vidéo actuelle' : 'Annuler'}</button>}</>
+  }
+
+  // Fin ou échec de cette vidéo : la carte le dit déjà.
+  const told = Boolean(notice) && ready && (!noticeShown(notice, { kind: KIND, step: 'edit', n: cur.n, e }) || (view === 'ready' && notice === settledText(e, cur.n, KIND)))
+  const settings = ready && view === 'input' && (
+    <button type="button" className="pk-fp-gear" aria-haspopup="dialog" aria-label="Style et voix" title="Style et voix" onClick={() => onOpen?.('settings')}><Icon name="settings" size={20} /></button>
+  )
+  // Ce qui a été lancé (réglages de la génération) tant que la demande n'est pas rouverte ; sinon les choix du panneau.
+  const shown = e?.run?.id && !scripting && !mine ? { model: models.find((m) => m.id === runModelId(e.run.model))?.name, minutes: ranMinutes ?? d.format.minutes, cost: done ? e.cost : null } : { model: model?.name, minutes: d.format.minutes, cost: quote.cost }
+  const requestCard = <Card title="Ta demande" text={requestLine({ text: cur.summary || cur.title, files: files.length, ...shown })} icon="pencil" disabled={view === 'running'} onClick={startEdit} />
+  const scriptCard = cur.script.trim() && <Card title="Le script" text="Écrit par l’IA, à relire si tu veux" icon="chevR" aria-haspopup="dialog" onClick={() => onOpen?.('script')} />
+  const items = modelRows({ view: eps.view, data: d, models, choice, photosFor }).map((r) => ({
+    id: r.id, title: r.name, desc: r.text, logo: modelLogo(models.find((m) => m.id === r.id)), cauris: r.cost, disabled: r.off,
+  }))
+  const locked = !ready || full
+  return (
+    <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-narrated pk-faceless pk-fp${compact ? ' pk-compact' : ''}${className ? ` ${className}` : ''}`} title={kit.panelTitle} label={kit.title} icon={kit.icon}
+      onBack={onBack} backLabel={backLabel} backName={backName} compactHead={compact} status={told ? '' : notice} footer={footer}
+      aside={<><SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} loadFailed={ui.loadFailed} />{!compact && settings}</>}>
+      <span ref={anchor} tabIndex={-1} className="pk-fp-anchor" />
+      {load === 'failed' && (
+        <Section title="Vidéo">
+          <p className="pk-box muted">{ui.failedText}</p>
+          <DashedButton onClick={prod.retry}>Réessayer</DashedButton>
+        </Section>
+      )}
+      {load !== 'failed' && !ready && <p className="pk-box muted">{ui.loading}</p>}
+
+      {ready && view === 'input' && model && (
+        <>
+          <div className="pk-fp-model">
+            <div className="pk-fp-modelh"><b>Modèle</b>{compact && settings}</div>
+            <Menu items={items} value={model.id} onChange={(v) => eps.setPicked({ model: v, resolution: null })} menuWidth={330} className="ep-msel" listClass="pk-fp-list"
+              label={`Modèle\u00a0: ${[model.name, quote.ok ? caurisWord(quote.cost) : null].filter(Boolean).join(', ')}`}>
+              <ModelLogo logo={modelLogo(model)} size={20} /><span className="ep-ell">{model.name}</span>{quote.ok && <span className="pk-fp-price"><Amount n={quote.cost} size={16} /></span>}
+            </Menu>
+            <div className="pk-fp-sets">
+              <Choice label="Durée" items={durationRows(at)} value={d.format.minutes} disabled={locked} onChange={(v) => setData((x) => ({ ...x, format: { ...x.format, minutes: v } }))} />
+              <Choice label="Qualité" items={qualityRows(at)} value={resolution} disabled={locked} onChange={(v) => eps.setPicked({ model: model.id, resolution: v })} />
+            </div>
+          </div>
+          <div className="pk-fp-ask">
+            <label htmlFor={`${id ?? 'faceless'}-texte`}>Décris ta vidéo</label>
+            <div className="pk-fp-box">
+              <textarea ref={field} id={`${id ?? 'faceless'}-texte`} rows={4} value={cur.summary} maxLength={data.limits.episodeSummary} readOnly={full || undefined}
+                placeholder="Le sujet, l’ambiance, ce qu’on doit voir." onChange={(ev) => setRequest(cur.id, ev.target.value)} />
+              {!full && <div className="pk-fp-boxf"><EnhanceButton key={cur.id} kind="brief" minutes={d.format.minutes} text="Améliorer" tu value={cur.summary} onChange={(text) => setRequest(cur.id, text)} /></div>}
+            </div>
+          </div>
+          {files.length ? <Files files={files} used={used} onRemove={removeFile} onAdd={() => setLibrary(true)} canAdd={Boolean(accept) && room > 0} addRef={addBtn} /> : (
+            <button ref={addBtn} type="button" className="pk-fp-drop" aria-haspopup="dialog" disabled={!accept || full} onClick={() => setLibrary(true)}>
+              <Icon name="plus" size={20} />
+              <span className="pk-tx"><b>Ajouter tes fichiers</b><small>{filesHint(model, seconds)}</small></span>
+            </button>
+          )}
+          {!rewrite && scriptCard}
+        </>
+      )}
+
+      {ready && view === 'running' && (
+        <>
+          <div className="pk-fp-state">
+            <div role="status"><b>Ta vidéo se prépare</b><p>{mine?.sending ? 'Tes fichiers partent\u00a0: garde la page ouverte.' : 'Tu peux quitter la page.'}</p></div>
+            <Tasks rows={taskRows({ e, scripting: scripting || Boolean(mine?.sending), stills: engineOf(model) === STILLS })} />
+          </div>
+          {requestCard}
+        </>
+      )}
+
+      {ready && view === 'ready' && (
+        <>
+          <div className="pk-fp-state ok">
+            {phone && video && (
+              <PlayerFrame aspect={videoRatio(e, d.format.ratio)} width={videoRatio(e, d.format.ratio) === '9:16' ? 200 : undefined} background={data.style(d.style).stage} ready video={e.video.url}
+                noun={kit.player.noun} label={`${data.name(doc.title)}, vidéo ${cur.n}`} />
+            )}
+            <div className="pk-fp-okrow">
+              <div role="status"><b>Ta vidéo est prête</b><p>{[runDuration(e.run?.seconds, KIND), `format ${videoRatio(e, d.format.ratio)}`].filter(Boolean).join(', ')}</p></div>
+              {video && <button type="button" className="pk-fp-share" onClick={video.share}><Icon name="share" size={17} />Partager</button>}
+            </div>
+            {replacedText(e) && <p>{replacedText(e)}</p>}
+            {stale && <p>{TW.staleTitle}</p>}
+          </div>
+          {requestCard}
+          {scriptCard}
+        </>
+      )}
+
+      {ready && view === 'failed' && (
+        <>
+          <div className="pk-card pk-card-fail" role="alert">
+            <Icon name="alert" size={22} />
+            <p><b>{failureHead(e)}</b>{keptText(e) && <span>{keptText(e)}</span>}{e.refunded > 0 && <span>{`${caurisWord(e.refunded)} remboursé${e.refunded >= 2 ? 's' : ''} sur ton solde.`}</span>}</p>
+          </div>
+          {requestCard}
+          {scriptCard}
+        </>
+      )}
+
+      {ready && (
+        <>
+          <ScriptSheet open={open === 'script'} onClose={() => onOpen?.('')} eps={eps} ep={cur.id} script={cur.script} />
+          <NarratedSettings open={open === 'settings'} onClose={() => onOpen?.('')} kit={kit} data={data} prod={prod} engine={engineOf(model)} title="Style et voix">
+            <StylePicker title={ui.styleTitle} options={kit.styles} value={d.style} onChange={(v) => setData((x) => ({ ...x, style: v }))} />
+          </NarratedSettings>
+          <AssetModal open={library} onClose={() => setLibrary(false)} onAdd={addFiles} accept={accept} max={Math.max(0, room)} taken={files.filter((f) => f.asset).map((f) => f.asset.id)} />
+        </>
+      )}
+    </ProjectPanel>
+  )
+}

@@ -9,7 +9,7 @@
  */
 import { VIDEO_MODELS, videoCost } from './models.js'
 import { findTool, toolCost } from './tools.js'
-import { NARRATED_KINDS, STILLS_ENGINE, STILLS_SECONDS, isNarrated, stillsSecondsFor } from './stills.js'
+import { NARRATED_KINDS, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_SECONDS, isNarrated, isStills, stillsSecondsFor } from './stills.js'
 
 export { NARRATED_KINDS, STILLS_SECONDS, isNarrated, stillsSecondsFor }
 
@@ -80,6 +80,7 @@ export const findEpisodeModel = (id) => EPISODE_MODELS.find((m) => m.id === id) 
 export const episodeModelView = (m) => ({
   id: m.id, name: m.name, provider: m.provider ?? 'fal', resolutions: [...m.caps.resolutions],
   clip: { min: m.caps.duration.min, max: m.caps.duration.max }, promptMax: promptLimit(m),
+  files: { images: m.caps.references?.images ?? 0, audios: m.caps.references?.audios ?? 0 },
 })
 
 /** Longueur maximale du texte d'un clip pour ce modèle. */
@@ -175,4 +176,70 @@ export function episodeQuotes(seconds) {
     const p = episodePlan({ modelId: m.id, resolution: r, seconds })
     return [r, p.ok ? p.cost : null]
   }))]))
+}
+
+/* Fichiers de l'utilisateur et demande d'une vidéo faceless ---------------------------------------------------------------- */
+
+/** Fichiers joints à une vidéo faceless, au plus (quatre lignes de cinq vignettes dans le panneau). */
+export const EPISODE_FILES_MAX = 20
+
+/**
+ * Ce qu'un modèle prend des fichiers joints : { images, audios }. « Images + voix off » : des photos seulement, une par image de la
+ * vidéo au plus ; clips animés : les références du modèle. Aucune vidéo : une vidéo de référence change le prix de chaque clip.
+ */
+export function fileCaps(modelId, seconds) {
+  if (isStills(modelId)) return { images: Math.max(0, Math.round((seconds || 0) / STILLS_PART_SECS) * STILLS_IMAGES_PER_PART), audios: 0 }
+  const r = findEpisodeModel(modelId)?.caps.references
+  return { images: r?.images ?? 0, audios: r?.audios ?? 0 }
+}
+
+/** Les fichiers ([{ kind, … }]) que ce modèle utilisera, dans leur ordre : { used, unused }. */
+export function sortFiles(files, modelId, seconds) {
+  const caps = fileCaps(modelId, seconds)
+  const left = { image: caps.images, audio: caps.audios, video: 0 }
+  const used = []
+  const unused = []
+  for (const f of files ?? []) (left[f.kind]-- > 0 ? used : unused).push(f)
+  return { used, unused }
+}
+
+/** Hachage court et synchrone (cyrb53), le même au navigateur et au serveur ; sert à comparer, jamais à protéger. */
+function shortHash(s) {
+  let a = 0xdeadbeef
+  let b = 0x41c6ce57
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    a = Math.imul(a ^ c, 2654435761)
+    b = Math.imul(b ^ c, 1597334677)
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
+}
+
+/**
+ * Empreinte de la demande dont un script est tiré : l'idée de la vidéo, le concept et le déroulé de la chaîne, la durée et le découpage
+ * du modèle choisi. Différente de celle gardée avec le script : la vidéo demande un nouveau script. Le titre (proposé par l'IA avec le
+ * script), le style, la voix et les fichiers n'en font pas partie : ils ne changent pas le texte à dire.
+ */
+export function scriptBrief({ kind, data, ep, modelId }) {
+  const flat = (v) => String(v ?? '').replace(/\s+/g, ' ').trim()
+  const seconds = episodeSeconds(kind, data)
+  const stills = isStills(modelId)
+  const m = stills ? null : findEpisodeModel(modelId) ?? findEpisodeModel(EPISODE_DEFAULT_MODEL)
+  const parts = stills ? Math.round((seconds ?? 0) / STILLS_PART_SECS) : splitSecs(seconds, m.caps.duration)?.length ?? 0
+  return shortHash(JSON.stringify([
+    flat(ep?.summary), flat(data?.concept), (data?.outline ?? []).map((o) => [flat(o.title), flat(o.duration)]), seconds, stills ? STILLS_ENGINE.id : 'clips', parts,
+  ]))
+}
+
+/**
+ * Ce qui se garde avec un script écrit par l'IA : l'empreinte de sa demande et celle du texte rendu (« demande.texte »). `readBrief` la
+ * relit : { brief, edited } (`edited` : le script a été modifié à la main depuis) ; null sans empreinte gardée.
+ */
+export const keptBrief = (brief, script) => `${brief}.${shortHash(String(script ?? ''))}`
+export function readBrief(kept, script) {
+  if (typeof kept !== 'string' || !kept) return null
+  const [brief, text] = kept.split('.')
+  return { brief, edited: text !== shortHash(String(script ?? '')) }
 }

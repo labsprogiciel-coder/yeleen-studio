@@ -43,6 +43,18 @@ export function listedTools(lists, outils = []) {
   return { ...lists, outils: outils.map((id) => lists.outils?.find((t) => t.id === id)).filter(Boolean) }
 }
 
+/**
+ * Une liste d'outils en deux groupes, sans changer l'ordre dans chacun : « Créer » (les ids de `makes` : partir de rien, ou d'une idée)
+ * et « Retoucher » (partir d'un fichier). Une liste qui n'a qu'un des deux n'a pas de titre : rien à distinguer.
+ */
+export function toolGroups(list = [], makes = new Set()) {
+  const groups = [
+    { id: 'make', title: 'Créer', items: list.filter((t) => makes.has(t.id)) },
+    { id: 'edit', title: 'Retoucher', items: list.filter((t) => !makes.has(t.id)) },
+  ].filter((g) => g.items.length)
+  return groups.length > 1 ? groups : groups.map((g) => ({ ...g, title: undefined }))
+}
+
 /** L'entrée `id` dans des listes par onglet (undefined si absente). */
 export const toolIn = (lists, id) => Object.values(lists).flat().find((t) => t.id === id)
 

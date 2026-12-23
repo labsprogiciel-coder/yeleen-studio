@@ -22,7 +22,9 @@ export { MAX_DATA_BYTES, dataBytes, normalizeTitle, shortTitle, voiceLine } from
 export { minutesLabel, RATIO_LABELS } from './podcastData.js'
 
 /** Longueurs maximales : les mêmes que la série faceless (et que l'API). */
-export const CONTE_LIMITS = { ...FACELESS_LIMITS }
+// Sans les fichiers joints ni la demande longue de la vidéo faceless (ses deux seules différences) : une idée d'une ligne, 220 au plus.
+const { files: _files, ...SHARED } = FACELESS_LIMITS
+export const CONTE_LIMITS = { ...SHARED, episodeSummary: 220 }
 /** Choix du format : nombre d'épisodes, durée d'un épisode (minutes : 3 ou 5), cadre. Défauts : 10 épisodes de 5 min en 16:9. */
 export const CONTE_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5], ratio: ['16:9', '9:16'] }
 export const CONTE_FORMAT_DEFAULT = { episodes: 10, minutes: 5, ratio: '16:9' }

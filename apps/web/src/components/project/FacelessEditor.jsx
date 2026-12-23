@@ -1,11 +1,12 @@
 import { FACELESS_FORMAT, FACELESS_LIMITS, facelessChapters, facelessStyle, narratorTile, narratorVoice, seriesName } from '../../lib/facelessData.js'
 import { FACELESS } from './examples.js'
-import { NarratedEditorPanel, NarratedEditorStage } from './NarratedEditor.jsx'
+import FacelessPanel from './FacelessPanel.jsx'
+import { NarratedEditorStage } from './NarratedEditor.jsx'
 
 /*
  * Vidéo faceless d'une production (`kind: 'faceless'`, lib/useProduction.js, données de lib/facelessData.js) : des vidéos racontées
- * en voix off, sans visage à l'écran. Le panneau à trois onglets (Idée, Script, Montage : une vidéo à la fois) et sa scène sont ceux
- * de l'éditeur partagé des formats racontés (NarratedEditor.jsx, aussi celui de l’animation) ; ce fichier n'y branche que la faceless.
+ * en voix off, sans visage à l'écran. Son panneau est un seul écran, sans onglets (FacelessPanel.jsx) ; sa scène est celle de l'éditeur
+ * partagé des formats racontés (NarratedEditor.jsx, aussi celui de l’animation).
  * La chaîne d'exemple « Empires d’Afrique » (examples.js, FACELESS) fournit les libellés (`ui`), les styles et les musiques.
  * Les vidéos se génèrent avec le moteur des épisodes (EpisodeStep.jsx), en « Images + voix off » par défaut (images fixes Nano Banana 2
  * et voix off ElevenLabs du narrateur, `narrator.voiceId`, Brian par défaut, assemblées), ou en clips d'un modèle vidéo à son natif
@@ -18,8 +19,8 @@ const DATA = {
   format: FACELESS_FORMAT, limits: FACELESS_LIMITS, name: seriesName, style: facelessStyle, chapters: facelessChapters, voice: narratorVoice, tile: narratorTile,
 }
 
-/** Panneau à trois onglets (Idée, Script, Montage) d'une vidéo faceless : mêmes props que PodcastEditorPanel (voir NarratedEditorPanel). */
-export const FacelessEditorPanel = (props) => <NarratedEditorPanel {...props} kind="faceless" kit={FACELESS} data={DATA} />
+/** Panneau d'une vidéo faceless : modèle, description, fichiers, « Générer la vidéo » (voir FacelessPanel). */
+export const FacelessEditorPanel = (props) => <FacelessPanel {...props} kit={FACELESS} data={DATA} />
 
-/** Scène d'une vidéo faceless : lecteur, grille des vidéos commencées et chapitres YouTube (voir NarratedEditorStage). */
+/** Scène d'une vidéo faceless : lecteur, grille des vidéos (et sa tuile « + ») et chapitres YouTube (voir NarratedEditorStage). */
 export const FacelessEditorStage = (props) => <NarratedEditorStage {...props} kind="faceless" kit={FACELESS} data={DATA} />

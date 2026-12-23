@@ -86,7 +86,7 @@ function Sheet({ list, item, onChange, onRemove, onClose }) {
  * de useProduction), `step`/`onStep`, `ep`/`onEp` (épisode choisi, partagé avec la scène), `notice`/`say` (message au-dessus de
  * l'action), `open`/`onOpen` (liste déroulante ouverte : 'unit' ou 'model'), `episodes` (lib/useEpisodes.js, partagé avec la scène),
  * `id`, `tabIndex`, `className` (au panneau), `backName` (nom accessible du retour, voir ProjectPanel).
- * En haut, la bascule de format (9:16 ou 16:9). L'écriture de la saison part du bouton en pointillé de la Bible et de l'action
+ * En haut, la bascule de format (9:16 ou 16:9). L'écriture de la saison part de l'action
  * tangerine (Bible, et Épisodes tant que la saison n'est pas écrite). Épisodes : « 1 prêt sur 30 », réglages (modèle, cadre et son,
  * résolution, durée), même pour un épisode pas encore écrit (comme la maquette), script de l'épisode, puis « Générer l'épisode N » à
  * son prix réel (EpisodeStep.jsx) ; sur téléphone, où la scène est dans l'autre vue, un lecteur compact de l'épisode sous le
@@ -236,8 +236,6 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
             <Segmented label="Durée d’un épisode" items={DRAMA_FORMAT.seconds.map((s) => ({ id: s, label: `${s}\u00a0s`, aria: `${s} secondes` }))}
               value={d.format.seconds} onChange={(v) => setFormat('seconds', v)} />
           </Section>
-          {/* Pendant l'écriture : désactivé sans perdre le focus (aria-disabled, clic ignoré). */}
-          <DashedButton onClick={writing ? undefined : write} aria-disabled={writing || undefined} aria-busy={writing || undefined}>{labels.button}</DashedButton>
         </>
       )}
       {ready && step === 'cast' && (
@@ -248,7 +246,6 @@ export function DramaEditorPanel({ prod, episodes = NO_EPISODES, step, onStep, e
           <CastGrid title="Décors" items={setTiles(d.sets)} addLabel={d.sets.length < L.sets ? DRAMA.setAdd : undefined} addIcon="img"
             onAdd={() => addItem('sets')} onOpen={(sid) => setSheet({ list: 'sets', id: sid })} />
           {sheetFor('sets')}
-          <DashedButton onClick={soon}>{DRAMA.castAiLabel}</DashedButton>
         </>
       )}
       {ready && step === 'units' && cur && (

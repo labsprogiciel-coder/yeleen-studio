@@ -1,4 +1,4 @@
-import { episodeHook } from './episodes.js'
+import { episodeHook, launchWritten } from './episodes.js'
 import { STORING, SUBMIT_DEADLINE, advanceJob, deadlineOf, expireJob, isActive } from './jobs.js'
 import { assetItems, jobItem, ledgerItem, topupItem, walletHistory, write } from './mirror.js'
 import { applyPayment, isOpen } from './topups.js'
@@ -60,6 +60,13 @@ export class Account {
       storage: state.storage, env,
       account: async () => this.accountId ?? (this.accountId = (await state.storage.get('account')) ?? null),
       wake: (at) => this.wakeBy(at),
+      // « Générer la vidéo » en un clic : le script écrit, la vidéo est lancée d'ici, même si la page est fermée.
+      launch: ({ uid, db, production, ep, body, title }) => {
+        const acct = async (path, b) => (await this.fetch(new Request(`https://account${path}`, { method: 'POST', body: JSON.stringify(b ?? {}) }))).json()
+        const read = async (path) => (await this.fetch(new Request(`https://account${path}`))).json()
+        const { origin, admin, ...request } = body
+        return launchWritten({ env, uid, origin, admin: admin === true, acct, read, waitUntil: (p) => state.waitUntil?.(p) }, db, production, ep, request, title)
+      },
     })
   }
 
@@ -461,6 +468,7 @@ export class Account {
     }
     if (pathname === '/write/get') return Response.json(await this.writes.get(url.searchParams.get('id'), { production: url.searchParams.get('production') }))
     if (pathname === '/write/list') return Response.json(await this.writes.list(url.searchParams.get('production')))
+    if (pathname === '/write/briefs') return Response.json(await this.writes.briefs(url.searchParams.get('production')))
     if (pathname === '/write/seen') {
       const { id, production = null } = (await request.json().catch(() => null)) ?? {}
       return Response.json(await this.writes.seen(id, { production }))

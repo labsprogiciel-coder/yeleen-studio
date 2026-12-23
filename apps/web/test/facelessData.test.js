@@ -54,14 +54,14 @@ test('format, style, musique, sous-titres : choix connus seulement (nombres en t
   assert.equal(normalizeFaceless({ subtitles: 'outline' }).subtitles, 'outline')
 })
 
-test('bornes : concept 600, déroulé 8 (60, 12), narrateur (40, 60, une ligne), cases 20 et 10, 20 vidéos (70, 220), identifiants uniques', () => {
+test('bornes : concept 600, déroulé 8 (60, 12), narrateur (40, 60, une ligne), cases 20 et 10, 20 vidéos (70, 1 000, 20 fichiers), identifiants uniques', () => {
   const d = normalizeFaceless({
     concept: `a\u0000b\nc${'😀'.repeat(700)}`,
     outline: [{ id: 'é t', title: 'é'.repeat(80), duration: 'x'.repeat(20) }, { id: 'é t' }, 'x', ...Array.from({ length: 10 }, () => ({}))],
     narrator: { name: 'Ibra\nhim'.padEnd(60, 'x'), voice: '😀'.repeat(90), extra: 1 },
     options: { a: true, b: 'oui', ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`o${i}`, true])) },
     exports: Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`x${i}`, true])),
-    season: [{ id: 'ep1', title: 'a\nb', summary: 'é'.repeat(300) }, { id: 'ep1' }, null, ...Array.from({ length: 30 }, () => ({ title: '😀'.repeat(90) }))],
+    season: [{ id: 'ep1', title: 'a\nb', summary: `a\nb${'é'.repeat(1200)}`, files: ['a1', 'a1', '../x', 7, ...Array.from({ length: 30 }, (_, i) => `f${i}`)] }, { id: 'ep1' }, null, ...Array.from({ length: 30 }, () => ({ title: '😀'.repeat(90) }))],
   })
   assert.equal([...d.concept].length, 600)
   assert.ok(d.concept.startsWith('ab\nc'))
@@ -77,7 +77,9 @@ test('bornes : concept 600, déroulé 8 (60, 12), narrateur (40, 60, une ligne),
   assert.equal(d.options.b, false)
   assert.equal(Object.keys(d.exports).length, 10)
   assert.equal(d.season.length, 20)
-  assert.deepEqual(d.season[0], { id: 'ep1', title: 'ab', summary: 'é'.repeat(220) })
+  assert.deepEqual(d.season[0], { id: 'ep1', title: 'ab', summary: `a\nb${'é'.repeat(997)}`, files: d.season[0].files })
+  assert.deepEqual([d.season[0].files.length, d.season[0].files[0], d.season[0].files[1]], [20, 'a1', 'f0']) // sans doublon ni identifiant invalide
+  assert.ok(!('files' in d.season[1])) // pas de fichier : pas de champ
   assert.equal(d.season[1].id, 'ep2')
   assert.equal([...d.season[19].title].length, 70)
   assert.equal(new Set(d.season.map((e) => e.id)).size, 20)
@@ -86,12 +88,12 @@ test('bornes : concept 600, déroulé 8 (60, 12), narrateur (40, 60, une ligne),
   assert.deepEqual([e.outline, e.narrator, e.season], [[], { name: '', voice: '', voiceId: '' }, []])
   assert.deepEqual(FACELESS_LIMITS, {
     title: 80, concept: 600, outline: 8, segmentTitle: 60, segmentDuration: 12, narratorName: 40, narratorVoice: 60, options: 20, exports: 10,
-    season: 20, episodeTitle: 70, episodeSummary: 220,
+    season: 20, episodeTitle: 70, episodeSummary: 1000, files: 20,
   })
   assert.equal(normalizeTitle('Empires\nd’Afrique'), 'Empiresd’Afrique')
 })
 
-test('taille : une série pleine (accents, puis emoji), 20 vidéos comprises, reste sous 32 Ko', () => {
+test('taille : une série pleine (accents, puis emoji), 20 vidéos comprises, reste sous 128 Ko', () => {
   for (const c of ['é', '😀']) {
     const full = normalizeFaceless({
       concept: c.repeat(600),
@@ -99,7 +101,7 @@ test('taille : une série pleine (accents, puis emoji), 20 vidéos comprises, re
       narrator: { name: c.repeat(40), voice: c.repeat(60), voiceId: 'Charlie' },
       options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${i}`.padEnd(40, 'o'), true])),
       exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${i}`.padEnd(40, 'x'), true])),
-      season: Array.from({ length: 20 }, (_, i) => ({ id: `ep${i + 1}`, title: c.repeat(70), summary: c.repeat(220) })),
+      season: Array.from({ length: 20 }, (_, i) => ({ id: `ep${i + 1}`, title: c.repeat(70), summary: c.repeat(1000), files: Array.from({ length: 20 }, (_, k) => `${k}`.padEnd(36, 'f')) })),
     })
     assert.ok(dataBytes(full) < MAX_DATA_BYTES, `${c} : ${dataBytes(full)}`)
   }
@@ -196,7 +198,7 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   assert.deepEqual(server.FACELESS_OUTLINE, FACELESS_OUTLINE)
   assert.deepEqual(server.FACELESS_NARRATOR, { name: FACELESS_LIMITS.narratorName, voice: FACELESS_LIMITS.narratorVoice })
   assert.deepEqual(server.FACELESS_VOICES, FACELESS_VOICES)
-  assert.deepEqual(server.FACELESS_SEASON_LIMITS, { episodes: FACELESS_LIMITS.season, title: FACELESS_LIMITS.episodeTitle, summary: FACELESS_LIMITS.episodeSummary })
+  assert.deepEqual(server.FACELESS_SEASON_LIMITS, { episodes: FACELESS_LIMITS.season, title: FACELESS_LIMITS.episodeTitle, summary: FACELESS_LIMITS.episodeSummary, lines: true, files: FACELESS_LIMITS.files })
   assert.equal(server.MAX_DATA_BYTES, MAX_DATA_BYTES)
   assert.deepEqual(server.KINDS, PRODUCTION_KINDS)
   assert.deepEqual(server.normalizeProduction('faceless', 'Empires\nd’Afrique', { concept: 'x' }), { title: normalizeTitle('Empires\nd’Afrique'), data: normalizeProductionData('faceless', { concept: 'x' }) })
@@ -212,8 +214,8 @@ test('titre court de la vignette d’une vidéo prête (« MANSA MUSA » en capi
   assert.equal(shortTitle(undefined), '')
 })
 
-test('libellés du panneau : onglets « Idée, Script, Montage », titre « Faceless », sous-titres « Jaune gras » par défaut', () => {
-  assert.deepEqual(FACELESS.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Montage']])
+test('libellés du panneau : onglets « Idée, Script, Résultat », titre « Faceless », sous-titres « Jaune gras » par défaut', () => {
+  assert.deepEqual(FACELESS.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Résultat']])
   assert.equal(FACELESS.stepsLabel, 'Étapes de la vidéo')
   assert.equal(FACELESS.panelTitle, 'Faceless')
   assert.equal(FACELESS.title, 'Vidéo faceless') // nom accessible du panneau, comme la liste des formats

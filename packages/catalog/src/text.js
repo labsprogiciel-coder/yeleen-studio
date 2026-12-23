@@ -26,6 +26,8 @@ export const sentVideoText = (model, req) => (model.id === 'happy-wan' ? citeHap
 
 /** « Améliorer » (POST /enhance) : longueur du texte accepté, espaces de début et de fin retirés. */
 export const ENHANCE_CHARS = { min: 3, max: 2000 }
+/** « Décris ta vidéo » (vidéo faceless) : longueur au plus de la demande, tapée ou améliorée. */
+export const BRIEF_CHARS = 1000
 
 /**
  * « Créer les références avec l’IA » (POST /enhance, `kind: 'refs'`) : longueur du scénario lu, distincte d'« Améliorer ». Le maximum

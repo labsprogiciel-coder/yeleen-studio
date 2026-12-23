@@ -1,26 +1,35 @@
 import Icon from '../../lib/icons.jsx'
-import { formatRows } from '../../lib/videoFormats.js'
+import { SOON_TEXT, formatGroups } from '../../lib/videoFormats.js'
 import YouTubeBadge from '../project/YouTubeBadge.jsx'
+import ListGroup from './ListGroup.jsx'
 
-const ROWS = formatRows()
+const { groups, soon } = formatGroups()
 
 /**
- * Liste de l'onglet Vidéo : les formats (lib/videoFormats.js), comme la liste des outils des onglets Image et Audio : un format
- * vivant ouvre son panneau de projet (`onPick(id)`). Un format « Bientôt disponible » reste dans l'ordre et reçoit le focus, mais ne
- * fait rien (`aria-disabled`). Chaque bouton porte `data-tool` (focus au retour d'un projet). `phone` : nom de liste du téléphone.
+ * Liste de l'onglet Vidéo : les formats (lib/videoFormats.js) rangés par groupe, comme les outils des onglets Image et Audio. Un format
+ * ouvre son panneau de projet (`onPick(id)`) ; son bouton porte `data-tool` (focus au retour d'un projet). Ceux qui n'ouvrent encore
+ * rien sont de simples étiquettes sous « Bientôt disponible », en bas : ils ne se confondent pas avec ce qui s'ouvre.
  */
-export default function FormatList({ phone = false, onPick }) {
+export default function FormatList({ onPick }) {
   return (
-    <ul className="cx-list cx-formats" aria-label={phone ? 'Projets vidéo' : 'Liste : Vidéo'}>
-      {ROWS.map((f) => (
-        <li key={f.id}>
-          <button type="button" data-tool={f.id} aria-disabled={f.disabled ? 'true' : undefined}
-            onClick={f.disabled ? undefined : () => onPick(f.id)}>
-            <span className={`cx-li-ic ${f.disabled ? 'soon' : f.yt ? 'yt' : 'format'}`}>{f.yt && !f.disabled ? <YouTubeBadge width={28} height={20} /> : <Icon name={f.icon} size={20} />}</span>
-            <span><b>{f.title}</b><small>{f.desc}</small></span>
-          </button>
-        </li>
+    <>
+      {groups.map((g) => (
+        <ListGroup key={g.id} title={g.title} className="cx-formats">
+          {g.items.map((f) => (
+            <li key={f.id}>
+              <button type="button" data-tool={f.id} onClick={() => onPick(f.id)}>
+                <span className={`cx-li-ic ${f.yt ? 'yt' : 'format'}`}>{f.yt ? <YouTubeBadge width={28} height={20} /> : <Icon name={f.icon} size={20} />}</span>
+                <span><b>{f.title}</b><small>{f.desc}</small></span>
+              </button>
+            </li>
+          ))}
+        </ListGroup>
       ))}
-    </ul>
+      {soon.length > 0 && (
+        <ListGroup title={SOON_TEXT} className="cx-soon">
+          {soon.map((f) => <li key={f.id}><Icon name={f.icon} size={16} />{f.title}</li>)}
+        </ListGroup>
+      )}
+    </>
   )
 }

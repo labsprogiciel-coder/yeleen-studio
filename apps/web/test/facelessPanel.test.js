@@ -1,0 +1,163 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { ApiError } from '../src/lib/api.js'
+import { keptBrief } from '@studio/catalog/episodes'
+import { episodeModels } from '../src/lib/episodeRun.js'
+import { normalizeFaceless } from '../src/lib/facelessData.js'
+import { placement } from '../src/lib/launchFiles.js'
+import {
+  briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualitiesAt,
+  qualityRows, quoteAt, requestLine, resolveFiles, shortText, splitFiles, subjectOf, taskRows, unknownOutcome, withRun,
+} from '../src/lib/facelessPanel.js'
+
+const view = null // sans API : les prix du catalogue
+const at = (minutes) => { const d = normalizeFaceless({}); return { ...d, format: { ...d.format, minutes } } }
+const models = episodeModels(null, 'faceless')
+const by = (id) => models.find((m) => m.id === id)
+const stills = by('stills')
+const wan = by('happy-wan')
+const photo = (id, extra = {}) => ({ id, asset: { id }, kind: 'image', name: `${id}.jpg`, ...extra })
+const plain = (t) => t.replace(/\u00a0/g, ' ')
+
+test('prix : ceux du catalogue ; « Images + voix off » baisse avec chaque photo, les clips non', () => {
+  const q = (o) => quoteAt({ view, ...o }).cost
+  assert.deepEqual([3, 5, 8, 10].map((m) => q({ data: at(m), model: stills, resolution: '1K' })), [64.9, 108.2, 173.2, 216.5])
+  const three = q({ data: at(3), model: stills, resolution: '1K', photos: 3 })
+  assert.ok(three < 64.9 && three > 64.9 - 3 * 3, String(three))
+  assert.equal(q({ data: at(3), model: wan, resolution: '480p', photos: 3 }), q({ data: at(3), model: wan, resolution: '480p' }))
+})
+
+test('choix : « Images + voix off » par défaut ; un modèle sans prix pour la durée laisse la place ; qualité la moins chère', () => {
+  const c = (minutes, o = {}) => { const r = panelChoice({ view, data: at(minutes), models, ...o }); return [r.model?.id, r.resolution] }
+  assert.deepEqual(c(3), ['stills', '1K'])
+  assert.deepEqual(c(3, { picked: { model: 'happy-wan', resolution: null } }), ['happy-wan', '480p'])
+  assert.deepEqual(c(3, { picked: { model: 'happy-wan', resolution: '720p' } }), ['happy-wan', '720p'])
+  assert.deepEqual(c(10, { picked: { model: 'happy-wan', resolution: '720p' } }), ['stills', '1K']) // clips : 8 min au plus
+  // Dernière génération : ses réglages, tant que rien n'est choisi (l'identifiant porte la voix du narrateur).
+  assert.deepEqual(c(3, { run: { model: 'stills:Brian', resolution: '2K' } }), ['stills', '2K'])
+  // Qualité trop chère pour la durée : la moins chère des autres.
+  assert.deepEqual(qualitiesAt({ view, data: at(3), model: by('kling-4') ?? wan }).length > 0, true)
+  assert.deepEqual(panelChoice({ view, data: at(3), models: [] }), { model: null, resolution: null })
+})
+
+test('liste des modèles : prix de chacun, « Pas disponible en 10 min » éteint', () => {
+  const data = at(10)
+  const rows = modelRows({ view, data, models, choice: panelChoice({ view, data, models }) })
+  assert.deepEqual([rows[0].id, rows[0].text, rows[0].off, rows[0].cost], ['stills', 'Images fixes, voix ElevenLabs', false, 216.5])
+  for (const r of rows.slice(1)) assert.deepEqual([r.off, r.text, r.cost], [true, 'Pas disponible en 10 min', null], r.id)
+  const three = modelRows({ view, data: at(3), models, choice: { model: wan, resolution: '720p' } })
+  assert.equal(three.find((r) => r.id === 'happy-wan').cost, 648) // la qualité choisie pour le modèle ouvert
+  assert.equal(three.find((r) => r.id === 'happy-wan').text, 'Clips animés, son inclus')
+  assert.deepEqual(durationRows({ view, data, model: wan }).map((d) => [d.id, d.off]), [[3, false], [5, false], [8, false], [10, true]])
+  assert.deepEqual(qualityRows({ view, data, model: stills }).map((r) => r.label), ['Standard', 'HD'])
+})
+
+test('fichiers : 20 au plus (4 rangées de 5), moins si le modèle en prend moins ; aucun pour certains', () => {
+  assert.deepEqual([filesMax('stills', 180), filesMax('stills', 300), filesMax('happy-wan', 180), filesMax('wan-3', 180)], [18, 20, 20, 0])
+  assert.deepEqual([filesAccept('stills', 180), filesAccept('happy-wan', 180), filesAccept('wan-3', 180)], ['image/*', 'image/*,audio/*', null])
+  assert.equal(plain(filesHint(stills, 180)), 'Facultatif : photos, logo')
+  assert.equal(plain(filesHint(wan, 180)), 'Facultatif : photos, logo, son')
+  assert.equal(filesHint({ id: 'wan-3', name: 'Wan 3.0' }, 180), 'Wan 3.0 ne prend pas de fichiers')
+})
+
+test('fichiers retrouvés dans la bibliothèque : par identifiant du compte ou du navigateur, sans doublon ; introuvable gardé', () => {
+  const pool = [{ id: 'l1', remoteId: 'r1', kind: 'image', name: 'Marché' }, { id: 'l2', kind: 'audio', name: 'Kora', fileName: 'kora.mp3' }]
+  assert.deepEqual(pool.map(fileId), ['r1', 'l2'])
+  const f = resolveFiles(['r1', 'l1', 'l2', 'zz'], pool)
+  assert.deepEqual(f.map((x) => [x.id, x.kind, x.name]), [['r1', 'image', 'Marché'], ['l2', 'audio', 'kora.mp3'], ['zz', null, 'Fichier introuvable']])
+  const { used, unused } = splitFiles(f, 'stills', 180)
+  assert.deepEqual([used.map((x) => x.id), unused.map((x) => x.id)], [['r1'], ['l2', 'zz']])
+  assert.deepEqual(resolveFiles(undefined, pool), [])
+})
+
+test('avis : ce que le modèle ne prend pas, et vers quels modèles aller', () => {
+  const say = (files, model, minutes = 3) => plain(filesNotice({ files, model, models, view, data: at(minutes) }))
+  assert.equal(say([], stills), '')
+  assert.equal(say([photo('a')], stills), '')
+  assert.match(say([photo('a')], by('wan-3')), /^Wan 3\.0 ne prend pas de fichiers\. Pour t’en servir, choisis .*Happy Wan.* ou .+\.$/)
+  assert.equal(say([photo('a'), { ...photo('v'), kind: 'video', name: 'danse.mp4' }], wan), 'Happy Wan ne prend pas de vidéos : danse.mp4 ne servira pas.')
+  assert.equal(say(Array.from({ length: 20 }, (_, i) => photo(`p${i}`)), stills), 'Images + voix off prend 18 photos au plus pour 3 min : 2 fichiers ne serviront pas.')
+  assert.equal(say([{ id: 'x', asset: null, kind: null, name: 'Fichier introuvable' }], stills), 'Un fichier est introuvable : il ne servira pas.')
+})
+
+test('demande : retours à la ligne gardés, 1 000 caractères ; script à réécrire seulement si la demande a changé', () => {
+  assert.equal(cleanRequest('a\nb'), 'a\nb')
+  assert.equal([...cleanRequest('😀'.repeat(1200))].length, 1000)
+  const brief = briefOf({ data: at(3), summary: 'Mansa Musa', modelId: 'stills' })
+  assert.notEqual(brief, briefOf({ data: at(5), summary: 'Mansa Musa', modelId: 'stills' }))
+  assert.notEqual(brief, briefOf({ data: at(3), summary: 'Soundiata', modelId: 'stills' }))
+  assert.equal(needsScript({ script: '  ', brief, known: keptBrief(brief, 'x') }), true)
+  assert.equal(needsScript({ script: 'x', brief, known: keptBrief(brief, 'x') }), false)
+  assert.equal(needsScript({ script: 'x', brief, known: keptBrief('autre', 'x'), opened: brief }), true)
+  // Script retouché à la main : il sert toujours à la même demande ; le remplacer se dit avant.
+  assert.equal(needsScript({ script: 'x modifié', brief, known: keptBrief(brief, 'x') }), false)
+  assert.deepEqual([handWritten({ script: 'x', known: keptBrief(brief, 'x') }), handWritten({ script: 'x modifié', known: keptBrief(brief, 'x') }), handWritten({ script: 'x' }), handWritten({ script: '' })], [false, true, true, false])
+  assert.equal(needsScript({ script: 'x', brief, opened: brief }), false) // script d'avant ce panneau : gardé tant que rien ne change
+  assert.equal(needsScript({ script: 'x', brief, opened: 'avant' }), true)
+})
+
+test('écran montré : demande, préparation, échec, prête ; « Modifier » rouvre la demande', () => {
+  assert.equal(panelView({ e: null }), 'input')
+  assert.equal(panelView({ e: null, busy: true }), 'running')
+  for (const status of ['busy', 'assembling']) assert.equal(panelView({ e: { status } }), 'running', status)
+  assert.equal(panelView({ e: { status: 'failed' } }), 'failed')
+  const ready = { status: 'ready', video: { url: 'https://x/v.mp4' } }
+  assert.equal(panelView({ e: ready }), 'ready')
+  assert.equal(panelView({ e: ready, editing: true }), 'input')
+})
+
+test('étapes : script, images et voix comptées, montage ; clips animés', () => {
+  const row = (t) => [t.name, t.state, t.count]
+  assert.deepEqual(taskRows({ scripting: true }).map(row), [['Script', 'on', ''], ['Images', 'todo', ''], ['Voix off', 'todo', ''], ['Montage', 'todo', '']])
+  const run = { id: 'r', model: 'stills:Brian' }
+  assert.deepEqual(taskRows({ e: { status: 'busy', run, images: { done: 11, total: 18 }, voices: { done: 6, total: 6 } } }).map(row),
+    [['Script', 'done', ''], ['Images', 'on', '11 sur 18'], ['Voix off', 'done', ''], ['Montage', 'todo', '']])
+  assert.deepEqual(taskRows({ e: { status: 'assembling', run, images: { done: 18, total: 18 } } }).map((t) => t.state), ['done', 'done', 'done', 'on'])
+  const clips = { status: 'busy', run: { id: 'r', model: 'happy-wan' }, parts: [{ status: 'done' }, { status: 'running' }] }
+  assert.deepEqual(taskRows({ e: clips }).map(row), [['Script', 'done', ''], ['Clips animés', 'on', '1 sur 2'], ['Montage', 'todo', '']])
+  // Génération lancée, pas encore relue : le moteur choisi.
+  assert.deepEqual(taskRows({ e: { status: 'busy' }, stills: false }).map((t) => t.id), ['script', 'clips', 'montage'])
+})
+
+test('« Ta demande » : le sujet puis les réglages ; solde insuffisant', () => {
+  assert.equal(subjectOf('L’histoire de Mansa Musa. Ambiance  chaude.'), 'L’histoire de Mansa Musa')
+  assert.equal(plain(requestLine({ text: 'L’histoire de Mansa Musa. Ambiance chaude.', model: 'Images + voix off', minutes: 3, cost: 64.9, files: 2 })),
+    'L’histoire de Mansa Musa. Images + voix off, 3 min, 64,9 cauris, 2 fichiers')
+  assert.equal(plain(requestLine({ text: 'Pourquoi le ciel est bleu ?', model: 'Happy Wan', minutes: 5 })), 'Pourquoi le ciel est bleu ? Happy Wan, 5 min')
+  assert.equal(plain(shortText(12.4)), 'Solde insuffisant : il manque 12,4 cauris.')
+  assert.equal(plain(shortText(1)), 'Solde insuffisant : il manque 1 cauri.')
+})
+
+test('refus : script ou lancement, jamais un onglet qui n’existe plus', () => {
+  const err = (error, o = {}, scripting = true) => plain(launchErrorText(new ApiError(400, { error, ...o }), { scripting }))
+  assert.equal(err('daily_limit', { max: 30 }), 'Limite du jour atteinte : 30 scripts écrits par l’IA. Reviens demain.')
+  assert.match(err('price_changed', { cost: 70 }), /^Le prix a changé/)
+  assert.match(err('too_many_references', { max: 18 }, false), /18 au plus/)
+  for (const c of ['episode_empty', 'daily_limit', 'daily_failures', 'busy', 'refused', 'moderation', 'provider', 'write_pending', 'unavailable', 'insufficient', 'price_changed', 'running',
+    'references_unsupported', 'too_many_references', 'invalid_references', 'empty_script']) {
+    for (const s of [true, false]) assert.doesNotMatch(err(c, {}, s), /onglet|écris-le toi-même|undefined/i, c)
+  }
+})
+
+test('photo au cadre : remplie si elle perd peu, entière sinon', () => {
+  assert.deepEqual(placement(1920, 1080, 1920, 1080), { x: 0, y: 0, w: 1920, h: 1080, whole: false })
+  assert.equal(placement(1600, 1200, 1920, 1080).whole, false) // 4:3 dans 16:9 : un quart de perdu
+  const tall = placement(1080, 1920, 1920, 1080)
+  assert.deepEqual([tall.whole, tall.h, tall.y], [true, 1080, 0])
+})
+
+test('vidéo déjà lancée : elle garde sa durée et son cadre, quels que soient ceux choisis pour une autre', () => {
+  const d = at(5)
+  const mine = withRun(d, { seconds: 180, ratio: '9:16' })
+  assert.deepEqual([mine.format.minutes, mine.format.ratio, d.format.minutes], [3, '9:16', 5])
+  assert.equal(withRun(d, { seconds: 300, ratio: d.format.ratio }), d)
+  assert.equal(withRun(d, { seconds: 77, ratio: 'x' }), d) // réglages disparus : ceux du panneau
+  assert.equal(withRun(d, null), d)
+})
+
+test('issue inconnue d’un lancement : pas de réponse ou attente abandonnée, jamais un refus', () => {
+  const e = (error) => new ApiError(0, { error })
+  assert.deepEqual([e('write_pending'), e('unreachable'), e('price_changed'), 'busy_local', null].map(unknownOutcome), [true, true, false, false, false])
+  assert.match(launchErrorText('changed_elsewhere'), /autre appareil/)
+  assert.match(launchErrorText(e('changed_elsewhere'), { scripting: true }), /autre appareil/)
+})

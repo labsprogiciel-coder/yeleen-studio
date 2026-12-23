@@ -141,12 +141,24 @@ export const composeUsd = (seconds) => COMPOSE_USD_PER_SEC * seconds * COMPOSE_M
 export const composeCost = (seconds) => toJetons(composeUsd(seconds))
 
 /**
+ * Places des photos de l'utilisateur parmi les images d'une vidéo de `seconds` secondes : `count` photos réparties régulièrement (au
+ * plus une par place), dans leur ordre. Rend [[p, k], …] (partie, rang de l'image dans sa partie).
+ */
+export function photoSlots(seconds, count) {
+  const total = Math.round((seconds / STILLS_PART_SECS) * STILLS_IMAGES_PER_PART)
+  const n = Math.max(0, Math.min(Math.trunc(Number(count)) || 0, total))
+  return Array.from({ length: n }, (_, i) => Math.floor(((i + 0.5) * total) / n)).map((at) => [Math.floor(at / STILLS_IMAGES_PER_PART), at % STILLS_IMAGES_PER_PART])
+}
+
+/**
  * Plan et devis d'une vidéo : { ok: true, engine: 'stills', resolution, seconds, parts: [{ secs, voice: { cost }, images: [{ cost }] }],
  * compose: { cost }, items, images, voices, cost } ou { ok: false, error } (`unsupported_resolution`, `invalid_duration`).
  * `items` = générations réservées ensemble (voix + images : P × (K + 1)) ; l'assemblage est une réservation à part (`compose.cost`).
  * Chaque élément est arrondi au dixième séparément, comme la facturation ; `cost` est leur somme.
+ * `photos` : nombre de photos de l'utilisateur ; chacune prend la place d'une image (voir photoSlots), qui n'est alors ni générée ni
+ * facturée (`{ cost: 0, photo: true }`, absente de `items`).
  */
-export function stillsPlan({ seconds, resolution } = {}) {
+export function stillsPlan({ seconds, resolution, photos = 0 } = {}) {
   if (!STILLS_RESOLUTIONS.includes(resolution)) return { ok: false, error: 'unsupported_resolution' }
   if (!STILLS_SECONDS.includes(seconds)) return { ok: false, error: 'invalid_duration' }
   const n = seconds / STILLS_PART_SECS
@@ -155,18 +167,20 @@ export function stillsPlan({ seconds, resolution } = {}) {
   const parts = Array.from({ length: n }, () => ({
     secs: STILLS_PART_SECS, voice: { cost: voice }, images: Array.from({ length: STILLS_IMAGES_PER_PART }, () => ({ cost: image })),
   }))
+  const taken = photoSlots(seconds, photos)
+  for (const [p, k] of taken) parts[p].images[k] = { cost: 0, photo: true }
   const compose = { cost: composeCost(seconds) }
   const cost = round(sum(parts.map((p) => p.voice.cost + sum(p.images.map((i) => i.cost)))) + compose.cost)
   const images = n * STILLS_IMAGES_PER_PART
-  return { ok: true, engine: STILLS_ENGINE.id, resolution, seconds, parts, compose, items: images + n, images, voices: n, cost }
+  return { ok: true, engine: STILLS_ENGINE.id, resolution, seconds, parts, compose, items: images - taken.length + n, images, voices: n, cost }
 }
 
 /**
  * Résumé du devis pour l'affichage et pour `GET …/episodes` : { ok, cost, parts, images, voices, items } ; en cas d'erreur,
  * { ok: false, error, cost: null, parts: 0, images: 0, voices: 0, items: 0 }.
  */
-export function stillsQuote({ seconds, resolution } = {}) {
-  const p = stillsPlan({ seconds, resolution })
+export function stillsQuote({ seconds, resolution, photos = 0 } = {}) {
+  const p = stillsPlan({ seconds, resolution, photos })
   if (!p.ok) return { ok: false, error: p.error, cost: null, parts: 0, images: 0, voices: 0, items: 0 }
   return { ok: true, cost: p.cost, parts: p.parts.length, images: p.images, voices: p.voices, items: p.items }
 }

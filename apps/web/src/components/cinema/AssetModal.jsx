@@ -41,6 +41,7 @@ const TABS = [
  * Dans les deux cas, chaque fichier a un menu : Télécharger, et Supprimer pour les miens (annulable pendant quelques secondes).
  * `view` choisit la vue d'arrivée : { tab, sub, origin, focus } (focus : identifiant d'un fichier à montrer).
  * `accept` (comme un champ de fichier : « image/* », « video/mp4,video/quicktime ») ne montre et n'importe que ces fichiers ;
+ * `max` : fichiers que l'on peut encore ajouter (au-delà, plus rien ne se coche et la barre le dit) ;
  * `single` : un seul fichier, choisi d'un toucher (une case d'entrée du panneau), la fenêtre se ferme aussitôt.
  */
 /** Ce que `accept` autorise : les types (image, video, audio) et, s'il en nomme, les formats exacts. */
@@ -56,7 +57,7 @@ function acceptRule(accept) {
  * `style` / `onStyle(id | null)` (Cinéma) ajoutent l'onglet Styles : un toucher choisit le style (ou le retire s'il était choisi)
  * et ferme la fenêtre.
  */
-export default function AssetModal({ open, onClose, onAdd, taken = [], initialSub = 'recent', view = null, accept = null, single = false, style = null, onStyle = null }) {
+export default function AssetModal({ open, onClose, onAdd, taken = [], initialSub = 'recent', view = null, accept = null, single = false, max = Infinity, style = null, onStyle = null }) {
   const ref = useRef(null)
   const assetsCtx = useAssets()
   const { assets, addUpload, update, remove, restore, purge } = assetsCtx
@@ -131,7 +132,11 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assets, yeleen, catalog.favs, tab, sub, origin, sort, rule])
 
-  const toggle = (id) => setPicked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const full = picked.size >= max // plus de place : les autres fichiers ne se cochent plus
+  const toggle = (id) => {
+    if (full && !picked.has(id)) return
+    setPicked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
+  }
   const upload = async (files) => {
     const added = (await Promise.all([...files].map(addUpload))).filter(Boolean)
     if (!added.length) return toast('Format non pris en charge : image, vidéo ou audio.')
@@ -141,7 +146,9 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
       return toast('Ce fichier ne convient pas à cette entrée.')
     }
     setTab('library')
-    if (!browse) setPicked((s) => new Set([...s, ...added.map((a) => a.id)])) // en consultation, rien à cocher : l'import garde son menu
+    if (browse) return // en consultation, rien à cocher : l'import garde son menu
+    const fit = added.filter((a) => (!rule || rule.ok(a)) && !taken.includes(a.id))
+    setPicked((s) => new Set([...new Set([...s, ...fit.map((a) => a.id)])].slice(0, max)))
   }
   const add = () => { onAdd([...picked].map((id) => byId.get(id)).filter(Boolean)); onClose() } // dans l'ordre où on les a cochés
 
@@ -236,7 +243,7 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
                     <span className="am-nm" aria-hidden="true">{a.name}</span>
                   </div>
                 ) : (
-                  <button type="button" className={`am-it${on ? ' on' : ''}`} aria-pressed={on} disabled={had} onClick={() => (single ? (onAdd([a]), onClose()) : toggle(a.id))} aria-label={`${label}${had ? ', déjà ajouté' : ''}`}>
+                  <button type="button" className={`am-it${on ? ' on' : ''}`} aria-pressed={on} disabled={had || (full && !on)} onClick={() => (single ? (onAdd([a]), onClose()) : toggle(a.id))} aria-label={`${label}${had ? ', déjà ajouté' : ''}`}>
                     <AssetThumb asset={a} />
                     <span className="am-nm">{a.name}</span>
                     {(on || had) && <span className="am-ck" aria-hidden="true"><Icon name="check" size={14} /></span>}
@@ -263,6 +270,7 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
         {(undo || picked.size > 0) && (
           <div className="am-bar" role="region" aria-label={undo ? 'Suppression' : 'Sélection'} aria-live="polite">
             {undo && <div className="am-undo"><span><span className="am-un">« {undo.name} »</span> supprimé</span><button type="button" onClick={cancelDelete}>Annuler</button></div>}
+            {full && picked.size > 0 && <span className="am-max">{max === 1 ? 'Un seul de plus' : `${max} au maximum`}</span>}
             {picked.size > 0 && <button type="button" className="am-add" onClick={add}>Ajouter {picked.size} fichier{picked.size > 1 ? 's' : ''}</button>}
           </div>
         )}

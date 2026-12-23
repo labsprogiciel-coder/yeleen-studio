@@ -1,0 +1,217 @@
+/**
+ * Règles du panneau d'une vidéo faceless (components/project/FacelessPanel.jsx) : un seul écran, dans l'ordre Modèle, « Décris ta
+ * vidéo », fichiers, « Générer la vidéo ». Sans React ni DOM (testé sous `node --test`, test/facelessPanel.test.js). Les prix sont ceux
+ * de lib/episodeRun.js (`episodeQuote`) ; ce que prend chaque modèle vient du catalogue (`fileCaps`, `sortFiles`).
+ */
+import { EPISODE_FILES_MAX, fileCaps, readBrief, scriptBrief, sortFiles } from '@studio/catalog/episodes'
+import { stillsQuote } from '@studio/catalog/stills'
+import { isPending } from './aiWrites.js'
+import { ApiError } from './api.js'
+import { FACELESS_FORMAT, FACELESS_LIMITS } from './facelessData.js'
+import {
+  STILLS, cauris, caurisWord, engineOf, episodeErrorText, episodeQuote, isReady, isRunning, isStillsRun, nativeSound, resolutionLabel, runModelId, scriptErrorText,
+} from './episodeRun.js'
+
+const KIND = 'faceless'
+const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`
+const orList = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ou ${names.at(-1)}`)
+const withMinutes = (data, minutes) => (data.format.minutes === minutes ? data : { ...data, format: { ...data.format, minutes } })
+
+/** Les données avec le format d'une vidéo déjà lancée : sa durée et son cadre (les mêmes données si rien ne change). */
+export function withRun(data, run) {
+  const minutes = run?.seconds ? Math.round(run.seconds / 60) : null
+  const format = {
+    ...data.format, ...(FACELESS_FORMAT.minutes.includes(minutes) ? { minutes } : {}), ...(FACELESS_FORMAT.ratio.includes(run?.ratio) ? { ratio: run.ratio } : {}),
+  }
+  return format.minutes === data.format.minutes && format.ratio === data.format.ratio ? data : { ...data, format }
+}
+
+/* Modèle, durée, qualité ---------------------------------------------------------------------------------------------------- */
+
+/**
+ * Prix d'une vidéo de `minutes` avec ce modèle et cette qualité (episodeQuote). `photos` : photos jointes utilisées par « Images + voix
+ * off » ; chacune prend la place d'une image, qui n'est alors ni générée ni payée. Les clips animés coûtent autant avec ou sans fichiers.
+ */
+export function quoteAt({ view = null, data, minutes = data.format.minutes, model, resolution, photos = 0 }) {
+  const q = episodeQuote({ view, kind: KIND, data: withMinutes(data, minutes), model, resolution })
+  if (!photos || !q.ok || engineOf(model) !== STILLS) return q
+  return { ...q, cost: stillsQuote({ seconds: minutes * 60, resolution, photos }).cost }
+}
+
+/** Qualités que ce modèle peut faire pour cette durée (prix sous le plafond, fournisseur disponible) ; [] : pas pour cette durée. */
+export const qualitiesAt = ({ view, data, minutes = data.format.minutes, model }) =>
+  (!model || model.available === false ? [] : model.resolutions.filter((r) => quoteAt({ view, data, minutes, model, resolution: r }).ok))
+
+/**
+ * Modèle et qualité retenus : ceux choisis, sinon ceux de la dernière génération de cette vidéo, sinon « Images + voix off ». Un modèle
+ * qui ne fait pas la durée choisie laisse la place au premier qui la fait. La qualité : la moins chère, sauf choix contraire.
+ */
+export function panelChoice({ view, data, models, picked = null, run = null, defaultModel = STILLS }) {
+  const find = (id) => (id ? models.find((m) => m.id === id) ?? null : null)
+  const ran = runModelId(run?.model)
+  const wanted = find(picked?.model) ?? find(ran) ?? find(defaultModel) ?? models[0] ?? null
+  if (!wanted) return { model: null, resolution: null }
+  const can = (m) => qualitiesAt({ view, data, model: m })
+  const model = can(wanted).length ? wanted : models.find((m) => can(m).length) ?? wanted
+  const all = can(model)
+  const asked = [picked?.model === model.id ? picked.resolution : null, ran === model.id ? run.resolution : null]
+  return { model, resolution: asked.find((r) => all.includes(r)) ?? all[0] ?? model.resolutions[0] }
+}
+
+/**
+ * La liste des modèles : [{ id, name, text, cost, off }]. Le prix est celui de la qualité choisie pour le modèle ouvert, de la moins chère
+ * pour les autres ; `photosFor(modèle)` : photos que chacun utiliserait. Un modèle qui ne fait pas cette durée est éteint et le dit.
+ */
+export function modelRows({ view, data, models, choice, photosFor = () => 0 }) {
+  return models.map((m) => {
+    const all = qualitiesAt({ view, data, model: m })
+    const off = !all.length
+    const resolution = m.id === choice.model?.id && all.includes(choice.resolution) ? choice.resolution : all[0]
+    const text = m.available === false ? 'Indisponible pour l’instant'
+      : off ? `Pas disponible en ${data.format.minutes} min`
+        : engineOf(m) === STILLS ? 'Images fixes, voix ElevenLabs' : nativeSound(m) ? 'Clips animés, son inclus' : 'Clips animés'
+    return { id: m.id, name: m.name, text, off, cost: off ? null : quoteAt({ view, data, model: m, resolution, photos: photosFor(m) }).cost }
+  })
+}
+
+/** Durées du format : [{ id, label, aria, off }] ; éteintes quand le modèle choisi n'a pas de prix pour elles. */
+export const durationRows = ({ view, data, model }) => FACELESS_FORMAT.minutes.map((m) => ({
+  id: m, label: `${m}\u00a0min`, aria: `${m} minutes`, off: !qualitiesAt({ view, data, minutes: m, model }).length,
+}))
+/** Qualités du modèle pour cette durée : « Standard », « HD », ou « 480p », « 720p », « 1080p ». */
+export const qualityRows = ({ view, data, model }) => qualitiesAt({ view, data, model }).map((r) => ({ id: r, label: resolutionLabel(model, r) || r, aria: resolutionLabel(model, r) || r }))
+
+/* Fichiers joints ------------------------------------------------------------------------------------------------------------ */
+
+/** Identifiant gardé avec la vidéo : celui du compte dès qu'il existe (valable sur tous les appareils), sinon celui du navigateur. */
+export const fileId = (asset) => asset.remoteId ?? asset.id
+/** Les fichiers de la vidéo, dans l'ordre : [{ id, kind, name, asset }] ; `asset` null : plus dans la bibliothèque. */
+export function resolveFiles(ids, pool) {
+  const seen = new Set()
+  return (ids ?? []).map((id) => {
+    const asset = pool.find((a) => a.id === id || (a.remoteId != null && a.remoteId === id)) ?? null
+    return { id, asset, kind: asset?.kind ?? null, name: asset ? asset.fileName ?? asset.name : 'Fichier introuvable' }
+  }).filter((f) => { const k = f.asset?.id ?? f.id; if (seen.has(k)) return false; seen.add(k); return true })
+}
+
+/** Fichiers au plus avec ce modèle et cette durée : quatre rangées de cinq vignettes, moins si le modèle en prend moins. */
+export function filesMax(modelId, seconds) {
+  const c = fileCaps(modelId, seconds)
+  return Math.min(EPISODE_FILES_MAX, c.images + c.audios)
+}
+/** Attribut `accept` de la bibliothèque pour ce modèle ; null s'il ne prend aucun fichier. */
+export function filesAccept(modelId, seconds) {
+  const c = fileCaps(modelId, seconds)
+  return [c.images && 'image/*', c.audios && 'audio/*'].filter(Boolean).join(',') || null
+}
+/** Sous-ligne du bouton « Ajouter tes fichiers ». */
+export function filesHint(model, seconds) {
+  const c = fileCaps(model?.id, seconds)
+  if (!c.images && !c.audios) return `${model?.name ?? 'Ce modèle'} ne prend pas de fichiers`
+  return `Facultatif\u00a0: photos, logo${c.audios ? ', son' : ''}`
+}
+
+/** Les fichiers que ce modèle utilisera (`used`), et ceux qui ne serviront pas (`unused`, introuvables compris). */
+export function splitFiles(files, modelId, seconds) {
+  const { used, unused } = sortFiles(files.filter((f) => f.asset), modelId, seconds)
+  return { used, unused: files.filter((f) => !f.asset || unused.includes(f)) }
+}
+
+const NAMES = { image: ['photo', 'photos'], video: ['vidéo', 'vidéos'], audio: ['son', 'sons'] }
+/**
+ * L'avis au-dessus du bouton orange : ce que le modèle choisi ne prend pas parmi les fichiers joints. '' : tout servira.
+ * `models` : les modèles proposés, pour citer ceux qui prennent des fichiers à cette durée.
+ */
+export function filesNotice({ files, model, models, view, data }) {
+  if (!files.length || !model) return ''
+  const seconds = data.format.minutes * 60
+  const caps = fileCaps(model.id, seconds)
+  if (!caps.images && !caps.audios) {
+    const others = models.filter((m) => filesMax(m.id, seconds) > 0 && qualitiesAt({ view, data, model: m }).length).map((m) => m.name)
+    return `${model.name} ne prend pas de fichiers.${others.length ? ` Pour t’en servir, choisis ${orList(others)}.` : ''}`
+  }
+  const { unused } = splitFiles(files, model.id, seconds)
+  const out = []
+  for (const kind of ['video', 'audio', 'image']) {
+    const left = unused.filter((f) => f.asset && f.kind === kind)
+    if (!left.length) continue
+    const cap = { image: caps.images, audio: caps.audios, video: 0 }[kind]
+    const lost = left.length === 1 ? `${left[0].name} ne servira pas` : `${left.length} fichiers ne serviront pas`
+    out.push(cap ? `${model.name} prend ${plural(cap, ...NAMES[kind])} au plus pour ${data.format.minutes} min\u00a0: ${lost}.` : `${model.name} ne prend pas de ${NAMES[kind][1]}\u00a0: ${lost}.`)
+  }
+  const gone = unused.filter((f) => !f.asset).length
+  if (gone) out.push(gone === 1 ? 'Un fichier est introuvable\u00a0: il ne servira pas.' : `${gone} fichiers sont introuvables\u00a0: ils ne serviront pas.`)
+  return out.join(' ')
+}
+
+/* Demande, script, états ------------------------------------------------------------------------------------------------------ */
+
+/** La demande telle qu'elle s'enregistre : retours à la ligne gardés, 1 000 caractères au plus. */
+export const cleanRequest = (text) => [...String(text ?? '')].slice(0, FACELESS_LIMITS.episodeSummary).join('')
+
+/** Empreinte de la demande dont le script serait tiré maintenant (la même que celle du serveur : @studio/catalog/episodes). */
+export const briefOf = ({ data, summary, modelId }) => scriptBrief({ kind: KIND, data, ep: { summary }, modelId })
+/**
+ * Il faut écrire un script avant de générer : il n'y en a pas, ou celui qui est là vient d'une autre demande (texte, durée ou type de
+ * modèle changés). `known` : empreinte gardée avec le script (`view.briefs`) ; sans elle (script d'avant ce panneau), le script sert tant
+ * que rien n'a changé depuis l'ouverture (`opened`).
+ */
+export const needsScript = ({ script, brief, known, opened }) => !String(script ?? '').trim() || (readBrief(known, script)?.brief ?? opened ?? brief) !== brief
+/** Le script qu'un nouveau remplacerait porte des modifications à la main (ou l'on n'en sait rien) : à dire avant de le réécrire. */
+export const handWritten = ({ script, known }) => Boolean(String(script ?? '').trim()) && (readBrief(known, script)?.edited ?? true)
+
+/** Ce que montre le panneau : 'running', 'failed', 'ready' ou 'input' (la demande, aussi quand on la modifie après une vidéo). */
+export function panelView({ e, busy = false, editing = false }) {
+  if (busy || isRunning(e)) return 'running'
+  if (editing) return 'input'
+  return isReady(e) ? 'ready' : e?.status === 'failed' ? 'failed' : 'input'
+}
+
+const tally = (t) => (t && Number.isFinite(t.done) && Number.isFinite(t.total) && t.total > 0 ? t : null)
+const task = (id, name, state, t = null) => ({ id, name, state, count: state === 'on' && t ? `${t.done} sur ${t.total}` : '' })
+/**
+ * Les étapes d'une vidéo en préparation : [{ id, name, state: 'done' | 'on' | 'todo', count }]. `scripting` : le script s'écrit (ou les
+ * fichiers partent) ; `stills` : moteur choisi, tant que la génération n'est pas lue. Images et voix se font en même temps.
+ */
+export function taskRows({ e = null, scripting = false, stills = true }) {
+  const run = !scripting && isRunning(e)
+  const joined = run && e.status === 'assembling'
+  const fixed = run && (e.run?.id || e.images || e.parts?.length) ? isStillsRun(e) : stills
+  const state = (t) => (scripting ? 'todo' : joined || (t && t.done >= t.total) ? 'done' : 'on')
+  const head = task('script', 'Script', scripting ? 'on' : 'done')
+  const end = task('montage', 'Montage', joined ? 'on' : 'todo')
+  if (fixed) {
+    const images = run ? tally(e.images) : null
+    const voices = run ? tally(e.voices) : null
+    return [head, task('images', 'Images', state(images), images), task('voices', 'Voix off', state(voices), voices), end]
+  }
+  const parts = run && Array.isArray(e.parts) ? e.parts : []
+  const clips = tally({ done: parts.filter((p) => p.status === 'done').length, total: parts.length })
+  return [head, task('clips', 'Clips animés', state(clips), clips), end]
+}
+
+/** Première phrase de la demande, sans son point final, pour la carte « Ta demande ». */
+export function subjectOf(text) {
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim()
+  const first = /^.*?[.!?…](?=\s|$)/.exec(t)?.[0] ?? t
+  return first.replace(/[.…]+$/, '')
+}
+/** « L’histoire de Mansa Musa. Images + voix off, 3 min, 64,9 cauris, 2 fichiers ». */
+export function requestLine({ text, model, minutes, cost = null, files = 0 }) {
+  const s = subjectOf(text)
+  const facts = [model, minutes ? `${minutes}\u00a0min` : null, Number.isFinite(cost) && cost > 0 ? caurisWord(cost) : null, files ? plural(files, 'fichier') : null].filter(Boolean).join(', ')
+  return [s && (/[!?]$/.test(s) ? s : `${s}.`), facts].filter(Boolean).join(' ')
+}
+
+/** « Solde insuffisant : il manque 12,4 cauris. » */
+export const shortText = (missing) => `Solde insuffisant\u00a0: il manque ${cauris(missing)}\u00a0cauri${missing >= 2 ? 's' : ''}.`
+
+// Refus propres à l'écriture du script ; tout autre code vient du lancement de la vidéo (le même texte qu'un lancement direct).
+const SCRIPT_CODES = ['episode_empty', 'daily_limit', 'daily_failures', 'busy', 'refused', 'not_loaded', 'write_pending', 'unavailable', 'episode_not_found', 'provider', 'moderation']
+/** L'issue d'une demande reste inconnue (pas de réponse, attente abandonnée) : elle a pu être faite quand même. */
+export const unknownOutcome = (err) => isPending(err) || err?.body?.error === 'unreachable'
+/** Texte d'un « Générer la vidéo » refusé. `scripting` : l'erreur vient de la demande de script (et non du lancement qui la suit). */
+export function launchErrorText(err, { scripting = false } = {}) {
+  const code = typeof err === 'string' ? err : err instanceof ApiError ? err.body?.error : null
+  return scripting && (code == null || SCRIPT_CODES.includes(code)) ? scriptErrorText(err, { kind: KIND }) : episodeErrorText(err, { kind: KIND })
+}

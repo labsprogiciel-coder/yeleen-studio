@@ -1,6 +1,6 @@
 /**
  * « Départ express » des formats racontés (animation, vidéo faceless) : un épisode à la fois, sur trois onglets (Idée, Script,
- * Montage). Règles et textes du parcours, sans React ni DOM (testés sous `node --test`) ; l'écran est components/project/NarratedEditor.jsx.
+ * Résultat). Règles et textes du parcours, sans React ni DOM (testés sous `node --test`) ; l'écran est components/project/NarratedEditor.jsx.
  *
  * Un conte est une entrée de la saison de la production, `{ id, title, summary }` (voir lib/facelessData.js `narratedShape`) :
  * l'idée est son `summary`, le titre peut rester vide (l'IA en propose un avec l'idée ou avec le script). La page crée les contes
@@ -116,17 +116,29 @@ export function taleList(season, byId = {}, scripts = {}) {
     const title = str(s.title).trim()
     const summary = str(s.summary)
     const ran = Boolean(e) && (Boolean(e.run) || (e.status != null && e.status !== 'idle'))
-    return { id: s.id, n: i + 1, title, summary, script, status: taleStatus(e, script), started: Boolean(title || summary.trim() || script.trim() || ran), e }
+    const files = list(s.files) // fichiers joints (vidéo faceless seulement)
+    return { id: s.id, n: i + 1, title, summary, ...(files.length ? { files } : {}), script, status: taleStatus(e, script), started: Boolean(title || summary.trim() || files.length || script.trim() || ran), e }
   })
 }
 /** Les contes commencés seulement (listes, compteurs, grille de la scène). */
 export const startedTales = (tales) => (tales ?? []).filter((t) => t.started)
+/** Ceux de la scène quand elle a sa tuile « + » (vidéo faceless) : les commencés et celui qui est ouvert, même vide (sauf saison pleine). */
+export function stageTales(tales, cur) {
+  const all = tales ?? []
+  const shown = all.filter((t) => t.started || t.id === cur?.id)
+  return cur?.draft && !isFullDraft(all, cur) ? [...shown, cur] : shown
+}
 /**
  * Le sélecteur de conte se montre sur l'onglet Idée dès qu'un AUTRE conte est commencé : deux contes commencés, ou un conte neuf
  * ouvert à côté d'un conte commencé. Il ne dépend donc pas de ce qu'on tape dans le conte ouvert : la première lettre d'une idée
  * ne fait pas apparaître une ligne au-dessus du champ, et le conte précédent reste à un geste.
  */
 export const hasOtherTale = (tales, cur) => startedTales(tales).some((t) => t.id !== cur?.id)
+/**
+ * Les onglets montrés : « Résultat » (clé `edit`) seulement quand ce conte a une génération (`run` : en cours, prête ou en échec), ou
+ * s'il est déjà ouvert (lancement accepté, relecture en attente) : l'onglet ouvert ne disparaît jamais.
+ */
+export const taleSteps = (steps, { step, run } = {}) => steps.filter((s) => s.key !== 'edit' || Boolean(run) || step === 'edit')
 /** Le conte a de quoi faire écrire son script : une idée, ou au moins un titre (sans l'un ni l'autre, l'API refuse : `episode_empty`). */
 export const hasIdea = (t) => Boolean(str(t?.title).trim() || str(t?.summary).trim())
 /** Une vidéo existe pour ce conte (« Prêt », « À régénérer » compris). */
@@ -164,6 +176,12 @@ export function newTale(tales, clock) {
   return blank ? { id: blank.id, n: blank.n, draft: false } : freshTale(all, clock)
 }
 const freshTale = (all, clock) => (all.length >= TALES_MAX ? null : { id: taleId(clock, all), n: all.length + 1, draft: true })
+
+/**
+ * La vidéo qu'ouvre la tuile « + » de la scène : celle qui est ouverte si elle est encore vide (pas deux vides d'affilée), sinon une
+ * neuve (`newTale`). null : saison pleine.
+ */
+export const tileTale = (tales, cur, clock) => (cur && !cur.started && !isFullDraft(tales, cur) ? cur : newTale(tales, clock))
 
 /**
  * Le conte ouvert à l'arrivée : le premier commencé qui n'a pas encore de vidéo, sinon le dernier commencé, sinon un conte neuf
@@ -308,7 +326,7 @@ export function taleWords(kind = 'conte') {
 }
 
 /**
- * L'annonce `notice` redit ce que montre déjà une carte de l'onglet ouvert : sur le Montage (`step` 'edit'), l'échec du conte `n`
+ * L'annonce `notice` redit ce que montre déjà une carte de l'onglet ouvert : sur le Résultat (`step` 'edit'), l'échec du conte `n`
  * (`settledText`) au-dessus de sa carte d'échec, ou son lancement (« Génération de l’épisode 2 lancée. ») au-dessus de sa carte de
  * génération. Elle n'est alors pas montrée ; ailleurs (Idée, Script, un autre conte), si. `e` : l'épisode du conte ouvert.
  */

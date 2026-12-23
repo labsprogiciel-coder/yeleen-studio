@@ -76,7 +76,7 @@ const flat = (v) => v.replace(/[\r\n]+/g, ' ')
  * écriture de la saison, conflit), `say(texte)` le change. `open`, `onOpen` : liste déroulante ouverte (plateau, épisode). `id`, `tabIndex`,
  * `className` : au panneau ; `backName` : nom accessible du retour (voir ProjectPanel).
  * `ep`, `onEp` : épisode choisi, partagé avec la scène (le choisir dans le panneau ou dans la grille change les deux).
- * L'écriture de la saison part du bouton en pointillé de l'étape Émission et de l'action tangerine (Émission, et Épisodes tant que la
+ * L'écriture de la saison part de l'action tangerine (Émission, et Épisodes tant que la
  * saison n'est pas écrite). L'étape Épisodes : sélecteur d'épisode (« 1 prêt sur 12 »), réglages (modèle vidéo, résolution, durée),
  * même pour un épisode pas encore écrit (comme la maquette), puis état de la génération et script de l'épisode (écrit à la main ou
  * par l'IA), ou, pas encore écrit, où l'écrire ; titre et résumé d'un épisode écrit se modifient dessous, repliés par défaut.
@@ -105,7 +105,7 @@ export function PodcastEditorPanel({ prod, episodes = NO_EPISODES, step, onStep,
       const at = document.activeElement
       const typing = at?.matches?.('input, textarea, select, [contenteditable="true"]')
       if (from != null && from !== 'units' && from === stepNow.current && !typing) {
-        // Le focus était dans le contenu de l'étape, qui disparaît (bouton en pointillé) : il ira au corps du panneau, qui reste.
+        // Le focus était dans le contenu de l'étape, qui disparaît : il ira au corps du panneau, qui reste.
         refocus.current = at?.closest?.('.pk-body') ?? null
         onStep('units')
       }
@@ -189,8 +189,6 @@ export function PodcastEditorPanel({ prod, episodes = NO_EPISODES, step, onStep,
           </Section>
           <OutlineEditor title="Déroulé de chaque épisode" items={d.outline} limits={{ title: L.segmentTitle, duration: L.segmentDuration }}
             onChange={(oid, patch) => setData((x) => ({ ...x, outline: x.outline.map((o) => (o.id === oid ? { ...o, ...patch } : o)) }))} />
-          {/* Pendant l'écriture : désactivé sans perdre le focus (aria-disabled, clic ignoré). */}
-          <DashedButton onClick={writing ? undefined : write} aria-disabled={writing || undefined} aria-busy={writing || undefined}>{labels.button}</DashedButton>
         </>
       )}
       {ready && step === 'cast' && (
@@ -200,7 +198,6 @@ export function PodcastEditorPanel({ prod, episodes = NO_EPISODES, step, onStep,
           <VoiceList title="Rôles et voix" items={d.hosts.map((h, i) => ({ id: h.id, name: hostLabel(h, i), voice: h.voice || 'à choisir' }))} onPlay={() => say(PRODUCTION_VOICE_SOON)} />
           <SwatchPicker title="Plateau" options={PODCAST.studios} value={d.studio} onChange={(v) => setData((x) => ({ ...x, studio: v }))} prefix={PODCAST.studioPrefix}
             custom={{ label: PODCAST.studioCustom, onClick: soon }} listLabel="Choisir un style de plateau" open={open === 'studio'} onOpenChange={(v) => onOpen?.(v ? 'studio' : '')} />
-          <DashedButton onClick={soon}>{PODCAST.castAiLabel}</DashedButton>
         </>
       )}
       {ready && step === 'units' && cur && (

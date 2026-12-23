@@ -1,12 +1,12 @@
 import { IMAGE_MODELS, MAX_REFS, VIDEO_MODELS, findModel } from '@studio/catalog'
 import { findEditModel } from '@studio/catalog/edit-models'
 import { findWorkflow } from '@studio/catalog/workflows'
-import { ENHANCE_CHARS, REFS_CHARS } from '@studio/catalog/text'
+import { BRIEF_CHARS, ENHANCE_CHARS, REFS_CHARS } from '@studio/catalog/text'
 
 /**
  * « Améliorer » : réécrit l'instruction d'une génération (vidéo ou image) pour le modèle choisi, ou écrit le script d'une voix off
  * à partir d'une idée (`kind: 'voice'`), précise un texte d'un modèle de la page Modèles (`kind: 'template'`) ou une retouche
- * d'image (`kind: 'edit'`, outils image), découpe une idée en plans pour un modèle vidéo multi-plans (`kind: 'shots'`, mode Auto),
+ * d'image (`kind: 'edit'`, outils image), précise la demande d'une vidéo faceless dont le script reste à écrire (`kind: 'brief'`), découpe une idée en plans pour un modèle vidéo multi-plans (`kind: 'shots'`, mode Auto),
  * ou lit un scénario pour proposer les images de référence à créer (`kind: 'refs'`, modèles à références), par un modèle de texte chez fal
  * (point d'accès `openrouter/router`, modèle réglable par ENHANCE_MODEL). Gratuit, avec un quota par jour et par compte.
  * Les références « @mot » de l'utilisateur doivent survivre telles quelles : sans elles, la génération perdrait ses images.
@@ -124,6 +124,16 @@ Règles :
 - Ne décris pas l'image d'origine que tu ne vois pas ; n'invente ni marque, ni texte à écrire.
 - Recopie à l'identique chaque mot commençant par @, numéro compris (« @Image 1 »).
 - Une seule instruction, 20 à 60 mots, en texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
+
+// Vidéo faceless (« Décris ta vidéo ») : une demande pour une vidéo entière, dont une autre IA tire ensuite le script ; ni plan, ni script.
+const SYSTEM_BRIEF = `Tu précises la demande d'un utilisateur pour une vidéo racontée par une voix off, sans présentateur à l'écran. Une autre IA écrira le script à partir de ta réponse.
+Règles :
+- Garde la langue de l'utilisateur (français par défaut), son sujet, son intention et toutes ses informations exactes (noms, prix, dates, lieux, contacts).
+- N'invente aucun fait, chiffre, date, prix, nom ni contact. Si un détail manque, reste général.
+- Précise ce qui manque : l'angle, 2 à 4 points à raconter dans l'ordre, l'ambiance, ce qu'on doit voir à l'image, à qui la vidéo parle.
+- Adapte le nombre de points à la durée indiquée.
+- N'écris pas le script : pas de dialogue, pas de phrase à lire, pas de découpage en plans, pas de mouvement de caméra.
+- 40 à 110 mots, en texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
 
 // Références créées par l'IA : la liste de ce qui doit rester identique d'un plan à l'autre, avec la consigne de chaque image. `{room}` :
 // le nombre de références au plus. Un seul texte (les modèles à références n'ont qu'un plan) : pas de numéros de plans.
@@ -258,7 +268,7 @@ export function templateField(workflowId, key) {
  * Entrée du point d'accès fal : réécrire `text` (vidéo, image), en tirer un script de voix off (voice), des plans (shots) ou les
  * références à créer (refs : `room` places au plus, `existing` noms déjà joints), ou préciser le texte d'un modèle (template).
  */
-export function enhanceInput({ text, kind, modelId, language, workflowId, field, room, existing = [] }, model = ENHANCE_MODEL) {
+export function enhanceInput({ text, kind, modelId, language, workflowId, field, minutes, room, existing = [] }, model = ENHANCE_MODEL) {
   if (kind === 'refs') {
     const m = refsModel(modelId)
     if (!m) return null
@@ -307,6 +317,16 @@ export function enhanceInput({ text, kind, modelId, language, workflowId, field,
       max_tokens: 500,
     }
   }
+  if (kind === 'brief') {
+    const n = Number.isInteger(minutes) && minutes > 0 && minutes <= 60 ? minutes : null
+    return {
+      model,
+      system_prompt: SYSTEM_BRIEF,
+      prompt: `${n ? `Vidéo d'environ ${n} min.` : 'Vidéo de quelques minutes.'}\nDemande à préciser :\n${text}`,
+      temperature: 0.7,
+      max_tokens: 500,
+    }
+  }
   return {
     model,
     system_prompt: kind === 'edit' ? SYSTEM_EDIT : SYSTEM,
@@ -314,6 +334,16 @@ export function enhanceInput({ text, kind, modelId, language, workflowId, field,
     temperature: 0.7,
     max_tokens: 400,
   }
+}
+
+/** La demande d'une vidéo faceless dans sa limite (BRIEF_CHARS), coupée à la fin d'une phrase, sinon d'un mot. */
+export function fitBrief(text) {
+  if (!text || text.length <= BRIEF_CHARS) return text
+  const head = text.slice(0, BRIEF_CHARS)
+  const stop = Math.max(...['.', '!', '?', '…'].map((p) => head.lastIndexOf(p)))
+  if (stop > BRIEF_CHARS / 2) return head.slice(0, stop + 1)
+  const space = head.lastIndexOf(' ')
+  return (space > 0 ? head.slice(0, space) : head).trim()
 }
 
 /**

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { PROJECTS, isProject, listedTools, tabIn, toolIn, visibleTools } from '../src/lib/cinemaTools.js'
+import { PROJECTS, isProject, listedTools, toolGroups, tabIn, toolIn, visibleTools } from '../src/lib/cinemaTools.js'
 import { parseFeatures } from '../src/lib/features.js'
 
 // Listes réduites, à la forme d'ALL_TOOLS (components/cinema/tools.js, qui importe des images et ne se charge pas sous node --test).
@@ -119,5 +119,12 @@ test('l’onglet Outils de Cinéma : « Modifier la vidéo » et « Remplacer un
   const shown = src.match(/export const SHOWN = new Set\(\[([\s\S]*?)\]\)/)[1]
   for (const id of ['modify-video', 'motion-transfer']) assert.ok(shown.includes(`'${id}'`), id)
   const panel = readFileSync(new URL('../src/components/cinema/ToolPanel.jsx', import.meta.url), 'utf8')
-  assert.match(panel, /LISTED\[tab\]\.map/)
+  assert.match(panel, /toolGroups\(LISTED\[tab\], MAKES\)/)
+})
+
+test('toolGroups : « Créer » puis « Retoucher », ordre gardé ; un seul groupe n’a pas de titre', () => {
+  const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  assert.deepEqual(toolGroups(list, new Set(['c', 'a'])).map((g) => [g.title, ids(g.items)]), [['Créer', ['a', 'c']], ['Retoucher', ['b']]])
+  assert.deepEqual(toolGroups(list, new Set()).map((g) => [g.title, ids(g.items)]), [[undefined, ['a', 'b', 'c']]])
+  assert.deepEqual(toolGroups([], new Set(['a'])), [])
 })

@@ -119,7 +119,7 @@ export const unitOf = (kind) => (kind === 'faceless' ? { noun: 'vidéo', feminin
 export function episodeWords(kind) {
   const w = nounForms(unitOf(kind))
   const words = { ...w, ready: `prêt${w.e}`, written: `écrit${w.e}` }
-  if (isNarrated(kind)) return { ...words, suite: `les ${w.noun}s`, where: 'l’onglet Idée', step: 'Onglet Script' }
+  if (isNarrated(kind)) return { ...words, suite: `les ${w.noun}s`, where: kind === 'faceless' ? '«\u00a0Décris ta vidéo\u00a0»' : 'l’onglet Idée', step: 'Onglet Script' }
   return {
     ...words, suite: kind === 'podcast' ? 'la saison' : 'la suite de la saison', where: kind === 'podcast' ? 'l’onglet Émission' : 'la Bible',
     step: 'Étape Épisodes',
@@ -577,9 +577,10 @@ const todoNote = (kind, written) => (Object.hasOwn(WHOLE, kind) && written > 0 ?
 
 /**
  * Le même selon le `kind`. Podcast : « écris la saison », « réécris la saison (toute la saison est réécrite) » si `written` épisodes
- * le sont déjà. Vidéo faceless, conte : « Épisode pas encore écrit : donne-lui une idée dans l’onglet Idée, puis son script. »
+ * le sont déjà. Conte : « Épisode pas encore écrit : donne-lui une idée dans l’onglet Idée, puis son script. »
  */
 export const notWrittenText = (kind, written = 0) => {
+  if (kind === 'faceless') return 'Vidéo pas encore faite\u00a0: décris-la dans le panneau, puis génère-la.' // un seul écran, sans onglets
   const w = episodeWords(kind)
   if (isNarrated(kind)) return `${w.Cap} pas encore ${w.written}\u00a0: donne-lui une idée dans ${w.where}, puis son script.`
   return `${w.Cap} pas encore ${w.written}\u00a0: ${todoAction(kind, w, written)}${todoNote(kind, written)}, puis son script.`
@@ -594,6 +595,7 @@ export const notWrittenText = (kind, written = 0) => {
 export function episodeTodoText(kind, summary = '', written = 0) {
   const w = episodeWords(kind)
   const idea = String(summary ?? '').trim()
+  if (kind === 'faceless') return notWrittenText(kind)
   if (kind === 'podcast') {
     const act = todoAction(kind, w, written)
     return `${w.Cap} pas encore ${w.written}.${idea ? ` Idée\u00a0: ${/[.!?…»]$/.test(idea) ? idea : `${idea}.`}` : ''} ${act[0].toUpperCase()}${act.slice(1)} dans ${w.where}${todoNote(kind, written)}, puis son script ici.`
@@ -678,7 +680,7 @@ export const rechargeLabel = (short) => `Recharger · dès ${fcfa(short.pack.fcf
 
 /**
  * Annonce du lancement : ce qui a été débité, où arrivera la vidéo (`engine` : « quelques minutes » pour « Images + voix off »).
- * Formats racontés : le lancement ouvre le Montage, dont la carte dit déjà l'attente ; l'annonce s'en tient au débit, sur une ligne.
+ * Formats racontés : le lancement ouvre le Résultat, dont la carte dit déjà l'attente ; l'annonce s'en tient au débit, sur une ligne.
  */
 export function launchedText({ mode, cost, n, kind = 'drama', engine = 'clips' }) {
   const paid = Number.isFinite(cost) && cost > 0 ? ` ${cap(caurisWord(cost))} débités${mode === 'resume' ? ' (seulement ce qui manquait)' : ''}.` : ''
@@ -690,7 +692,7 @@ export function launchedText({ mode, cost, n, kind = 'drama', engine = 'clips' }
 
 /**
  * Annonce de la fin d'une génération suivie (prête, ou en échec). Formats racontés : l'échec tient en une ligne, le détail (ce qui
- * a échoué, ce qui est gardé, payé et remboursé) est sur la carte du Montage de ce conte.
+ * a échoué, ce qui est gardé, payé et remboursé) est sur la carte du Résultat de ce conte.
  */
 export function settledText(e, n, kind = 'drama') {
   const w = episodeWords(kind)
@@ -714,6 +716,7 @@ const COMMON = {
   unavailable: NO_API_TEXT,
   account_blocked: 'Ton compte est suspendu. Contacte le support.',
   not_found: 'Cette production n’est pas encore enregistrée. Vérifie ta connexion, puis réessaie.',
+  changed_elsewhere: 'Cette vidéo vient d’être modifiée sur un autre appareil. Vérifie-la, puis réessaie.',
   not_saved: 'Cette production n’est pas encore enregistrée. Vérifie ta connexion, puis réessaie.',
   episode_not_found: 'Cet épisode n’est pas encore enregistré. Attends un instant, puis réessaie.',
   not_generable: 'Cette production ne se génère pas en épisodes.',
@@ -753,6 +756,9 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
       const parts = Array.isArray(b.parts) && b.parts.every(Number.isInteger) && b.parts.length ? b.parts : Number.isInteger(b.part) ? [b.part] : null
       return parts ? `${refusedText(parts)}${none}` : `Une partie du script a été refusée par le modèle pour son contenu\u00a0: modifie-la, puis relance.${none}`
     }
+    case 'references_unsupported': return `Ce modèle ne prend pas ces fichiers\u00a0: retire-les ou choisis un autre modèle.${none}`
+    case 'too_many_references': return `Trop de fichiers pour ce modèle${Number.isFinite(b.max) ? ` (${b.max} au plus)` : ''}\u00a0: retires-en.${none}`
+    case 'invalid_references': return `Un de tes fichiers n’est pas bien arrivé. Réessaie.${none}`
     case 'already_ready': return `${w.This} est déjà ${w.ready}.`
     case 'episode_not_found': return `${w.This} n’est pas encore enregistré${w.e}. Attends un instant, puis réessaie.`
     case 'run_mismatch': return 'Les réglages ont changé depuis l’essai précédent\u00a0: clique encore pour tout refaire.'
@@ -793,17 +799,18 @@ export function scriptErrorText(err, { kind = 'drama' } = {}) {
       : kind === 'conte' ? 'L’IA ne peut pas écrire ce script. Reformule l’idée, le concept ou le déroulé, puis réessaie.'
         : `L’IA ne peut pas écrire ce script. Reformule le titre, le résumé ou ${kind === 'podcast' ? 'le concept de l’émission' : 'la Bible'}, puis réessaie.`
     case 'refused': return b.reason ? `L’IA refuse d’écrire ce script\u00a0: ${b.reason}` : `L’IA refuse d’écrire ce script. Reformule ${w.the}, puis réessaie.`
-    case 'daily_limit': return Number.isFinite(b.max)
+    case 'daily_limit': if (kind === 'faceless') return `Limite du jour atteinte${Number.isFinite(b.max) ? `\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA` : ''}. Reviens demain.`
+      return Number.isFinite(b.max)
       ? `Limite du jour atteinte\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA. Reviens demain, ou écris-le toi-même.`
       : 'Limite du jour atteinte. Reviens demain, ou écris le script toi-même.'
-    case 'daily_failures': return 'Trop d’écritures ont échoué aujourd’hui. Reviens demain, ou écris le script toi-même.'
+    case 'daily_failures': return `Trop d’écritures ont échoué aujourd’hui. Reviens demain${kind === 'faceless' ? '' : ', ou écris le script toi-même'}.`
     case 'busy': return 'Une autre écriture est en cours. Réessaie dans un instant.'
     case 'script_too_long': return `Le script dépasse ${Number.isFinite(b.max) ? `${b.max} caractères` : 'la longueur permise'}\u00a0: raccourcis-le.`
     case 'unavailable': return 'L’écriture et l’enregistrement du script demandent d’être connecté au studio.'
     case 'not_loaded': return 'Le script enregistré n’est pas encore chargé. Attends un instant, puis réessaie.'
     case 'provider': return 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
     // La page a cessé d'attendre une écriture qui continue côté serveur (lib/aiWrites.js) : le script enregistré arrivera par la lecture des épisodes.
-    case 'write_pending': return 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
+    case 'write_pending': return kind === 'faceless' ? 'La préparation prend plus de temps que prévu. Elle continue\u00a0: ta vidéo apparaîtra ici.' : 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
     default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
   }
 }

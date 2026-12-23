@@ -75,9 +75,10 @@ function Row({ label, value, open, onToggle, children }) {
  * seule liste bordée de lignes d'une ligne : le nom, le concept, le cadre (choix segmenté sur la ligne), la voix du narrateur, le
  * déroulé ; avec un modèle de clips animés, aussi la voix décrite et la musique (seuls ces modèles s'en servent). Les lignes à
  * chevron se déplient sur place sur leur éditeur, une à la fois. Rien à valider : tout s'enregistre seul, comme le reste du panneau.
- * `prod` (useProduction), `kit` et `data` (voir NarratedEditor.jsx), `engine` : moteur du modèle choisi. Coque : Sheet.jsx.
+ * `prod` (useProduction), `kit` et `data` (voir NarratedEditor.jsx), `engine` : moteur du modèle choisi. `title` et
+ * `children` (vidéo faceless : « Style et voix », le style visuel au-dessus de la liste). Coque : Sheet.jsx.
  */
-export default function NarratedSettings({ open, onClose, kit, data, prod, engine }) {
+export default function NarratedSettings({ open, onClose, kit, data, prod, engine, title = 'Réglages', children }) {
   const { doc, update } = prod
   const d = doc.data
   const ui = kit.ui
@@ -98,7 +99,8 @@ export default function NarratedSettings({ open, onClose, kit, data, prod, engin
   const music = kit.music.find((m) => m.id === d.music) ?? kit.music[0]
   const parts = d.outline.length
   return (
-    <Sheet open={open} onClose={onClose} title="Réglages" className="pk-ssheet">
+    <Sheet open={open} onClose={onClose} title={title} className="pk-ssheet">
+      {children}
       <ul className="pk-sets" ref={list}>
         <Row label={ui.nameLabel} value={doc.title.trim() || ui.nameEmpty} open={at === 'name'} onToggle={toggle('name')}>
           <Field label={ui.nameLabel} hideLabel value={doc.title} maxLength={L.title} placeholder={ui.namePlaceholder} autoComplete="off"

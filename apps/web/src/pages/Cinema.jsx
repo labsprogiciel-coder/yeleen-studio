@@ -717,12 +717,12 @@ export default function Cinema() {
           Son état (étape, épisode…) vit tant qu'il est ouvert ; « Vidéo » ramène à la liste des formats. */}
       {ProjectView ? (
         <Suspense fallback={null}>
-          <ProjectView key={tool} onBack={backFromProject} onCrumb={onCrumb} onHead={onHead}
+          <ProjectView key={tool} onBack={backFromProject} onCrumb={onCrumb} onHead={onHead} onPanel={() => setPview('creer')}
             panel={{ id: 'cx-outils', tabIndex: -1, className: 'cx-project', backName: 'Retour aux projets vidéo' }}
             stage={{ as: 'main', id: 'main', tabIndex: -1, className: 'cx-main' }} />
         </Suspense>
       ) : (<>
-      <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates} onFormat={pickFormat} phone={phone}>
+      <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates} onFormat={pickFormat}>
       {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" onDone={launched} />}
       {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} onDone={launched} />}
       {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} onTool={openTool} onDone={launched} />}

@@ -24,7 +24,7 @@ export const SHOWN = new Set([
 /**
  * Tous les outils, par type : l'outil ouvre son formulaire dans le panneau, et la zone principale présente sa visite guidée tant qu'il
  * n'y a pas de création. Seuls des outils qui fonctionnent figurent ici. Les outils `video` s'affichent dans l'onglet Outils (l'onglet
- * Vidéo porte les formats de projet, voir visibleTools) ; `brief` : leur description courte dans cette liste.
+ * Vidéo porte les formats de projet, voir visibleTools) ; `brief` : description courte, sur une ligne, dans les listes.
  */
 export const ALL_TOOLS = {
   image: [
@@ -38,9 +38,9 @@ export const ALL_TOOLS = {
     { id: 'mockup-generator', icon: 'mockup', title: 'Générateur de maquettes', desc: 'Placez des designs sur des maquettes de produits' },
     { id: 'remove-background', icon: 'scissors', title: 'Supprimer l’arrière-plan', desc: 'Isolez les sujets des arrière-plans' },
     { id: 'relight', icon: 'sun', title: 'Rééclairage', desc: 'Modifiez l’éclairage et l’atmosphère' },
-    { id: 'product-photo', icon: 'cube', title: 'Photo produit pro', desc: 'Votre produit détouré, sur un nouveau décor, net et prêt à vendre' },
+    { id: 'product-photo', icon: 'cube', title: 'Photo produit pro', desc: 'Votre produit détouré, sur un nouveau décor, net et prêt à vendre', brief: 'Votre produit sur un nouveau décor' },
     { id: 'image-extend', icon: 'expand', title: 'Étendre l’image', desc: 'Passez une image en story, en carré ou en paysage' },
-    { id: 'photo-restore', icon: 'wand', title: 'Restaurer une photo', desc: 'Rayures, flou et couleurs passées : une vieille photo comme neuve' },
+    { id: 'photo-restore', icon: 'wand', title: 'Restaurer une photo', desc: 'Rayures, flou et couleurs passées : une vieille photo comme neuve', brief: 'Une vieille photo comme neuve' },
   ],
   video: [
     { id: 'video-refs', icon: 'layers', title: 'Références et montage', desc: 'Citez images, vidéos et sons ; prolongez ou modifiez une vidéo', brief: 'Citez images, vidéos et sons' },
@@ -63,7 +63,7 @@ export const ALL_TOOLS = {
   ],
   audio: [
     { id: 'voice-generator', icon: 'mic', title: 'Générateur de voix', desc: 'Générez des voix off réalistes' },
-    { id: 'music-generator', icon: 'music', title: 'Générateur de musique', desc: 'Créez de la musique à partir de descriptions textuelles' },
+    { id: 'music-generator', icon: 'music', title: 'Générateur de musique', desc: 'Créez de la musique à partir de descriptions textuelles', brief: 'Un morceau à partir d’un texte' },
     { id: 'audio-generator', icon: 'audio', title: 'Générateur audio', desc: 'Créez de l’audio à partir de descriptions textuelles' },
     { id: 'sound-effect-generator', icon: 'effect', title: 'Générateur d’effets sonores', desc: 'Créez des effets sonores personnalisés' },
     { id: 'voice-changer', icon: 'changer', title: 'Changeur de voix', desc: 'Transformez les caractéristiques de la voix' },
@@ -78,6 +78,11 @@ export const ALL_TOOLS = {
 export const TOOLS = visibleTools(ALL_TOOLS, features, SHOWN)
 /** L'onglet Outils se limite à ces deux outils, pour tous (même avec `tools`) : modifier une vidéo, remplacer un personnage. */
 export const OUTILS_LIST = ['modify-video', 'motion-transfer']
+/** Les outils du groupe « Créer » des onglets Image et Audio ; les autres sont sous « Retoucher ». */
+export const MAKES = new Set([
+  'image', 'cinematic', 'mockup-generator', 'product-photo',
+  'voice-generator', 'music-generator', 'audio-generator', 'sound-effect-generator',
+])
 /** Les listes du panneau (ToolPanel) : TOOLS, l'onglet Outils réduit à OUTILS_LIST. La recherche par identifiant garde TOOLS. */
 export const LISTED = listedTools(TOOLS, OUTILS_LIST)
 export const TAB_LABEL = { image: 'Image', video: 'Vidéo', audio: 'Audio', outils: 'Outils', recipe: 'Modèles' }

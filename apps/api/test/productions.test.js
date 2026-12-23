@@ -116,7 +116,7 @@ test('normalisation : saison écrite (24 épisodes au plus, titre 70 et résumé
     season: Array.from({ length: 24 }, (_, i) => ({ id: `ep${i + 1}`, title: 'é'.repeat(70), summary: 'é'.repeat(220) })),
   })
   assert.ok(dataBytes(full) > 16 * 1024 && dataBytes(full) < MAX_DATA_BYTES, String(dataBytes(full)))
-  assert.equal(MAX_DATA_BYTES, 32 * 1024)
+  assert.equal(MAX_DATA_BYTES, 128 * 1024)
 })
 
 /* Série courte (kind 'drama') ---------------------------------------------------------------------------------------------- */
@@ -212,7 +212,7 @@ test('faceless : défauts, choix du format, constantes', () => {
   assert.deepEqual(FACELESS_MUSIC, ['kora', 'orchestre', 'balafon', 'none'])
   assert.deepEqual(FACELESS_SUBTITLES, ['outline', 'bold', 'none'])
   assert.deepEqual(FACELESS_NARRATOR, { name: 40, voice: 60 })
-  assert.deepEqual(FACELESS_SEASON_LIMITS, { episodes: 20, title: 70, summary: 220 })
+  assert.deepEqual(FACELESS_SEASON_LIMITS, { episodes: 20, title: 70, summary: 1000, lines: true, files: 20 })
   assert.deepEqual(FACELESS_OUTLINE.map((o) => [o.id, o.title, o.duration]), [['accroche', 'L’accroche', '30 s'], ['contexte', 'Le contexte', '1 min 30'], ['recit', 'Le récit', '≈ 5 min'], ['lecon', 'La leçon et la suite', '1 min']])
   // Choix connus seulement ; nombres envoyés en texte acceptés.
   assert.deepEqual(normalizeFaceless({ format: { episodes: '6', minutes: '3', ratio: '9:16' } }).format, { episodes: 6, minutes: 3, ratio: '9:16' })
@@ -273,33 +273,35 @@ test('faceless : voix ElevenLabs du narrateur (`voiceId`), une des voix du catal
   assert.deepEqual(normalizeFaceless(d), d)
 })
 
-test('faceless : saison de 20 vidéos au plus (titre 70, résumé 220 sur une ligne), sous MAX_DATA_BYTES pleine (accents et emoji)', () => {
+test('faceless : saison de 20 vidéos au plus (titre 70, demande 1 000 sur plusieurs lignes, 20 fichiers), sous MAX_DATA_BYTES pleine (accents et emoji)', () => {
   const d = normalizeFaceless({ season: [
     { id: 'ep1', title: 'Mansa\n Musa', summary: 'Ligne 1\nligne 2', extra: 1 },
-    'x', { id: 'ep1', title: 7 }, { title: 'T'.repeat(80), summary: 'é'.repeat(300) },
+    'x', { id: 'ep1', title: 7 }, { title: 'T'.repeat(80), summary: 'é'.repeat(1200) },
     ...Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, title: `T${i}`, summary: `S${i}` })),
   ] })
   assert.equal(d.season.length, 20)
-  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Mansa Musa', summary: 'Ligne 1ligne 2' })
+  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Mansa Musa', summary: 'Ligne 1\nligne 2' })
   assert.deepEqual(d.season[1], { id: 'ep2', title: '7', summary: '' })
-  assert.deepEqual(d.season[2], { id: 'ep3', title: 'T'.repeat(70), summary: 'é'.repeat(220) })
+  assert.deepEqual(d.season[2], { id: 'ep3', title: 'T'.repeat(70), summary: 'é'.repeat(1000) })
   assert.equal(new Set(d.season.map((e) => e.id)).size, 20)
   assert.deepEqual(normalizeFaceless({ season: 'non' }).season, [])
-  // Série pleine aux bornes : accents (2 octets) puis emoji (4 octets) partout ; elle tient dans les 32 Ko d'une production.
+  // Série pleine aux bornes : accents (2 octets) puis emoji (4 octets) partout ; elle tient dans les 128 Ko d'une production.
   const full = (c) => normalizeFaceless({
     concept: c.repeat(600),
     outline: Array.from({ length: 8 }, (_, i) => ({ id: `${i}`.padEnd(24, 'o'), title: c.repeat(60), duration: c.repeat(12) })),
     narrator: { name: c.repeat(40), voice: c.repeat(60), voiceId: 'Charlie' },
     options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
     exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'e'.repeat(38)}${i}`.slice(-40), true])),
-    season: Array.from({ length: 20 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: c.repeat(70), summary: c.repeat(220) })),
+    season: Array.from({ length: 20 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: c.repeat(70), summary: c.repeat(1000), files: Array.from({ length: 25 }, (_, k) => `a-mjf0000${i}-${k}`.padEnd(40, 'z')) })),
   })
   for (const c of ['é', '😀']) {
     const f = full(c)
     assert.equal(f.season.length, 20)
+    assert.equal(f.season[0].files.length, 20)
     assert.ok(dataBytes(f) < MAX_DATA_BYTES, `${c} ${dataBytes(f)}`)
   }
-  assert.ok(dataBytes(full('😀')) > 30 * 1024) // au plus près de la borne : 31,6 Ko
+  // Fichiers joints : identifiants valides et sans doublon ; pas de clé quand il n'y en a pas.
+  assert.deepEqual(normalizeFaceless({ season: [{ id: 'a', files: ['x-1', 'x-1', 'non valide', 7, 'x:2'] }, { id: 'b', files: [] }, { id: 'c', files: 'x' }] }).season.map((e) => e.files), [['x-1', 'x:2'], undefined, undefined])
 })
 
 const CONTE_DEFAULTS = {
@@ -720,20 +722,20 @@ test('HTTP : corps invalide (400, jamais 500), bad_kind, rev manquant, too_large
     assert.equal((await t.as('user_a', `/productions/${id}`, { method: 'PATCH', raw: '{"rev":' })).status, 400)
     assert.equal((await t.as('user_a', `/productions/${id}`)).body.production.rev, 1) // rien n'a été écrit
 
-    const huge = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', data: { concept: 'x'.repeat(70 * 1024) } } })
+    const huge = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', data: { concept: 'x'.repeat(260 * 1024) } } })
     assert.deepEqual([huge.status, huge.body], [413, { error: 'too_large' }])
-    const hugePatch = await t.as('user_a', `/productions/${id}`, { method: 'PATCH', body: { rev: 1, data: { concept: 'x'.repeat(70 * 1024) } } })
+    const hugePatch = await t.as('user_a', `/productions/${id}`, { method: 'PATCH', body: { rev: 1, data: { concept: 'x'.repeat(260 * 1024) } } })
     assert.deepEqual([hugePatch.status, hugePatch.body], [413, { error: 'too_large' }])
-    // La borne compte des octets : 40 000 « é » font 40 000 caractères mais 80 000 octets.
-    const accents = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', data: { concept: 'é'.repeat(40_000) } } })
+    // La borne compte des octets : 150 000 « é » font 150 000 caractères mais 300 000 octets.
+    const accents = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', data: { concept: 'é'.repeat(150_000) } } })
     assert.deepEqual([accents.status, accents.body], [413, { error: 'too_large' }])
-    // Sans content-length (envoi par morceaux) : lecture coupée dès que 64 Ko sont dépassés, le reste du flux n'est jamais lu.
+    // Sans content-length (envoi par morceaux) : lecture coupée dès que 256 Ko sont dépassés, le reste du flux n'est jamais lu.
     let pulled = 0
     const chunk = new TextEncoder().encode('x'.repeat(16 * 1024))
     const endless = new ReadableStream({ pull(ctl) { pulled++; ctl.enqueue(pulled === 1 ? new TextEncoder().encode('{"kind":"podcast","title":"') : chunk) } })
     const streamed = await t.as('user_a', '/productions', { method: 'POST', raw: endless })
     assert.deepEqual([streamed.status, streamed.body], [413, { error: 'too_large' }])
-    assert.ok(pulled <= 8, `morceaux lus : ${pulled}`)
+    assert.ok(pulled <= 20, `morceaux lus : ${pulled}`)
     const small = new ReadableStream({ start(ctl) { ctl.enqueue(new TextEncoder().encode('{"kind":"podcast",')); ctl.enqueue(new TextEncoder().encode('"title":"Par morceaux · é"}')); ctl.close() } })
     const ok = await t.as('user_a', '/productions', { method: 'POST', raw: small })
     assert.deepEqual([ok.status, ok.body.production.title], [201, 'Par morceaux · é'])

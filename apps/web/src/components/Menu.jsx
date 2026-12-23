@@ -1,11 +1,13 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Icon from '../lib/icons.jsx'
 import ModelLogo from './ModelLogo.jsx'
+import { Amount } from './Cauri.jsx'
 import '../styles/menu.css'
 
 /**
  * Liste déroulante accessible (listbox). Le menu est en `position: fixed` pour ne pas
  * être rogné par un panneau défilant. Clavier : flèches, Début/Fin, Entrée, Échap.
+ * Un élément `disabled` reste lisible (son `desc` dit pourquoi) mais ne se choisit pas ; `cauris` : son prix, avec le cauri.
  *
  * <Menu items={[{ id, title, desc, icon, badge }]} value={id} onChange={setId} label="Outil" heading="Modes">
  *   contenu du bouton
@@ -71,7 +73,7 @@ export default function Menu({ items, value, onChange, label, heading, menuWidth
   }, [open])
 
   const onKey = (e) => {
-    const opts = [...list.current.querySelectorAll('[role="option"]')]
+    const opts = [...list.current.querySelectorAll('[role="option"]:not(:disabled)')]
     if (!opts.length && e.key !== 'Escape' && e.key !== 'Tab') return
     const i = opts.indexOf(document.activeElement)
     const go = (n) => { e.preventDefault(); opts[(n + opts.length) % opts.length].focus() }
@@ -104,7 +106,7 @@ export default function Menu({ items, value, onChange, label, heading, menuWidth
           {shown.map((it, i) => (
             <Fragment key={it.id}>
             {it.group && it.group !== shown[i - 1]?.group && <div className="mn-group"><Icon name="sparkle" size={14} />{it.group}</div>}
-            <button type="button" role="option" aria-selected={it.id === value} className={`mn-opt${it.id === value ? ' on' : ''}${it.specs ? ' model' : ''}`} onClick={() => { onChange(it.id); close(true) }}>
+            <button type="button" role="option" aria-selected={it.id === value} disabled={it.disabled || undefined} className={`mn-opt${it.id === value ? ' on' : ''}${it.specs ? ' model' : ''}`} onClick={() => { onChange(it.id); close(true) }}>
               {it.logo ? <span className="mn-ic logo"><ModelLogo logo={it.logo} size={22} /></span> : it.icon && <span className="mn-ic"><Icon name={it.icon} size={it.specs ? 20 : 18} /></span>}
               <span className="mn-tx">
                 <b>{it.title}{it.badge && <em>{it.badge}</em>}</b>
@@ -118,6 +120,7 @@ export default function Menu({ items, value, onChange, label, heading, menuWidth
                   {it.price.unit && <small>/ {it.price.unit}</small>}
                 </span>
               )}
+              {it.cauris != null && <span className="mn-price"><b><Amount n={it.cauris} size={15} /></b></span>}
               {it.aside && <span className="mn-aside">{it.aside}</span>}
             </button>
             </Fragment>

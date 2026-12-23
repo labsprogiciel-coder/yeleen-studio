@@ -7,9 +7,10 @@ import { legacyOpen } from './legacy.js'
 import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
 import { REFS_CHARS } from '@studio/catalog/text'
+import { scriptBrief } from '@studio/catalog/episodes'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
-import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, cleanExisting, cleanOutput, enhanceInput, parseRefs, parseShots, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today } from './enhance.js'
+import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, cleanExisting, cleanOutput, enhanceInput, fitBrief, parseRefs, parseShots, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today } from './enhance.js'
 import { ledgerOf } from './mirror.js'
 import { isBlocked } from './moderation.js'
 import { PaygateError, paygateClient, verifySignature } from './paygate.js'
@@ -24,9 +25,9 @@ import { adminApp, admins, isAdmin } from './admin.js'
 import { emitMeta, markRegistration, metaConfig, metaConsent, metaContext, registrationEvent, topupEvent } from './meta.js'
 import { handleUserCreated, verifySvix } from './clerk.js'
 import { templateUploadApp } from './adminTemplates.js'
-import { createJob, jobView, refreshJob } from './createJob.js'
+import { REQUEST_KEY, createJob, jobView, refreshJob } from './createJob.js'
 import {
-  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
+  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isRunningRow, askedFor, launchFiles, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
   scriptParts, scriptScreened,
 } from './episodes.js'
 
@@ -322,10 +323,10 @@ app.delete('/favorites/:scope/:id', favorite(false))
 
 // Productions (D1, voir productions.js) : podcast, série courte, série faceless, conte animé et, plus tard, pub, clip… L'état du panneau, gardé d'un appareil à l'autre.
 // Une production d'un autre compte est introuvable (404), jamais interdite : son existence n'est pas révélée. Écritures derrière notBlocked.
-// Corps JSON de 64 Ko au plus (413 too_large), illisible ou autre chose qu'un objet : 400 bad_request (jamais un 500 ni un 503).
+// Corps JSON de 256 Ko au plus (413 too_large), illisible ou autre chose qu'un objet : 400 bad_request (jamais un 500 ni un 503).
 // La borne compte des octets et tient avant toute lecture complète : content-length annoncé trop grand → refus sans lire ; sans
-// content-length (envoi par morceaux) ou s'il ment, le flux est lu morceau par morceau et coupé dès que 64 Ko sont dépassés.
-const MAX_PRODUCTION_BODY = 64 * 1024
+// content-length (envoi par morceaux) ou s'il ment, le flux est lu morceau par morceau et coupé dès que 256 Ko sont dépassés.
+const MAX_PRODUCTION_BODY = 256 * 1024
 async function boundedText(req, max) {
   if (!req.body) return ''
   const reader = req.body.getReader()
@@ -557,7 +558,9 @@ app.get('/productions/:id/episodes', withDb(async (c, db) => {
   const listed = () => readAccount(c, `/write/list?production=${production.id}`)
   const writes = await listed().catch((e) => { console.error('écritures IA (liste)', e.message); return listed() })
   const view = await listEpisodesView(jobCtx(c), db, production)
-  return reply(c, view.status === 200 ? { ...view, body: { ...view.body, writes } } : view)
+  // Vidéo faceless : la demande dont vient chaque script (`briefs`), pour savoir s'il sert encore ou s'il faut en écrire un autre.
+  const briefs = production.kind === 'faceless' ? { briefs: await readAccount(c, `/write/briefs?production=${production.id}`).catch(() => ({})) } : {}
+  return reply(c, view.status === 200 ? { ...view, body: { ...view.body, writes, ...briefs } } : view)
 }))
 // Le script d'un épisode, écrit ou modifié par l'utilisateur (vide : effacé) : gratuit, scriptMax(kind) caractères au plus.
 app.put('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db) => {
@@ -573,6 +576,9 @@ app.put('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db)
 // episode_empty (une idée seule, dans le résumé, suffit). Vidéo faceless et conte animé : le modèle propose aussi un titre, rendu avec
 // le script (`title`, une ligne de 70 caractères au plus, absent s'il n'y en a pas d'utilisable) dans le corps 200 comme dans la fiche ;
 // il n'est pas enregistré dans la production : le site le met dans sa saison.
+// Vidéo faceless, `launch: { requestId, resolution, expectedCost, files? }` (avec `async` et `model`) : une fois le script enregistré, le
+// compte lance lui-même la génération (generateEpisode, mêmes contrôles), page ouverte ou non ; son issue est rendue avec l'écriture
+// (`launch`). Refus immédiats : 409 running, 402 insufficient, 400 pour des fichiers que le modèle ne prend pas.
 app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db) => {
   const production = await ownProduction(c, db)
   if (!production) return c.json({ error: 'not_found' }, 404)
@@ -586,12 +592,30 @@ app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db
   if (bad) return reply(c, bad)
   if (isBlocked(scriptScreened(production, ep).join('\n'))) return c.json({ error: 'moderation' }, 422)
   const n = production.data.season.findIndex((e) => e.id === epId) + 1
+  const modelId = typeof body?.model === 'string' ? body.model : undefined
+  let launch = null
+  if (body?.launch != null) {
+    // « Générer la vidéo » en un clic : le lancement est contrôlé tout de suite pour ce qui peut l'être, puis fait après le script.
+    const l = body.launch
+    if (production.kind !== 'faceless' || typeof l !== 'object' || body.async !== true || typeof modelId !== 'string') return c.json({ error: 'bad_request' }, 400)
+    if (typeof l.requestId !== 'string' || !REQUEST_KEY.test(l.requestId)) return c.json({ error: 'invalid_request_id' }, 400)
+    if (!Number.isFinite(l.expectedCost)) return c.json({ error: 'bad_request' }, 400)
+    const { files, error: badFiles } = launchFiles(production, modelId, l.files)
+    if (badFiles) return reply(c, badFiles)
+    const row = await getEpisode(db, accountId(c), production.id, epId)
+    if (isRunningRow(row)) return c.json({ error: 'running' }, 409)
+    const { balance } = await readAccount(c, '/balance')
+    if (Number.isFinite(balance) && balance < l.expectedCost) return c.json({ error: 'insufficient', balance, cost: l.expectedCost }, 402)
+    const { origin, admin } = jobCtx(c)
+    launch = { requestId: l.requestId, model: modelId, resolution: typeof l.resolution === 'string' ? l.resolution : undefined, expectedCost: l.expectedCost, fresh: true, files, origin, admin, asked: askedFor(production, ep) }
+  }
   const input = scriptInput(production, ep, n, parts, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL, { engine })
   return startWrite(c, {
     name: 'script', production: production.id, ep: epId, wait: body?.async !== true,
     max: Number(c.env.MAX_SCRIPT_PER_DAY ?? 30), failures: Number(c.env.MAX_SCRIPT_FAILURES_PER_DAY ?? 5),
     // « Images + voix off » : un script plus long (blocs d’images et narration), donc plus de temps.
-    task: { input, timeout: engine === 'stills' ? SCRIPT_TIMEOUT_STILLS : SCRIPT_TIMEOUT, kind: production.kind, n: parts.length, engine },
+    task: { input, timeout: engine === 'stills' ? SCRIPT_TIMEOUT_STILLS : SCRIPT_TIMEOUT, kind: production.kind, n: parts.length, engine,
+      ...(production.kind === 'faceless' ? { brief: scriptBrief({ kind: production.kind, data: production.data, ep, modelId }) } : {}), ...(launch ? { launch } : {}) },
   })
 }))
 // Lance (ou reprend après un échec) la génération payante d'un épisode : { requestId, model, resolution, expectedCost, fresh? }.
@@ -628,15 +652,16 @@ app.get('/ledger', async (c) => {
 
 // « Améliorer » (bouton étincelle des zones de texte) : réécrit l'instruction pour le modèle choisi, écrit un script de voix off
 // (kind: 'voice', dans la langue choisie) ou précise le texte d'un modèle de la page Modèles (kind: 'template', workflowId + field).
+// La demande d'une vidéo faceless (kind: 'brief', minutes) est précisée pour l'IA qui en écrira le script.
 // Gratuit, MAX_ENHANCE_PER_DAY fois par jour et par compte (30 par défaut, partagé) ; un échec ne compte pas. Le texte est contrôlé
 // avant et après, comme une génération. La proposition de références (kind: 'refs') a ses bornes et ses quotas : voir proposeRefs.
 app.post('/enhance', notBlocked, async (c) => {
   const req = await c.req.json().catch(() => ({}))
-  const kind = ['image', 'edit', 'voice', 'template', 'shots', 'refs'].includes(req.kind) ? req.kind : 'video' // avant les bornes du texte
+  const kind = ['image', 'edit', 'voice', 'template', 'shots', 'refs', 'brief'].includes(req.kind) ? req.kind : 'video' // avant les bornes du texte
   if (kind === 'refs') return proposeRefs(c, req)
   const text = typeof req.text === 'string' ? req.text.trim() : ''
   if (text.length < MIN_CHARS || text.length > MAX_CHARS) return c.json({ error: 'invalid_text', min: MIN_CHARS, max: MAX_CHARS }, 400)
-  const input = enhanceInput({ text, kind, modelId: req.modelId, language: req.language, workflowId: req.workflowId, field: req.field }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
+  const input = enhanceInput({ text, kind, modelId: req.modelId, language: req.language, workflowId: req.workflowId, field: req.field, minutes: req.minutes }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
   if (!input) return c.json({ error: 'not_enhanceable' }, 400) // champ de modèle inconnu ou à garder tel quel, modèle vidéo sans plans multiples
   if (isBlocked(text)) return c.json({ error: 'moderation' }, 422)
   const day = today()
@@ -648,6 +673,7 @@ app.post('/enhance', notBlocked, async (c) => {
     const r = await fal(c).run(ENHANCE_ENDPOINT, input)
     if (r.error) throw new Error(String(r.error))
     out = kind === 'shots' ? parseShots(r.output, text, shotModel(req.modelId)) : cleanOutput(r.output, text)
+    if (kind === 'brief') out = fitBrief(out)
   } catch (e) {
     console.error('améliorer', e.message)
     await undo()

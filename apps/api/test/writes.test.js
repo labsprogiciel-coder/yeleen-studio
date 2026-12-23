@@ -1165,3 +1165,38 @@ test('script d’un conte ou d’une vidéo faceless : le titre proposé est ren
     assert.deepEqual([done.status, done.script, 'title' in done], ['done', SCRIPT, false])
   } finally { t.restore() }
 })
+
+test('écriture qui lance une vidéo : une autre demande est refusée, la même s’y rattache ; reprise après le lancement, titre compris', async () => {
+  const t = setup()
+  try {
+    const id = (await createProduction(t.db, 'demo', { kind: 'faceless', title: 'Empires', data: { format: { minutes: 3 }, season: [{ id: 'ep1', title: '', summary: 'Le sel.' }] } })).production.id
+    const { storage, store } = memoryStorage({ alarms: true })
+    const launched = []
+    // Le réveil meurt juste après le lancement : la vidéo est prise, l'issue de l'écriture n'est jamais rangée.
+    const launch = async ({ db, ep, body, title }) => {
+      launched.push(title)
+      db.raw.prepare('UPDATE episodes SET request_id = ? WHERE production_id = ? AND ep_id = ?').run(body.requestId, id, ep)
+      return new Promise(() => {})
+    }
+    const make = () => createWrites({ storage, env: { FAL_KEY: 'test', DB: t.db }, account: async () => 'demo', wake: async () => {}, launch })
+    t.fal.answer = () => ({ output: JSON.stringify({ refus: '', titre: 'La route du sel', parties: ['(Tombouctou, une caravane.)\nLe griot raconte le sel.'] }) })
+    const ask = (requestId) => ({ name: 'script', production: id, ep: 'ep1', day: today(), max: 5, failures: 5,
+      task: { input: { prompt: 'p' }, timeout: SCRIPT_TIMEOUT, kind: 'faceless', n: 1, brief: 'b', ...(requestId ? { launch: { requestId } } : {}) } })
+    let writes = make()
+    const a = await writes.start(ask('demande-1'))
+    assert.equal(a.ok, true)
+    assert.deepEqual(await writes.start(ask('demande-2')), { ok: false, status: 409, error: 'running' })
+    const again = await writes.start(ask('demande-1'))
+    assert.deepEqual([again.attached, again.write.id], [true, a.write.id])
+    assert.equal((await writes.start(ask(null))).attached, true) // simple écriture : comme avant
+    writes.flush()
+    for (let i = 0; i < 20 && !launched.length; i++) await tick()
+    assert.deepEqual(launched, ['La route du sel'])
+    writes = make() // nouvelle instance
+    await writes.flush()
+    const w = await writes.get(a.write.id, { production: id })
+    assert.deepEqual([w.status, w.title, w.launch.ok], ['done', 'La route du sel', true])
+    assert.deepEqual([launched.length, t.fal.calls.length], [1, 1]) // ni réécrit, ni relancé
+    assert.ok(store.get(`write:${a.write.id}`))
+  } finally { t.restore() }
+})

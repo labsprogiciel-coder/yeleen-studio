@@ -5,8 +5,9 @@ import { findTool, toolCost } from '../src/tools.js'
 import {
   EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_PROMPT_MAX, EPISODE_SECONDS, MERGE_MAX, MERGE_TOOL, allowedSeconds, clipCost,
   defaultResolution, episodeModelView, episodePlan, episodeQuotes, episodeSeconds, findEpisodeModel, isEpisodeModel, mergeCost, mergeStages,
-  NARRATED_KINDS, promptLimit, SCRIPT_MAX_BY_KIND, STILLS_SECONDS, isNarrated, scriptMax, splitSecs, stillsSecondsFor,
+  NARRATED_KINDS, promptLimit, SCRIPT_MAX_BY_KIND, STILLS_SECONDS, isNarrated, scriptMax, splitSecs, stillsSecondsFor, fileCaps, sortFiles,
 } from '../src/episodes.js'
+import { photoSlots, stillsQuote } from '../src/stills.js'
 
 const m = (id) => findModel(VIDEO_MODELS, id)
 
@@ -30,7 +31,7 @@ test('modèles d’épisode : texte → vidéo, son natif, durée en plage, 9:16
 })
 
 test('vue d’un modèle, limite de texte, résolution par défaut', () => {
-  assert.deepEqual(episodeModelView(m('happy-wan')), { id: 'happy-wan', name: 'Happy Wan', provider: 'fal', resolutions: ['480p', '720p'], clip: { min: 2, max: 45 }, promptMax: 25000 })
+  assert.deepEqual(episodeModelView(m('happy-wan')), { id: 'happy-wan', name: 'Happy Wan', provider: 'fal', resolutions: ['480p', '720p'], clip: { min: 2, max: 45 }, promptMax: 25000, files: { images: 50, audios: 10 } })
   assert.equal(episodeModelView(m('seedance-2-5')).provider, 'runware')
   assert.equal(promptLimit(m('wan-3')), EPISODE_PROMPT_MAX)
   assert.equal(defaultResolution('drama', m('happy-wan')), '720p')
@@ -193,4 +194,22 @@ test('vidéo faceless : devis figés à 8 min, et chaque durée autorisée tient
     const p = episodePlan({ modelId: 'happy-wan', resolution: defaultResolution('faceless', m('happy-wan')), seconds: secs })
     assert.ok(p.ok && p.cost <= EPISODE_LIMITS.cost && p.parts.length <= EPISODE_LIMITS.parts, String(secs))
   }
+})
+
+test('fichiers joints : ce que prend chaque modèle, tri, places des photos', () => {
+  assert.deepEqual(fileCaps('stills', 180), { images: 18, audios: 0 })
+  assert.deepEqual(fileCaps('stills:Brian', 600), { images: 60, audios: 0 })
+  assert.deepEqual(fileCaps('happy-wan', 180), { images: 50, audios: 10 })
+  assert.deepEqual(fileCaps('wan-3', 180), { images: 0, audios: 0 })
+  const files = [{ id: 1, kind: 'video' }, { id: 2, kind: 'image' }, { id: 3, kind: 'audio' }]
+  assert.deepEqual(sortFiles(files, 'stills', 180), { used: [files[1]], unused: [files[0], files[2]] })
+  assert.deepEqual(sortFiles(files, 'happy-wan', 180), { used: [files[1], files[2]], unused: [files[0]] })
+  for (let n = 0; n <= 20; n++) {
+    const at = photoSlots(180, n)
+    assert.equal(at.length, Math.min(n, 18))
+    assert.equal(new Set(at.map(([p, k]) => p * 6 + k)).size, at.length) // au plus une photo par place
+  }
+  assert.deepEqual(photoSlots(180, 3), [[0, 3], [1, 3], [2, 3]]) // réparties sur toute la vidéo
+  const q = stillsQuote({ seconds: 180, resolution: '1K', photos: 18 })
+  assert.deepEqual([q.ok, q.items, q.images], [true, 3, 18])
 })

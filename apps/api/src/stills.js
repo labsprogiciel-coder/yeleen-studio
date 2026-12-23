@@ -23,7 +23,7 @@ import { AUDIO_MODELS, IMAGE_MODELS } from '@studio/catalog'
 import { allowedSeconds, episodeSeconds, stillsSecondsFor } from '@studio/catalog/episodes'
 import {
   STILLS_DEFAULT_RESOLUTION, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_MAX_ACTIVE, STILLS_NARRATION_MAX, STILLS_PART_SECS, STILLS_RESOLUTIONS,
-  composeInputs, imagePrompt, imageSlots, imageSubstitutes, legacyImagePrompt, legacyStillsScene, narrationOf, parseStillsModel, partBlocks, stillsImageJob,
+  composeInputs, imagePrompt, imageSlots, imageSubstitutes, legacyImagePrompt, legacyStillsScene, narrationOf, parseStillsModel, partBlocks, photoSlots, stillsImageJob,
   stillsModelId, stillsModelView, stillsPartsIssue, stillsPlan, stillsQuote, stillsScene, stillsSeed, stillsTimeline, stillsVoiceJob, timelineIssue,
 } from '@studio/catalog/stills'
 import { REQUEST_KEY, createJob, draftOf, measureAudio, prepareJob, providerReady, settled, submitJob } from './createJob.js'
@@ -31,7 +31,7 @@ import { advanceJob, isActive } from './jobs.js'
 import { isBlocked } from './moderation.js'
 import { getProduction } from './productions.js'
 import {
-  LOST_AFTER, SOURCE_V2, dropParts, episodeLimits, failureOf, finishRun, getEpisode, holdEpisode, holdKey, insertPart, label, launchHash, out, output,
+  LOST_AFTER, SOURCE_V2, dropParts, episodeLimits, failureOf, finishRun, getEpisode, holdEpisode, holdKey, insertPart, label, launchFiles, launchHash, out, output,
   partInsert, partsOf, present, readJob, releaseHolds, restoreRun, resumeHash, settle, splitScript, startRun, stateOf, stopper, textHash,
 } from './episodes.js'
 
@@ -127,7 +127,7 @@ export async function stillsRunState(ctx, db, row, { poll = false, files = null,
   const now = Date.now()
   const plan = stillsPlan({ seconds: row.seconds, resolution: row.resolution })
   const rows = await partsOf(db, row)
-  const jobs = await readJobs(ctx, [...new Set(rows.map((r) => r.job_id))])
+  const jobs = await readJobs(ctx, [...new Set(rows.filter((r) => !inputsOf(r)?.photo).map((r) => r.job_id))])
   if (poll) {
     const active = [...jobs.values()].filter((j) => j && isActive(j)).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)).slice(0, POLL_MAX)
     for (const job of active) {
@@ -144,6 +144,8 @@ export async function stillsRunState(ctx, db, row, { poll = false, files = null,
     const r = latest(slot)
     const job = r ? jobs.get(r.job_id) ?? null : null
     const inputs = inputsOf(r)
+    // Photo de l'utilisateur à cette place : rien n'est généré ni payé, elle est prête d'office.
+    if (inputs?.photo) return { slot, row: r, job: null, photo: inputs.photo, status: 'done', attempts: attempts(slot), cost: 0, inputs }
     // Réservée d'avance et pas encore lancée : à lancer sous la demande actuelle, tant que l'exécution est en cours ; sous une demande
     // précédente, ou une exécution arrêtée (en échec : sa réservation est rendue), à refaire.
     const live = r?.request_id === row.request_id && ['busy', 'assembling'].includes(row.status)
@@ -303,6 +305,9 @@ const saveMeasure = (db, row, jobId, m) => db.prepare(`UPDATE episode_parts SET 
     WHERE production_id = ?2 AND ep_id = ?3 AND run_id = ?4 AND user_id = ?5 AND job_id = ?6 AND inputs IS NULL`)
   .bind(JSON.stringify(m.ms ? { ms: m.ms } : { ms: null, bad: 1 }), row.production_id, row.ep_id, row.run_id, row.user_id, jobId).run()
 
+/** Adresse de l'image d'une place : la photo de l'utilisateur, ou l'image générée. */
+const fileOf = (x) => x.photo ?? output(x.job)?.url
+
 /** Demande d'une image (lancement, ou vague suivante d'après sa tentative réservée d'avance). */
 const imageReq = (row, { p, slot, attempt, prompt }) => ({
   ...stillsImageJob({ prompt, ratio: row.ratio, resolution: row.resolution, seed: stillsSeed(row.run_id) }),
@@ -377,7 +382,7 @@ export async function advanceStills(ctx, db, row, { poll = false, production = n
   for (const x of st.voices) if (!(await present(ctx.env, output(x.job)))) return fail('missing', x.index)
   // Images réussies et encore dans R2 ; les autres sont remplacées par la plus proche réussie de leur partie, dans la tolérance.
   const ok = []
-  for (const x of st.images) ok.push(x.status === 'done' && (await present(ctx.env, output(x.job))))
+  for (const x of st.images) ok.push(Boolean(x.photo) || (x.status === 'done' && (await present(ctx.env, output(x.job)))))
   const done = st.plan.parts.map((_, p) => ok.slice(p * STILLS_IMAGES_PER_PART, (p + 1) * STILLS_IMAGES_PER_PART))
   const subs = imageSubstitutes(done)
   if (!subs.ok) return fail('part_failed', subs.part)
@@ -395,7 +400,7 @@ export async function advanceStills(ctx, db, row, { poll = false, production = n
     const imgs = st.images.filter((x) => x.p === v.index)
     parts.push({
       ms, voiceUrl: output(v.job)?.url,
-      images: imgs.map((x, k) => ({ url: output(imgs[subs.use[v.index][k]].job)?.url, w: x.inputs?.w })),
+      images: imgs.map((x, k) => ({ url: fileOf(imgs[subs.use[v.index][k]]), w: x.inputs?.w })),
     })
   }
   const tl = stillsTimeline(parts)
@@ -405,7 +410,7 @@ export async function advanceStills(ctx, db, row, { poll = false, production = n
   // Ce que l'assemblage utilise, figé dans sa tentative : les voix, l'image affichée à chaque place, les remplacements.
   const frozen = {
     voices: st.voices.map((v) => v.job.id),
-    images: st.plan.parts.map((_, p) => subs.use[p].map((k) => st.images[p * STILLS_IMAGES_PER_PART + k].job.id)),
+    images: st.plan.parts.map((_, p) => subs.use[p].map((k) => st.images[p * STILLS_IMAGES_PER_PART + k].row.job_id)),
     replaced: subs.replaced,
   }
   const attempt = c.attempts + 1
@@ -453,7 +458,11 @@ export async function generateStills(ctx, db, production, ep, row, body, { reque
   if (!allowedSeconds(production.kind, seconds, STILLS_ENGINE.id)) return out(400, { error: 'duration_not_allowed', allowed: stillsSecondsFor(production.kind) })
   // Les images, les voix et la vidéo sont lues dans R2 (mesure, assemblage) : sans bucket, rien n'est lancé.
   if (!env.FILES) return out(503, { error: 'storage_unavailable' })
-  const plan = stillsPlan({ seconds, resolution })
+  // Photos de l'utilisateur : chacune prend la place d'une image, ni générée ni facturée (voir photoSlots). Une reprise garde celles du
+  // lancement (écrites dans leurs tentatives), quoi qu'elle envoie.
+  const { files, error: badFiles } = launchFiles(production, STILLS_ENGINE.id, body.files)
+  if (badFiles) return badFiles
+  const plan = stillsPlan({ seconds, resolution, photos: files.length })
   if (!plan.ok) return out(400, { error: plan.error })
   const limits = episodeLimits(env)
   if (plan.items > limits.stills) return out(400, { error: 'too_many_parts', max: limits.stills })
@@ -479,7 +488,8 @@ export async function generateStills(ctx, db, production, ep, row, body, { reque
   }
   const hashes = await hashesOf(cut)
   const st = mode === 'resume' ? await stillsRunState(ctx, db, row, { files: 'all', hashes }) : null
-  const left = st ? stillsLeftToDo(st, hashes) : { voices: plan.parts.map((_, p) => p), images: plan.parts.flatMap((_, p) => plan.parts[p].images.map((__, k) => [p, k])), refused: [] }
+  const left = st ? stillsLeftToDo(st, hashes) : { voices: plan.parts.map((_, p) => p), images: plan.parts.flatMap((part, p) => part.images.flatMap((x, k) => (x.photo ? [] : [[p, k]]))), refused: [] }
+  const photos = st ? [] : photoSlots(seconds, files.length).map(([p, k], i) => ({ p, k, url: files[i].url, jobId: crypto.randomUUID() }))
   // Refus pour le contenu sur un texte inchangé : rien n'est débité tant que ces parties n'ont pas été modifiées.
   if (left.refused.length) return out(422, { error: 'part_refused', part: left.refused[0], parts: left.refused })
 
@@ -526,7 +536,7 @@ export async function generateStills(ctx, db, production, ep, row, body, { reque
   const kept = st
     ? [
       ...st.voices.filter((v) => !left.voices.includes(v.index)).map((v) => Boolean(v.row?.text_hash) && v.row.text_hash === hashes.voices[v.index]),
-      ...st.images.filter((x) => x.status === 'done' || IN_FLIGHT.includes(x.status)).map((x) => sameImage(x, hashes)),
+      ...st.images.filter((x) => !x.photo && (x.status === 'done' || IN_FLIGHT.includes(x.status))).map((x) => sameImage(x, hashes)),
     ]
     : null
   const hash = kept ? await resumeHash(production.kind, ep, script, row, kept, left.voices.length + left.images.length) : await launchHash(production.kind, ep, script)
@@ -551,8 +561,9 @@ export async function generateStills(ctx, db, production, ep, row, body, { reque
     run: runId, slot: t.slot, attempt: t.attempt, jobId: t.jobId, cost: t.prepared.price.cost, textHash: t.hash,
     ...(t.kind === 'voice' ? { secs: STILLS_PART_SECS } : { inputs: { w: t.w, ...(later.includes(t) ? { held: 1, p: t.prompt } : {}) } }),
   }, at))
+  for (const x of photos) rows.push(partInsert(db, started, { run: runId, slot: imageSlot(x.p, x.k), attempt: 1, jobId: x.jobId, cost: 0, inputs: { w: cut.parts[x.p].images[x.k].w, photo: x.url } }, at))
   const written = rows.length ? await db.batch(rows) : []
-  const ids = todo.map((t) => t.jobId)
+  const ids = [...todo, ...photos].map((t) => t.jobId)
   if (written.some((r) => !((r?.meta?.changes ?? 0) > 0))) {
     await dropParts(db, started, runId, ids)
     await restoreRun(db, row, runId, requestId)
