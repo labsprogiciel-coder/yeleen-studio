@@ -14,6 +14,8 @@ import { REWRITE_CONFIRM_TEXT, applySeason, confirmable, lateSeasons, seasonBloc
  * Rend { write, writing, confirming }.
  * `onDone(n, remaining, from)` : saison reçue, `from` étant l'étape d'où l'écriture est partie (null : saison arrivée après le départ
  * d'un panneau précédent, ou écrite pendant que le projet était fermé) ; `say(texte)` : messages (attente, confirmation, échec).
+ * `made()` : ids des épisodes à garder tels quels (déjà générés, voir applySeason) ; `ready` : ils sont connus, rien ne s'écrit ni ne
+ * s'intègre avant.
  * `kind` : celui de la production ('podcast' par défaut, 'drama', 'faceless' ou 'conte') : normalisation de la saison reçue, textes de
  * l'attente et des échecs.
  *
@@ -51,7 +53,9 @@ import { REWRITE_CONFIRM_TEXT, applySeason, confirmable, lateSeasons, seasonBloc
  *
  * const { write, writing, confirming } = useSeasonWriter({ prod, step, say: setNotice, kind: 'drama', onDone, writes: episodes.view?.writes })
  */
-export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podcast', writes = null }) {
+export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podcast', writes = null, made = null, ready = true }) {
+  const madeNow = useRef(made)
+  madeNow.current = made
   const [writing, setWriting] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const busy = useRef(false) // une écriture est suivie ici (lancée ou reprise) : un seul envoi, une seule reprise
@@ -81,7 +85,7 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
     newestSeasons.raise(pid, age)
     const at = age == null ? NaN : Number(age)
     if (Number.isFinite(at) && !(landed.current.get(pid) >= at)) landed.current.set(pid, at)
-    update((x) => ({ ...x, data: applySeason(x.data, season, kind) }))
+    update((x) => ({ ...x, data: applySeason(x.data, season, kind, madeNow.current?.()) }))
     said.current = null
     done.current(season.length, remaining, from)
   }
@@ -91,7 +95,7 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
   const [arrivals, setArrivals] = useState(0)
   useEffect(() => lateSeasons.listen(() => setArrivals((k) => k + 1)), [])
   useEffect(() => {
-    if (load !== 'ready' || id == null) return
+    if (load !== 'ready' || id == null || !ready) return
     const late = lateSeasons.take(id)
     if (!late) return
     // Une saison plus récente a été intégrée à cette production depuis (trouvée dans la liste avant le départ du panneau, ou dans un
@@ -103,7 +107,7 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
       acknowledge(id, late.write)
     }
     if (what === 'apply') integrate(id, { season: late.season, remaining: late.remaining, wid: late.write, age: late.at }, null)
-  }, [load, id, update, arrivals, kind]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [load, id, update, arrivals, kind, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Une saison reçue (demande d'ici, écriture reprise, écriture terminée trouvée dans `writes`) : intégrée une seule fois. `wid` : id
   // de son écriture (null : réponse directe d'une API d'avant ce changement), `age` : son `startedAt` ; `token` : numéro de la demande
@@ -211,7 +215,7 @@ export default function useSeasonWriter({ prod, step, say, onDone, kind = 'podca
   }, [load, id, writes, kind]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function write() {
-    if (busy.current || prod.load !== 'ready') return
+    if (busy.current || prod.load !== 'ready' || !ready) return
     const d = prod.doc.data
     const blocked = seasonBlocker(d)
     if (blocked) { setConfirming(false); say(seasonErrorText(blocked, kind)); return }

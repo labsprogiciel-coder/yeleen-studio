@@ -1,22 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dramaSpecs } from '../src/lib/dramaData.js'
 import { RATIO_LABELS } from '../src/lib/podcastData.js'
-import { frameIcon, ratioChoices, specPill } from '../src/lib/settingsChoices.js'
+import { frameIcon, ratioChoices } from '../src/lib/settingsChoices.js'
 import { radioKeys } from '../src/lib/radioKeys.js'
 
 test('frameIcon : vertical pour 9:16, horizontal sinon', () => {
   assert.equal(frameIcon('9:16'), 'frame916')
   assert.equal(frameIcon('16:9'), 'frame169')
-})
-
-test('specPill : les précisions de la série gardent leur icône et leur nom lu', () => {
-  assert.deepEqual(dramaSpecs('9:16', true).map(specPill), [
-    { id: '9:16', icon: 'frame916', label: '9:16', aria: 'Cadre 9:16' },
-    { id: 'Son ON', icon: 'sound', label: 'Son ON', aria: 'Son activé' },
-  ])
-  assert.deepEqual(dramaSpecs('16:9').map(specPill), [{ id: '16:9', icon: 'frame169', label: '16:9', aria: 'Cadre 16:9' }])
-  assert.deepEqual(specPill('720p'), { id: '720p', label: '720p' })
 })
 
 test('ratioChoices : le cadre écrit, sa destination à côté, l’étiquette entière lue', () => {

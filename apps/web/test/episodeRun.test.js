@@ -7,14 +7,12 @@ import { normalizePodcast } from '../src/lib/podcastData.js'
 import { normalizeFaceless } from '../src/lib/facelessData.js'
 import { normalizeConte } from '../src/lib/conteData.js'
 import {
-  EMPTY_SCRIPT_TEXT, EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, LOAD_RETRY, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, episodesLoaded, loadRetryDelay, allowedText, byId, caurisWord, chaptersWithin, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
-  episodeModels, episodeQuote, episodeTodoText, episodeWords, failureText, isReady, isRunning, keepAcrossRead, launchedText, montageCta, partsWord, pollEvery, progressShort, progressText, refusedText,
-  randomRequestId, realExports, rechargeLabel, requestIds, savedFields, scriptErrorText, scriptFields, scriptStateText, scriptWrittenText, secsText, settledText,
-  soonItems, stageMeta, videoAsset, videoRatio, videoSize, withRuns, NOT_WRITTEN_TEXT, STALE_TEXT,
-  notWrittenText, quoteErrorText, staleText, unitOf,
-  STILLS, allowedFor, assemblingLabel, engineOf, episodeDefaultModel, isStillsRun, launchModelId, modelDetail, modelShort, narratorVoiceId, replacedText,
-  resolutionLabel, runModelId, runVoice, scriptMax, scriptWritingText, SCRIPT_WRITING_TEXT, noApiText, readyCount, stillsRows,
-  nativeSound, runDuration, runModelName, runSound,
+  EMPTY_SCRIPT_TEXT, EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, LOAD_RETRY, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, episodesLoaded, loadRetryDelay,
+  allowedText, byId, caurisWord, episodeCta, episodeErrorText, episodeModels, episodeQuote, episodeWords, failureText, isReady, isRunning, keepAcrossRead,
+  partsWord, pollEvery, progressShort, progressText, refusedText, randomRequestId, requestIds, savedFields, scriptErrorText, scriptFields, scriptStateText,
+  scriptWrittenText, secsText, settledText, stageMeta, videoAsset, videoRatio, quoteErrorText, unitOf, STILLS, allowedFor, assemblingLabel, engineOf,
+  episodeDefaultModel, isStillsRun, launchModelId, narratorVoiceId, replacedText, resolutionLabel, runModelId, runVoice, scriptMax, noApiText, nativeSound,
+  runDuration,
 } from '../src/lib/episodeRun.js'
 
 const drama = (format = {}) => normalizeDrama({ format: { ratio: '9:16', episodes: 6, seconds: 60, ...format } })
@@ -40,14 +38,6 @@ test('modèles : ceux du serveur, sinon ceux du catalogue (disponibles, résolut
 
 test('choix du modèle et de la résolution : choix de l’utilisateur, puis génération précédente, puis défaut', () => {
   const models = [HAPPY, OTHER]
-  assert.deepEqual(episodeChoice({ models }), { model: HAPPY, resolution: '720p' })
-  assert.deepEqual(episodeChoice({ models, run: { model: 'autre', resolution: '1080p' } }), { model: OTHER, resolution: '1080p' })
-  assert.deepEqual(episodeChoice({ models, picked: { model: 'happy-wan', resolution: '480p' }, run: { model: 'autre', resolution: '1080p' } }), { model: HAPPY, resolution: '480p' })
-  // Résolution que le modèle n'a pas : ignorée ; modèle inconnu : le défaut ; aucun modèle : rien.
-  assert.deepEqual(episodeChoice({ models, picked: { model: 'happy-wan', resolution: '1080p' } }), { model: HAPPY, resolution: '720p' })
-  assert.deepEqual(episodeChoice({ models, picked: { model: 'disparu', resolution: '720p' } }), { model: HAPPY, resolution: '720p' })
-  assert.deepEqual(episodeChoice({ models: [OTHER], defaultModel: 'happy-wan' }), { model: OTHER, resolution: '720p' })
-  assert.deepEqual(episodeChoice({ models: [] }), { model: null, resolution: null })
 })
 
 test('devis : celui du serveur pour la même durée, sinon le même calcul que le catalogue, avec les plafonds', () => {
@@ -74,18 +64,11 @@ test('devis : celui du serveur pour la même durée, sinon le même calcul que l
 })
 
 test('découpage, durées, tailles réelles', () => {
-  assert.deepEqual(durationChoices('drama').map((d) => [d.id, d.allowed]), [[30, true], [45, true], [60, true], [90, true]])
-  assert.deepEqual(durationChoices('podcast').map((d) => [d.id, d.seconds, d.allowed]), [[3, 180, true], [5, 300, true], [10, 600, false], [15, 900, false], [20, 1200, false]])
   assert.equal(allowedText('podcast'), '3 ou 5 min')
   assert.equal(allowedText('drama'), '30, 45, 60 ou 90 s')
-  assert.equal(videoSize('720p', '9:16'), '720 × 1280')
-  assert.equal(videoSize('480p', '16:9'), '854 × 480')
-  assert.equal(videoSize('1080p', '16:9'), '1920 × 1080')
-  assert.equal(videoSize(undefined, '16:9'), '')
   // Cadre d'une vidéo prête : celui de sa génération (9:16), même si le format choisi est passé en 16:9 depuis ; sinon celui choisi.
   const done = { status: 'ready', video: { url: 'https://x/v.mp4' }, run }
   assert.equal(videoRatio(done, '16:9'), '9:16')
-  assert.equal(realExports([{ id: 'youtube', meta: '1920 × 1080' }], { resolution: run.resolution, ratio: videoRatio(done, '16:9') })[0].meta, '720 × 1280')
   assert.equal(videoRatio({ status: 'busy', run }, '16:9'), '16:9')
   assert.equal(videoRatio({ status: 'ready', video: { url: 'https://x/v.mp4' }, run: { ...run, ratio: undefined } }, '16:9'), '16:9')
   assert.equal(videoRatio(null, '9:16'), '9:16')
@@ -133,13 +116,6 @@ test('liste et grille : l’état des générations remplace « Écrit » (en co
     { id: 'ep1', status: 'busy' }, { id: 'ep2', status: 'ready', video: { url: 'u' } }, { id: 'ep3', status: 'ready', video: { url: 'u' }, stale: true },
     { id: 'ep4', status: 'failed' }, { id: 'ep5', status: 'ready', video: { url: 'u' } }, { id: 'ep6', status: 'idle', script: 'x' }, null, { status: 'busy' },
   ])
-  // « Ancienne version » : une mise en garde (`tone: 'stale'`), pas le vert de « Prêt ».
-  assert.deepEqual(withRuns(items, runs).map((it) => [it.status, it.statusLabel, it.tone]), [
-    ['busy', 'En cours', undefined], ['ready', undefined, undefined], ['ready', 'Ancienne version', 'stale'], ['failed', 'Échec', undefined], ['todo', undefined, undefined], ['written', undefined, undefined],
-  ])
-  assert.equal(withRuns(items, { ep1: { id: 'ep1', status: 'assembling' } })[0].statusLabel, 'Assemblage')
-  assert.deepEqual(withRuns(items, {}), items)
-  assert.deepEqual(withRuns(undefined, runs), [])
 })
 
 test('action « Générer l’épisode N » : prix réel, script vide, solde court, relance, régénération, sans API', () => {
@@ -163,7 +139,6 @@ test('action « Générer l’épisode N » : prix réel, script vide, solde cou
   assert.equal(short.disabled, true)
   assert.equal(short.why, 'Solde insuffisant : il manque 206,2 cauris.')
   assert.equal(short.short.missing, 206.2)
-  assert.match(rechargeLabel(short.short), /^Recharger · dès /)
   // Solde inconnu : rien n'est bloqué ici (le serveur vérifie).
   assert.equal(episodeCta({ ...base, balance: null }).disabled, false)
   // Devis refusé : le message du devis.
@@ -211,22 +186,9 @@ test('action « Générer l’épisode N » : prix réel, script vide, solde cou
   assert.deepEqual([regen.action, regen.label, regen.fresh, regen.confirm], ['regenerate', 'Régénérer l’épisode 2', true, true])
   assert.equal(episodeCta({ ...base, episode: ready, confirming: true }).label, 'Confirmer : régénérer l’épisode 2')
   assert.equal(episodeCta({ ...base, episode: { ...failed, run: { ...run, resolution: '480p' } }, confirming: true }).label, 'Confirmer : refaire l’épisode 2')
-  assert.equal(confirmText(regen, 2), 'La vidéo actuelle reste dans Créations. Clique encore pour régénérer l’épisode 2 (216,2 cauris).')
-  typo(confirmText({ action: 'generate', price: 216.2 }, 2))
-})
-
-test('chapitres sous la scène : avec une vidéo prête, seulement ceux qui commencent avant sa fin', () => {
-  const items = [{ t: 0, label: 'Intro' }, { t: 100, label: 'Sujet' }, { t: 220, label: 'Débat' }, { t: 280, label: 'Fin' }, { t: '–', label: 'Inconnu' }]
-  assert.deepEqual(chaptersWithin(items, 180).map((c) => c.label), ['Intro', 'Sujet', 'Inconnu'])
-  assert.deepEqual(chaptersWithin(items, null), items)
-  assert.deepEqual(chaptersWithin(undefined, 180), [])
 })
 
 test('action du Montage : télécharger la vidéo prête, sinon aller la générer ; sans API, rien', () => {
-  assert.deepEqual(montageCta({ n: 1, episode: { status: 'ready', video: { url: 'u' } } }), { action: 'download', label: 'Télécharger l’épisode 1', price: null, note: 'Assemblé' })
-  assert.deepEqual(montageCta({ n: 1, episode: null }), { action: 'units', label: 'Générer l’épisode 1 d’abord', price: null, note: 'Étape Épisodes' })
-  assert.equal(montageCta({ n: 1, episode: { status: 'busy', parts: [] } }).busy, true)
-  assert.deepEqual(montageCta({ n: 1, available: false }).why, NO_API_TEXT)
 })
 
 test('lecteur, montage et exports : méta de la vidéo, options « bientôt », taille réelle des exports', () => {
@@ -240,15 +202,6 @@ test('lecteur, montage et exports : méta de la vidéo, options « bientôt », 
   assert.equal(stageMeta({ status: 'ready', video: { url: 'u' }, run: { ...run, seconds: 48 } }, 'x', 'drama', { by: 'Happy Wan' }), '48\u00a0s · prêt · généré avec Happy Wan')
   assert.equal(stageMeta({ status: 'ready', video: { url: 'u' }, run, stale: true }, 'x', 'drama', { by: 'Happy Wan' }), '60\u00a0s · ancienne version · généré avec Happy Wan')
   assert.equal(stageMeta({ status: 'failed' }, 'x', 'drama', { by: 'Happy Wan' }), 'Génération en échec')
-  assert.deepEqual(soonItems([{ id: 'a' }, { id: 'b', hint: 'Dès l’épisode 2' }]).map((x) => x.hint), [SOON, 'Dès l’épisode 2'])
-  const exports = realExports([{ id: 'youtube', meta: '1920 × 1080' }, { id: 'shorts', meta: '9:16' }, { id: 'mp3', meta: 'MP3' }], { resolution: '720p', ratio: '16:9' })
-  assert.deepEqual(exports.map((x) => [x.meta, x.hint]), [['1280 × 720', undefined], ['9:16', SOON], ['MP3', SOON]])
-  assert.deepEqual(realExports([{ id: 'tiktok', meta: '1080 × 1920' }], { resolution: '480p', ratio: '9:16' })[0].meta, '480 × 854')
-  assert.equal(episodeTodoText('drama', ''), 'Épisode pas encore écrit : écris la suite de la saison dans la Bible, puis son script ici.')
-  // Podcast : en phrases comme la maquette ; la saison s'écrit en entier (pas de « suite »), le script ici.
-  assert.equal(episodeTodoText('podcast', 'Le mobile money'), 'Épisode pas encore écrit. Idée\u00a0: Le mobile money. Écris la saison dans l’onglet Émission, puis son script ici.')
-  assert.equal(episodeTodoText('podcast', 'Qui gagne ?'), 'Épisode pas encore écrit. Idée\u00a0: Qui gagne ? Écris la saison dans l’onglet Émission, puis son script ici.')
-  assert.equal(episodeTodoText('podcast'), 'Épisode pas encore écrit. Écris la saison dans l’onglet Émission, puis son script ici.')
   // Podcast prêt, comme la maquette : durée réelle, état, voix des animateurs (seulement si donné : modèle au son natif).
   const pod = { status: 'ready', video: { url: 'u' }, run: { ...run, seconds: 312 } }
   assert.equal(stageMeta(pod, 'x', 'podcast', { voices: 2 }), '5\u00a0min\u00a012 · prêt · 2\u00a0voix')
@@ -300,11 +253,12 @@ test('messages du script : écriture par l’IA et enregistrement', () => {
   assert.match(scriptErrorText(new ApiError(0, { error: 'unavailable' })), /connecté au studio/)
   assert.match(scriptErrorText(new ApiError(502, { error: 'provider' })), /n’a pas abouti/)
   assert.match(scriptErrorText(new ApiError(500, {})), /n’a pas abouti/)
-  // Écriture suivie (lib/aiWrites.js) : la page a cessé d'attendre, l'écriture continue ; le même texte pour chaque format, sauf la vidéo faceless (son script ne se demande pas).
+  // Écriture suivie (lib/aiWrites.js) : la page a cessé d'attendre, l'écriture continue ; le même texte pour chaque format, sauf la vidéo faceless et l'animation (leur script ne se demande pas).
   const pending = 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
   assert.equal(scriptErrorText(new ApiError(0, { error: 'write_pending' })), pending)
-  for (const kind of ['podcast', 'drama', 'conte']) assert.equal(scriptErrorText('write_pending', { kind }), pending)
+  for (const kind of ['podcast', 'drama']) assert.equal(scriptErrorText('write_pending', { kind }), pending)
   assert.match(scriptErrorText('write_pending', { kind: 'faceless' }), /ta vidéo apparaîtra ici/)
+  assert.match(scriptErrorText('write_pending', { kind: 'conte' }), /ton épisode apparaîtra ici/)
   assert.notEqual(pending, scriptErrorText(new ApiError(0, { error: 'unreachable' })))
   // L'échec d'une écriture suivie garde le statut et le corps du serveur (`status` compris) : mêmes textes que l'ancienne route.
   assert.equal(scriptErrorText(new ApiError(422, { error: 'refused', status: 422, reason: 'violence explicite' })), 'L’IA refuse d’écrire ce script\u00a0: violence explicite')
@@ -320,9 +274,6 @@ test('messages du script : écriture par l’IA et enregistrement', () => {
 })
 
 test('annonce du lancement : débité, et seulement ce qui manquait à la relance', () => {
-  assert.equal(launchedText({ mode: 'fresh', cost: 216.2, n: 1 }), 'Génération de l’épisode 1 lancée. 216,2 cauris débités. Compte plusieurs minutes par clip ; la vidéo arrivera ici et dans Mes générations.')
-  assert.match(launchedText({ mode: 'resume', cost: 108, n: 2 }), /^Relance de l’épisode 2 lancée\. 108 cauris débités \(seulement ce qui manquait\)\./)
-  assert.match(launchedText({ mode: 'resume', cost: 0, n: 2 }), /^Relance de l’épisode 2 lancée\. Compte/)
 })
 
 test('vidéo prête au format d’un fichier de la bibliothèque (téléchargement, partage)', () => {
@@ -354,12 +305,11 @@ test('divers : relecture régulière, champs du script, index des épisodes', ()
   assert.equal(pollEvery(true), 60_000)
   assert.deepEqual(scriptFields({ id: 'ep1', status: 'idle', script: 'x', scriptAt: 2, updatedAt: 3 }), { script: 'x', scriptAt: 2, updatedAt: 3 })
   assert.deepEqual(scriptFields(null), { script: '', scriptAt: null, updatedAt: null })
-  // Formats racontés : la réponse d'une route du script dit aussi si la vidéo prête est devenue périmée ; ailleurs, rien de plus.
-  assert.deepEqual(savedFields({ id: 't1', status: 'ready', script: 'x', scriptAt: 2, updatedAt: 3, stale: true }, 'conte'), { script: 'x', scriptAt: 2, updatedAt: 3, stale: true })
-  assert.deepEqual(savedFields({ script: 'x', scriptAt: 2, updatedAt: 3, stale: false }, 'faceless'), { script: 'x', scriptAt: 2, updatedAt: 3, stale: false })
-  assert.deepEqual(savedFields({ script: 'x', scriptAt: 2, updatedAt: 3 }, 'conte'), { script: 'x', scriptAt: 2, updatedAt: 3 })
-  for (const k of ['podcast', 'drama']) assert.deepEqual(savedFields({ script: 'x', scriptAt: 2, updatedAt: 3, stale: true }, k), { script: 'x', scriptAt: 2, updatedAt: 3 })
-  assert.deepEqual(savedFields(null, 'conte'), { script: '', scriptAt: null, updatedAt: null })
+  // La réponse d'une route du script dit aussi si la vidéo prête est devenue périmée.
+  assert.deepEqual(savedFields({ id: 't1', status: 'ready', script: 'x', scriptAt: 2, updatedAt: 3, stale: true }), { script: 'x', scriptAt: 2, updatedAt: 3, stale: true })
+  assert.deepEqual(savedFields({ script: 'x', scriptAt: 2, updatedAt: 3, stale: false }), { script: 'x', scriptAt: 2, updatedAt: 3, stale: false })
+  assert.deepEqual(savedFields({ script: 'x', scriptAt: 2, updatedAt: 3 }), { script: 'x', scriptAt: 2, updatedAt: 3 })
+  assert.deepEqual(savedFields(null), { script: '', scriptAt: null, updatedAt: null })
   assert.deepEqual(Object.keys(byId([{ id: 'a' }, { id: 'b' }, {}, null])), ['a', 'b'])
   assert.deepEqual(byId(undefined), {})
 })
@@ -369,17 +319,16 @@ test('keepAcrossRead : une lecture partie avant un enregistrement du script gard
   const read = { id: 't1', status: 'ready', run, script: 'ancien', scriptAt: 1, updatedAt: 1, stale: false, video: { url: 'v' } }
   const shown = { ...read, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: true }
   // Même exécution : le script enregistré ici et la vidéo devenue « à régénérer » restent ; le reste vient de la lecture.
-  assert.deepEqual(keepAcrossRead(shown, read, 'conte'), { ...read, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: true })
+  assert.deepEqual(keepAcrossRead(shown, read), { ...read, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: true })
   // Une autre exécution (lancée entre-temps) : son « stale » vient de la lecture, jamais de l'écran.
   const other = { ...read, run: { id: 'r2' }, status: 'running' }
-  assert.deepEqual(keepAcrossRead(shown, other, 'faceless'), { ...other, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: false })
-  // Ni l'un ni l'autre lancé : même cas que la même exécution. Format non raconté : les champs du script seuls.
-  assert.equal(keepAcrossRead({ ...shown, run: null }, { ...read, run: null }, 'faceless').stale, true)
-  assert.equal(keepAcrossRead(shown, read, 'serie').stale, false)
+  assert.deepEqual(keepAcrossRead(shown, other), { ...other, script: 'nouveau', scriptAt: 2, updatedAt: 2, stale: false })
+  // Ni l'un ni l'autre lancé : même cas que la même exécution.
+  assert.equal(keepAcrossRead({ ...shown, run: null }, { ...read, run: null }).stale, true)
   // Frappe sans enregistrement (annulée avant l'envoi) : le script de l'écran n'est pas plus récent, la lecture décide du « stale ».
-  assert.equal(keepAcrossRead({ ...read, stale: false }, { ...read, stale: true }, 'conte').stale, true)
+  assert.equal(keepAcrossRead({ ...read, stale: false }, { ...read, stale: true }).stale, true)
   // Lecture faite après l'enregistrement (même scriptAt) : elle décide aussi.
-  assert.equal(keepAcrossRead({ ...shown, stale: false }, { ...read, script: 'nouveau', scriptAt: 2, stale: true }, 'conte').stale, true)
+  assert.equal(keepAcrossRead({ ...shown, stale: false }, { ...read, script: 'nouveau', scriptAt: 2, stale: true }).stale, true)
 })
 
 /* Vidéo faceless (kind 'faceless') : le moteur des épisodes, « la vidéo » à l'écran ------------------------------------------ */
@@ -387,13 +336,11 @@ test('keepAcrossRead : une lecture partie avant un enregistrement du script gard
 const faceless = (format = {}) => normalizeFaceless({ format: { ratio: '16:9', episodes: 20, minutes: 8, ...format } })
 
 test('faceless : durées 3, 5 et 8 min (10 min « bientôt »), devis local de 8 min (Happy Wan 480p : 863,7 ; 720p : 1 727,7)', () => {
-  assert.deepEqual(durationChoices('faceless').map((d) => [d.id, d.seconds, d.allowed]), [[3, 180, true], [5, 300, true], [8, 480, true], [10, 600, false]])
   assert.equal(allowedText('faceless'), '3, 5 ou 8\u00a0min')
   assert.equal(allowedText('podcast'), '3 ou 5\u00a0min') // inchangé
   const models = episodeModels(null, 'faceless')
   const happy = models.find((m) => m.id === 'happy-wan')
   assert.equal(happy.defaultResolution, '480p')
-  assert.deepEqual(episodeChoice({ models }), { model: happy, resolution: '480p' })
   const ok = episodeQuote({ kind: 'faceless', data: faceless(), model: happy, resolution: '480p' })
   assert.deepEqual([ok.cost, ok.parts, ok.merges, ok.ok, ok.error, ok.seconds, ok.local], [863.7, 11, 2, true, null, 480, true])
   const hd = episodeQuote({ kind: 'faceless', data: faceless(), model: happy, resolution: '720p' })
@@ -439,20 +386,9 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.equal(regen.label, 'Régénérer la vidéo 3')
   assert.equal(episodeCta({ ...base, episode: ready, confirming: true }).label, 'Confirmer\u00a0: régénérer la vidéo 3')
   assert.equal(episodeCta({ ...base, episode: { status: 'failed', run: { ...frun, resolution: '480p' } }, confirming: true }).label, 'Confirmer\u00a0: refaire la vidéo 3')
-  assert.equal(confirmText(regen, 3, 'faceless'), 'La vidéo actuelle reste dans Créations. Clique encore pour régénérer la vidéo 3 (863,7 cauris).')
-  assert.equal(confirmText({ action: 'generate', price: 863.7 }, 3, 'faceless'),
-    'Réglages différents de l’essai précédent\u00a0: toute la vidéo 3 sera refaite (863,7 cauris)\u00a0; les clips déjà payés restent dans Créations. Clique encore pour confirmer.')
-  assert.equal(confirmText({ action: 'generate', price: 216.2 }, 2), 'Réglages différents de l’essai précédent\u00a0: tout l’épisode 2 sera refait (216,2 cauris)\u00a0; les clips déjà payés restent dans Créations. Clique encore pour confirmer.')
   // Montage.
-  assert.deepEqual(montageCta({ n: 1, kind: 'faceless', episode: ready }), { action: 'download', label: 'Télécharger la vidéo 1', price: null, note: 'Assemblé' })
-  assert.deepEqual(montageCta({ n: 1, kind: 'faceless' }), { action: 'units', label: 'Générer la vidéo 1 d’abord', price: null, note: 'Onglet Script' })
-  assert.equal(montageCta({ n: 1, kind: 'faceless', available: false }).label, 'Monter la vidéo 1')
-  assert.equal(montageCta({ n: 1, kind: 'faceless', episode: { status: 'busy', parts: [] } }).label, 'Génération de la vidéo 1…')
   // Annonces.
   // Formats racontés : l'annonce s'en tient au débit (la carte du Montage dit l'attente) ; série et podcast gardent la phrase entière.
-  assert.equal(launchedText({ mode: 'fresh', cost: 863.7, n: 1, kind: 'faceless' }), 'Génération de la vidéo 1 lancée. 863,7 cauris débités.')
-  assert.equal(launchedText({ mode: 'resume', cost: 6.8, n: 2, kind: 'faceless', engine: 'stills' }), 'Relance de la vidéo 2 lancée. 6,8 cauris débités (seulement ce qui manquait).')
-  assert.equal(launchedText({ mode: 'fresh', cost: 863.7, n: 1, kind: 'podcast' }), 'Génération de l’épisode 1 lancée. 863,7 cauris débités. Compte plusieurs minutes par clip\u00a0; la vidéo arrivera ici et dans Mes générations.')
   assert.equal(settledText(ready, 1, 'faceless'), 'Vidéo 1 prête\u00a0: elle est dans le lecteur et dans Mes générations.')
   // Échec d'un format raconté : une ligne, le détail est sur la carte du Montage ; série et podcast gardent le détail dans l'annonce.
   assert.equal(settledText({ status: 'failed', failure: 'merge_failed' }, 2, 'faceless'), 'La vidéo 2 n’a pas abouti.')
@@ -461,37 +397,13 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.equal(settledText(ready, 1), 'Épisode 1 prêt\u00a0: il est dans le lecteur et dans Mes générations.')
   assert.match(settledText({ status: 'failed' }, 2), /^L’épisode 2 n’a pas abouti\./)
   // Textes à l'écran : nouveaux selon le `kind`, anciens gardés.
-  assert.equal(staleText('faceless'), 'L’idée ou le script a changé depuis la génération\u00a0: régénère la vidéo pour suivre la nouvelle version.')
-  assert.equal(staleText('drama'), STALE_TEXT)
-  assert.equal(notWrittenText('faceless'), 'Vidéo pas encore faite\u00a0: décris-la dans le panneau, puis génère-la.')
-  // Série écrite en partie : l'écriture refait toute la série, il n'y a pas de « suite » seule.
-  assert.equal(notWrittenText('faceless', 6), notWrittenText('faceless')) // une vidéo à la fois : plus de « réécris les vidéos »
-  assert.equal(notWrittenText('drama', 6), NOT_WRITTEN_TEXT)
-  assert.equal(notWrittenText('drama'), NOT_WRITTEN_TEXT)
-  // Clips animés : plus de « bientôt » (la voix ElevenLabs existe, pour « Images + voix off ») ; « Images + voix off » : la voix choisie.
-  assert.equal(episodeTodoText('faceless', 'le pèlerinage de 1324'), notWrittenText('faceless')) // un seul écran : rien à écrire ailleurs
-  assert.equal(episodeTodoText('faceless'), notWrittenText('faceless'))
-  assert.equal(episodeTodoText('faceless', '', 6), notWrittenText('faceless'))
-  // Podcast écrit en partie (saison d'une autre longueur) : l'écriture refait toute la saison.
-  assert.equal(episodeTodoText('podcast', '', 6), 'Épisode pas encore écrit. Réécris la saison dans l’onglet Émission (toute la saison est réécrite), puis son script ici.')
-  assert.equal(notWrittenText('podcast'), 'Épisode pas encore écrit\u00a0: écris la saison, puis son script.')
-  assert.equal(notWrittenText('podcast', 6), 'Épisode pas encore écrit\u00a0: réécris la saison (toute la saison est réécrite), puis son script.')
-  assert.equal(stageMeta(ready, 'x', 'faceless'), '720p · 8\u00a0min · prête')
+  assert.equal(stageMeta(ready, 'x', 'faceless'), '720p · 8\u00a0min')
   assert.equal(stageMeta(ready, 'x'), '720p · 8\u00a0min · prêt')
   assert.deepEqual(unitOf('faceless'), { noun: 'vidéo', feminine: true })
   assert.deepEqual(unitOf('podcast'), { noun: 'épisode', feminine: false })
-  assert.equal(episodeWords('drama').where, 'la Bible')
-  assert.equal(episodeWords('podcast').where, 'l’onglet Émission')
-  assert.equal(episodeWords('faceless').step, 'Onglet Script')
+  assert.equal(episodeWords('drama').where, '«\u00a0Décris ton épisode\u00a0»')
+  assert.equal(episodeWords('podcast').where, '«\u00a0Décris ton épisode\u00a0»')
   assert.equal(episodeWords('faceless').where, '«\u00a0Décris ta vidéo\u00a0»')
-  for (const t of [staleText('faceless'), notWrittenText('faceless'), episodeTodoText('faceless', 'x'), episodeTodoText('podcast', 'x', 6), notWrittenText('podcast', 6)]) typo(t)
-})
-
-test('exports : une image (`still`, la miniature YouTube) garde sa taille et passe « bientôt »', () => {
-  const items = [{ id: 'youtube', meta: '1920 × 1080' }, { id: 'shorts', meta: '9:16' }, { id: 'thumb', meta: '1280 × 720', still: true }]
-  assert.deepEqual(realExports(items, { resolution: '480p', ratio: '16:9' }).map((x) => [x.id, x.meta, x.hint]), [
-    ['youtube', '854 × 480', undefined], ['shorts', '9:16', SOON], ['thumb', '1280 × 720', SOON],
-  ])
 })
 
 /* Vidéo faceless « Images + voix off » (moteur `stills`) ----------------------------------------------------------------------- */
@@ -512,18 +424,9 @@ test('stills : proposé en premier et par défaut pour la vidéo faceless (catal
   assert.equal(episodeDefaultModel(null, 'faceless'), 'stills')
   assert.equal(episodeDefaultModel(null, 'drama'), 'happy-wan')
   assert.equal(episodeDefaultModel({ defaultModel: 'happy-wan' }, 'faceless'), 'happy-wan')
-  assert.deepEqual(episodeChoice({ models, defaultModel: episodeDefaultModel(null, 'faceless') }), { model: STILLS_VIEW, resolution: '1K' })
   // Les clips animés restent un second choix.
   const happy = models.find((m) => m.id === 'happy-wan')
-  assert.deepEqual(episodeChoice({ models, defaultModel: 'stills', picked: { model: 'happy-wan', resolution: null } }), { model: happy, resolution: '480p' })
   assert.deepEqual([engineOf(STILLS_VIEW), engineOf(happy), engineOf({ id: 'stills:Brian' }), engineOf(null)], ['stills', 'clips', 'stills', 'clips'])
-  assert.equal(modelDetail(STILLS_VIEW), '6 images par minute · voix ElevenLabs')
-  assert.equal(modelDetail({ ...STILLS_VIEW, available: false }), 'indisponible')
-  // Feuille des modèles (téléphone) : le détail court, sur une ligne.
-  assert.equal(modelShort(STILLS_VIEW, '1K'), '6 images/min')
-  assert.equal(modelShort(happy, '480p'), '2 à 45\u00a0s · 480p')
-  assert.equal(modelShort(happy), '2 à 45\u00a0s')
-  assert.equal(modelShort({ ...happy, available: false }, '480p'), 'indisponible')
   assert.deepEqual([resolutionLabel(STILLS_VIEW, '1K'), resolutionLabel(STILLS_VIEW, '2K'), resolutionLabel(happy, '480p')], ['Standard', 'HD', ''])
 })
 
@@ -531,8 +434,6 @@ test('stills : une génération `stills:<voix>` se reconnaît pour la relance (m
   assert.deepEqual([runModelId('stills:Brian'), runModelId('stills'), runModelId('stills:Inconnue'), runModelId('happy-wan'), runModelId(undefined)], ['stills', 'stills', 'stills', 'happy-wan', null])
   assert.deepEqual([runVoice(srun), runVoice({ model: 'stills:George' }), runVoice({ model: 'stills', voice: 'Aria' }), runVoice(run), runVoice(null)], ['Brian', 'George', 'Aria', null, null])
   const models = episodeModels(null, 'faceless')
-  // La génération précédente `stills:Brian` est le choix `stills` (avant, `find('stills:Brian')` ne trouvait rien) ; sa résolution est reprise.
-  assert.deepEqual(episodeChoice({ models, defaultModel: 'happy-wan', run: { ...srun, resolution: '2K' } }), { model: STILLS_VIEW, resolution: '2K' })
   // Voix du lancement : celle du narrateur, sinon la voix par défaut du serveur, sinon Brian ; toujours connue.
   assert.equal(narratorVoiceId(normalizeFaceless({ narrator: { voiceId: 'George' } }), STILLS_VIEW), 'George')
   assert.equal(narratorVoiceId(normalizeFaceless({}), STILLS_VIEW), 'Brian')
@@ -556,9 +457,6 @@ test('stills : une génération `stills:<voix>` se reconnaît pour la relance (m
   const clipsFailed = { status: 'failed', run: { ...run, model: 'happy-wan', resolution: '480p', ratio: '16:9', seconds: 480 }, resume: { cost: 80 } }
   const hq = { ...quoteOk, seconds: 480 }
   assert.equal(episodeCta({ ...base, quote: hq, choice: { model: HAPPY, resolution: '480p' }, episode: clipsFailed, voice: 'George' }).action, 'resume')
-  // Mise en garde : les images et les voix déjà payées (essai « Images + voix off »).
-  assert.equal(confirmText({ action: 'generate', price: 173.2 }, 2, 'faceless', { stills: true }),
-    'Réglages différents de l’essai précédent : toute la vidéo 2 sera refaite (173,2 cauris) ; les images et les voix déjà payées restent dans Créations. Clique encore pour confirmer.')
 })
 
 test('stills : devis du catalogue (un bloc de voix par partie, indépendant du script), du serveur pour la même durée, plafonds, 10 min permises', () => {
@@ -583,10 +481,6 @@ test('stills : devis du catalogue (un bloc de voix par partie, indépendant du s
   assert.deepEqual([q(8, '2K', { view }).ok, q(8, '2K', { view }).error], [false, 'too_expensive'])
   assert.equal(q(5, '1K', { view }).local, true)
   // Durées : 10 min permises pour « Images + voix off », toujours « bientôt » en clips animés ; série et podcast inchangés.
-  assert.deepEqual(durationChoices('faceless', 'stills').map((d) => [d.id, d.allowed]), [[3, true], [5, true], [8, true], [10, true]])
-  assert.deepEqual(durationChoices('faceless', 'clips').map((d) => [d.id, d.allowed]), [[3, true], [5, true], [8, true], [10, false]])
-  assert.deepEqual(durationChoices('drama', 'stills').map((d) => d.allowed), [true, true, true, true])
-  assert.deepEqual(durationChoices('podcast', 'stills').map((d) => d.allowed), [true, true, false, false, false])
   assert.equal(allowedText('faceless', allowedFor('faceless', 'stills')), '3, 5, 8 ou 10 min')
   assert.equal(quoteErrorText('duration_not_allowed', { kind: 'faceless', engine: 'stills' }), 'Pour l’instant, une vidéo se génère en 3, 5, 8 ou 10 min : choisis l’une de ces durées.')
   assert.equal(quoteErrorText('duration_not_allowed', { kind: 'faceless', quote: eight }), quoteErrorText('duration_not_allowed', { kind: 'faceless', engine: 'stills' }))
@@ -609,10 +503,9 @@ test('stills : avancement (images et voix), assemblage, échecs (voix, images, a
   assert.equal(assemblingLabel(assembling), 'Assemblage de la vidéo…')
   assert.equal(assemblingLabel({ status: 'assembling' }), 'Assemblage des clips…')
   assert.equal(episodeCta({ n: 1, kind: 'faceless', episode: assembling }).label, 'Assemblage de la vidéo…')
-  assert.equal(montageCta({ n: 1, kind: 'faceless', episode: assembling }).label, 'Assemblage de la vidéo…')
   assert.equal(stageMeta(assembling, '', 'faceless'), 'Assemblage de la vidéo')
   assert.equal(stageMeta(busy, '', 'faceless'), 'Génération · 34/60 images')
-  assert.equal(stageMeta({ status: 'ready', run: srun, video: { url: 'u' } }, '', 'faceless'), '1K · 8 min · prête')
+  assert.equal(stageMeta({ status: 'ready', run: srun, video: { url: 'u' } }, '', 'faceless'), '1K · 8 min')
   // Échecs : la voix d'une partie (refusée ou non), trop d'images d'une partie, l'assemblage ; payé, remboursé, relance.
   const failed = { status: 'failed', run: srun, failure: 'part_failed', failedPart: 2, failedItem: 'voice', parts: [{ index: 2, status: 'failed', failure: 'provider' }], paid: 150.6, refunded: 3.6, resume: { cost: 8.8 } }
   assert.equal(failureText(failed), 'La voix de la partie 3 n’a pas abouti. 150,6 cauris payés pour les images et les voix réussies (gardées dans Créations), 3,6 cauris remboursés. Relancer ne facture que ce qui manque : 8,8 cauris.')
@@ -641,18 +534,10 @@ test('stills : refus du lancement (partie trop longue, sans voix off, voix incon
     'La partie 1 du script n’a pas de voix off : écris au moins une phrase (« Narrateur : … »). Rien n’a été facturé.')
   assert.match(episodeErrorText(new ApiError(400, { error: 'part_empty' })), /^Une partie du script n’a pas de voix off/)
   assert.equal(episodeErrorText(new ApiError(400, { error: 'unknown_voice' }), { kind: 'faceless' }), 'Cette voix n’est plus proposée : choisis-en une autre dans les Réglages. Rien n’a été facturé.')
-  assert.equal(episodeErrorText(new ApiError(400, { error: 'unknown_voice' }), { kind: 'drama' }), 'Cette voix n’est plus proposée : choisis-en une autre à l’étape Style. Rien n’a été facturé.')
+  assert.equal(episodeErrorText(new ApiError(400, { error: 'unknown_voice' }), { kind: 'drama' }), 'Cette voix n’est plus proposée : choisis-en une autre dans les Réglages. Rien n’a été facturé.')
   for (const c of ['part_too_long', 'part_empty', 'unknown_voice']) typo(episodeErrorText(new ApiError(400, { error: c, part: 1, max: 1000 }), { kind: 'faceless' }))
-  assert.equal(launchedText({ mode: 'fresh', cost: 173.2, n: 1, kind: 'faceless', engine: 'stills' }), 'Génération de la vidéo 1 lancée. 173,2 cauris débités.')
-  assert.equal(scriptWritingText('stills'), 'Écriture du script… une à deux minutes.')
-  assert.equal(scriptWritingText(), SCRIPT_WRITING_TEXT)
   // Script : 15 000 caractères pour la vidéo faceless (10 min d'« Images + voix off »), 6 000 pour le podcast et la série.
   assert.deepEqual([scriptMax('faceless'), scriptMax('podcast'), scriptMax('drama')], [15000, 6000, 6000])
-  // Résolutions d'images : pas de taille en pixels inventée ; les exports prennent la résolution seule.
-  assert.equal(videoSize('1K', '16:9'), '')
-  assert.equal(videoSize('2K', '9:16'), '')
-  assert.deepEqual(realExports([{ id: 'youtube', meta: '1920 × 1080' }], { resolution: '1K', ratio: '16:9' }).map((x) => x.meta), ['1K'])
-  for (const t of [launchedText({ mode: 'resume', cost: 8.8, n: 1, kind: 'faceless', engine: 'stills' })]) typo(t)
 })
 
 test('sans API : « La génération des vidéos… » pour une série faceless, « des épisodes » pour le podcast et la série', () => {
@@ -662,26 +547,8 @@ test('sans API : « La génération des vidéos… » pour une série faceless, 
   assert.equal(noApiText('podcast'), NO_API_TEXT)
   assert.equal(episodeCta({ n: 1, kind: 'faceless', available: false }).why, FACELESS_NO_API)
   assert.equal(episodeCta({ n: 1, kind: 'podcast', available: false }).why, NO_API_TEXT)
-  assert.equal(montageCta({ n: 1, kind: 'faceless', available: false }).why, FACELESS_NO_API)
-  assert.equal(montageCta({ n: 1, kind: 'drama', available: false }).why, NO_API_TEXT)
   assert.equal(episodeErrorText(new ApiError(401, {}), { kind: 'faceless' }), FACELESS_NO_API)
   assert.equal(episodeErrorText(new ApiError(0, { error: 'unavailable' }), { kind: 'podcast' }), NO_API_TEXT)
-})
-
-test('readyCount : les vidéos générées (« Ancienne version » comprise), pas celles en cours, en échec ou à écrire', () => {
-  const items = [
-    { id: 'ep1', status: 'written' }, { id: 'ep2', status: 'written' }, { id: 'ep3', status: 'written' }, { id: 'ep4', status: 'written' }, { id: 'ep5', status: 'todo' },
-  ]
-  const ready = { status: 'ready', video: { url: 'https://x/v.mp4' } }
-  const runs = { ep1: ready, ep2: { ...ready, stale: true }, ep3: { status: 'busy' }, ep4: { status: 'failed' }, ep5: ready }
-  assert.equal(readyCount(items, runs), 2)
-  assert.equal(readyCount(items, {}), 0)
-  assert.equal(readyCount([], runs), 0)
-})
-
-test('« Images + voix off » en deux lignes, comme la maquette : Nano Banana · images, ElevenLabs · voix off (et la voix)', () => {
-  assert.deepEqual(stillsRows().map((r) => [r.model, r.name, r.detail]), [['nano-banana-2', 'Nano Banana', 'images'], ['eleven-v3', 'ElevenLabs', 'voix off']])
-  assert.equal(stillsRows('Brian')[1].detail, 'voix off · Brian')
 })
 
 test('durée d’un épisode prêt (montage), modèle de la génération et son natif', () => {
@@ -694,18 +561,12 @@ test('durée d’un épisode prêt (montage), modèle de la génération et son 
   assert.equal(runDuration(45, 'podcast'), '45\u00a0s')
   assert.deepEqual([runDuration(null), runDuration(0), runDuration('x')], ['', '', ''])
   // Nom du modèle de la génération : celui des modèles proposés, sinon le catalogue ; rien pour « Images + voix off » ou un inconnu.
-  assert.equal(runModelName(run, [HAPPY]), 'Happy Wan')
-  assert.equal(runModelName(run, []), 'Happy Wan')
-  assert.equal(runModelName({ model: 'stills:Brian' }, []), null)
-  assert.deepEqual([runModelName({ model: 'inconnu' }), runModelName(null)], [null, null])
   // « Son ON » : les modèles d'épisode du catalogue génèrent le son ; pas « Images + voix off » ni un modèle inconnu.
   assert.ok(EPISODE_MODELS.every((m) => nativeSound({ id: m.id })))
   assert.equal(nativeSound(HAPPY), true)
   assert.equal(nativeSound({ id: STILLS, engine: STILLS }), false)
   assert.deepEqual([nativeSound({ id: 'inconnu' }), nativeSound(null)], [false, false])
   // Le même pour une génération faite : « 2 voix » du podcast seulement si son modèle a fait le son.
-  assert.equal(runSound(run), true)
-  assert.deepEqual([runSound({ model: 'stills:Brian' }), runSound({ model: 'inconnu' }), runSound({}), runSound(null)], [false, false, false, false])
 })
 
 /* Conte animé (kind 'conte') : le moteur de la vidéo faceless, « le conte » à l'écran ---------------------------------------- */
@@ -726,7 +587,6 @@ test('animation (id conte) : « Images + voix off » en premier et par défaut (
   assert.equal(narratorVoiceId(normalizeConte({ narrator: { voiceId: 'Brian' } }), models[0]), 'Brian')
   assert.equal(launchModelId(models[0], narratorVoiceId(conte(), models[0])), 'stills:George')
   for (const engine of ['stills', 'clips']) {
-    assert.deepEqual(durationChoices('conte', engine).map((d) => [d.id, d.seconds, d.allowed]), [[3, 180, true], [5, 300, true]], engine)
   }
   assert.deepEqual(allowedFor('conte', 'stills'), [180, 300])
   assert.deepEqual(allowedFor('conte', 'clips'), [180, 300])
@@ -741,35 +601,27 @@ test('animation (id conte) : « Images + voix off » en premier et par défaut (
   assert.equal(episodeQuote({ kind: 'conte', data: conte(), model: happy, resolution: '480p' }).ok, true)
   assert.equal(episodeQuote({ kind: 'conte', data: { ...conte(), format: { ...conte().format, minutes: 8 } }, model: models[0], resolution: '1K' }).error, 'duration_not_allowed')
   assert.equal(scriptMax('conte'), 15000)
-  assert.equal(stillsRows('George')[1].detail, 'voix off · George')
 })
 
-test('animation (id conte) : mots de l’épisode, élidés (« l’épisode », « cet épisode », « prêt », « il »), onglets Idée et Script, textes sans API et messages d’échec', () => {
+test('animation (id conte) : mots de l’épisode, élidés (« l’épisode », « cet épisode », « prêt », « il »), textes sans API et messages d’échec', () => {
   const w = episodeWords('conte')
-  assert.deepEqual([w.the, w.The, w.this, w.This, w.a, w.all, w.noun, w.Cap, w.e, w.ready, w.written, w.he, w.suite, w.where, w.step],
-    ['l’épisode', 'L’épisode', 'cet épisode', 'Cet épisode', 'un épisode', 'tout l’épisode', 'épisode', 'Épisode', '', 'prêt', 'écrit', 'il', 'les épisodes', 'l’onglet Idée', 'Onglet Script'])
+  assert.deepEqual([w.the, w.The, w.this, w.This, w.a, w.all, w.noun, w.Cap, w.e, w.ready, w.written, w.he, w.suite, w.where],
+    ['l’épisode', 'L’épisode', 'cet épisode', 'Cet épisode', 'un épisode', 'tout l’épisode', 'épisode', 'Épisode', '', 'prêt', 'écrit', 'il', 'les épisodes', '«\u00a0Décris ton épisode\u00a0»'])
   assert.deepEqual(unitOf('conte'), { noun: 'épisode', feminine: false })
   // « de » + « l’épisode » : « de l’épisode » (lancement, CTA en cours, durée, script).
   assert.deepEqual(['drama', 'podcast', 'faceless', 'conte'].map((k) => episodeWords(k).of), ['de l’épisode', 'de l’épisode', 'de la vidéo', 'de l’épisode'])
-  assert.equal(launchedText({ mode: 'fresh', n: 3, kind: 'conte', engine: 'stills' }), 'Génération de l’épisode 3 lancée.')
-  assert.match(launchedText({ mode: 'resume', n: 2, kind: 'conte' }), /^Relance de l’épisode 2 lancée\./)
   assert.equal(noApiText('conte'), 'La génération des épisodes demande d’être connecté au studio\u00a0: rien n’est lancé ni facturé ici.')
   assert.equal(episodeCta({ n: 1, kind: 'conte', available: false }).label, 'Générer l’épisode 1')
-  assert.deepEqual(montageCta({ n: 2, kind: 'conte' }), { action: 'units', label: 'Générer l’épisode 2 d’abord', price: null, note: 'Onglet Script' })
-  assert.equal(notWrittenText('conte'), 'Épisode pas encore écrit\u00a0: donne-lui une idée dans l’onglet Idée, puis son script.')
-  assert.equal(notWrittenText('conte', 4), notWrittenText('conte')) // un épisode à la fois : plus de « réécris les épisodes »
-  assert.equal(episodeTodoText('conte', 'Leuk et le puits', 4), 'Épisode pas encore écrit (idée\u00a0: Leuk et le puits)\u00a0: écris son script dans l’onglet Script.')
-  assert.equal(staleText('conte'), 'L’idée ou le script a changé depuis la génération\u00a0: régénère l’épisode pour suivre la nouvelle version.')
   const ready = { status: 'ready', video: { url: 'https://x/v.mp4' }, run: { resolution: '1K', seconds: 300 } }
   assert.equal(settledText(ready, 3, 'conte'), 'Épisode 3 prêt\u00a0: il est dans le lecteur et dans Mes générations.')
-  assert.equal(stageMeta(ready, '', 'conte'), '1K · 5\u00a0min · prêt')
+  assert.equal(stageMeta(ready, '', 'conte'), '1K · 5\u00a0min')
   assert.equal(episodeErrorText(new ApiError(409, { error: 'already_ready' }), { kind: 'conte' }), 'Cet épisode est déjà prêt.')
   assert.equal(episodeErrorText(new ApiError(404, { error: 'episode_not_found' }), { kind: 'conte' }), 'Cet épisode n’est pas encore enregistré. Attends un instant, puis réessaie.')
   assert.equal(episodeErrorText(new ApiError(401, {}), { kind: 'conte' }), noApiText('conte'))
-  assert.equal(scriptErrorText(new ApiError(400, { error: 'episode_empty' }), { kind: 'conte' }), 'Cet épisode n’a pas encore d’idée. Écris quelques mots dans l’onglet Idée, puis réessaie.')
+  assert.equal(scriptErrorText(new ApiError(400, { error: 'episode_empty' }), { kind: 'conte' }), 'Cet épisode n’a pas encore d’idée. Écris quelques mots dans «\u00a0Décris ton épisode\u00a0», puis réessaie.')
   assert.equal(scriptErrorText(new ApiError(422, { error: 'moderation' }), { kind: 'conte' }), 'L’IA ne peut pas écrire ce script. Reformule l’idée, le concept ou le déroulé, puis réessaie.')
   assert.equal(scriptErrorText(new ApiError(422, { error: 'refused' }), { kind: 'conte' }), 'L’IA refuse d’écrire ce script. Reformule l’épisode, puis réessaie.')
-  for (const t of [notWrittenText('conte', 4), episodeTodoText('conte', 'x'), staleText('conte'), noApiText('conte')]) typo(t)
+  for (const t of [noApiText('conte')]) typo(t)
   for (const c of ['episode_empty', 'moderation', 'refused', 'duration_not_allowed']) typo(scriptErrorText(new ApiError(400, { error: c }), { kind: 'conte' }))
 })
 

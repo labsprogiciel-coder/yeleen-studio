@@ -4,12 +4,12 @@ import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
 import { ENHANCE_MODEL } from '../src/enhance.js'
 import {
-  CONTE_SEASON_LIMITS, DRAMA_SEASON_LIMITS, SEASON_LIMITS, createProduction, getProduction, normalizeConte, normalizeDrama, normalizeFaceless,
+  DRAMA_SEASON_LIMITS, SEASON_LIMITS, createProduction, getProduction, normalizeConte, normalizeDrama, normalizeFaceless,
   normalizePodcast,
 } from '../src/productions.js'
 import {
   IDEA_TIMEOUT, IDEA_WRITERS, SEASON_TIMEOUT, SEASON_WRITERS, SYSTEM_CONTE_IDEA, SYSTEM_CONTE_SEASON, SYSTEM_DRAMA_SEASON, SYSTEM_FACELESS_IDEA, SYSTEM_LIBRE_IDEA,
-  SYSTEM_FACELESS_SEASON, SYSTEM_SEASON, conteSeasonInput, dramaSeasonInput, facelessSeasonInput, ideaInput, narratorLine, parseIdea, parseSeason, seasonInput, FACELESS_WRITTEN,
+  SYSTEM_FACELESS_SEASON, SYSTEM_SEASON, conteSeasonInput, dramaSeasonInput, facelessSeasonInput, ideaInput, narratorLine, parseIdea, parseSeason, seasonInput, NARRATED_WRITTEN,
 } from '../src/season.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
@@ -93,6 +93,19 @@ test('seasonInput : nom, concept, nombre d’épisodes, minutes, déroulé « ti
   assert.match(seasonInput({ title: 'X', data: normalizePodcast({ hosts: [{ name: '' }, { name: 'Koffi' }] }) }, 'm').prompt, /Deux animateurs, dont Koffi\./)
   // Le prompt système : public, JSON seul, pas de chiffres inventés ni de personnes réelles, pas d'emoji.
   for (const re of [/Afrique de l'Ouest francophone/, /uniquement par un objet JSON/, /personnes réelles/, /emoji/, /diffamatoire/, /"episodes"/]) assert.match(SYSTEM_SEASON, re)
+})
+
+test('saison d’un podcast ou d’une série : les épisodes déjà générés sont donnés au modèle, à leur numéro', async () => {
+  const t = setup(answer(episodes(6)))
+  try {
+    const season = [1, 2, 3].map((n) => ({ id: `ep${n}`, title: `Titre ${n}`, summary: `Résumé ${n}.` }))
+    const id = await t.createDrama({ season })
+    t.db.raw.prepare("INSERT INTO episodes (production_id, ep_id, user_id, script, status, run_id, created_at, updated_at) VALUES (?, 'ep2', 'demo', 'x', 'ready', 'r1', 1, 1), (?, 'ep3', 'demo', 'x', 'idle', NULL, 1, 1)").run(id, id)
+    assert.equal((await t.write(id)).status, 200)
+    const { prompt } = t.calls[0].body
+    assert.match(prompt, /Épisodes déjà faits[^\n]*\nÉpisode 2 : Titre 2 — Résumé 2\.\nÉcris les 6 épisodes/)
+    assert.doesNotMatch(prompt, /Titre 1|Titre 3/) // un script seul ne compte pas
+  } finally { t.restore() }
 })
 
 /* Lecture de la réponse ------------------------------------------------------------------------------------------------------ */
@@ -463,18 +476,18 @@ test('facelessSeasonInput : nom, vidéos, minutes et cadre, narrateur, style vis
 test('SEASON_WRITERS.faceless : bornes de 20 vidéos (titre 70, résumé 220), modération du narrateur et du déroulé', () => {
   const w = SEASON_WRITERS.faceless
   assert.equal(w.input, facelessSeasonInput)
-  assert.equal(w.limits, FACELESS_WRITTEN)
+  assert.equal(w.limits, NARRATED_WRITTEN)
   const screened = w.screened({ title: 'Empires', data: normalizeFaceless({ concept: EMPIRES, narrator: { name: 'Ibrahim', voice: 'grave de conteur' }, outline: [{ title: 'Le récit', duration: '5 min' }] }) }).join('\n')
   for (const x of ['Empires', EMPIRES, 'grave de conteur', 'Le récit', '5 min']) assert.ok(screened.includes(x), x)
   assert.ok(!screened.includes('Ibrahim')) // l'ancien prénom du narrateur ne part plus dans le prompt : il n'est plus relu
   const long = { episodes: Array.from({ length: 30 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })) }
-  const season = parseSeason(JSON.stringify(long), { n: 20, limits: FACELESS_WRITTEN })
+  const season = parseSeason(JSON.stringify(long), { n: 20, limits: NARRATED_WRITTEN })
   assert.deepEqual([season.length, [...season[0].title].length, [...season[0].summary].length, season[19].id], [20, 70, 220, 'ep20'])
   assert.deepEqual(normalizeFaceless({ season }).season, season) // passe la normalisation sans changer
-  assert.equal(parseSeason(JSON.stringify(episodes(5)), { n: 6, limits: FACELESS_WRITTEN }), null) // moins que demandé : refusé
+  assert.equal(parseSeason(JSON.stringify(episodes(5)), { n: 6, limits: NARRATED_WRITTEN }), null) // moins que demandé : refusé
   // « Vidéo N : » en tête (la consigne parle de vidéos) : retiré comme « Épisode N : », le numéro est affiché à part.
   const numbered = { episodes: [{ title: 'Vidéo 1 : Mansa Musa', summary: 'L’or du Mali.' }, { title: 'Épisode 2 : Soundiata', summary: 'Le roi lion.' }, { title: 'video 3 - Tombouctou', summary: 'La ville du savoir.' }] }
-  assert.deepEqual(parseSeason(JSON.stringify(numbered), { n: 3, limits: FACELESS_WRITTEN }).map((e) => e.title), ['Mansa Musa', 'Soundiata', 'Tombouctou'])
+  assert.deepEqual(parseSeason(JSON.stringify(numbered), { n: 3, limits: NARRATED_WRITTEN }).map((e) => e.title), ['Mansa Musa', 'Soundiata', 'Tombouctou'])
 })
 
 test('route : série faceless écrite avec son propre prompt (narrateur, style), saison rendue mais pas enregistrée', async () => {
@@ -545,13 +558,13 @@ test('conteSeasonInput : nom du recueil, contes, minutes et cadre, conteur, styl
 test('SEASON_WRITERS.conte : bornes de 20 contes (titre 70, résumé 220), modération du conteur et du déroulé, « Conte N : » retiré', () => {
   const w = SEASON_WRITERS.conte
   assert.equal(w.input, conteSeasonInput)
-  assert.equal(w.limits, CONTE_SEASON_LIMITS)
+  assert.equal(w.limits, NARRATED_WRITTEN)
   assert.equal(w.screened, SEASON_WRITERS.faceless.screened) // mêmes champs relus que la série faceless
   const screened = w.screened({ title: 'Contes', data: normalizeConte({ concept: SAVANE, narrator: { name: 'Vieux Moussa', voice: 'chaleureuse' }, outline: [{ title: 'La morale', duration: '20 s' }] }) }).join('\n')
   for (const x of ['Contes', SAVANE, 'chaleureuse', 'La morale', '20 s']) assert.ok(screened.includes(x), x)
   assert.ok(!screened.includes('Vieux Moussa')) // l'ancien prénom du conteur n'est plus relu
   const long = { episodes: Array.from({ length: 30 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })) }
-  const season = parseSeason(JSON.stringify(long), { n: 20, limits: CONTE_SEASON_LIMITS })
+  const season = parseSeason(JSON.stringify(long), { n: 20, limits: NARRATED_WRITTEN })
   assert.deepEqual([season.length, [...season[0].title].length, [...season[0].summary].length, season[19].id], [20, 70, 220, 'ep20'])
   assert.deepEqual(normalizeConte({ season }).season, season) // passe la normalisation sans changer
   const numbered = { episodes: [
@@ -559,10 +572,10 @@ test('SEASON_WRITERS.conte : bornes de 20 contes (titre 70, résumé 220), modé
     { title: 'Histoire 4 - Bouki et les mangues', summary: 'La gourmandise punie.' },
     { title: 'Le conteur du village', summary: 'Un titre sans numéro reste entier.' },
   ] }
-  assert.deepEqual(parseSeason(JSON.stringify(numbered), { n: 3, limits: CONTE_SEASON_LIMITS, numbered: w.numbered }).map((e) => e.title), ['Leuk et le puits magique', 'Bouki et les mangues', 'Le conteur du village'])
+  assert.deepEqual(parseSeason(JSON.stringify(numbered), { n: 3, limits: NARRATED_WRITTEN, numbered: w.numbered }).map((e) => e.title), ['Leuk et le puits magique', 'Bouki et les mangues', 'Le conteur du village'])
   // Les autres formats gardent « Histoire 4 - » ou « Conte 3 : » en tête d'un titre (ce n'est un numéro que dans un recueil).
   for (const k of ['podcast', 'drama', 'faceless']) assert.equal(SEASON_WRITERS[k].numbered, undefined, k)
-  assert.deepEqual(parseSeason(JSON.stringify(numbered), { n: 3, limits: CONTE_SEASON_LIMITS }).map((e) => e.title), ['Conte 3 : Leuk et le puits magique', 'Histoire 4 - Bouki et les mangues', 'Le conteur du village'])
+  assert.deepEqual(parseSeason(JSON.stringify(numbered), { n: 3, limits: NARRATED_WRITTEN }).map((e) => e.title), ['Conte 3 : Leuk et le puits magique', 'Histoire 4 - Bouki et les mangues', 'Le conteur du village'])
 })
 
 test('route : recueil de contes écrit avec son propre prompt (conteur, style), saison rendue mais pas enregistrée', async () => {
@@ -646,7 +659,7 @@ test('ideaInput : une seule idée, durée, voix, style et unités déjà faites 
   assert.doesNotMatch(SYSTEM_CONTE_IDEA, /aucun visage|documentaire/)
   assert.match(SYSTEM_FACELESS_IDEA, /sans aucun visage/)
   assert.deepEqual(Object.keys(IDEA_WRITERS).sort(), ['conte', 'faceless'])
-  assert.deepEqual([IDEA_WRITERS.conte.limits, IDEA_WRITERS.faceless.limits], [CONTE_SEASON_LIMITS, FACELESS_WRITTEN])
+  assert.deepEqual([IDEA_WRITERS.conte.limits, IDEA_WRITERS.faceless.limits], [NARRATED_WRITTEN, NARRATED_WRITTEN])
   // parseIdea : la première idée, nettoyée et bornée comme une unité de saison ; rien d'utilisable → null.
   assert.deepEqual(parseIdea(JSON.stringify(proposal('« Conte 4 : La tortue\net le fleuve »', ' Une tortue @patiente. ')), IDEA_WRITERS.conte), { title: 'La tortue et le fleuve', summary: 'Une tortue patiente.' })
   const long = parseIdea(JSON.stringify(proposal('mot '.repeat(40), 'phrase '.repeat(60))), IDEA_WRITERS.faceless)

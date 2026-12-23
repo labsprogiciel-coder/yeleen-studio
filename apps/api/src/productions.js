@@ -159,7 +159,7 @@ export const FACELESS_NARRATOR = { name: 40, voice: 60 }
 export const FACELESS_VOICES = VOICES.map((v) => v.id)
 // Saison : 20 vidéos au plus, titre de 70 caractères ; `summary` est la demande de l'utilisateur (« Décris ta vidéo »), 1 000 caractères
 // au plus sur plusieurs lignes ; `files` : les fichiers joints à une vidéo (identifiants de la bibliothèque, 20 au plus).
-export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: 1000, lines: true, files: EPISODE_FILES_MAX }
+export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: 1000, files: EPISODE_FILES_MAX }
 const FILE_ID = /^[\w:.-]{1,80}$/
 /** Fichiers joints : identifiants valides, sans doublon, `max` au plus. */
 const fileIds = (v, max) => [...new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string' && FILE_ID.test(x)) : [])].slice(0, max)
@@ -169,7 +169,7 @@ const fileIds = (v, max) => [...new Set(Array.isArray(v) ? v.filter((x) => typeo
  * défauts donnés par `cfg` ({ format, formatDefault, styles, music, subtitles, subtitlesDefault, outline, narrator, voices, season }).
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
  * narrator: { name ≤ 40 (ancien prénom : gardé, plus saisi ni repris), voice ≤ 60, voiceId (`voices` ou '') }, style, music, subtitles, options: { id: booléen } (20 au plus),
- * exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 (faceless : 1 000, sur plusieurs lignes), files? (faceless) }]
+ * exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 1 000 (sur plusieurs lignes), files? }]
  * (20 au plus) }. Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide. Un narrateur absent est vide. Une saison absente est vide : pas encore écrite. Mêmes noms de champs que
  * le podcast pour ce qui est commun (l'unité s'appelle « vidéo » ou « épisode » à l'écran, `season` et `format.episodes` ici).
  * `cfg.recits` (animation seulement) : { récit: déroulé par défaut }, le premier par défaut ; la forme a alors une clé `recit` de plus,
@@ -203,9 +203,8 @@ function narratedShape(cfg) {
       options: flags(d.options, 20),
       exports: flags(d.exports, 10),
       season: ids(list(d.season, S.episodes).map((e) => {
-        // `files` : seulement si le format en prend (faceless) et s'il y en a.
-        const files = S.files ? fileIds(e.files, S.files) : []
-        return { id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary, { lines: S.lines === true }), ...(files.length ? { files } : {}) }
+        const files = fileIds(e.files, S.files) // gardés seulement s'il y en a
+        return { id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary, { lines: true }), ...(files.length ? { files } : {}) }
       }), 24, (i) => `ep${i + 1}`),
     }
     return recit ? { ...shape, recit } : shape
@@ -258,8 +257,8 @@ export const CONTE_RECITS = Object.keys(NARRATED_RECITS)
 // Le narrateur : mêmes bornes et mêmes voix ElevenLabs que celui de la faceless ('' : la voix par défaut de l'animation, George).
 export const CONTE_NARRATOR = FACELESS_NARRATOR
 export const CONTE_VOICES = FACELESS_VOICES
-// Série écrite : 20 épisodes au plus, titre de 70 caractères et résumé de 220 au plus (ceux de la série faceless), sur une ligne.
-export const CONTE_SEASON_LIMITS = { episodes: 20, title: 70, summary: 220 }
+// Saison : les bornes de la série faceless (demande de 1 000 caractères sur plusieurs lignes, fichiers joints).
+export const CONTE_SEASON_LIMITS = FACELESS_SEASON_LIMITS
 
 /** Animation : voir narratedShape (10 épisodes de 5 min en 16:9 par défaut, récit « conte »), plus `recit`. */
 export const normalizeConte = narratedShape({

@@ -119,12 +119,6 @@ export const api = {
    */
   writeEpisodeScript: (id, ep, { model, launch } = {}) => post(`/productions/${enc(id)}/episodes/${enc(ep)}/script`, { ...(model ? { model } : {}), ...(launch ? { launch } : {}), async: true }),
   /**
-   * « Proposer une idée avec l'IA » (conte animé, vidéo faceless ; gratuit, son propre quota par jour) : { idea: { title, summary },
-   * remaining }. Rien n'est écrit dans la production : la page pose l'idée dans le conte ouvert. 400 not_writable, 422 moderation,
-   * 429 daily_limit | daily_failures | busy, 502 provider.
-   */
-  proposeIdea: (id) => post(`/productions/${enc(id)}/idea`, {}),
-  /**
    * Lance (ou reprend après un échec) la génération payante d'un épisode : { requestId, model, resolution, expectedCost, fresh? } →
    * { episode, balance, cost, mode }. La même `requestId` rejouée rend l'exécution déjà lancée, sans second débit.
    */

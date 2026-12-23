@@ -10,7 +10,7 @@
  *
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
  *   narrator: { name ≤ 40 (ancien prénom : gardé, plus saisi ni affiché), voice ≤ 60, voiceId (FACELESS_VOICES ou '' : Brian, la voix par défaut) }, style, music, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen }
- *   (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus ; vide : série pas encore écrite) } ;
+ *   (10 au plus), season: [{ id, title ≤ 70, summary ≤ 1 000, files? }] (20 au plus ; vide : série pas encore écrite) } ;
  *   le nom de la série est le `title` de la production (80 au plus). Mêmes noms de champs que le podcast : l'unité s'appelle « vidéo »
  *   à l'écran, mais `format.episodes` et `season` dans les données.
  */
@@ -18,7 +18,6 @@ import { EPISODE_FILES_MAX } from '@studio/catalog/episodes'
 import { BRIEF_CHARS } from '@studio/catalog/text'
 import { FACELESS_VOICE_DEFAULT, VOICES } from '@studio/catalog/voices'
 import { FACELESS } from '../components/project/examples.js'
-import { podcastChapters } from './podcastData.js'
 import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, text } from './productionShape.js'
 
 export { MAX_DATA_BYTES, dataBytes, normalizeTitle }
@@ -90,9 +89,8 @@ export function narratedShape({ limits: L, format: F, formatDefault: D, outline:
       options: flags(d.options, L.options),
       exports: flags(d.exports, L.exports),
       season: ids(list(d.season, L.season).map((e) => {
-        // `files` : seulement si le format en prend (faceless) et s'il y en a. La demande (`summary`) y tient alors sur plusieurs lignes.
-        const files = L.files ? fileIds(e.files, L.files) : []
-        return { id: e.id, title: text(e.title, L.episodeTitle), summary: text(e.summary, L.episodeSummary, { lines: Boolean(L.files) }), ...(files.length ? { files } : {}) }
+        const files = fileIds(e.files, L.files) // gardés seulement s'il y en a
+        return { id: e.id, title: text(e.title, L.episodeTitle), summary: text(e.summary, L.episodeSummary, { lines: true }), ...(files.length ? { files } : {}) }
       }), 24, (i) => `ep${i + 1}`),
     }
     return recit ? { ...shape, recit } : shape
@@ -125,9 +123,6 @@ export const seriesName = (title) => String(title ?? '').trim() || 'Ta série'
  * précède la première virgule, le premier deux-points ou tiret (« Mansa Musa, l’homme le plus riche… » → « Mansa Musa »), sinon le titre.
  */
 export const shortTitle = (title) => String(title ?? '').split(/\s*(?:[,:;(]|\s[–—-]\s)/)[0].trim() || String(title ?? '').trim()
-
-/** Chapitres d'une vidéo déduits du déroulé (comme le podcast) : le déroulé par défaut donne 0:00, 0:30, 2:00, 7:00. */
-export const facelessChapters = (outline = []) => podcastChapters(outline)
 
 /**
  * La voix ElevenLabs du narrateur (entrée de VOICES) : celle choisie si elle est connue, sinon `def`, la voix par défaut (Brian,

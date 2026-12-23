@@ -86,8 +86,6 @@
 .pk-sec-head{display:flex;align-items:center;gap:8px;min-height:20px}
 .pk-sec .pk-sec-head h3{flex:1;min-width:0;margin:0;font-family:var(--font-body);font-size:11px;font-weight:600;font-stretch:100%;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
 .pk-meta{flex:none;font-size:12.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
-.pk-ell{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
 /* Encadré de texte (prompt, concept, paroles) */
 .pk-box{margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--field);color:var(--ink);font-size:14px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
 .pk-box.muted{color:var(--ink-3)}
@@ -106,16 +104,7 @@
 /* Téléphone : 16 px au moins, sinon le navigateur agrandit la page à la saisie (champs du déroulé : après leur règle, plus bas). */
 @media (max-width:900px){.pk-field .pk-input{font-size:16px}}
 /* Animateurs : pastille aux initiales, puis le champ du nom */
-
-/* Petits boutons : Copier, lien d'action */
-.pk-copy.pk-copy{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
-.pk-copy:hover{border-color:var(--line-strong)}
-.pk-copy.done{color:var(--ok-ink);border-color:var(--ok-ink)}
-.pk-copy.fail{color:var(--danger-ink);border-color:var(--danger-line)}
 /* Méta à gauche, lien à droite ; quand la place manque, le lien passe à la ligne plutôt que de couper la méta en pleine phrase. */
-.pk-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0 8px}
-.pk-links .pk-meta{flex:1 1 auto;min-width:0}
-.pk-links .pk-link{flex:none;min-height:40px;padding:0 4px;border:0;background:none;color:var(--lime-ink);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
 .pk-link:hover{text-decoration:underline}
 
 /* Bouton en pointillé : « … avec l'IA », ajout d'un personnage, pied de liste */
@@ -129,31 +118,8 @@
    pour un bouton éteint (disabled : « Écrire le script avec l'IA » sans API). */
 .pk-dash.pk-dash:is(:disabled,[aria-disabled="true"]){border-color:var(--line);background:var(--fill);color:var(--ink-3);cursor:not-allowed}
 .pk-dash.pk-dash[aria-busy="true"]{cursor:progress}
-.pk-cast.square .pk-dash.tile{height:auto;aspect-ratio:1}
-
-/* Puces (format, réglages techniques ; choix unique en radio) */
-.pk-chips{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:8px}
-.pk-chips .pk-chip{box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-width:0;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
-.pk-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pk-chips button.pk-chip{padding:0 6px}
-button.pk-chip{cursor:pointer;transition:border-color .15s,background-color .15s}
-/* Choix (« Blanc contour ») : le libellé passe à la ligne plutôt que d'être coupé dans une colonne étroite (téléphone). */
-button.pk-chip>span{white-space:normal;text-align:center;line-height:1.2}
-button.pk-chip:hover{border-color:var(--line-strong)}
-button.pk-chip[aria-checked="true"]{border-color:var(--focus);background:var(--wash);box-shadow:inset 0 0 0 1px var(--focus)}
-
-/* Ligne de réglage : logo + nom du modèle, détail à droite */
-.pk-row.pk-row{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:600;text-align:left}
-button.pk-row{cursor:pointer}
-button.pk-row:hover{border-color:var(--line-strong)}
-/* Le nom se tronque d'abord ; le détail (« 5 min 12 ») reste lisible, poussé à droite, et ne se tronque qu'au-delà de 60 %. */
-.pk-row>b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.pk-row>small{flex:0 0 auto;max-width:60%;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:12.5px;font-weight:500;color:var(--ink-3)}
-.pk-row>svg:last-child{flex:none;color:var(--ink-3)}
-.pk-settings{display:flex;flex-direction:column;gap:8px;margin-top:-8px}
 
 /* Badge PRO et pastille d'état */
-.pk-pro{flex:none;display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--pro-bg);color:var(--pro-ink);font-size:11px;font-weight:800;letter-spacing:.04em;line-height:1.4;vertical-align:1px}
 .pk-pill{flex:none;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--ink-3);font-size:11.5px;font-weight:700;white-space:nowrap}
 .pk-pill.ready{background:var(--ok-bg);color:var(--ok-ink)}
 .pk-pill.busy{background:var(--lime-tint);color:var(--lime-ink)}
@@ -162,8 +128,6 @@ button.pk-row:hover{border-color:var(--line-strong)}
 .pk-st.ready{color:var(--ok-ink)}
 .pk-st.busy{color:var(--lime-ink)}
 .pk-st.written{color:var(--ink)}
-.pk-note{margin:0;font-size:13px;line-height:1.5;color:var(--ink-3)}
-.pk-note .amt{color:var(--ink);font-weight:600}
 
 /* Sélecteurs à liste (unité, style) : bouton puis liste ancrée dessous */
 .pk-pick{position:relative}
@@ -180,7 +144,6 @@ button.pk-row:hover{border-color:var(--line-strong)}
 /* Option choisie : le fond pâle des maquettes (#eef1f6 en clair, voir --opt-on). */
 .pk-opt[aria-selected="true"]{background:var(--opt-on)}
 .pk-opt>span:nth-child(2){flex:1;min-width:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pk-pop .pk-note{padding:8px 10px 4px;font-size:12.5px}
 .pk-pop .pk-dash{margin-top:4px}
 .pk-num{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--fill);color:var(--ink-3);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .pk-num.on{background:var(--ink);color:var(--surface)}
@@ -196,22 +159,6 @@ button.pk-row:hover{border-color:var(--line-strong)}
 .pk-tx small{font-size:12.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk-opt .pk-tx b{font-size:14px}
 .pk-opt .pk-tx small{font-size:12px}
-
-/* Tuiles de personnages, décors, photos */
-.pk-cast{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:8px}
-.pk-cast .pk-tile{position:relative;display:block;height:88px;min-width:0;padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--fill);color:var(--ink);font:inherit;text-align:left}
-button.pk-tile{cursor:pointer}
-.pk-cast.square .pk-tile{height:auto;aspect-ratio:1}
-.pk-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.pk-tile i{position:absolute;left:0;right:0;top:10px;font-style:normal;text-align:center;font-family:var(--font-display);font-size:30px;font-weight:700;line-height:1;opacity:.9}
-/* « @nom » blanc sur ombre, quelle que soit la couleur de la tuile (maquette Podcast) ; photo de série ou drama : ombre plus forte
-   (maquettes Série et Drama). */
-.pk-tile b{position:absolute;left:8px;right:8px;bottom:6px;color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.6);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pk-tile.pic b{text-shadow:0 1px 4px rgba(0,0,0,.6)}
-.pk-drama .pk-tile.pic b{text-shadow:0 1px 3px rgba(0,0,0,.8)}
-/* Tuile de couleur sans photo d'un personnage (série, drama) : aucune maquette ne la montre, le nom garde l'encre de la tuile
-   (lisible sur le jaune de examples.js). */
-.pk-drama .pk-tile:not(.pic) b{color:inherit;text-shadow:none}
 
 /* Voix : « @nom · rôle », description sur une ligne, bouton écouter */
 .pk-voices{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
@@ -246,27 +193,6 @@ button.pk-tile{cursor:pointer}
 @media (max-width:900px){.pk-outline .pk-input{font-size:16px}}
 
 /* Titre et résumé de l'épisode choisi (Podcast, étape Épisodes) : bouton discret sous le prompt, champs repliés par défaut. */
-.pk-ep-edit{display:flex;flex-direction:column;gap:10px;min-width:0}
-.pk-ep-toggle{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:40px;padding:0 4px;border:0;background:none;color:var(--ink-3);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
-.pk-ep-toggle:hover{color:var(--ink);text-decoration:underline}
-.pk-ep-toggle svg{flex:none;transition:transform .15s}
-.pk-ep-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
-@media (prefers-reduced-motion:reduce){.pk-ep-toggle svg{transition:none}}
-.pk-ep-fields{display:flex;flex-direction:column;gap:12px;min-width:0}
-.pk-ep-fields[hidden]{display:none}
-/* Résumé (220 caractères au plus) : la zone grandit avec son texte là où field-sizing existe, sinon elle défile. */
-.pk-ep-fields textarea.pk-input{field-sizing:content;min-height:104px;max-height:240px}
-
-/* Cases à cocher (habillage) et exports */
-.pk-checks{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
-.pk-check{display:flex;align-items:center;gap:10px;min-height:40px;font-size:14px;cursor:pointer}
-.pk-check input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--focus);cursor:inherit}
-.pk-check>span:not(.pk-pro){flex:1;min-width:0}
-.pk-check.off{color:var(--ink-4);cursor:not-allowed}
-.pk-exports{gap:6px}
-.pk-exports .pk-check{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-weight:600}
-.pk-exports .pk-check>span:not(.pk-pro){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pk-exports .pk-check small{flex:none;font-size:12.5px;font-weight:500;color:var(--ink-3);font-variant-numeric:tabular-nums}
 
 /* Lecteur : 16:9 ou 9:16 ; tout ce qui est posé sur l'image est en blanc fixe sur voile sombre */
 .pk-player{position:relative;box-sizing:border-box;width:100%;max-width:100%;margin:0;border-radius:16px;overflow:hidden;background:var(--plum);color:#fff;aspect-ratio:16/9;isolation:isolate}
@@ -297,24 +223,13 @@ button.pk-tile{cursor:pointer}
 .pk-pl-cap span{font-size:13px;opacity:.85}
 /* Composition « deux animateurs » (podcast) posée dans le lecteur 16:9 : tailles en cqi (largeur du lecteur) pour tenir sur mobile */
 .pk-player:not(.tall){container-type:inline-size}
-.pk-duo{position:absolute;left:0;right:0;top:max(14%,56px);display:flex;justify-content:center;align-items:center;gap:4cqi}
-.pk-duo-host{display:flex;flex-direction:column;align-items:center;gap:8px}
-.pk-duo-host i{display:grid;place-items:center;width:clamp(48px,17cqi,120px);aspect-ratio:1;border-radius:50%;font-family:var(--font-display);font-size:clamp(20px,6.3cqi,44px);font-style:normal;font-weight:700}
-.pk-duo-host:first-child i{box-shadow:0 0 0 clamp(3px,.9cqi,6px) rgba(255,255,255,.22)}
-.pk-duo-host b{padding:3px 10px;border-radius:999px;background:rgba(18,10,26,.55);font-size:13px;font-weight:600}
-.pk-duo-wave{display:flex;align-items:center;gap:4px;height:clamp(28px,10cqi,70px)}
-.pk-duo-wave i{width:clamp(3px,.7cqi,5px);border-radius:3px;background:rgba(255,255,255,.75)}
 /* Lecteur étroit (téléphone) : noms masqués, animateurs remontés pour ne pas toucher la légende du bas. */
-@container (max-width:480px){.pk-duo-host b{display:none}.pk-duo{top:9%}}
-.pk-thumb-duo{display:flex;gap:4px}
-.pk-thumb-duo i{width:18px;height:18px;border-radius:50%}
 
-/* Zone principale d'un projet (scène) : lecteur, liste des unités, chapitres, empilés (20 px entre eux, comme les maquettes). */
+/* Zone principale d'un projet (scène) : lecteur, liste des unités, empilés (20 px entre eux, comme les maquettes). */
 .pk-stage{box-sizing:border-box;display:flex;flex-direction:column;gap:20px;min-width:0;color:var(--ink);container-type:inline-size}
-/* Scène étroite (tablette, colonne de 400 px) : trois vignettes par ligne et chapitres sur une colonne, quelle que soit la fenêtre. */
+/* Scène étroite (tablette, colonne de 400 px) : trois vignettes par ligne, quelle que soit la fenêtre. */
 @container (max-width:640px){
   .pk-stage .pk-eps:not(.list):not(.rows){grid-template-columns:repeat(3,minmax(0,1fr))}
-  .pk-stage .pk-chapters{grid-template-columns:minmax(0,1fr)}
 }
 
 /* Liste des unités : grille de vignettes 16:9, lignes à vignette 9:16. Comme les maquettes : cartes sur la surface (la choisie
@@ -332,8 +247,11 @@ button.pk-tile{cursor:pointer}
 /* Unité pas encore écrite (EpisodeGrid lockTodo) : le repère sur un cadenas */
 .pk-thumb-lock{display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1}
 .pk-thumb-lock>svg{opacity:.75}
-/* Titre court d'une vidéo prête sur sa vignette (série faceless, « MANSA MUSA ») : jaune fixe, posé sur le décor du style. */
-.pk-thumb .pk-thumb-t{max-width:100%;padding:0 4px;box-sizing:border-box;color:#ffd84d;font-size:11px;font-weight:800;line-height:1.15;text-align:center;text-transform:uppercase;text-shadow:none;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+/* Titre court d'une vidéo prête sur sa vignette (série faceless, « MANSA MUSA ») : jaune fixe, posé en bas du décor du style (la pastille cochée est en haut). */
+.pk-thumb .pk-thumb-t{align-self:end;max-width:100%;margin-bottom:6px;padding:0 4px;box-sizing:border-box;color:#ffd84d;font-size:11px;font-weight:800;line-height:1.15;text-align:center;text-transform:uppercase;text-shadow:none;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+/* Vidéo prête : pastille verte cochée dans le coin de la vignette ; couleurs fixes, elle est posée sur une image. */
+.pk-thumb-ok{position:absolute;top:5px;right:5px;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#1d7a4f;color:#fff;box-shadow:0 0 0 2px #fff}
+.pk-thumb-ok svg{stroke-width:3.2}
 .pk-ep-cap{display:flex;flex-direction:column;gap:1px;min-width:0;padding:0 2px 2px}
 .pk-ep-cap b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk-ep-cap .pk-st{font-size:11.5px}
@@ -368,6 +286,8 @@ button.pk-tile{cursor:pointer}
 .pk-eps.rows{grid-template-columns:minmax(0,1fr);gap:8px}
 .pk-eps.rows .pk-ep{flex-direction:row;align-items:center;gap:8px;padding:5px 8px 6px 5px}
 .pk-eps.rows .pk-thumb{flex:none;width:27px;aspect-ratio:9/16;border-radius:7px;font-size:13px;font-weight:700}
+.pk-eps.rows .pk-thumb-ok{top:3px;right:3px;width:13px;height:13px;box-shadow:0 0 0 1.5px #fff}
+.pk-eps.rows .pk-thumb-ok svg{width:9px;height:9px}
 .pk-eps.rows .pk-ep-cap{flex:1}
 .pk-eps.rows .pk-ep-cap b{font-size:13px}
 
@@ -392,68 +312,23 @@ button.pk-tile{cursor:pointer}
 @container (max-width:480px){.pk-pl-wait{gap:8px}.pk-player .pk-pl-wait{font-size:14px}}
 /* Petit lecteur 16:9 (téléphone) : la seconde ligne du podcast (« Écris… ») s’efface, sinon elle
    chevauche la légende ; la case « à faire » du panneau dit déjà où l'écrire. */
-@container (max-width:480px){.pk-pl-more{display:none}}
 /* Résumé de l'épisode écrit, au centre du lecteur vide : quatre lignes au plus, moins dans un petit lecteur (la légende reste lisible). */
 .pk-pl-wait .pk-pl-sum{max-width:46ch;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow-wrap:anywhere}
 @container (max-width:480px){.pk-pl-wait .pk-pl-sum{-webkit-line-clamp:3}}
 @container (max-width:310px){.pk-pl-wait .pk-pl-sum{-webkit-line-clamp:2}}
 
-/* Chapitres */
-.pk-chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;margin:0;padding:0;list-style:none;font-size:14px}
-.pk-chapters li{display:flex;gap:10px;min-width:0}
-.pk-chapters time{flex:none;min-width:36px;font-weight:700;color:var(--lime-ink);font-variant-numeric:tabular-nums}
-
 @media (max-width:560px){
   .pk-eps:not(.list):not(.rows){grid-template-columns:repeat(3,minmax(0,1fr))}
-  .pk-chapters{grid-template-columns:minmax(0,1fr)}
 }
 
-/* Série courte (DramaEditor) : bascule de format, règles cochées, fiches, lecteur vertical à côté de la liste */
-/* Bascule de format (FormatSwitch) : piste en pilule, l'option choisie se détache sur la surface. */
-.pk-seg{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:2px;padding:3px;border-radius:999px;background:var(--fill)}
-.pk-seg .pk-seg-opt{min-width:0;min-height:34px;padding:0 10px;border:0;border-radius:999px;background:none;color:var(--ink-3);font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background-color .15s,color .15s}
-.pk-seg-opt>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pk-seg .pk-seg-opt:hover{color:var(--ink)}
-.pk-seg .pk-seg-opt[aria-checked="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.18)}
-.pk-seg .pk-seg-opt:disabled{cursor:not-allowed;opacity:.6}
-@media (prefers-reduced-motion:reduce){.pk-seg .pk-seg-opt{transition:none}}
-/* Indice d'une option indisponible (« Dès l'épisode 2 ») */
-.pk-check .pk-check-hint{flex:none;font-size:12.5px;font-weight:500;color:var(--ink-4)}
 /* Onglets à quatre étapes (Bible, Casting, Épisodes, Montage) : un rien plus petits pour tenir dans le panneau étroit. */
-.pk-drama .pk-tabs .pk-tab{font-size:13px}
-@media (max-width:359px){.pk-drama .pk-tabs .pk-tab{font-size:12px}}
-/* Fiche d'un personnage ou d'un décor, sous la grille */
-.pk-sec.pk-sheet{gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card-bg)}
-.pk-mini.pk-mini{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;position:relative}
-.pk-mini.pk-mini::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
-.pk-mini.pk-mini:hover{border-color:var(--line-strong)}
-.pk-mini.pk-remove{align-self:flex-start;border-color:var(--danger-line);background:none;color:var(--danger-ink)}
-.pk-mini.pk-remove:hover{background:var(--danger-bg);border-color:var(--danger-ink)}
 /* Lien d'action en texte (« Modifier dans Émission », à droite d'un titre de section), comme les maquettes : accent, sans bordure ;
    cible de 44 px au moins (::after). */
 .pk-tlink.pk-tlink{flex:none;position:relative;min-height:32px;padding:0 4px;border:0;background:none;color:var(--lime-ink);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
 .pk-tlink.pk-tlink::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 .pk-tlink:hover{text-decoration:underline;text-underline-offset:2px}
-/* Scène : lecteur et liste côte à côte quand la place le permet, empilés sinon (le lecteur vertical garde sa largeur). */
-.pk-split{display:flex;flex-wrap:wrap;align-items:flex-start;gap:20px 28px;min-width:0}
-.pk-split>*{flex:1 1 100%;min-width:0}
-.pk-split.tall>.pk-player{flex:none;max-width:100%}
-.pk-split.tall>.pk-sec{flex:1 1 300px}
-.pk-split .pk-player.phone .pk-pl-cap b{font-family:var(--font-display);font-size:24px}
-/* Vidéo prête dans le lecteur 9:16 de la scène : la méta (« 48 s · prêt · généré avec Happy Wan ») passe sous les outils, déjà au-dessus
-   d'elle (surtitre et titre de 24 px), et tient sur une ligne au lieu de se couper avant « Wan ». */
-.pk-split .pk-player.tall.has-video .pk-pl-cap>span{margin-right:-92px}
-.pk-drama-stage .pk-pl-wait .pk-pl-sum{font-size:14px;line-height:1.45}
 /* Lecteur de la série (scène, et lecteur compact du panneau sur téléphone) : fond uni de la maquette (#160d20), le texte d'attente
    centré dans tout le cadre ; sur un petit lecteur 16:9 de la scène, il reste au-dessus de la légende. */
-:is(.pk-drama,.pk-drama-stage) .pk-player{background:var(--player-bg)}
-:is(.pk-drama,.pk-drama-stage) .pk-player .pk-pl-empty{inset:0}
-@container (max-width:480px){.pk-drama-stage .pk-player:not(.tall) .pk-pl-empty{inset:0 0 30% 0}}
-/* Cadre et son de l'épisode (« 9:16 », « Son ON », SpecPills) : petites pastilles d'information avec leur icône, sous la ligne du
-   modèle ; rien à choisir (ni bordure de bouton, ni survol). */
-.pk-specs{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
-.pk-spec{display:inline-flex;align-items:center;gap:5px;box-sizing:border-box;min-height:24px;padding:0 9px 0 7px;border:1px solid transparent;border-radius:999px;background:var(--fill);color:var(--ink-2);font-size:12px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
-.pk-spec>svg{flex:none;color:var(--ink-3)}
 /* Pastille « Épisode 1 · 48 s » du lecteur compact (PlayerFrame `pill`) : en bas à gauche ; en haut avec une vidéo (ses commandes sont
    en bas), à gauche des outils, effacée pendant la lecture comme la légende. */
 .pk-pl-pill{position:absolute;z-index:1;left:10px;bottom:10px;box-sizing:border-box;max-width:calc(100% - 20px);padding:3px 9px;border-radius:999px;background:rgba(18,10,26,.72);color:#fff;font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -469,15 +344,6 @@ button.pk-tile{cursor:pointer}
 .pk-st.failed{color:var(--danger-ink)}
 .pk-why{margin:0 0 10px;font-size:13px;line-height:1.45;color:var(--ink-3)}
 .pk-why .pk-link{padding:0;border:0;background:none;color:var(--lime-ink);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
-.pk-models{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
-.pk-models .pk-row[aria-pressed="true"]{border-color:var(--focus);box-shadow:inset 0 0 0 1px var(--focus)}
-.pk-models .pk-row:disabled{color:var(--ink-4);cursor:not-allowed}
-/* Un modèle de la liste : nom, puis son détail en dessous (il passe à la ligne s'il le faut) ; le prix à droite, jamais coupé. */
-.pk-models .pk-row.pk-model{min-height:52px;padding:8px 12px}
-.pk-model-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
-.pk-model-txt>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.pk-model-txt>small{font-size:12.5px;font-weight:500;line-height:1.35;color:var(--ink-3)}
-.pk-model-price{flex:none;margin-left:auto;font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 /* Réglage compact (Segmented) : l'intitulé à gauche, le choix segmenté à droite (32 px). Quand la place manque, le choix passe sous
    l'intitulé et prend toute la largeur (l'intitulé absorbe la place libre tant qu'ils tiennent sur une ligne). Sur téléphone, chaque
    option garde une cible de 40 px : le bouton fait 40 px, la piste et la pastille dessinées restent à 32 px (--segc-y). */
@@ -510,35 +376,17 @@ button.pk-tile{cursor:pointer}
   .pk-segc .pk-segc-opt{min-width:40px;min-height:40px;padding:0 9px}
   .pk-segc.tall{--segc-y:0px}
 }
-/* Couleurs forcées : l'option choisie se reconnaît à son contour épais en couleur de sélection (Highlight), pas à son fond. Pareil
-   pour les puces (ChipRow) et la bascule de format (FormatSwitch), dont seuls le fond et l'ombre marquaient le choix. */
+/* Couleurs forcées : l'option choisie se reconnaît à son contour épais en couleur de sélection (Highlight), pas à son fond. */
 @media (forced-colors:active){
   .pk-segc .pk-segc-opt[aria-checked="true"]::before{border:2px solid Highlight}
-  .pk-chips button.pk-chip[aria-checked="true"]{border:2px solid Highlight}
-  .pk-seg .pk-seg-opt[aria-checked="true"]{outline:2px solid Highlight;outline-offset:-2px}
 }
 @media (prefers-reduced-motion:reduce){.pk-segc-opt::before{transition:none}}
-/* « bientôt » dans un bouton en pointillé (DashedButton) pas encore branché : à côté du libellé, plus discret. */
-.pk-dash-soon{font-size:11.5px;font-weight:600;color:var(--ink-3)}
-.pk-script{gap:8px}
-.pk-script .pk-input:disabled{opacity:.6;cursor:not-allowed}
 .pk-script-state{margin:-2px 0 0;font-size:12.5px;font-weight:600;color:var(--ink-3)}
 .pk-script-state[data-state="saved"]{color:var(--ok-ink)}
 .pk-script-state.err{color:var(--danger-ink)}
-.pk-box.pk-run{display:flex;flex-direction:column;gap:8px;white-space:normal}
-.pk-box.pk-run p{margin:0}
-.pk-run-bar{display:flex;gap:3px}
-.pk-run-bar i{flex:1;height:6px;border-radius:3px;background:var(--fill)}
-.pk-run-bar i.done{background:var(--ok-ink)}
-.pk-run-bar i:is(.running,.queued,.pending){background:var(--lime)}
-.pk-run-bar i:is(.failed,.lost,.missing){background:var(--danger-ink)}
-.pk-box.pk-fail{border-color:var(--danger-line);background:var(--danger-bg);white-space:normal}
-.pk-box.pk-done{border-color:var(--ok-ink);white-space:normal}
 /* Vidéo d'une version précédente (titre ou résumé changé) : mise en garde neutre, pas le vert de « prête ». */
-.pk-box.pk-stale{border-color:var(--line-strong);background:var(--fill);white-space:normal}
 .pk-pill.stale{background:var(--fill);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-strong)}
 .pk-st.stale{color:var(--ink-3)}
-.pk-acts{display:flex;flex-wrap:wrap;gap:8px}
 .pk-pl-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 .pk-player.has-video .pk-pl-cap{top:0;bottom:auto;padding:14px 120px 36px 18px;background:linear-gradient(rgba(18,10,26,.82),transparent)}
 .pk-player.tall.has-video .pk-pl-cap{padding-right:110px}
@@ -557,13 +405,8 @@ button.pk-tile{cursor:pointer}
 .pk-player.has-video.is-playing .pk-pl-tools:not(:focus-within){pointer-events:none}
 @media (hover:hover){.pk-player.has-video.is-playing:hover :is(.pk-pl-cap,.pk-pl-tools,.pk-pl-badge){opacity:1;pointer-events:auto}}
 @media (prefers-reduced-motion:reduce){.pk-player.has-video :is(.pk-pl-cap,.pk-pl-tools,.pk-pl-badge){transition:none}}
-/* Formats racontés, série faceless et conte animé (NarratedEditor.jsx, `pk-narrated` sur le panneau et la scène, avec `pk-faceless`
-   ou `pk-conte`) : dans les réglages de la vidéo, le nom du modèle (« Nano Banana », « ElevenLabs », ou un modèle vidéo) reste
-   entier, c'est le détail à droite qui se tronque. */
-.pk-narrated .pk-settings .pk-row>b{flex:0 0 auto;max-width:75%}
-.pk-narrated .pk-settings .pk-row>small{flex:1 1 auto;min-width:0;max-width:none}
 
-/* ── Formats racontés sur téléphone et tablette (NarratedEditor.jsx, maquette « Studio mobile, panneau Conte ») ──────────────────────
+/* ── Formats racontés sur téléphone et tablette (NarratedPanel.jsx) ──────────────────────
    En-tête compact (`pk-compact` sur le panneau) : le retour, l'icône et le titre sont sur la ligne de « Créer / Créations » (Cinema.jsx,
    `.cx-phead`). Il ne reste ici que l'état de l'enregistrement, visible seulement en cas d'échec : sinon il sort du flux, pour ne pas
    ajouter d'écart en haut du panneau. */
@@ -571,29 +414,7 @@ button.pk-tile{cursor:pointer}
 .pk-head.is-compact:not(:has(.pk-save[data-state="error"])){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .pk-head.is-compact .pk-aside{position:static;max-width:none;justify-content:flex-start}
 .pk-compact.pk-panel:not(:has(.pk-save[data-state="error"])){padding-top:0}
-/* Étapes : des onglets soulignés (44 px) d'un bord à l'autre du panneau, au lieu de la pilule ; l'étape ouverte est en gras, soulignée
-   de 3 px. En couleurs forcées (les ombres s'effacent), une vraie bordure la souligne. */
-.pk-compact .pk-tabs{gap:0;margin:0 -12px;padding:0 6px;border:0;border-bottom:1px solid var(--line-soft);border-radius:0}
-.pk-compact .pk-tabs .pk-tab{min-height:44px;border-radius:0;font-size:14px;font-weight:600}
-.pk-compact .pk-tabs .pk-tab:hover{background:none}
-.pk-compact .pk-tabs .pk-tab[aria-selected="true"]{background:none;color:var(--ink);font-weight:800;box-shadow:inset 0 -3px 0 var(--ink)}
-.pk-compact .pk-tabs .pk-tab:focus-visible{outline-offset:-3px}
-@media (max-width:359px){.pk-compact .pk-tabs{padding:0 2px}.pk-compact .pk-tabs .pk-tab{font-size:13px}}
-@media (forced-colors:active){.pk-compact .pk-tabs .pk-tab[aria-selected="true"]{border-bottom:3px solid Highlight}}
-/* Ligne du modèle (EpisodeSettings `sheet`) : logo dans son carré, nom et détail, prix en chiffres à chasse fixe, chevron. */
-.pk-settings .pk-mrow{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:8px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s}
-.pk-settings .pk-mrow:hover{border-color:var(--ink-4)}
-.pk-mlogo{flex:none;display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
-.pk-mrow .pk-tx b{font-size:15px;font-weight:700}
-.pk-mrow-price{flex:none;font-family:var(--font-mono);font-size:13.5px;font-weight:600;white-space:nowrap}
-.pk-mrow>svg{flex:none;color:var(--ink-3)}
-/* Sous 390 px la ligne se resserre, pour que le détail (« Nano Banana 2 + ElevenLabs ») tienne le plus longtemps possible. */
-@media (max-width:389px){
-  .pk-settings .pk-mrow{gap:8px;padding:8px}
-  .pk-mrow .pk-mlogo{width:32px;height:32px}
-}
-@media (max-width:359px){.pk-mrow .pk-tx b{font-size:14px}}
-/* Feuille « Choisir le modèle » (ModelSheet.jsx) : <dialog> collé au bas de l'écran, coins hauts arrondis, qui monte sur la page
+/* Feuille (Sheet.jsx) : <dialog> collé au bas de l'écran, coins hauts arrondis, qui monte sur la page
    assombrie ; elle défile si la liste dépasse. Rendue dans le panneau : ses boutons et ses titres valent (0,2,0) (voir en tête). */
 dialog.pk-msheet{position:fixed;inset:auto 0 0 0;box-sizing:border-box;width:100%;max-width:560px;max-height:min(86vh,640px);max-height:min(86dvh,640px);margin:0 auto;padding:8px 12px calc(12px + env(safe-area-inset-bottom));border:0;border-radius:24px 24px 0 0;background:var(--surface);color:var(--ink);font-family:var(--font-body);box-shadow:var(--shadow-pop);overflow-y:auto;overscroll-behavior:contain}
 dialog.pk-msheet::backdrop{background:rgba(31,10,48,.42)}
@@ -608,78 +429,11 @@ dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
 .pk-msheet .pk-msheet-tt h2{margin:0;font-family:var(--font-body);font-size:17px;font-weight:700;font-stretch:100%;letter-spacing:0;line-height:1.3;text-transform:none}
 .pk-msheet-tt p{margin:2px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--ink-3)}
 .pk-msheet .pk-msheet-x{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:50%;background:var(--fill);color:var(--ink);cursor:pointer}
-.pk-msheet-gh{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 4px 6px}
-.pk-msheet .pk-msheet-gh h3{min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-body);font-size:11px;font-weight:600;font-stretch:100%;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
-/* « Cauris » : au-dessus de la colonne des prix (62 px, avant la coche de 20 px). */
-.pk-msheet-unit{flex:none;width:62px;margin-right:34px;font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;text-align:right;color:var(--ink-3)}
-.pk-msheet-list{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
-.pk-msheet .pk-mopt{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:5px 8px;border:1px solid transparent;border-radius:12px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.pk-msheet .pk-mopt:hover:not(:disabled,[aria-pressed="true"]){background:var(--wash)}
-.pk-msheet .pk-mopt[aria-pressed="true"]{background:var(--tint-image-bg)}
-.pk-msheet .pk-mopt:disabled{color:var(--ink-4);cursor:not-allowed}
-/* Nom et détail court sur une ligne ; quand la place manque, le détail passe sous le nom au lieu de se tronquer. */
-.pk-mopt-tx{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0}
-.pk-mopt-tx b{flex:0 0 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700}
-.pk-mopt-tx small{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--ink-3)}
-.pk-mopt:disabled .pk-mopt-tx small{color:inherit}
-.pk-mopt-price{flex:none;width:62px;text-align:right;font-family:var(--font-mono);font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.pk-mopt-on{flex:none;display:grid;place-items:center;width:20px;height:20px;color:var(--focus)}
-/* Petits écrans : la note sous le titre passe à la ligne plutôt que de se tronquer ; de 320 à 359 px, le titre du premier groupe
-   se resserre à côté de « Cauris ». */
+/* Petits écrans : la note sous le titre passe à la ligne plutôt que de se tronquer. */
 @media (max-width:389px){.pk-msheet-tt p{white-space:normal}}
-@media (max-width:359px){.pk-msheet .pk-msheet-gh h3{font-size:10.5px;letter-spacing:.03em}}
-@media (forced-colors:active){.pk-msheet .pk-mopt[aria-pressed="true"]{border:2px solid Highlight}}
-/* Pied de navigation d'une étape sans action (étape Style) : l'étape d'avant à gauche, discrète ; la suivante à droite, en pilule pleine. */
-.pk-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
-.pk-nav .pk-nav-prev,.pk-nav .pk-nav-next{display:inline-flex;align-items:center;gap:8px;min-width:0;min-height:44px;border:1px solid transparent;border-radius:999px;font:inherit;font-size:14.5px;cursor:pointer}
-.pk-nav .pk-nav-prev{flex:0 1 auto;padding:0 10px 0 4px;background:none;color:var(--ink-3);font-weight:600}
-.pk-nav .pk-nav-prev:hover{color:var(--ink)}
-.pk-nav .pk-nav-next{flex:0 1 auto;margin-left:auto;padding:0 18px;background:var(--ink);color:var(--surface);font-weight:700}
-.pk-nav button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pk-nav button>svg{flex:none}
-@media (max-width:359px){
-  .pk-nav{gap:8px}
-  .pk-nav .pk-nav-prev,.pk-nav .pk-nav-next{gap:6px;font-size:13.5px}
-  .pk-nav .pk-nav-next{padding:0 14px}
-}
-@media (forced-colors:active){.pk-nav .pk-nav-next{border-color:ButtonText}}
-/* Réglage replié (voix décrite, tant que le modèle ne s'en sert pas) : une carte dont le titre ouvre et ferme le champ. */
-.pk-fold{border:1px solid var(--line);border-radius:14px;background:var(--field)}
-.pk-fold .pk-fold-t{box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 12px;border:0;border-radius:13px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.pk-fold-t>svg{flex:none;color:var(--ink-3);transition:transform .15s}
-.pk-fold-t[aria-expanded="true"]>svg{transform:rotate(180deg)}
-.pk-fold-b{padding:2px 12px 12px}
-.pk-fold .pk-input{background:var(--surface)}
-@media (prefers-reduced-motion:reduce){.pk-fold-t>svg{transition:none}}
-@media (max-width:359px){.pk-fold-t .pk-tx b{font-size:13px}.pk-fold-t .pk-tx small{font-size:11.5px}}
-/* Bouton en pointillé en ligne (`data-row`, « Créer le style avec l'IA » sous le style visuel) : icône et libellé à gauche,
-   « Bientôt » en pastille à droite. */
-.pk-dash.pk-dash[data-row]{justify-content:flex-start;gap:10px;min-height:48px}
-.pk-dash[data-row]>.pk-ell{flex:1 1 auto;text-align:left}
-.pk-dash[data-row]>.pk-dash-soon{flex:none;padding:3px 10px;border-radius:999px;background:var(--fill);font-size:12px;text-transform:capitalize}
-@media (max-width:359px){.pk-dash.pk-dash[data-row]{gap:8px;padding:0 10px;font-size:13px}}
-
-/* ── « Départ express » des formats racontés (NarratedEditor.jsx, maquettes Express-Depart, Express-Reglages, Ep-*, Etat-*) ──────────
-   Onglets (Idée, Script, puis Résultat une fois une génération lancée) au téléphone comme au bureau ; à leur droite, après un trait fin, le bouton « Réglages »
-   (44 px, hors de la liste d'onglets). Sur téléphone la barre va d'un bord à l'autre du panneau et porte le trait du bas. */
-.pk-tabsbar{flex:none;display:flex;align-items:center;gap:8px;min-width:0}
-.pk-tabsbar .pk-tabs{flex:1 1 auto;min-width:0}
-.pk-tabsbar-sep{flex:none;width:1px;height:20px;background:var(--line)}
-.pk-tabsbar .pk-tabs-set{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:1px solid transparent;border-radius:50%;background:none;color:var(--ink-3);cursor:pointer;transition:background-color .15s,color .15s}
-.pk-tabsbar .pk-tabs-set:hover:not(:disabled){background:var(--wash);color:var(--ink)}
-.pk-tabsbar .pk-tabs-set:disabled{color:var(--ink-4);opacity:.6;cursor:default}
-.pk-compact .pk-tabsbar{gap:0;margin:0 -12px;padding:0 6px;border-bottom:1px solid var(--line-soft)}
-.pk-compact .pk-tabsbar .pk-tabs{margin:0;padding:0;border-bottom:0}
-.pk-compact .pk-tabsbar-sep{margin:0 2px 0 6px}
-@media (max-width:359px){.pk-compact .pk-tabsbar{padding:0 2px}.pk-compact .pk-tabsbar-sep{margin:0 0 0 2px}}
-@media (prefers-reduced-motion:reduce){.pk-tabsbar .pk-tabs-set{transition:none}}
-/* Champ d'un onglet (l'idée, le script) : l'intitulé en clair, le compteur à chasse fixe à droite, le champ arrondi dessous. */
-.pk-nfield .pk-field-head label{font-size:14px;font-weight:600;letter-spacing:0;line-height:1.3;text-transform:none;color:var(--ink)}
+/* ── Pièces des formats racontés (NarratedPanel.jsx, StylePicker.jsx, NarratedSettings.jsx) ──────────
+   Compteur de caractères du script. */
 .pk-nfield-count{flex:none;font-family:var(--font-mono);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink-3)}
-.pk-nfield textarea.pk-input{min-height:88px;padding:12px 14px;border-radius:14px}
-.pk-nfield .pk-input[readonly]{cursor:default}
-.pk-nfield .pk-input[aria-busy="true"]{color:var(--ink-3);cursor:progress}
-.pk-nfield .pk-input:is(:disabled,[aria-disabled="true"]){opacity:.6;cursor:not-allowed}
 /* Style visuel : vignettes sur leur dégradé, le nom dessous sur une ligne. La rangée défile de côté sans barre, le bord où il en reste
    s'estompe (data-fade, lib/useEdgeFade.js). Le style choisi : bord et teinte d'accent, coche ronde en haut à droite, nom en gras. */
 .pk-styles{display:flex;gap:6px;margin:0 -6px;padding:2px 6px;overflow-x:auto;overscroll-behavior-x:contain;scroll-behavior:smooth;scroll-padding:0 6px;scrollbar-width:none}
@@ -688,6 +442,9 @@ dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
 .pk-styles[data-fade="l"]{-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(270deg,#000 calc(100% - 40px),transparent)}
 .pk-styles[data-fade="lr"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
 .pk-styles .pk-style{flex:0 0 auto;box-sizing:border-box;display:flex;flex-direction:column;min-width:104px;max-width:160px;margin:0;padding:3px 3px 0;border:1.5px solid transparent;border-radius:14px;background:none;color:var(--ink-2);font:inherit;cursor:pointer;transition:border-color .15s,background-color .15s}
+.pk-styles.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
+.pk-styles.grid .pk-style{min-width:0;max-width:none}
+.pk-styles.grid .pk-style-n{padding:0}
 .pk-style-tile{position:relative;display:block;height:64px;border-radius:10px}
 .pk-style-n{display:block;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500;line-height:28px;text-align:center}
 .pk-styles .pk-style:hover:not([aria-checked="true"]){background:var(--wash)}
@@ -697,50 +454,16 @@ dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
 .pk-style-on>svg{stroke-width:3}
 @media (forced-colors:active){.pk-styles .pk-style[aria-checked="true"]{border:2px solid Highlight}.pk-style-tile{forced-color-adjust:none}}
 @media (prefers-reduced-motion:reduce){.pk-styles{scroll-behavior:auto}.pk-styles .pk-style{transition:none}}
-/* Section « Modèle » titrée : elle reprend l'écart des autres sections (sans titre, les réglages remontent sous le script). */
-.pk-settings.titled{margin-top:0}
-/* Résolution et durée côte à côte (téléphone), chacune sous son intitulé : un choix segmenté bordé de 52 px, l'option choisie bordée
-   et teintée d'accent. Plus de trois durées (faceless) : la durée prend les deux tiers. Le détail sous la résolution (« Standard »)
-   n'a pas la place : il reste dans le nom lu et l'infobulle. */
-.pk-set2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:4px}
-.pk-set2.wide{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
-.pk-set2 .pk-setting{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:6px}
-.pk-set2 .pk-setting-l{flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:500;color:var(--ink-2)}
-.pk-set2 .pk-segc,.pk-set-row .pk-segc,.pk-recit.boxed .pk-segc{--segc-y:0px}
-.pk-set2 .pk-segc::before,.pk-set-row .pk-segc::before,.pk-recit.boxed .pk-segc::before{border:1px solid var(--line);border-radius:14px;background:var(--surface)}
-.pk-set2 .pk-segc .pk-segc-opt{min-width:0;min-height:52px;padding:0 4px;color:var(--ink-2);font-size:15px}
-.pk-set2 .pk-segc-opt::before,.pk-set-row .pk-segc-opt::before,.pk-recit.boxed .pk-segc-opt::before{inset:4px;border-radius:10px}
-.pk-set2 .pk-segc .pk-segc-opt[aria-checked="true"],.pk-set-row .pk-segc .pk-segc-opt[aria-checked="true"],.pk-recit.boxed .pk-segc .pk-segc-opt[aria-checked="true"]{color:var(--ink);font-weight:700}
-.pk-set2 .pk-segc .pk-segc-opt[aria-checked="true"]::before,.pk-set-row .pk-segc .pk-segc-opt[aria-checked="true"]::before,.pk-recit.boxed .pk-segc .pk-segc-opt[aria-checked="true"]::before{border:1.5px solid var(--focus);background:var(--tint-image-bg);box-shadow:none}
-.pk-set2 .pk-segc-sub{display:none}
-.pk-set2.wide .pk-segc .pk-segc-opt{font-size:14px}
-@media (max-width:359px){.pk-set2{gap:8px}.pk-set2 .pk-segc .pk-segc-opt{font-size:14px}.pk-set2.wide .pk-segc .pk-segc-opt{font-size:12.5px}}
-@media (forced-colors:active){.pk-set2 .pk-segc .pk-segc-opt[aria-checked="true"]::before,.pk-set-row .pk-segc .pk-segc-opt[aria-checked="true"]::before,.pk-recit.boxed .pk-segc .pk-segc-opt[aria-checked="true"]::before{border:2px solid Highlight}}
-/* Récit d'une animation (« Conte » / « Libre ») : sous les vignettes du style, sur une seule ligne, l'intitulé à gauche et le choix
-   segmenté à droite, comme la résolution et la durée (au bureau, leur choix compact ; au téléphone, `boxed` : leur choix bordé). */
-.pk-recit{margin-top:12px}
-.pk-recit .pk-setting{flex-wrap:nowrap}
-.pk-recit .pk-setting-l{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pk-recit .pk-segc{flex:0 0 auto;min-width:148px}
-.pk-recit.boxed .pk-setting-l{font-size:13.5px;font-weight:500;color:var(--ink-2)}
-.pk-recit.boxed .pk-segc{flex-basis:184px}
-.pk-recit.boxed .pk-segc .pk-segc-opt{min-width:0;min-height:44px;padding:0 4px;color:var(--ink-2);font-size:15px}
-@media (max-width:359px){.pk-recit.boxed .pk-segc{flex-basis:156px}.pk-recit.boxed .pk-segc .pk-segc-opt{font-size:14px}}
-/* « Proposer une idée avec l'IA » : l'étincelle en accent, « Gratuit » discret à droite. */
-.pk-narrated .pk-dash[data-row]:not(.pk-tnew)>svg{color:var(--focus)}
-.pk-narrated .pk-dash[data-row]{gap:8px;font-size:14px;font-weight:700}
-.pk-narrated .pk-dash[data-row]:is(:disabled,[aria-disabled="true"])>svg{color:inherit}
-.pk-dash[data-row]>.pk-dash-note,.pk-dash[data-row].pk-tnew>small{flex:none;font-size:13.5px;font-weight:500;color:var(--ink-3)}
-@media (max-width:359px){.pk-narrated .pk-dash[data-row]{font-size:13px}.pk-dash[data-row]>.pk-dash-note{font-size:12.5px}}
-/* Pied : l'action tangerine de 52 px ; dessous, le lien « Écrire le script moi-même » ; la raison d'une action éteinte, centrée. */
+/* Choix segmenté d'une ligne de réglage (le cadre, dans « Style et voix ») : bordé, l'option choisie bordée et teintée d'accent. */
+.pk-set-row .pk-segc{--segc-y:0px}
+.pk-set-row .pk-segc::before{border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.pk-set-row .pk-segc-opt::before{inset:4px;border-radius:10px}
+.pk-set-row .pk-segc .pk-segc-opt[aria-checked="true"]{color:var(--ink);font-weight:700}
+.pk-set-row .pk-segc .pk-segc-opt[aria-checked="true"]::before{border:1.5px solid var(--focus);background:var(--tint-image-bg);box-shadow:none}
+@media (forced-colors:active){.pk-set-row .pk-segc .pk-segc-opt[aria-checked="true"]::before{border:2px solid Highlight}}
+/* Pied : l'action tangerine de 52 px ; dessous, la raison d'une action éteinte, centrée. */
 .pk-narrated .pk-foot .pk-cta{min-height:52px;border-radius:14px}
 .pk-narrated .pk-foot .pk-why{text-align:center}
-.pk-narrated .pk-flink{min-height:44px;margin:0;padding:0 4px;border:0;border-radius:8px;background:none;color:var(--focus);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
-.pk-narrated .pk-flink:hover:not(:disabled,[aria-disabled="true"]){text-decoration:underline;text-underline-offset:3px}
-.pk-narrated .pk-flink:is(:disabled,[aria-disabled="true"]){color:var(--ink-3);cursor:not-allowed}
-.pk-narrated .pk-flink[aria-busy="true"]{cursor:progress}
-.pk-narrated .pk-foot .pk-flink{display:block;width:100%;margin-top:4px;text-align:center}
-.pk-narrated .pk-foot:has(.pk-flink){padding-bottom:4px}
 /* Action en cours (« Génération du conte 3… ») : tangerine pâle, éteinte, la roue à droite. */
 .pk-cta.pk-cta.pk-cta-run[aria-disabled="true"]{background:var(--lime-tint);color:var(--ink);box-shadow:none;cursor:progress}
 .pk-spin{flex:none;box-sizing:border-box;width:20px;height:20px;border:2.5px solid var(--line);border-top-color:var(--focus);border-radius:50%;animation:pk-spin .8s linear infinite}
@@ -748,34 +471,9 @@ dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
 @keyframes pk-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.pk-spin{animation-duration:2.4s}}
 @media (forced-colors:active){.pk-spin{border-color:GrayText;border-top-color:Highlight}}
-/* « Conte suivant » : à droite, le conte qui s'ouvre et sa flèche. */
-.pk-cta .pk-cta-to{display:inline-flex;align-items:center;gap:6px;opacity:1;font-size:14px}
-/* Ligne « Conte » : le rang dans sa tuile, le nom sur une ligne, l'état en pastille, le chevron. */
-.pk-talesec .pk-tale{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0;padding:9px 12px 9px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s}
-.pk-talesec .pk-tale:hover{border-color:var(--ink-4)}
-.pk-tale-n{flex:none;display:grid;place-items:center;width:36px;height:36px;border:1px solid transparent;border-radius:10px;background:var(--fill);color:var(--ink-2);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
-.pk-tale>b{flex:1 1 auto;font-size:15px;font-weight:700}
-.pk-tale>svg{flex:none;color:var(--ink-3)}
-.pk-tale .pk-pill,.pk-trow .pk-pill{padding:3px 10px;font-size:12.5px}
-.pk-talesec .pk-meta{font-size:13px}
-@media (max-width:359px){.pk-talesec .pk-tale{gap:8px;padding:9px 8px}.pk-tale>b{font-size:14px}.pk-tale .pk-pill,.pk-trow .pk-pill{padding:3px 8px;font-size:11.5px}}
-@media (prefers-reduced-motion:reduce){.pk-talesec .pk-tale{transition:none}}
-/* Rappel de l'idée (onglet Script) : le titre en gras puis l'idée, trois lignes au plus, le crayon à droite. */
-.pk-recap{display:flex;align-items:center;gap:4px;padding:8px 4px 8px 14px;border-radius:14px;background:var(--wash)}
-.pk-recap p{flex:1 1 auto;min-width:0;margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;overflow-wrap:anywhere;font-size:14px;line-height:1.4;color:var(--ink-2)}
-.pk-recap p b{font-weight:700;color:var(--ink)}
-.pk-recap .pk-recap-edit{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:1px solid transparent;border-radius:50%;background:none;color:var(--ink);cursor:pointer}
-.pk-recap .pk-recap-edit:hover{background:var(--wash-2)}
-@media (forced-colors:active){.pk-recap{border:1px solid CanvasText}}
 /* Sous le script : « Réécrire avec l'IA » à gauche, l'état de l'enregistrement à droite. */
 .pk-script-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;min-height:44px}
 .pk-script-foot .pk-script-state{margin:0 0 0 auto}
-/* Onglet qui n'a encore rien à montrer : un encart en pointillé au format d'une vidéo, une icône, un titre, une ligne. */
-.pk-hole{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:190px;padding:20px 12px;border:1.5px dashed var(--line-strong);border-radius:14px;background:var(--field);text-align:center}
-.pk-hole>svg{flex:none;margin-bottom:8px;color:var(--ink-3)}
-.pk-hole>b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700;color:var(--ink)}
-.pk-hole>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--ink-3)}
-@media (max-width:359px){.pk-hole>b{font-size:14px}.pk-hole>span{font-size:13px}}
 /* Cartes d'état du Résultat : en cours (la roue), en échec (alerte rouge), vidéo périmée (grise). Un titre en gras, une ligne dessous. */
 .pk-card{display:flex;align-items:flex-start;gap:10px;padding:14px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .pk-card>svg,.pk-card>.pk-spin{flex:none;margin-top:1px}
@@ -784,51 +482,7 @@ dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
 .pk-card p span{font-size:13.5px;line-height:1.4;color:var(--ink-2)}
 .pk-card-fail{border-color:var(--danger-line);background:var(--danger-bg)}
 .pk-card-fail>svg,.pk-card-fail p b{color:var(--danger-ink)}
-.pk-card-stale{border-color:var(--line);background:var(--fill)}
-.pk-card-stale>svg{color:var(--ink-3)}
-/* Ce qui a été payé et remboursé après un échec : deux lignes dans un cadre, l'intitulé à gauche, le montant à chasse fixe à droite. */
-.pk-ledger{margin:0;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
-.pk-ledger>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 14px}
-.pk-ledger>div+div{border-top:1px solid var(--line-soft)}
-.pk-ledger dt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--ink-2)}
-.pk-ledger dd{flex:none;margin:0;font-family:var(--font-mono);font-size:14px;font-weight:700;white-space:nowrap}
-@media (max-width:359px){.pk-ledger>div{padding:6px 12px}.pk-ledger dt{white-space:normal;font-size:13.5px;line-height:1.3}}
-/* « Télécharger », « Partager » : deux boutons bordés de même largeur. */
-.pk-acts2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.pk-acts2 .pk-act{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:48px;margin:0;padding:0 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:14.5px;font-weight:700;cursor:pointer;transition:border-color .15s}
-.pk-acts2 .pk-act:hover{border-color:var(--ink-4)}
-@media (max-width:359px){.pk-acts2 .pk-act{gap:6px;padding:0 6px;font-size:13.5px}}
-.pk-act>svg{flex:none}
-.pk-act>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* Lignes d'action du Résultat, dans un seul cadre : l'intitulé (et sa sous-ligne), un prix, le chevron. */
-.pk-lrows{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
-.pk-lrows>li+li{border-top:1px solid var(--line-soft)}
-.pk-lrows .pk-linkrow{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:0;padding:8px 12px 8px 14px;border:0;border-radius:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.pk-lrows>li:first-child .pk-linkrow{border-radius:13px 13px 0 0}
-.pk-lrows>li:last-child .pk-linkrow{border-radius:0 0 13px 13px}
-.pk-lrows>li:only-child .pk-linkrow{border-radius:13px}
-.pk-lrows .pk-linkrow:hover:not(:disabled){background:var(--wash)}
-.pk-lrows .pk-linkrow:focus-visible{outline-offset:-2px}
-.pk-lrows .pk-linkrow:disabled{color:var(--ink-3);cursor:not-allowed}
-.pk-linkrow .pk-tx b{font-size:15px;font-weight:700}
-.pk-linkrow .pk-tx small{font-size:13px}
-.pk-linkrow-price{flex:none;font-family:var(--font-mono);font-size:13.5px;font-weight:600;white-space:nowrap}
-.pk-linkrow>svg{flex:none;color:var(--ink-3)}
-/* Feuille « Contes du recueil » (TaleSheet.jsx) : une ligne par conte commencé (rang, nom, sous-ligne, état), le conte ouvert teinté
-   et coché ; dessous, « Nouveau conte » en pointillé avec le rang qu'il prendra. */
-.pk-tsheet-list{display:flex;flex-direction:column;gap:2px;margin:6px 0 8px;padding:0;list-style:none}
-.pk-msheet .pk-trow{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0;padding:8px 10px;border:1px solid transparent;border-radius:12px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.pk-msheet .pk-trow:hover:not([aria-current="true"]){background:var(--wash)}
-.pk-msheet .pk-trow[aria-current="true"]{background:var(--tint-image-bg)}
-.pk-trow[aria-current="true"] .pk-tale-n{border-color:var(--line);background:var(--surface)}
-.pk-trow .pk-tx b{font-size:15px;font-weight:700}
-.pk-trow .pk-tx small{font-size:13px}
-.pk-trow .pk-tx small.failed{color:var(--danger-ink)}
-.pk-msheet .pk-tnew{margin-top:2px}
-.pk-msheet .pk-tnew>.pk-ell{font-size:15px;font-weight:700}
 .pk-msheet-tt p{font-variant-numeric:tabular-nums}
-@media (max-width:359px){.pk-msheet .pk-trow{gap:8px;padding:8px 6px}.pk-trow .pk-tx b{font-size:14px}}
-@media (forced-colors:active){.pk-msheet .pk-trow[aria-current="true"]{border:2px solid Highlight}}
 /* Feuille « Réglages » (NarratedSettings.jsx) : une seule liste bordée de lignes d'une ligne (l'intitulé en gras, la valeur à droite,
    un chevron) ; une ligne dépliée montre son éditeur dessous, le chevron tourné vers le bas. « Cadre » : le choix segmenté sur la ligne. */
 .pk-sets{margin:8px 0 4px;padding:0;list-style:none;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
@@ -868,7 +522,7 @@ dialog.pk-msheet{scroll-padding-top:64px}
 @keyframes pk-msheet-pop{from{opacity:0;transform:translateY(8px) scale(.98)}}
 @media (min-width:901px) and (prefers-reduced-motion:reduce){dialog.pk-msheet[open]{animation:none}}
 
-/* Vidéo faceless : un seul écran (FacelessPanel.jsx, `pk-fp`), dans l'ordre modèle, description, fichiers, action. */
+/* Formats racontés : un seul écran (NarratedPanel.jsx, `pk-fp`), dans l'ordre modèle, description, fichiers, action. */
 .pk-fp .pk-body{gap:12px}
 .pk-fp.pk-compact.pk-panel:not(:has(.pk-save[data-state="error"])){padding-top:8px}
 .pk-fp .pk-aside{gap:8px;align-items:center}
@@ -957,4 +611,63 @@ dialog.pk-msheet{scroll-padding-top:64px}
 .pk-fp .pk-fp-card:disabled{cursor:default}
 .pk-fp .pk-fp-card .pk-tx small{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
 .pk-fp-card>svg{flex:none;color:var(--ink-3)}
-.pk-fp-script .pk-input{box-sizing:border-box;width:100%;margin-top:8px;min-height:240px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink);font:inherit;font-size:16px;line-height:1.5;resize:vertical}
+.pk-fp-script textarea.pk-input{box-sizing:border-box;width:100%;margin-top:8px;min-height:240px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink);font:inherit;font-size:16px;line-height:1.5;resize:vertical}
+/* ── Podcast et série (DramaEditor.jsx, PodcastEditor.jsx, ShowSheets.jsx) ──────────
+   Sous la description : personnages et décors (cinq tuiles par ligne), ou animateurs et plateau. */
+.pk-fp-cast,.pk-fp-hosts{display:flex;flex-direction:column;gap:6px}
+.pk-fp-filesh small{font-size:13px;color:var(--ink-3)}
+.pk-fp-cast ul,.pk-fp-hosts ul{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0;padding:0;list-style:none}
+.pk-fp .pk-fp-cast button{display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;padding:2px 0;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;cursor:pointer}
+.pk-fp-cast i{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;font-size:18px;font-style:normal;font-weight:700;transition:filter .15s}
+.pk-fp-cast i.sets,.pk-fp-cast .is-add i{border-radius:12px}
+.pk-fp-cast span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;line-height:16px}
+.pk-fp-cast .is-add i,.pk-fp-cast .is-add span{background:var(--line);color:var(--ink)}
+.pk-fp-cast .is-add span{width:34px;height:9px;margin-top:3px;border-radius:5px}
+.pk-fp-cast button:hover:not(:disabled) i{filter:brightness(.94)}
+.pk-fp-hosts ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pk-fp .pk-fp-hosts button{box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-height:56px;padding:0 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.pk-fp .pk-fp-hosts button:hover:not(:disabled){border-color:var(--line-strong)}
+.pk-fp-hosts i{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;font-size:16px;font-style:normal;font-weight:700}
+.pk-fp-hosts button>span{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.pk-fp-hosts span b,.pk-fp-hosts span small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-fp-hosts span b{font-size:14.5px;font-weight:600}
+.pk-fp-hosts span small{font-size:12.5px;color:var(--ink-3)}
+.pk-fp-studio{position:relative;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.pk-fp .pk-fp-studio>button{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:0 10px 0 12px;border:0;border-radius:11px;background:none;color:var(--ink);font:inherit;font-size:14.5px;font-weight:600;text-align:left;cursor:pointer}
+.pk-fp-studio>button b{flex:1;font-size:15px;font-weight:700}
+.pk-fp-studio>button svg{flex:none;color:var(--ink-3)}
+.pk-fp-studio i{flex:none;width:34px;height:26px;border-radius:7px}
+.pk-fp-studios{position:absolute;z-index:var(--z-menu);left:-1px;right:-1px;bottom:calc(100% + 6px);padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--raised);box-shadow:var(--shadow-pop)}
+.pk-fp .pk-fp-studios button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 8px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:14.5px;font-weight:600;text-align:left;cursor:pointer}
+.pk-fp .pk-fp-studios button:hover{background:var(--fill)}
+.pk-fp .pk-fp-studios button[aria-selected="true"]{background:var(--opt-on)}
+/* Feuilles « Ta série », « Ton émission », fiches et script : libellés en gras au-dessus des champs, réglages dans une seule boîte. */
+dialog.pk-show[open]{display:flex;flex-direction:column;gap:14px}
+.pk-show .pk-field-head label,.pk-show-l{font-size:15px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
+.pk-show .pk-field{gap:7px}
+.pk-show .pk-field textarea.pk-input{resize:none}
+.pk-show-l{margin-bottom:-14px}
+.pk-show-rows{flex:none;border:1px solid var(--line);border-radius:14px}
+.pk-show-rows .pk-fp-set{padding:0 5px 0 14px}
+@media (max-width:480px){.pk-show-rows .pk-fp-opts button{min-width:36px;padding:0 4px}}
+.pk-show-rows .pk-fp-set>b,.pk-show-row b{font-size:15px}
+.pk-show-more{border-top:1px solid var(--line-soft)}
+.pk-show .pk-show-row{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:0 10px 0 14px;border:0;border-radius:0 0 13px 13px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.pk-show-row b{flex:1;font-weight:600}
+.pk-show-row small{font-size:14px;color:var(--ink-3)}
+.pk-show-row svg{transition:transform .15s}
+.pk-show-row[aria-expanded="true"] svg{transform:rotate(180deg)}
+.pk-show-more>div:not([hidden]){padding:0 10px 10px}
+.pk-show-note{margin:0;font-size:13.5px;line-height:1.45;color:var(--ink-2)}
+.pk-show-note.is-warn{padding:10px 12px;border-radius:10px;background:#fff1d6;color:#3a1456}
+.pk-show .pk-cta{flex:none;width:100%}
+.pk-show .pk-show-del{flex:none;min-height:44px;border:0;background:none;color:var(--danger-ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.pk-show-form{display:flex;flex-direction:column;gap:14px;margin:0}
+.pk-show-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--fill)}
+.pk-show .pk-show-tabs button{min-height:44px;border:0;border-radius:11px;background:none;color:var(--ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.pk-show .pk-show-tabs button[aria-pressed="true"]{background:var(--surface)}
+.pk-show .pk-show-tabs button:disabled{color:var(--ink-4);cursor:not-allowed}
+/* L'en-tête collé porte la marge haute de la feuille : rien ne défile au-dessus de lui. */
+dialog.pk-show{padding-top:0;max-height:min(90vh,868px);max-height:min(90dvh,868px)}
+.pk-show .pk-msheet-grip{flex:none;margin:8px auto -14px}
+.pk-show .pk-msheet-head{flex:none;margin:0 0 -6px;padding-top:10px}

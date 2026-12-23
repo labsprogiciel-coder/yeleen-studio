@@ -212,7 +212,7 @@ test('faceless : défauts, choix du format, constantes', () => {
   assert.deepEqual(FACELESS_MUSIC, ['kora', 'orchestre', 'balafon', 'none'])
   assert.deepEqual(FACELESS_SUBTITLES, ['outline', 'bold', 'none'])
   assert.deepEqual(FACELESS_NARRATOR, { name: 40, voice: 60 })
-  assert.deepEqual(FACELESS_SEASON_LIMITS, { episodes: 20, title: 70, summary: 1000, lines: true, files: 20 })
+  assert.deepEqual(FACELESS_SEASON_LIMITS, { episodes: 20, title: 70, summary: 1000, files: 20 })
   assert.deepEqual(FACELESS_OUTLINE.map((o) => [o.id, o.title, o.duration]), [['accroche', 'L’accroche', '30 s'], ['contexte', 'Le contexte', '1 min 30'], ['recit', 'Le récit', '≈ 5 min'], ['lecon', 'La leçon et la suite', '1 min']])
   // Choix connus seulement ; nombres envoyés en texte acceptés.
   assert.deepEqual(normalizeFaceless({ format: { episodes: '6', minutes: '3', ratio: '9:16' } }).format, { episodes: 6, minutes: 3, ratio: '9:16' })
@@ -319,7 +319,7 @@ test('conte animé : défauts, choix du format (3 ou 5 min), constantes', () => 
   assert.deepEqual(CONTE_MUSIC, ['kora', 'balafon', 'djembe', 'none'])
   assert.deepEqual([CONTE_SUBTITLES, CONTE_SUBTITLES_DEFAULT], [FACELESS_SUBTITLES, 'bold'])
   assert.deepEqual([CONTE_NARRATOR, CONTE_VOICES], [FACELESS_NARRATOR, FACELESS_VOICES])
-  assert.deepEqual(CONTE_SEASON_LIMITS, { episodes: 20, title: 70, summary: 220 })
+  assert.deepEqual(CONTE_SEASON_LIMITS, { episodes: 20, title: 70, summary: 1000, files: 20 })
   assert.deepEqual(CONTE_OUTLINE.map((o) => [o.id, o.title, o.duration]), [
     ['ouverture', 'Il était une fois', '20 s'], ['personnages', 'Les personnages', '1 min'], ['epreuve', 'L’épreuve', '≈ 2 min'],
     ['denouement', 'Le dénouement', '1 min'], ['morale', 'La morale', '20 s'],
@@ -401,13 +401,13 @@ test('animation : récit « conte » par défaut ou « libre », jamais pour la 
   assert.equal(normalizeProduction('conte', '', { recit: 'libre' }).data.recit, 'libre')
 })
 
-test('conte animé : recueil de 20 contes au plus (titre 70, résumé 220 sur une ligne), sous MAX_DATA_BYTES plein (accents et emoji)', () => {
+test('conte animé : recueil de 20 contes au plus (titre 70, demande de 1 000 sur plusieurs lignes, 20 fichiers), sous MAX_DATA_BYTES plein (accents et emoji)', () => {
   const d = normalizeConte({ season: [
-    { id: 'ep1', title: 'Leuk et\n le puits', summary: 'Ligne 1\nligne 2', extra: 1 },
+    { id: 'ep1', title: 'Leuk et\n le puits', summary: 'Ligne 1\nligne 2', files: ['a-1', 'a-1', 5], extra: 1 },
     ...Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, title: `T${i}`, summary: `S${i}` })),
   ] })
   assert.equal(d.season.length, 20)
-  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Leuk et le puits', summary: 'Ligne 1ligne 2' })
+  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Leuk et le puits', summary: 'Ligne 1\nligne 2', files: ['a-1'] })
   assert.deepEqual(normalizeConte({ season: 'non' }).season, [])
   const full = (c) => normalizeConte({
     concept: c.repeat(600),
@@ -415,7 +415,7 @@ test('conte animé : recueil de 20 contes au plus (titre 70, résumé 220 sur un
     narrator: { name: c.repeat(40), voice: c.repeat(60), voiceId: 'Charlie' },
     options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
     exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'e'.repeat(38)}${i}`.slice(-40), true])),
-    season: Array.from({ length: 20 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: c.repeat(70), summary: c.repeat(220) })),
+    season: Array.from({ length: 20 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: c.repeat(70), summary: c.repeat(1000), files: Array.from({ length: 20 }, (_, k) => `${i}-${k}`.padEnd(80, 'f')) })),
   })
   for (const c of ['é', '😀']) {
     const f = full(c)

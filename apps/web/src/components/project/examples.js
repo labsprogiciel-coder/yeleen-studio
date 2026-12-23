@@ -10,12 +10,6 @@
 /** Étapes : quatre clés communes à tous les outils, libellés propres à chacun. */
 export const STEP_KEYS = ['concept', 'cast', 'units', 'edit']
 const steps = (labels) => STEP_KEYS.map((key, i) => ({ key, label: labels[i] }))
-/**
- * Formats racontés (vidéo faceless, animation), « Départ express » : un épisode (une vidéo) à la fois (lib/tales.js). Idée et Script,
- * puis Résultat, qui ne paraît qu'une fois une génération lancée (lib/tales.js `taleSteps`) : il n'y a rien à monter soi-même.
- * Leurs clés leur sont propres ; le nom, le concept, le cadre, la voix et le déroulé sont dans la feuille « Réglages ».
- */
-const NARRATED_STEPS = [{ key: 'idea', label: 'Idée' }, { key: 'script', label: 'Script' }, { key: 'edit', label: 'Résultat' }]
 
 /** Musiques de fond communes (podcast exclu) ; « Sans musique » sur fond neutre. */
 const MUSIC = [
@@ -32,6 +26,20 @@ const MUSIC = [
 export const PODCAST = {
   id: 'podcast',
   title: 'Podcast YouTube',
+  panelTitle: 'Podcast',
+  ui: {
+    loading: 'Chargement de ton émission…',
+    loadFailed: 'Ton émission n’a pas pu être chargée.',
+    failedTitle: 'Émission',
+    failedText: 'Ton émission n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
+    gridTitle: 'Épisodes',
+    file: '{name} · Épisode {n}.mp4',
+    playerLabel: '{name}, épisode {n}',
+    eyebrow: '{name} · Épisode {n}',
+    todoMeta: 'Décris-le, puis génère.',
+    emptyTitle: 'Ton épisode {n} s’affichera ici.',
+    busyTitle: 'Ton épisode {n} se prépare. Tu peux quitter la page.',
+  },
   crumb: 'Podcast', // le format dans le fil d'Ariane de la barre du haut (« Projet personnel / Le Grin · Podcast »)
   icon: { brand: 'youtube' },
   project: 'Le Grin',
@@ -98,7 +106,6 @@ export const PODCAST = {
     { id: 'shorts', label: '3 extraits Shorts', meta: '9:16' },
     { id: 'mp3', label: 'Audio seul', meta: 'MP3' },
   ],
-  chapters: [{ t: 0, label: 'Le thé' }, { t: 40, label: 'Le sujet' }, { t: 220, label: 'La question des auditeurs' }, { t: 282, label: 'Le mot de la fin' }],
   // `wave` : hauteurs de 0 à 1 de l'onde entre les deux animateurs (composition du lecteur).
   player: { aspect: '16:9', noun: 'l’épisode', meta: '5 min 12 · prêt · 2 voix', wave: [0.26, 0.49, 0.74, 0.4, 0.91, 0.57, 0.31, 0.8, 1, 0.51, 0.69, 0.37, 0.6, 0.29] },
   cta: { concept: 'Écrire la saison', cast: 'Créer les 2 animateurs', unitsReady: 'Régénérer l’épisode {n}', unitsTodo: 'Écrire et générer l’épisode {n}', edit: 'Monter l’épisode 1' },
@@ -109,7 +116,7 @@ export const PODCAST = {
 /* Série courte « Feu Ami » : short drama vertical 9:16 (ou série en épisodes 16:9)                                    */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-// Exports d'une série selon le cadre : le premier gratuit, les suivants PRO (ExportList).
+// Exports d'une série selon le cadre : le premier gratuit, les suivants PRO.
 const TALL_EXPORTS = [
   { id: 'tiktok', label: 'TikTok', meta: '1080 × 1920' },
   { id: 'reels', label: 'Instagram Reels', meta: '1080 × 1920' },
@@ -124,7 +131,21 @@ const WIDE_EXPORTS = [
 export const DRAMA = {
   id: 'drama',
   title: 'Série et short drama',
-  icon: null, // en-tête sans icône, teinté (`tone`)
+  panelTitle: 'Série',
+  icon: { brand: 'youtube' },
+  ui: {
+    loading: 'Chargement de ta série…',
+    loadFailed: 'Ta série n’a pas pu être chargée.',
+    failedTitle: 'Série',
+    failedText: 'Ta série n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
+    gridTitle: 'Épisodes',
+    file: '{name} · Épisode {n}.mp4',
+    playerLabel: '{name}, épisode {n}',
+    eyebrow: '{name} · Épisode {n}',
+    todoMeta: 'Décris-le, puis génère.',
+    emptyTitle: 'Ton épisode {n} s’affichera ici.',
+    busyTitle: 'Ton épisode {n} se prépare. Tu peux quitter la page.',
+  },
   tone: 'accent',
   project: 'Feu Ami',
   steps: steps(['Bible', 'Casting', 'Épisodes', 'Montage']),
@@ -222,7 +243,7 @@ export const DRAMA = {
 /* Faceless « Empires d’Afrique » : une série de vidéos en voix off, sans visage à l'écran                             */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-// Pas de `models` ici : l'onglet Idée montre le vrai modèle choisi (« Images + voix off » par défaut, voir EpisodeStep.jsx), puis
+// Pas de `models` ici : le panneau montre le vrai modèle choisi (« Images + voix off » par défaut, voir EpisodeStep.jsx), puis
 // les modèles vidéo.
 // `title` : nom accessible du panneau (« Vidéo faceless », comme la liste des formats) ; `panelTitle` : le titre affiché, court.
 // `crumb` : le format dans le fil d'Ariane de la barre du haut (« Projet personnel / Empires d’Afrique · Faceless »).
@@ -233,14 +254,12 @@ export const FACELESS = {
   crumb: 'Faceless',
   icon: { brand: 'youtube' },
   project: 'Empires d’Afrique',
-  steps: NARRATED_STEPS.map((x) => ({ ...x })),
-  stepsLabel: 'Étapes de la vidéo',
   unit: { noun: 'vidéo', feminine: true, plural: 'Vidéos', todo: 'À écrire' },
   concept: {
     title: 'Concept',
     text: 'L’histoire des grands empires d’Afrique racontée comme un film : une voix off, des images d’époque, aucun visage à l’écran.',
     format: ['20 vidéos', '≈ 8 min', '16:9'],
-    // Déroulé de chaque vidéo : 8 min en tout (chapitres 0:00, 0:30, 2:00, 7:00).
+    // Déroulé de chaque vidéo : 8 min en tout.
     outline: [
       { title: 'L’accroche', meta: '30 s' },
       { title: 'Le contexte', meta: '1 min 30' },
@@ -293,9 +312,8 @@ export const FACELESS = {
     { id: 'shorts', label: '3 extraits Shorts', meta: '9:16' },
     { id: 'thumb', label: 'Miniature YouTube', meta: '1280 × 720', still: true },
   ],
-  chapters: [{ t: 0, label: 'L’accroche' }, { t: 30, label: 'L’empire du Mali' }, { t: 120, label: 'Le pèlerinage de 1324' }, { t: 424, label: 'Tombouctou, la ville du savoir' }],
   player: { aspect: '16:9', noun: 'la vidéo', badge: { label: 'Voix off', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '8 min 04 · prête', subtitle: 'En 1324, Mansa Musa quitte Niani avec 60 000 hommes… et 12 tonnes d’or.' },
-  // Libellés de l'écran (NarratedEditor.jsx, NarratedSettings.jsx) ; les phrases du parcours sont dans lib/tales.js (`taleWords`).
+  // Libellés de l'écran (NarratedPanel.jsx, NarratedStage.jsx, NarratedSettings.jsx) ; les phrases du parcours sont dans lib/tales.js (`taleWords`).
   ui: {
     loading: 'Chargement de ta chaîne…',
     loadFailed: 'Ta chaîne n’a pas pu être chargée.',
@@ -313,12 +331,9 @@ export const FACELESS = {
     narratorVoicePlaceholder: 'Ex. grave de conteur, accent d’Afrique de l’Ouest',
     narratorVoiceHint: 'Pour les clips vidéo animés seulement.',
     styleTitle: 'Style',
-    modelTitle: 'Modèle',
     musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',
-    pickerTitle: 'Vidéo',
     gridTitle: 'Vidéos',
-    chaptersTitle: 'Chapitres YouTube',
     file: '{name} · Vidéo {n}.mp4',
     playerLabel: '{name}, vidéo {n}',
     eyebrow: '{name} · Vidéo {n}',
@@ -344,14 +359,12 @@ export const CONTE = {
   crumb: 'Animation',
   icon: { name: 'book', bg: '#ff5a1f', ink: '#ffffff' },
   project: 'Contes de la savane',
-  steps: NARRATED_STEPS.map((x) => ({ ...x })),
-  stepsLabel: 'Étapes de l’épisode',
   unit: { noun: 'épisode', feminine: false, plural: 'Épisodes', todo: 'À écrire' },
   concept: {
     title: 'Concept',
     text: 'Les contes de la savane racontés aux enfants comme à la veillée : la voix d’un conteur, des illustrations douces, une morale au bout de chaque histoire.',
     format: ['10 épisodes', '≈ 5 min', '16:9'],
-    // Déroulé de chaque épisode au récit « Conte » : 5 min en tout (chapitres 0:00, 0:20, 1:20, 3:50, 4:50).
+    // Déroulé de chaque épisode au récit « Conte » : 5 min en tout.
     outline: [
       { title: 'Il était une fois', meta: '20 s' },
       { title: 'Les personnages', meta: '1 min' },
@@ -416,7 +429,6 @@ export const CONTE = {
     { id: 'shorts', label: '3 extraits Shorts', meta: '9:16' },
     { id: 'thumb', label: 'Miniature YouTube', meta: '1280 × 720', still: true },
   ],
-  chapters: [{ t: 0, label: 'Il était une fois' }, { t: 20, label: 'Leuk et le lion' }, { t: 80, label: 'Le secret du puits' }, { t: 230, label: 'L’eau pour tous' }, { t: 290, label: 'La morale' }],
   player: { aspect: '16:9', noun: 'l’épisode', badge: { label: 'Voix du narrateur', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '5 min 02 · prêt', subtitle: 'Il était une fois, au bord de la grande savane, un petit lièvre que tout le monde appelait Leuk…' },
   // Mêmes clés que FACELESS.ui (test) ; les phrases du parcours sont dans lib/tales.js (`taleWords`).
   ui: {
@@ -436,19 +448,16 @@ export const CONTE = {
     narratorVoicePlaceholder: 'Ex. chaleureuse et posée, accent d’Afrique de l’Ouest',
     narratorVoiceHint: 'Pour les clips vidéo animés seulement.',
     styleTitle: 'Style',
-    modelTitle: 'Modèle',
     musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',
-    pickerTitle: 'Épisode',
     gridTitle: 'Épisodes',
-    chaptersTitle: 'Chapitres YouTube',
     file: '{name} · Épisode {n}.mp4',
     playerLabel: '{name}, épisode {n}',
     eyebrow: '{name} · Épisode {n}',
     writtenMeta: 'écrit, pas encore généré',
-    todoMeta: 'Pas encore écrit',
-    emptyTitle: 'Épisode {n} sans idée.',
-    emptyWrite: 'Écris quelques mots dans l’onglet Idée.',
+    todoMeta: 'Pas encore fait',
+    emptyTitle: 'Ton épisode {n} apparaîtra ici.',
+    emptyWrite: 'Décris-le dans le panneau.',
   },
   price: null,
 }

@@ -15,7 +15,7 @@
  *   le nom de l'émission est le `title` de la production (80 au plus).
  */
 import { PODCAST } from '../components/project/examples.js'
-import { initials, mentionOf, seasonEpisodes } from './projectKit.js'
+import { initials } from './projectKit.js'
 import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, text } from './productionShape.js'
 
 export { MAX_DATA_BYTES, dataBytes, normalizeTitle, text }
@@ -73,134 +73,11 @@ export const episodesLabel = (n) => `${n} épisodes`
 export const minutesLabel = (m) => `≈ ${m} min`
 export const RATIO_LABELS = { '16:9': '16:9 · YouTube', '9:16': '9:16 · Shorts' }
 
-/**
- * Durée écrite à la main (déroulé) en secondes, ou null si elle ne se lit pas : « 0:40 », « 1:02:05 », « ≈ 3 min », « 1 min 30 »,
- * « 30 s », « 1 h », « 1,5 min ». Un nombre seul compte en minutes (« 3 » : trois minutes).
- */
-export function durationSeconds(value) {
-  const s = String(value ?? '').toLowerCase().replace(/[≈~]/g, '').replace(/,/g, '.').trim()
-  if (!s) return null
-  if (/^\d+(:\d{1,2}){1,2}$/.test(s)) return s.split(':').reduce((n, p) => n * 60 + Number(p), 0)
-  if (/^\d+(\.\d+)?$/.test(s)) return Math.round(Number(s) * 60)
-  const re = /(\d+(?:\.\d+)?)\s*(min|mn|sec|h|m|s)?\s*/gy
-  let total = 0
-  let unit = null
-  let m
-  let at = 0
-  while (at < s.length && (m = re.exec(s))) {
-    at = re.lastIndex
-    // Sans unité, un nombre qui suit une unité en prend la suivante : « 1 min 30 » → 30 s, « 1 h 20 » → 20 min.
-    const u = m[2] ?? (unit === 'h' ? 'min' : unit === 'min' ? 's' : null)
-    if (!u) return null
-    const k = u === 'h' ? 3600 : u === 's' || u === 'sec' ? 1 : 60
-    total += Number(m[1]) * k
-    unit = k === 3600 ? 'h' : k === 60 ? 'min' : 's'
-  }
-  return at === s.length ? Math.round(total) : null
-}
-
-/**
- * Chapitres d'un épisode déduits du déroulé : { t, label } dans l'ordre, `t` en secondes cumulées ; dès qu'une durée précédente ne
- * se lit pas, `t` vaut « – » (temps inconnu). Libellé vide : « Partie n ».
- */
-export function podcastChapters(outline = []) {
-  let t = 0
-  return outline.map((o, i) => {
-    const c = { t: t == null ? '–' : t, label: o.title.trim() || `Partie ${i + 1}` }
-    const d = durationSeconds(o.duration)
-    t = t == null || d == null ? null : t + d
-    return c
-  })
-}
-
-/**
- * Épisodes de la saison pour la grille et le lecteur : ceux de la saison écrite (`season`, statut 'written', leur titre et leur
- * résumé), puis, si le format en demande plus, les suivants « Sujet à venir » (statut 'todo'). Total : le format, ou la saison
- * écrite si elle en compte plus (rien d'écrit n'est caché). Les `shown` premiers seulement ; `rest` : le nombre de ceux qui ne sont
- * pas montrés. Identifiants `ep1`, `ep2`… dans l'ordre (l'épisode choisi reste le même quand la saison est réécrite).
- * Rend aussi `written` (épisodes écrits), `meta` (« 12 écrits », « 12 à écrire », « 6 écrits · 6 à écrire ») et `more` (la case
- * finale de la grille : « + 12 épisodes à écrire », « + 12 épisodes écrits », null s'il n'en reste pas).
- * `ready` (épisodes générés, facultatif) : `meta` dit alors « 1 prêt sur 12 », comme la maquette (voir `readyCount`).
- */
-export function podcastEpisodes(format, shown = 12, season = [], { ready } = {}) {
-  const n = oneOf(format?.episodes, PODCAST_FORMAT.episodes, PODCAST_FORMAT_DEFAULT.episodes)
-  return seasonEpisodes(n, shown, season, { todoTitle: 'Sujet à venir', ready })
-}
-
-/** Habillage, première option : « Générique « Le Grin » (5 s) » avec le nom de l'émission, « Générique de l’émission (5 s) » sans nom. */
-export const introLabel = (title) => {
-  const name = String(title ?? '').trim()
-  return name ? `Générique «\u00a0${name}\u00a0» (5\u00a0s)` : 'Générique de l’émission (5\u00a0s)'
-}
-
-/**
- * Lecteur sans vidéo, comme la maquette (texte seul, deux lignes) : l'épisode `n` pas encore écrit (« Écris la saison depuis
- * l’onglet Émission. », « Réécris… » si une saison d'une autre longueur est déjà écrite : `written` épisodes, la saison se réécrit
- * en entier), ou écrit mais pas encore généré (`isWritten`) : son script s'écrit à l'étape Épisodes (`script` : déjà écrit ?).
- */
-export function podcastWaitText(n, { isWritten = false, written = 0, script = false } = {}) {
-  if (isWritten) return [`Épisode ${n} pas encore généré.`, script ? 'Génère-le depuis l’onglet Épisodes.' : 'Écris son script dans l’onglet Épisodes, puis génère-le.']
-  return [`Épisode ${n} pas encore écrit.`, written > 0 ? 'Réécris la saison depuis l’onglet Émission.' : 'Écris la saison depuis l’onglet Émission.']
-}
-
-/** Animateurs nommés (nom non vide), avec leurs initiales, dans l'ordre. */
-export const namedHosts = (hosts = []) => hosts.filter((h) => h.name.trim()).map((h) => ({ ...h, name: h.name.trim(), initials: initials(h.name) }))
-
-/* Prompt d'un épisode (étape Épisodes) ---------------------------------------------------------------------------------- */
-
-/**
- * Nom d'un animateur en mention : « @Aminata », « @Mame-Coumba » (espaces et ponctuation deviennent des traits d'union, comme les
- * mentions de lib/projectKit.js), null si le nom ne fait pas une mention (vide, ou ne commence pas par une lettre : « 2Pac »).
- */
-export const hostMention = mentionOf
-
-/** Mentions surlignées dans le prompt d'un épisode : @Studio puis les animateurs nommés (sans @, pour PromptBox `known`). */
-export const podcastMentions = (hosts = []) => ['Studio', ...hosts.map((h) => hostMention(h?.name)).filter(Boolean).map((m) => m.slice(1))]
-
-// Phrase terminée par un point (sauf si elle finit déjà par une ponctuation forte ou un guillemet fermant).
-const sentence = (s) => (/[.!?…»"]$/.test(s) ? s : `${s}.`)
-const lowerFirst = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s)
-
-/**
- * Prompt de l'épisode `index` (0 pour le premier) d'un podcast (`data` normalisé), dans l'esprit de celui du podcast d'exemple :
- * plateau en @Studio, animateurs nommés en @Nom, titre et résumé de l'épisode, déroulé, durée et cadre. Rien d'inventé : un nom,
- * un titre ou une partie du déroulé vide est omis. Épisode pas encore écrit (au-delà de la saison) : ''.
- */
-export function podcastEpisodePrompt(data, index) {
-  const d = data ?? {}
-  const season = Array.isArray(d.season) ? d.season : []
-  const ep = Number.isInteger(index) && index >= 0 ? season[index] : null
-  if (!ep) return ''
-  const studio = PODCAST.studios.find((s) => s.id === d.studio) ?? PODCAST.studios[0]
-  const hosts = (Array.isArray(d.hosts) ? d.hosts : []).map((h) => hostMention(h?.name)).filter(Boolean)
-  const who = hosts.length >= 2 ? `${hosts.slice(0, -1).join(', ')} et ${hosts.at(-1)}` : hosts.length === 1 ? `${hosts[0]} et son co-animateur` : 'Deux animateurs'
-  const title = String(ep.title ?? '').trim()
-  const summary = String(ep.summary ?? '').trim()
-  const outline = (Array.isArray(d.outline) ? d.outline : [])
-    .map((o) => ({ title: String(o?.title ?? '').trim(), duration: String(o?.duration ?? '').trim() }))
-    .filter((o) => o.title)
-    .map((o) => (o.duration ? `${o.title} (${o.duration})` : o.title))
-  const f = d.format ?? {}
-  const parts = [
-    `Podcast vidéo, plateau @Studio : ${lowerFirst(studio.name)}, ${lowerFirst(studio.desc)}.`,
-    `${who}, face à face.`,
-    title ? `Épisode ${index + 1} : « ${title} ».` : `Épisode ${index + 1}.`,
-    summary && sentence(summary),
-    outline.length > 0 && `Déroulé : ${outline.join(', ')}.`,
-    [f.minutes && `Durée ${minutesLabel(f.minutes)}`, f.ratio && `cadre ${f.ratio}`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()),
-  ]
-  return parts.filter(Boolean).map((p, i, all) => (i === all.length - 1 ? sentence(p) : p)).join(' ')
-}
-
-/** Texte du prompt d'un épisode pas encore écrit : l'idée (son résumé) s'il y en a une, sinon où écrire la saison. */
-export const podcastPromptEmpty = (summary = '') => `Pas encore de prompt. ${String(summary).trim() ? `Idée : ${sentence(String(summary).trim())}` : 'Écris la saison dans l’onglet Émission.'} Le prompt est écrit avec l’épisode.`
-
-/**
- * Note en pied de la liste des épisodes : ceux qui restent à écrire (« Épisodes 7 à 12 : à écrire dans l’onglet Émission »,
- * « Épisode 12 : … »), null si tout est écrit.
- */
-export function episodesTodoText(written, total) {
-  if (!(total > written)) return null
-  const from = written + 1
-  return `${from === total ? `Épisode ${total}` : `Épisodes ${from} à ${total}`} : à écrire dans l’onglet Émission`
-}
+const HOST_COLORS = [{ color: '#ff5a1f', ink: '#3a1456' }, { color: '#2b3bff', ink: '#ffffff' }] // couleurs du contenu, fixes dans les deux thèmes
+/** Cartes des deux animateurs : « Animateur 1 » et « À décrire » tant qu'ils n'ont ni nom ni voix. */
+export const hostTiles = (hosts = []) => hosts.map((h, i) => ({
+  id: h.id, name: h.name.trim() || `Animateur ${i + 1}`, voice: h.voice.trim() || 'à décrire', initials: initials(h.name) || `${i + 1}`, ...HOST_COLORS[i % 2],
+}))
+/** Nom affiché de l'émission ; son plateau, le premier par défaut. */
+export const showName = (title) => String(title ?? '').trim() || 'Ton émission'
+export const podcastStudio = (id) => PODCAST.studios.find((s) => s.id === id) ?? PODCAST.studios[0]

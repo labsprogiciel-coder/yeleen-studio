@@ -64,6 +64,9 @@ export function mentionOf(name) {
   return /^\p{L}/u.test(handle) ? `@${handle}` : null
 }
 
+/** Libellé à trous : fill('{name}, vidéo {n}', { name: 'Ma chaîne', n: 2 }) → « Ma chaîne, vidéo 2 ». */
+export const fill = (t, vars) => t.replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(vars, k) ? String(vars[k]) : m))
+
 const secs = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Math.floor(Number(n)) : 0)
 const pad2 = (n) => String(n).padStart(2, '0')
 
@@ -239,55 +242,4 @@ export function readySummary(units, unit = {}) {
 export function readyText(n, total, unit = {}) {
   const w = unitWords(unit)
   return `${n} ${n >= 2 ? w.readyPlural : w.ready} sur ${total}`
-}
-
-/**
- * Exports ou options payantes : les `free` premiers sont gratuits et cochés par défaut, les suivants PRO et décochés.
- * Un `pro` ou `checked` posé sur l'élément l'emporte. Renvoie de nouveaux objets `{ …item, pro, checked }`.
- */
-export function withProDefaults(items, free = 1) {
-  const list = Array.isArray(items) ? items : []
-  return list.map((it, i) => {
-    const pro = it.pro ?? i >= free
-    return { ...it, pro: Boolean(pro), checked: it.checked ?? !pro }
-  })
-}
-
-/** Nombre d'options PRO cochées (pour annoncer le supplément). */
-export const proChecked = (items) => (Array.isArray(items) ? items : []).filter((it) => it.pro && it.checked).length
-
-/**
- * Épisodes d'une saison pour le sélecteur, la grille et le lecteur (productions podcast et série) : ceux de la saison écrite (`season`,
- * statut 'written', leur titre et leur résumé), puis, si le format en demande plus (`n`), les suivants (`todoTitle`, statut 'todo').
- * Total : `n`, ou la saison écrite si elle en compte plus (rien d'écrit n'est caché). Les `shown` premiers seulement ; `rest` : le
- * nombre de ceux qui ne sont pas montrés. Un épisode écrit garde l'identifiant de la saison (celui que l'API connaît pour son script et
- * sa génération ; l'écriture de la saison les numérote `ep1`, `ep2`…, donc l'épisode choisi reste le même quand la saison est
- * réécrite) ; ceux à écrire prennent `ep` et leur rang (`ep7`), sans reprendre un identifiant déjà pris. Rend aussi `written` (épisodes écrits), `meta` (« 12 écrits », « 12 à écrire », « 6 écrits · 6 à écrire ») et `more` (la
- * case finale de la grille : « + 12 épisodes à écrire », « + 12 épisodes écrits », null s'il n'en reste pas).
- * `unit` (voir `unitWords`) : l'unité affichée, l'épisode par défaut ; une vidéo faceless donne « Vidéo 3 », « 6 écrites · 14 à écrire »,
- * « + 14 vidéos à écrire » (un épisode, au masculin : « Épisode 3 », « 6 écrits · 4 à écrire »). `ready` (nombre d'unités générées,
- * facultatif) : `meta` dit alors « 1 prête sur 20 » (série faceless), « 1 prêt sur 10 » (animation).
- */
-export function seasonEpisodes(n, shown = 12, season = [], { todoTitle = 'À venir', unit = {}, ready } = {}) {
-  const written = Array.isArray(season) ? season : []
-  const total = Math.max(Number.isInteger(n) && n > 0 ? n : 0, written.length)
-  const w = unitWords(unit)
-  const e = unit.feminine ? 'e' : ''
-  const taken = new Set(written.map((ep) => ep.id))
-  const free = (id) => { let x = id; for (let k = 2; taken.has(x); k++) x = `${id}-${k}`; taken.add(x); return x }
-  const items = Array.from({ length: Math.min(total, shown) }, (_, i) => {
-    const ep = written[i]
-    return ep
-      ? { id: ep.id || `ep${i + 1}`, title: ep.title.trim() || `${cap(w.noun)} ${i + 1}`, summary: ep.summary.trim(), status: 'written' }
-      : { id: free(`ep${i + 1}`), title: todoTitle, status: 'todo' }
-  })
-  const todo = total - written.length
-  const rest = total - items.length
-  const restTodo = Math.min(rest, todo)
-  const meta = Number.isInteger(ready) && ready >= 0
-    ? readyText(ready, total, unit)
-    : [written.length && `${written.length} écrit${e}${written.length > 1 ? 's' : ''}`, todo && `${todo} à écrire`].filter(Boolean).join(' · ')
-  const eps = `+ ${rest} ${w.noun}${rest > 1 ? 's' : ''}`
-  const more = !rest ? null : restTodo === rest ? `${eps} à écrire` : restTodo === 0 ? `${eps} écrit${e}${rest > 1 ? 's' : ''}` : eps
-  return { items, total, rest, written: written.length, meta, more }
 }

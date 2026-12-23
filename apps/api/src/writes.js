@@ -1,6 +1,6 @@
-import { isNarrated, keptBrief, scriptMax } from '@studio/catalog/episodes'
+import { keptBrief, readBrief, scriptMax } from '@studio/catalog/episodes'
 import { ENHANCE_ENDPOINT } from './enhance.js'
-import { episodeOf, getEpisode, parseScript, savedScript } from './episodes.js'
+import { episodeOf, getEpisode, parseScript, savedScript, scriptTitleMax } from './episodes.js'
 import { falClient } from './fal.js'
 import { isBlocked } from './moderation.js'
 import { getProduction } from './productions.js'
@@ -203,6 +203,13 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
     return out
   }
 
+  /** Empreinte à rendre pour un script déjà enregistré par une première tentative : celle gardée alors, sinon la sienne seule. */
+  async function briefAgain(rec, script) {
+    const kept = (await storage.get(briefsOf(rec.production)).catch(() => null))?.[rec.ep]
+    const read = readBrief(kept, script)
+    return read?.brief === rec.task.brief && !read.edited ? kept : keptBrief(rec.task.brief, script)
+  }
+
   /**
    * L'appel à fal et la lecture de sa réponse, exactement comme la route le faisait : rend { ok: true, result } ou un échec
    * ({ ok: false, called, error }), `called` disant si fal a été appelé. Ne rejette jamais.
@@ -225,7 +232,7 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
       // Reprise d'un réveil mort après le lancement de la vidéo : son script est celui de la vidéo, rien n'est réécrit ni relancé.
       if (task.launch && rec.attempts > 1) {
         const row = await getEpisode(db, uid, rec.production, rec.ep)
-        if (row?.request_id === task.launch.requestId) return { ok: true, result: { script: row.script ?? '', ...(rec.title ? { title: rec.title } : {}), brief: task.brief ? keptBrief(task.brief, row.script) : null, launch: { ok: true, cost: null, mode: 'fresh', balance: null } } }
+        if (row?.request_id === task.launch.requestId) return { ok: true, result: { script: row.script ?? '', ...(rec.title ? { title: rec.title } : {}), brief: task.brief ? await briefAgain(rec, row.script) : null, launch: { ok: true, cost: null, mode: 'fresh', balance: null } } }
       }
     } catch (e) {
       console.error(label, e?.message)
@@ -241,8 +248,8 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
         if (isBlocked(season.flatMap((e) => [e.title, e.summary]).join('\n'))) return failure('moderation', 422, { called: true })
         return { ok: true, result: { season } }
       }
-      const told = isNarrated(task.kind) && Object.hasOwn(SEASON_WRITERS, task.kind) ? SEASON_WRITERS[task.kind] : null
-      const out = parseScript(r.output, { n: task.n, partial: r.partial === true, max: scriptMax(task.kind), numbered: told?.numbered })
+      const writer = Object.hasOwn(SEASON_WRITERS, task.kind) ? SEASON_WRITERS[task.kind] : {}
+      const out = parseScript(r.output, { n: task.n, partial: r.partial === true, max: scriptMax(task.kind), numbered: writer.numbered, titleMax: scriptTitleMax(task.kind) })
       if (!out) return failure('provider', 502, { called: true })
       if (out.refused) return failure('refused', 422, { called: true, reason: out.refused })
       if (isBlocked(out.script)) return failure('moderation', 422, { called: true })
@@ -258,13 +265,19 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
       // d'une minute) : le script est alors dans D1 malgré l'échec annoncé.
       const mine = await storage.get(keyOf(rec.id)).catch(() => rec)
       if (!mine || finished(mine) || mine.attempts !== rec.attempts) return failure('provider', 502, { called: true })
-      // Vidéo faceless et conte animé : le titre proposé avec le script part dans le résultat (jamais dans la production). Un titre que
-      // la modération refuserait n'est pas rendu : le script, lui, est bon.
-      const title = told && out.title && !isBlocked(out.title) ? out.title : ''
+      // Le titre proposé avec le script part dans le résultat (jamais dans la production). Un titre que la modération refuserait n'est
+      // pas rendu : le script, lui, est bon.
+      const title = out.title && !isBlocked(out.title) ? out.title : ''
+      // Le script remplacé, lu avant : son empreinte reste gardée, pour qu'il retrouve sa demande si on le remet en place.
+      const before = task.brief ? (await getEpisode(db, uid, rec.production, rec.ep).catch(() => null))?.script : null
       const result = await savedScript({ uid }, db, production, rec.ep, out.script, title)
       if (!task.brief) return { ok: true, result }
       result.brief = keptBrief(task.brief, result.script)
-      await lock(async () => storage.put(briefsOf(rec.production), { ...((await storage.get(briefsOf(rec.production))) ?? {}), [rec.ep]: result.brief })).catch((e) => console.error(label, e?.message))
+      await lock(async () => {
+        const all = (await storage.get(briefsOf(rec.production))) ?? {}
+        result.brief = keptBrief(task.brief, result.script, { past: all[rec.ep], before })
+        await storage.put(briefsOf(rec.production), { ...all, [rec.ep]: result.brief })
+      }).catch((e) => console.error(label, e?.message))
       if (task.launch && launch) {
         // Titre gardé avant le lancement : une reprise (réveil mort en route) le rend aussi, sinon la vidéo faite avec lui serait « à régénérer ».
         if (title) {
@@ -425,6 +438,14 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
     /** Demandes dont viennent les scripts de cette production ({ épisode: empreinte }, voir scriptBrief dans @studio/catalog/episodes). */
     async briefs(production) {
       return (await storage.get(briefsOf(production))) ?? {}
+    },
+    /** Empreintes à garder pour des scripts qui n'en ont pas (`assumed` : { épisode: empreinte }) ; celles déjà gardées restent. Rend tout. */
+    async assume(production, assumed) {
+      return lock(async () => {
+        const all = { ...assumed, ...((await storage.get(briefsOf(production))) ?? {}) }
+        await storage.put(briefsOf(production), all)
+        return all
+      })
     },
 
     /** Le client a vu l'issue : la fiche terminée ne sera plus listée, puis sera effacée (WRITE_SEEN_KEEP). Rejoué ou inconnue : rien. */

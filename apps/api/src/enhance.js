@@ -2,11 +2,12 @@ import { IMAGE_MODELS, MAX_REFS, VIDEO_MODELS, findModel } from '@studio/catalog
 import { findEditModel } from '@studio/catalog/edit-models'
 import { findWorkflow } from '@studio/catalog/workflows'
 import { BRIEF_CHARS, ENHANCE_CHARS, REFS_CHARS } from '@studio/catalog/text'
+import { DRAMA_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
 
 /**
  * « Améliorer » : réécrit l'instruction d'une génération (vidéo ou image) pour le modèle choisi, ou écrit le script d'une voix off
  * à partir d'une idée (`kind: 'voice'`), précise un texte d'un modèle de la page Modèles (`kind: 'template'`) ou une retouche
- * d'image (`kind: 'edit'`, outils image), précise la demande d'une vidéo faceless dont le script reste à écrire (`kind: 'brief'`), découpe une idée en plans pour un modèle vidéo multi-plans (`kind: 'shots'`, mode Auto),
+ * d'image (`kind: 'edit'`, outils image), précise la demande d'une vidéo faceless ou d'une animation dont le script reste à écrire (`kind: 'brief'`), découpe une idée en plans pour un modèle vidéo multi-plans (`kind: 'shots'`, mode Auto),
  * ou lit un scénario pour proposer les images de référence à créer (`kind: 'refs'`, modèles à références), par un modèle de texte chez fal
  * (point d'accès `openrouter/router`, modèle réglable par ENHANCE_MODEL). Gratuit, avec un quota par jour et par compte.
  * Les références « @mot » de l'utilisateur doivent survivre telles quelles : sans elles, la génération perdrait ses images.
@@ -125,7 +126,7 @@ Règles :
 - Recopie à l'identique chaque mot commençant par @, numéro compris (« @Image 1 »).
 - Une seule instruction, 20 à 60 mots, en texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
 
-// Vidéo faceless (« Décris ta vidéo ») : une demande pour une vidéo entière, dont une autre IA tire ensuite le script ; ni plan, ni script.
+// Vidéo faceless et animation (« Décris ta vidéo », « Décris ton épisode ») : une demande pour une vidéo entière, dont une autre IA tire ensuite le script ; ni plan, ni script.
 const SYSTEM_BRIEF = `Tu précises la demande d'un utilisateur pour une vidéo racontée par une voix off, sans présentateur à l'écran. Une autre IA écrira le script à partir de ta réponse.
 Règles :
 - Garde la langue de l'utilisateur (français par défaut), son sujet, son intention et toutes ses informations exactes (noms, prix, dates, lieux, contacts).
@@ -134,6 +135,22 @@ Règles :
 - Adapte le nombre de points à la durée indiquée.
 - N'écris pas le script : pas de dialogue, pas de phrase à lire, pas de découpage en plans, pas de mouvement de caméra.
 - 40 à 110 mots, en texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
+
+// La demande d'un épisode de podcast ou de série (`show`) : elle tient dans le résumé de la saison, bien plus court.
+const SHOWS = {
+  podcast: { max: SEASON_LIMITS.summary, what: 'un épisode de podcast vidéo animé par deux personnes', add: "l'angle, une ou deux questions que les animateurs se posent, le ton" },
+  drama: { max: DRAMA_SEASON_LIMITS.summary, what: 'un épisode de série courte joué par des acteurs', add: "ce qui se passe, où, le rebondissement, l'image sur laquelle ça finit" },
+}
+const showOf = (show) => (typeof show === 'string' && Object.hasOwn(SHOWS, show) ? SHOWS[show] : null)
+/** Longueur au plus de la demande précisée : celle du résumé où elle est rangée. */
+export const briefChars = (show) => showOf(show)?.max ?? BRIEF_CHARS
+const systemShow = ({ what, add, max }) => `Tu précises la demande d'un utilisateur pour ${what}. Une autre IA écrira le script à partir de ta réponse.
+Règles :
+- Garde la langue de l'utilisateur (français par défaut), son sujet, son intention et toutes ses informations exactes (noms, prix, dates, lieux).
+- N'invente aucun fait, chiffre, date, prix, nom ni contact. Si un détail manque, reste général.
+- Précise ce qui manque : ${add}.
+- N'écris pas le script : pas de dialogue, pas de découpage en plans.
+- Une ou deux phrases, ${max - 20} caractères au plus en tout, espaces comprises : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
 
 // Références créées par l'IA : la liste de ce qui doit rester identique d'un plan à l'autre, avec la consigne de chaque image. `{room}` :
 // le nombre de références au plus. Un seul texte (les modèles à références n'ont qu'un plan) : pas de numéros de plans.
@@ -268,7 +285,7 @@ export function templateField(workflowId, key) {
  * Entrée du point d'accès fal : réécrire `text` (vidéo, image), en tirer un script de voix off (voice), des plans (shots) ou les
  * références à créer (refs : `room` places au plus, `existing` noms déjà joints), ou préciser le texte d'un modèle (template).
  */
-export function enhanceInput({ text, kind, modelId, language, workflowId, field, minutes, room, existing = [] }, model = ENHANCE_MODEL) {
+export function enhanceInput({ text, kind, modelId, language, workflowId, field, minutes, show, seconds, room, existing = [] }, model = ENHANCE_MODEL) {
   if (kind === 'refs') {
     const m = refsModel(modelId)
     if (!m) return null
@@ -317,6 +334,16 @@ export function enhanceInput({ text, kind, modelId, language, workflowId, field,
       max_tokens: 500,
     }
   }
+  if (kind === 'brief' && showOf(show)) {
+    const n = Number.isInteger(seconds) && seconds > 0 && seconds <= 3600 ? seconds : null
+    return {
+      model,
+      system_prompt: systemShow(showOf(show)),
+      prompt: `${n ? `Épisode de ${n < 120 ? `${n} s` : `${Math.round(n / 60)} min`}.` : 'Épisode court.'}\nDemande à préciser :\n${text}`,
+      temperature: 0.7,
+      max_tokens: 300,
+    }
+  }
   if (kind === 'brief') {
     const n = Number.isInteger(minutes) && minutes > 0 && minutes <= 60 ? minutes : null
     return {
@@ -336,12 +363,12 @@ export function enhanceInput({ text, kind, modelId, language, workflowId, field,
   }
 }
 
-/** La demande d'une vidéo faceless dans sa limite (BRIEF_CHARS), coupée à la fin d'une phrase, sinon d'un mot. */
-export function fitBrief(text) {
-  if (!text || text.length <= BRIEF_CHARS) return text
-  const head = text.slice(0, BRIEF_CHARS)
+/** La demande d'une vidéo faceless ou d'une animation dans sa limite (`max`), coupée à la fin d'une phrase, sinon d'un mot. */
+export function fitBrief(text, max = BRIEF_CHARS) {
+  if (!text || text.length <= max) return text
+  const head = text.slice(0, max)
   const stop = Math.max(...['.', '!', '?', '…'].map((p) => head.lastIndexOf(p)))
-  if (stop > BRIEF_CHARS / 2) return head.slice(0, stop + 1)
+  if (stop > max / 2) return head.slice(0, stop + 1)
   const space = head.lastIndexOf(' ')
   return (space > 0 ? head.slice(0, space) : head).trim()
 }

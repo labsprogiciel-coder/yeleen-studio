@@ -146,7 +146,7 @@ export default function Cinema() {
   const [crumb, setCrumb] = useState({ tool: null, text: '', name: '' })
   const onCrumb = useCallback((text, name = '') => setCrumb({ tool, text, name }), [tool])
   const crumbText = ProjectView && crumb.tool === tool ? (phone ? crumb.name : crumb.text) : ''
-  // Téléphone, projet à en-tête compact (formats racontés, NarratedEditor.jsx) : son retour, son icône et son titre montent sur la
+  // Téléphone, projet à en-tête compact (formats racontés, NarratedPanel.jsx) : son retour, son icône et son titre montent sur la
   // ligne de « Créer / Créations » (`onHead`), qui reste visible dans les deux vues ; gardés avec l'outil qui les a donnés, comme le fil.
   const [phead, setPhead] = useState({ tool: null })
   const onHead = useCallback((h) => setPhead(h ? { tool, ...h } : { tool: null }), [tool])

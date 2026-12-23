@@ -220,7 +220,9 @@ function shortHash(s) {
 /**
  * Empreinte de la demande dont un script est tiré : l'idée de la vidéo, le concept et le déroulé de la chaîne, la durée et le découpage
  * du modèle choisi. Différente de celle gardée avec le script : la vidéo demande un nouveau script. Le titre (proposé par l'IA avec le
- * script), le style, la voix et les fichiers n'en font pas partie : ils ne changent pas le texte à dire.
+ * script), le style, la voix et les fichiers n'en font pas partie : ils ne changent pas le texte à dire. Podcast et série : deux moitiés,
+ * « épisode-commun » : ce qui est à l'épisode (description, durée, découpage), puis ce que tous partagent et que le script cite (l'histoire,
+ * le déroulé, les noms des animateurs, les personnages, les décors). `ownBrief` : la première seule.
  */
 export function scriptBrief({ kind, data, ep, modelId }) {
   const flat = (v) => String(v ?? '').replace(/\s+/g, ' ').trim()
@@ -228,18 +230,40 @@ export function scriptBrief({ kind, data, ep, modelId }) {
   const stills = isStills(modelId)
   const m = stills ? null : findEpisodeModel(modelId) ?? findEpisodeModel(EPISODE_DEFAULT_MODEL)
   const parts = stills ? Math.round((seconds ?? 0) / STILLS_PART_SECS) : splitSecs(seconds, m.caps.duration)?.length ?? 0
+  const outline = (data?.outline ?? []).map((o) => [flat(o.title), flat(o.duration)])
+  if (!isNarrated(kind)) {
+    const shared = kind === 'podcast' ? [(data?.hosts ?? []).map((h) => flat(h.name))]
+      : [(data?.cast ?? []).map((c) => [flat(c.name), flat(c.role)]), (data?.sets ?? []).map((s) => [flat(s.name), flat(s.desc)])]
+    return `${shortHash(JSON.stringify([flat(ep?.summary), seconds, parts]))}-${shortHash(JSON.stringify([flat(data?.concept), outline, ...shared]))}`
+  }
   return shortHash(JSON.stringify([
-    flat(ep?.summary), flat(data?.concept), (data?.outline ?? []).map((o) => [flat(o.title), flat(o.duration)]), seconds, stills ? STILLS_ENGINE.id : 'clips', parts,
+    flat(ep?.summary), flat(data?.concept), outline, seconds, stills ? STILLS_ENGINE.id : 'clips', parts,
+    ...(data?.recit ? [data.recit] : []), // animation : « Conte » ou « Libre »
   ]))
 }
+/** La part d'une empreinte qui est à l'épisode lui-même (voir scriptBrief) ; vidéo faceless et animation : l'empreinte entière. */
+export const ownBrief = (brief) => String(brief ?? '').split('-')[0]
 
 /**
- * Ce qui se garde avec un script écrit par l'IA : l'empreinte de sa demande et celle du texte rendu (« demande.texte »). `readBrief` la
- * relit : { brief, edited } (`edited` : le script a été modifié à la main depuis) ; null sans empreinte gardée.
+ * Ce qui se garde avec un script : l'empreinte de sa demande et celle du texte (« demande.texte »), suivies de celles des scripts qu'il a
+ * remplacés (BRIEFS_KEPT en tout, le plus récent d'abord, séparées par une espace) : l'ancien script remis en place retrouve sa demande.
+ * « demande.texte.? » : script dont on ne sait pas s'il a été écrit ou retouché à la main (d'avant ces empreintes, ou modifié depuis).
+ * `past` : ce qui était gardé, `before` : le script remplacé. `readBrief` relit : { brief, edited } (`edited` : le script porte, ou peut
+ * porter, des modifications à la main) ; null sans empreinte gardée.
  */
-export const keptBrief = (brief, script) => `${brief}.${shortHash(String(script ?? ''))}`
+const BRIEFS_KEPT = 4
+const textHash = (script) => shortHash(String(script ?? ''))
+export function keptBrief(brief, script, { past = null, before = null } = {}) {
+  const was = String(before ?? '').trim() ? readBrief(past, before) : null
+  const entries = [`${brief}.${textHash(script)}`, ...(was ? [`${was.brief}.${textHash(before)}${was.edited ? '.?' : ''}`] : []), ...(typeof past === 'string' && past ? past.split(' ') : [])]
+  const text = (x) => x.split('.')[1]
+  return entries.filter((x, i) => entries.findIndex((y) => text(y) === text(x)) === i).slice(0, BRIEFS_KEPT).join(' ')
+}
+/** Empreinte d'un script d'avant ces empreintes : on le tient pour tiré de la demande `brief`. */
+export const assumedBrief = (brief, script) => `${brief}.${textHash(script)}.?`
 export function readBrief(kept, script) {
   if (typeof kept !== 'string' || !kept) return null
-  const [brief, text] = kept.split('.')
-  return { brief, edited: text !== shortHash(String(script ?? '')) }
+  const entries = kept.split(' ').map((x) => x.split('.'))
+  const own = entries.find(([, text]) => text === textHash(script))
+  return { brief: (own ?? entries[0])[0], edited: !own || own[2] === '?' }
 }

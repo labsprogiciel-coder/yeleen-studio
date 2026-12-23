@@ -48,8 +48,6 @@ export const isStillsRun = (e) => e?.run?.engine === STILLS || isStills(e?.run?.
  * (`model.voiceDefault`), sinon celle du catalogue (Brian). Toujours une voix connue.
  */
 export const narratorVoiceId = (data, model = null) => stillsVoice(data?.narrator?.voiceId || model?.voiceDefault)
-/** Nom affiché d'une voix (« Brian »). */
-export const voiceLabel = (id) => VOICES.find((v) => v.id === id)?.label ?? id
 /** Modèle envoyé au lancement : `stills:<voix>` pour « Images + voix off » (la voix fait partie de la génération), l'identifiant sinon. */
 export const launchModelId = (model, voice) => (engineOf(model) === STILLS ? stillsModelId(voice) : model?.id)
 /** Modèle proposé par défaut : celui du serveur, sinon « Images + voix off » pour la vidéo faceless et le conte, Happy Wan pour le reste. */
@@ -82,8 +80,6 @@ export const loadRetryDelay = (failed = 0) => LOAD_RETRY[Math.min(Math.max(0, Ma
  * enregistré que la page n'a pas encore affiché.
  */
 export const episodesLoaded = ({ load, id = null, born = null }) => load === 'ready' || id == null || born === id
-export const SCRIPT_LOADING_TEXT = 'Chargement du script…'
-export const SCRIPT_LOAD_FAILED_TEXT = 'Le script n’a pas pu être chargé. Vérifie ta connexion ; un nouvel essai part tout seul.'
 export const EPISODES_LOADING_TEXT = 'Chargement…'
 export const EPISODES_LOAD_FAILED_TEXT = 'Chargement impossible : vérifie ta connexion.'
 
@@ -112,18 +108,12 @@ export const unitOf = (kind) => (kind === 'faceless' ? { noun: 'vidéo', feminin
 /**
  * Mots des textes du parcours selon le `kind`, accordés et élidés (lib/projectKit.js `nounForms`) : « l’épisode » / « la vidéo »
  * (`the`), « Cet épisode » / « Cette vidéo » (`This`), « de l’épisode » / « de la vidéo » (`of`), « prêt » / « prête », « il » /
- * « elle »… `where` : où s'écrit la suite (l’onglet Émission, la Bible ; l’onglet Idée d'une vidéo faceless ou d'un épisode d'animation,
- * qui s'écrivent un par un, voir lib/tales.js) ; `suite` : ce qui s'y écrit (le podcast écrit toute la saison d'un coup, pas une
- * suite) ; `step` : l'étape de la génération (note de l'action du montage ; l’onglet Script des formats racontés).
+ * « elle »… `where` : où il se décrit (« Décris ton épisode ») ; `suite` : ce qui s'y écrit.
  */
 export function episodeWords(kind) {
   const w = nounForms(unitOf(kind))
   const words = { ...w, ready: `prêt${w.e}`, written: `écrit${w.e}` }
-  if (isNarrated(kind)) return { ...words, suite: `les ${w.noun}s`, where: kind === 'faceless' ? '«\u00a0Décris ta vidéo\u00a0»' : 'l’onglet Idée', step: 'Onglet Script' }
-  return {
-    ...words, suite: kind === 'podcast' ? 'la saison' : 'la suite de la saison', where: kind === 'podcast' ? 'l’onglet Émission' : 'la Bible',
-    step: 'Étape Épisodes',
-  }
+  return { ...words, suite: `les ${w.noun}s`, where: `«\u00a0Décris ${kind === 'faceless' ? 'ta vidéo' : 'ton épisode'}\u00a0»` }
 }
 
 /* Réglages --------------------------------------------------------------------------------------------------------------- */
@@ -138,21 +128,6 @@ export function episodeModels(view, kind) {
   // Vidéo faceless et conte : « Images + voix off » en premier (le choix par défaut, avec la voix par défaut du `kind`), puis les clips
   // vidéo animés, plus chers.
   return isNarrated(kind) ? [{ ...stillsModelView(kind), available: true }, ...clips] : clips
-}
-
-/**
- * Modèle et résolution retenus : le choix de l'utilisateur (`picked` : { model, resolution }), sinon ceux de la génération précédente
- * de l'épisode (`run`, pour qu'une relance reprenne là où elle s'est arrêtée ; `stills:Brian` est le choix `stills`), sinon le modèle
- * par défaut et sa résolution par défaut. Une résolution que le modèle n'a pas est ignorée. Rend { model (vue du modèle), resolution } ;
- * `model` null sans aucun modèle.
- */
-export function episodeChoice({ models, defaultModel = EPISODE_DEFAULT_MODEL, picked = null, run = null }) {
-  const find = (id) => (id ? models.find((m) => m.id === id) ?? null : null)
-  const ran = runModelId(run?.model)
-  const model = find(picked?.model) ?? find(ran) ?? find(defaultModel) ?? models[0] ?? null
-  if (!model) return { model: null, resolution: null }
-  const wanted = [picked?.model === model.id ? picked.resolution : null, ran === model.id ? run.resolution : null, model.defaultResolution]
-  return { model, resolution: wanted.find((r) => r && model.resolutions.includes(r)) ?? model.resolutions[0] }
 }
 
 /**
@@ -205,55 +180,11 @@ function stillsEpisodeQuote({ view, kind, model, resolution, seconds }) {
 }
 
 /**
- * Détail d'un modèle dans la ligne de réglage et la liste : « son natif · 2 à 45 s par clip », « 6 images par minute · voix ElevenLabs »
- * (« Images + voix off ») ; « indisponible » si son fournisseur l'est.
- */
-export function modelDetail(m) {
-  if (m.available === false) return 'indisponible'
-  if (engineOf(m) === STILLS) return `${m.perPart?.images ?? STILLS_IMAGES_PER_PART} images par minute · voix ElevenLabs`
-  return `son natif · ${m.clip.min} à ${m.clip.max}\u00a0s par clip`
-}
-
-/**
- * Détail court d'un modèle, sur une ligne de la feuille des modèles (téléphone) : « 6 images/min » pour « Images + voix off »,
- * « 2 à 45 s · 480p » pour un modèle vidéo (durée d'un clip, puis `resolution` : celle du prix affiché à côté) ; « indisponible »
- * quand son fournisseur ne répond pas.
- */
-export function modelShort(m, resolution = null) {
-  if (m.available === false) return 'indisponible'
-  if (engineOf(m) === STILLS) return `${m.perPart?.images ?? STILLS_IMAGES_PER_PART} images/min`
-  return [`${m.clip.min} à ${m.clip.max}\u00a0s`, resolution].filter(Boolean).join(' · ')
-}
-
-/**
  * Le modèle `m` génère-t-il le son de l'épisode (« Son ON ») ? Vrai pour un modèle de clips du catalogue à son natif (`audio` toggle ou
  * always) : l'API lance toujours les clips d'un épisode avec le son (`sound: true`, apps/api/src/episodes.js). Faux pour « Images +
  * voix off » (la voix vient d'ElevenLabs) et pour un modèle que le catalogue ne connaît pas : rien plutôt qu'un « Son ON » faux.
  */
 export const nativeSound = (m) => Boolean(m) && engineOf(m) !== STILLS && ['toggle', 'always'].includes(findEpisodeModel(m.id)?.caps?.audio)
-
-/** Le même pour une génération faite (`run.model`) : son modèle avait-il le son natif ? Faux s'il est inconnu. */
-export const runSound = (run) => nativeSound(run?.model ? { id: runModelId(run.model) } : null)
-
-/**
- * Nom du modèle qui a généré l'épisode (« Happy Wan »), d'après `run.model` et les modèles proposés (`models`, voir `episodeModels`),
- * sinon le catalogue ; null s'il est inconnu (ou « Images + voix off », qui n'est pas un modèle vidéo).
- */
-export function runModelName(run, models = []) {
-  const id = runModelId(run?.model)
-  if (!id || id === STILLS) return null
-  return (models ?? []).find((m) => m.id === id)?.name ?? findEpisodeModel(id)?.name ?? null
-}
-
-/**
- * « Images + voix off » d'une vidéo faceless, présenté en deux lignes comme la maquette : les images (Nano Banana, la ligne qui ouvre la
- * liste des modèles) et la voix off (ElevenLabs, avec la voix du narrateur `voice`, « Brian », si elle est connue). `model` : l'identifiant
- * du modèle du catalogue, pour son logo (lib/modelLogos.js).
- */
-export const stillsRows = (voice = null) => [
-  { id: 'image', model: STILLS_ENGINE.image, name: 'Nano Banana', detail: 'images' },
-  { id: 'voice', model: STILLS_ENGINE.tts, name: 'ElevenLabs', detail: voice ? `voix off · ${voiceLabel(stillsVoice(voice))}` : 'voix off' },
-]
 
 /**
  * Durées d'un épisode proposées à l'étape Épisodes (les mêmes que dans la Bible ou l'Émission) : { id (valeur du format), seconds,
@@ -262,13 +193,6 @@ export const stillsRows = (voice = null) => [
  * pour la faceless ; un conte fait 3 ou 5 min avec les deux moteurs).
  */
 const NARRATED_MINUTES = { faceless: FACELESS_FORMAT.minutes, conte: CONTE_FORMAT.minutes }
-export function durationChoices(kind, engine = 'clips') {
-  if (kind === 'drama') return DRAMA_FORMAT.seconds.map((s) => ({ id: s, seconds: s, label: `${s}\u00a0s`, aria: `${s} secondes`, allowed: allowedSeconds('drama', s) }))
-  const k = isNarrated(kind) ? kind : 'podcast'
-  const minutes = NARRATED_MINUTES[k] ?? PODCAST_FORMAT.minutes
-  const eng = isNarrated(k) ? engine : 'clips'
-  return minutes.map((m) => ({ id: m, seconds: m * 60, label: `${m}\u00a0min`, aria: `${m} minutes`, allowed: allowedSeconds(k, m * 60, eng) }))
-}
 
 /** Les durées générées, en toutes lettres : « 3 ou 5 min » (podcast, conte), « 3, 5 ou 8 min » (faceless), « 30, 45, 60 ou 90 s ». */
 export function allowedText(kind, allowed = EPISODE_SECONDS[kind] ?? []) {
@@ -277,18 +201,6 @@ export function allowedText(kind, allowed = EPISODE_SECONDS[kind] ?? []) {
 }
 /** Les durées générées pour ce `kind` et ce moteur : « 3, 5, 8 ou 10 min » pour « Images + voix off » d'une faceless, « 3 ou 5 min » d'un conte. */
 export const allowedFor = (kind, engine = 'clips') => (isNarrated(kind) && engine === STILLS ? stillsSecondsFor(kind) : EPISODE_SECONDS[kind] ?? [])
-
-/**
- * Taille réelle de la vidéo pour une résolution et un cadre : « 720 × 1280 » (720p en 9:16), « 854 × 480 » (480p en 16:9) ; rien pour
- * une résolution d'images (« 1K », « 2K » : la taille exacte dépend du modèle d'images).
- */
-export function videoSize(resolution, ratio) {
-  const m = /^(\d+)p$/i.exec(String(resolution ?? ''))
-  const short = m ? Number(m[1]) : NaN
-  if (!Number.isFinite(short) || short <= 0) return ''
-  const long = Math.round((short * 16) / 9 / 2) * 2
-  return ratio === '9:16' ? `${short} × ${long}` : `${long} × ${short}`
-}
 
 /** Cadre d'une vidéo : celui de la génération une fois prête (le format a pu changer depuis), sinon `ratio`, celui choisi. */
 export const videoRatio = (e, ratio) => (isReady(e) && e.run?.ratio ? e.run.ratio : ratio)
@@ -468,33 +380,6 @@ export function replacedText(e) {
     : '1 image n’a pas abouti\u00a0: remplacée par sa voisine et remboursée.'
 }
 
-/** Vidéo faite avant un changement du titre ou du résumé de l'épisode. */
-export const STALE_TEXT = 'Le titre ou le résumé a changé depuis la génération\u00a0: régénère l’épisode pour suivre la nouvelle version.'
-/**
- * Le même selon le `kind` (« régénère la vidéo » d'une série faceless). Formats racontés : l'idée ou le script (le serveur dit aussi
- * périmée une vidéo dont le script a changé depuis).
- */
-export const staleText = (kind) => `${isNarrated(kind) ? 'L’idée ou le script' : 'Le titre ou le résumé'} a changé depuis la génération\u00a0: régénère ${episodeWords(kind).the} pour suivre la nouvelle version.`
-
-/**
- * Épisodes de la grille et du sélecteur avec l'état de leur génération : en cours (« En cours », « Assemblage »), prêt (« Ancienne
- * version » si le titre ou le résumé a changé depuis : une mise en garde, `tone: 'stale'`, pas le vert de « Prêt »), en échec
- * (« Échec »). Les autres restent tels quels (écrit, à écrire).
- */
-export function withRuns(items, byId) {
-  return (items ?? []).map((it) => {
-    const e = byId?.[it.id]
-    if (!e || it.status === 'todo') return it
-    if (isRunning(e)) return { ...it, status: 'busy', statusLabel: e.status === 'assembling' ? 'Assemblage' : 'En cours' }
-    if (isReady(e)) return e.stale ? { ...it, status: 'ready', statusLabel: 'Ancienne version', tone: 'stale' } : { ...it, status: 'ready' }
-    if (e.status === 'failed') return { ...it, status: 'failed', statusLabel: 'Échec' }
-    return it
-  })
-}
-
-/** Nombre d'unités générées (« Prête », « Ancienne version » comprise) parmi `items`, d'après `byId` (voir `withRuns`). */
-export const readyCount = (items, byId) => withRuns(items, byId).filter((it) => it.status === 'ready').length
-
 /* Action « Générer l'épisode N » ------------------------------------------------------------------------------------------ */
 
 /**
@@ -554,56 +439,6 @@ export function episodeCta({ n, kind = 'drama', limits = null, available = true,
   return { action, label, price, disabled: false, fresh, expectedCost: price, confirm: fresh }
 }
 
-/**
- * L'action de l'étape Montage : l'assemblage des clips EST le montage (fait à la génération). Vidéo prête : la télécharger
- * (`download`) ; en cours : occupée ; sinon : aller la générer (`units`, étape Épisodes ; onglet Script d'un format raconté). `kind` : l'unité des libellés.
- */
-export function montageCta({ n, available = true, episode = null, kind = 'drama' }) {
-  const w = episodeWords(kind)
-  if (!available) return { action: 'none', label: `Monter ${w.the} ${n}`, price: null, note: SOON, disabled: true, why: noApiText(kind) }
-  if (isReady(episode)) return { action: 'download', label: `Télécharger ${w.the} ${n}`, price: null, note: 'Assemblé' }
-  if (isRunning(episode)) return { action: 'none', label: episode.status === 'assembling' ? assemblingLabel(episode) : `Génération ${w.of} ${n}…`, price: null, note: progressShort(episode), busy: true }
-  return { action: 'units', label: `Générer ${w.the} ${n} d’abord`, price: null, note: w.step }
-}
-
-/** Épisode du sélecteur pas encore écrit (au-delà de la saison) : ni script ni génération. */
-export const NOT_WRITTEN_TEXT = 'Épisode pas encore écrit\u00a0: écris la suite de la saison, puis son script.'
-// Ce qu'il faut faire pour écrire un épisode manquant. Podcast : l'écriture refait toute la saison, pas une « suite » seule, donc
-// « réécris la saison » dès qu'une partie est écrite (`written` : épisodes déjà écrits). Vidéo faceless et conte : ils s'écrivent un
-// par un, de leur idée (onglet Idée) à leur script (onglet Script).
-const WHOLE = { podcast: ' (toute la saison est réécrite)' }
-const todoAction = (kind, w, written) => (Object.hasOwn(WHOLE, kind) && written > 0 ? `réécris ${w.suite}` : `écris ${w.suite}`)
-const todoNote = (kind, written) => (Object.hasOwn(WHOLE, kind) && written > 0 ? WHOLE[kind] : '')
-
-/**
- * Le même selon le `kind`. Podcast : « écris la saison », « réécris la saison (toute la saison est réécrite) » si `written` épisodes
- * le sont déjà. Conte : « Épisode pas encore écrit : donne-lui une idée dans l’onglet Idée, puis son script. »
- */
-export const notWrittenText = (kind, written = 0) => {
-  if (kind === 'faceless') return 'Vidéo pas encore faite\u00a0: décris-la dans le panneau, puis génère-la.' // un seul écran, sans onglets
-  const w = episodeWords(kind)
-  if (isNarrated(kind)) return `${w.Cap} pas encore ${w.written}\u00a0: donne-lui une idée dans ${w.where}, puis son script.`
-  return `${w.Cap} pas encore ${w.written}\u00a0: ${todoAction(kind, w, written)}${todoNote(kind, written)}, puis son script.`
-}
-
-/**
- * À l'étape Épisodes, un épisode pas encore écrit : où l'écrire (`summary` : l'idée, s'il y en a une ; `written` : épisodes
- * déjà écrits, pour le podcast qui se réécrit en entier). Vidéo faceless, conte : avec une idée, il ne manque que le script
- * (« … : écris son script dans l’onglet Script. ») ; sans idée, l'idée d'abord. Podcast, en phrases comme la maquette :
- * « Épisode pas encore écrit. Écris la saison dans l’onglet Émission, puis son script ici. » (le script s'écrit ici, pas avec la saison).
- */
-export function episodeTodoText(kind, summary = '', written = 0) {
-  const w = episodeWords(kind)
-  const idea = String(summary ?? '').trim()
-  if (kind === 'faceless') return notWrittenText(kind)
-  if (kind === 'podcast') {
-    const act = todoAction(kind, w, written)
-    return `${w.Cap} pas encore ${w.written}.${idea ? ` Idée\u00a0: ${/[.!?…»]$/.test(idea) ? idea : `${idea}.`}` : ''} ${act[0].toUpperCase()}${act.slice(1)} dans ${w.where}${todoNote(kind, written)}, puis son script ici.`
-  }
-  if (isNarrated(kind)) return idea ? `${w.Cap} pas encore ${w.written} (idée\u00a0: ${idea})\u00a0: écris son script dans l’onglet Script.` : notWrittenText(kind)
-  return `${w.Cap} pas encore ${w.written}${idea ? ` (idée\u00a0: ${idea})` : ''}\u00a0: ${todoAction(kind, w, written)} dans ${w.where}${todoNote(kind, written)}, puis son script ici.`
-}
-
 /** Durée d'une vidéo : « 45 s », « 5 min ». */
 export const secsText = (s) => (s >= 120 ? `${Math.round(s / 60)}\u00a0min` : `${s}\u00a0s`)
 
@@ -621,7 +456,7 @@ export function runDuration(seconds, kind = 'drama') {
 
 /**
  * Méta du lecteur pour un épisode généré : « 720p · 60 s · prêt », « Génération · 1/2 clips », « Génération en échec » ; `fallback`
- * (texte de l'épisode écrit, pas encore généré) sinon. `kind` : l'accord (« 480p · 8 min · prête » d'une vidéo faceless).
+ * (texte de l'épisode écrit, pas encore généré) sinon. `kind` : vidéo faceless et animation, l'état n'est dit que s'il faut refaire la vidéo (« 480p · 8 min »).
  * `by` : le nom du modèle qui l'a généré (voir `runModelName`) ; donné, la méta suit la maquette de la série, sans la résolution :
  * « 48 s · prêt · généré avec Happy Wan ». Podcast, comme sa maquette : la durée réelle (`runDuration`) puis l'état, et `voices` (le
  * nombre d'animateurs, à ne donner que si le modèle a fait le son, voir `runSound`) : « 5 min 12 · prêt · 2 voix ».
@@ -632,62 +467,12 @@ export function stageMeta(e, fallback = '', kind = 'drama', { by = null, voices 
     if (kind === 'podcast') return [runDuration(e.run?.seconds, kind) || e.run?.resolution, state, voices > 0 ? `${voices}\u00a0voix` : null].filter(Boolean).join(' · ')
     const secs = e.run?.seconds ? secsText(e.run.seconds) : null
     if (by) return [secs, state, `généré${episodeWords(kind).e} avec ${by}`].filter(Boolean).join(' · ')
-    return [e.run?.resolution, secs, state].filter(Boolean).join(' · ')
+    // Vidéo faceless, animation : « prête » se lit déjà sur la vignette (pastille cochée) et dans le panneau.
+    return [e.run?.resolution, secs, isNarrated(kind) && !e.stale ? null : state].filter(Boolean).join(' · ')
   }
   if (isRunning(e)) return e.status === 'assembling' ? assemblingLabel(e).replace(/…$/, '') : ['Génération', progressShort(e)].filter(Boolean).join(' · ')
   if (e?.status === 'failed') return 'Génération en échec'
   return fallback
-}
-
-/**
- * Chapitres montrés sous la scène : avec une vidéo prête, seulement ceux qui commencent avant sa fin (le déroulé par défaut peut
- * dépasser la durée réelle de l'épisode) ; `seconds` absent : tous.
- */
-export function chaptersWithin(items, seconds = null) {
-  const list = items ?? []
-  if (!Number.isFinite(seconds) || seconds <= 0) return list
-  return list.filter((c) => typeof c.t !== 'number' || c.t < seconds)
-}
-
-/** Options du montage pas encore faites (pas de ffmpeg) : marquées « bientôt », sauf celles qui ont déjà leur précision. */
-export const soonItems = (items) => (items ?? []).map((x) => ({ ...x, hint: x.hint ?? SOON }))
-
-/**
- * Exports avec la taille réelle de la vidéo générée (« 720 × 1280 » en 720p 9:16) à la place des 1080p annoncés ; ceux qui ne sont pas
- * la vidéo elle-même (extraits, audio seul, une image `still` comme la miniature, qui garde sa taille) sont « bientôt ».
- */
-export function realExports(items, { resolution, ratio }) {
-  // Résolution d'images (« 1K », « 2K », vidéo « Images + voix off ») : la taille exacte n'est pas connue d'avance, la résolution seule.
-  const size = videoSize(resolution, ratio) || (/^\d+K$/i.test(String(resolution ?? '')) ? String(resolution) : '')
-  return (items ?? []).map((x) => (!x.still && /\d\s*×\s*\d/.test(x.meta ?? '') ? { ...x, meta: size || x.meta } : { ...x, hint: x.hint ?? SOON }))
-}
-
-/**
- * Mise en garde du premier clic d'une génération qui refait tout l'épisode (toute la vidéo d'une série faceless). `stills` : l'essai
- * précédent était « Images + voix off » (ce qui reste payé : ses images et ses voix, pas des clips).
- */
-export function confirmText(cta, n, kind = 'drama', { stills = false } = {}) {
-  const w = episodeWords(kind)
-  const price = caurisWord(cta.price)
-  const kept = stills ? 'les images et les voix déjà payées restent' : 'les clips déjà payés restent'
-  return cta.action === 'regenerate'
-    ? `La vidéo actuelle reste dans Créations. Clique encore pour régénérer ${w.the} ${n} (${price}).`
-    : `Réglages différents de l’essai précédent\u00a0: ${w.all} ${n} sera refait${w.e} (${price})\u00a0; ${kept} dans Créations. Clique encore pour confirmer.`
-}
-
-/** « Recharger · dès 5 000 FCFA » : le lien du solde trop court (pack conseillé). */
-export const rechargeLabel = (short) => `Recharger · dès ${fcfa(short.pack.fcfa)}`
-
-/**
- * Annonce du lancement : ce qui a été débité, où arrivera la vidéo (`engine` : « quelques minutes » pour « Images + voix off »).
- * Formats racontés : le lancement ouvre le Résultat, dont la carte dit déjà l'attente ; l'annonce s'en tient au débit, sur une ligne.
- */
-export function launchedText({ mode, cost, n, kind = 'drama', engine = 'clips' }) {
-  const paid = Number.isFinite(cost) && cost > 0 ? ` ${cap(caurisWord(cost))} débités${mode === 'resume' ? ' (seulement ce qui manquait)' : ''}.` : ''
-  const head = `${mode === 'resume' ? 'Relance' : 'Génération'} ${episodeWords(kind).of} ${n} lancée.${paid}`
-  if (isNarrated(kind)) return head
-  const wait = engine === STILLS ? 'Compte quelques minutes' : 'Compte plusieurs minutes par clip'
-  return `${head} ${wait}\u00a0; la vidéo arrivera ici et dans Mes générations.`
 }
 
 /**
@@ -775,7 +560,7 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
     case 'part_empty': return Number.isInteger(b.part)
       ? `La partie ${b.part + 1} du script n’a pas de voix off\u00a0: écris au moins une phrase («\u00a0Narrateur\u00a0: …\u00a0»).${none}`
       : `Une partie du script n’a pas de voix off\u00a0: écris au moins une phrase par partie.${none}`
-    case 'unknown_voice': return `Cette voix n’est plus proposée\u00a0: choisis-en une autre ${isNarrated(kind) ? 'dans les Réglages' : 'à l’étape Style'}.${none}`
+    case 'unknown_voice': return `Cette voix n’est plus proposée\u00a0: choisis-en une autre dans les Réglages.${none}`
     default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? `La génération n’a pas pu partir. Réessaie dans un instant.${none}`
   }
 }
@@ -794,43 +579,23 @@ export function scriptErrorText(err, { kind = 'drama' } = {}) {
       ? `${w.This} n’a pas encore d’idée. Écris quelques mots dans ${w.where}, puis réessaie.`
       : `Donne d’abord un titre ou un résumé à ${w.this} (« Modifier le titre et le résumé »).`
     case 'duration_not_allowed': return quoteErrorText('duration_not_allowed', { kind })
-    case 'moderation': return kind === 'faceless'
+    case 'moderation': return isNarrated(kind)
       ? 'L’IA ne peut pas écrire ce script. Reformule l’idée, le concept ou le déroulé, puis réessaie.'
-      : kind === 'conte' ? 'L’IA ne peut pas écrire ce script. Reformule l’idée, le concept ou le déroulé, puis réessaie.'
-        : `L’IA ne peut pas écrire ce script. Reformule le titre, le résumé ou ${kind === 'podcast' ? 'le concept de l’émission' : 'la Bible'}, puis réessaie.`
+      : `L’IA ne peut pas écrire ce script. Reformule le titre, le résumé ou ${kind === 'podcast' ? 'le concept de l’émission' : 'la Bible'}, puis réessaie.`
     case 'refused': return b.reason ? `L’IA refuse d’écrire ce script\u00a0: ${b.reason}` : `L’IA refuse d’écrire ce script. Reformule ${w.the}, puis réessaie.`
-    case 'daily_limit': if (kind === 'faceless') return `Limite du jour atteinte${Number.isFinite(b.max) ? `\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA` : ''}. Reviens demain.`
+    case 'daily_limit': if (isNarrated(kind)) return `Limite du jour atteinte${Number.isFinite(b.max) ? `\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA` : ''}. Reviens demain.`
       return Number.isFinite(b.max)
       ? `Limite du jour atteinte\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA. Reviens demain, ou écris-le toi-même.`
       : 'Limite du jour atteinte. Reviens demain, ou écris le script toi-même.'
-    case 'daily_failures': return `Trop d’écritures ont échoué aujourd’hui. Reviens demain${kind === 'faceless' ? '' : ', ou écris le script toi-même'}.`
+    case 'daily_failures': return `Trop d’écritures ont échoué aujourd’hui. Reviens demain${isNarrated(kind) ? '' : ', ou écris le script toi-même'}.`
     case 'busy': return 'Une autre écriture est en cours. Réessaie dans un instant.'
     case 'script_too_long': return `Le script dépasse ${Number.isFinite(b.max) ? `${b.max} caractères` : 'la longueur permise'}\u00a0: raccourcis-le.`
     case 'unavailable': return 'L’écriture et l’enregistrement du script demandent d’être connecté au studio.'
     case 'not_loaded': return 'Le script enregistré n’est pas encore chargé. Attends un instant, puis réessaie.'
     case 'provider': return 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
     // La page a cessé d'attendre une écriture qui continue côté serveur (lib/aiWrites.js) : le script enregistré arrivera par la lecture des épisodes.
-    case 'write_pending': return kind === 'faceless' ? 'La préparation prend plus de temps que prévu. Elle continue\u00a0: ta vidéo apparaîtra ici.' : 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
+    case 'write_pending': return isNarrated(kind) ? `La préparation prend plus de temps que prévu. Elle continue\u00a0: ${kind === 'faceless' ? 'ta vidéo' : 'ton épisode'} apparaîtra ici.` : 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
     default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
-  }
-}
-
-/**
- * Message d'un échec de « Proposer une idée avec l'IA » (POST /productions/:id/idea, formats racontés) : une ligne, rien n'est facturé
- * (la proposition est gratuite, sous son propre quota du jour).
- */
-export function ideaErrorText(err) {
-  const code = codeOf(err)
-  const b = bodyOf(err)
-  switch (code) {
-    case 'daily_limit': return Number.isFinite(b.max)
-      ? `Limite du jour atteinte\u00a0: ${b.max} idée${b.max > 1 ? 's' : ''} proposée${b.max > 1 ? 's' : ''} par l’IA. Reviens demain, ou écris la tienne.`
-      : 'Limite du jour atteinte. Reviens demain, ou écris ton idée toi-même.'
-    case 'daily_failures': return 'Trop de propositions ont échoué aujourd’hui. Reviens demain, ou écris ton idée toi-même.'
-    case 'busy': return 'Une autre écriture est en cours. Réessaie dans un instant.'
-    case 'moderation': return 'L’IA ne peut pas proposer d’idée ici. Reformule le concept dans les Réglages, puis réessaie.'
-    case 'unavailable': return 'Les idées de l’IA demandent d’être connecté au studio.'
-    default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? 'La proposition n’a pas abouti. Réessaie dans un instant.'
   }
 }
 
@@ -841,10 +606,7 @@ export function scriptWrittenText(remaining) {
   if (remaining <= 0) return `${done} Plus d’écriture possible aujourd’hui.`
   return `${done} Encore ${remaining} écriture${remaining > 1 ? 's' : ''} aujourd’hui.`
 }
-export const SCRIPT_REWRITE_TEXT = 'Le script actuel sera remplacé. Clique encore pour confirmer.'
 export const SCRIPT_WRITING_TEXT = 'Écriture du script… une trentaine de secondes.'
-/** Le même selon le moteur : un script « Images + voix off » est plus long (jusqu'à 10 min de voix off). */
-export const scriptWritingText = (engine = 'clips') => (engine === STILLS ? 'Écriture du script… une à deux minutes.' : SCRIPT_WRITING_TEXT)
 
 /** État de l'enregistrement du script, en mots (à côté du champ). */
 export function scriptStateText(state) {
@@ -897,22 +659,21 @@ export function randomRequestId() {
 export const scriptFields = (e) => ({ script: e?.script ?? '', scriptAt: e?.scriptAt ?? null, updatedAt: e?.updatedAt ?? null })
 
 /**
- * Les mêmes champs, pour une route du script d'un format raconté (`isNarrated`) : sa réponse dit aussi si la vidéo prête est devenue
- * périmée (`stale` suit le script, pour ces formats) ; l'état « À régénérer » n'attend pas la relecture suivante. Ailleurs : les
- * champs du script seuls, comme avant.
+ * Les mêmes champs, pour une route du script : sa réponse dit aussi si la vidéo prête est devenue périmée (`stale` suit le script) ;
+ * l'état « À régénérer » n'attend pas la relecture suivante.
  */
-export const savedFields = (e, kind) => (isNarrated(kind) && typeof e?.stale === 'boolean' ? { ...scriptFields(e), stale: e.stale } : scriptFields(e))
+export const savedFields = (e) => (typeof e?.stale === 'boolean' ? { ...scriptFields(e), stale: e.stale } : scriptFields(e))
 
 /**
  * Épisode d'une lecture partie avant un changement du script ici (`was` : l'épisode à l'écran, `e` : celui de la lecture) : les champs
- * du script restent ceux de l'écran (la lecture rend l'ancien). Ce que leur enregistrement a dit de la vidéo (`stale`, formats
- * racontés) ne reste que si cet enregistrement est arrivé ici après la lecture (script de l'écran plus récent que celui de la lecture,
+ * du script restent ceux de l'écran (la lecture rend l'ancien). Ce que leur enregistrement a dit de la vidéo (`stale`)
+ * ne reste que si cet enregistrement est arrivé ici après la lecture (script de l'écran plus récent que celui de la lecture,
  * `scriptAt`) et pour la même exécution ; une frappe sans enregistrement (annulée avant l'envoi) ne suffit pas, et une génération lancée
  * entre-temps a sa propre empreinte : la lecture décide alors.
  */
-export const keepAcrossRead = (was, e, kind) => ({
+export const keepAcrossRead = (was, e) => ({
   ...e,
-  ...((was?.run?.id ?? null) === (e?.run?.id ?? null) && Number(was?.scriptAt ?? 0) > Number(e?.scriptAt ?? 0) ? savedFields(was, kind) : scriptFields(was)),
+  ...((was?.run?.id ?? null) === (e?.run?.id ?? null) && Number(was?.scriptAt ?? 0) > Number(e?.scriptAt ?? 0) ? savedFields(was) : scriptFields(was)),
 })
 
 /** Liste d'épisodes de l'API → { id: épisode }. */

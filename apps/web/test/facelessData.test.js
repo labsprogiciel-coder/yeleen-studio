@@ -6,7 +6,7 @@ import { FACELESS } from '../src/components/project/examples.js'
 import { VOICES } from '@studio/catalog/voices'
 import {
   FACELESS_FORMAT, FACELESS_FORMAT_DEFAULT, FACELESS_LIMITS, FACELESS_MUSIC, FACELESS_OUTLINE, FACELESS_STYLES, FACELESS_SUBTITLES, FACELESS_VOICES,
-  FACELESS_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, dataBytes, facelessChapters, facelessExports, facelessFinishes, facelessMusic,
+  FACELESS_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, dataBytes, facelessExports, facelessFinishes, facelessMusic,
   facelessStyle, minutesLabel, narratorTile, narratorVoice, normalizeFaceless, normalizeTitle, seriesName, shortTitle, voiceLine,
   FACELESS_SUBTITLES_DEFAULT,
 } from '../src/lib/facelessData.js'
@@ -125,9 +125,7 @@ test('voix ElevenLabs du narrateur : une voix du catalogue, sinon vide (Brian, l
 
 /* Affichage ----------------------------------------------------------------------------------------------------------------- */
 
-test('chapitres du déroulé par défaut : 0:00, 0:30, 2:00, 7:00 ; narrateur, style, musique, nom de la série', () => {
-  assert.deepEqual(facelessChapters(FACELESS_OUTLINE).map((c) => c.t), [0, 30, 120, 420])
-  assert.deepEqual(facelessChapters(FACELESS_OUTLINE).map((c) => c.label), OUTLINE.map((o) => o.title))
+test('narrateur, style, musique, nom de la série', () => {
   // « Images + voix off » (par défaut) : la voix ElevenLabs choisie, Brian sans choix ; clips animés : la voix décrite. Un ancien prénom
   // enregistré (`name`) n'est plus affiché : ni en second sur la tuile (`role`), ni dans les libellés (`whose`).
   assert.deepEqual(narratorTile({ name: ' Ibrahim ', voice: 'grave de conteur', voiceId: 'George' }), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'George · chaleureux, narrateur', voiceId: 'George' })
@@ -198,7 +196,7 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   assert.deepEqual(server.FACELESS_OUTLINE, FACELESS_OUTLINE)
   assert.deepEqual(server.FACELESS_NARRATOR, { name: FACELESS_LIMITS.narratorName, voice: FACELESS_LIMITS.narratorVoice })
   assert.deepEqual(server.FACELESS_VOICES, FACELESS_VOICES)
-  assert.deepEqual(server.FACELESS_SEASON_LIMITS, { episodes: FACELESS_LIMITS.season, title: FACELESS_LIMITS.episodeTitle, summary: FACELESS_LIMITS.episodeSummary, lines: true, files: FACELESS_LIMITS.files })
+  assert.deepEqual(server.FACELESS_SEASON_LIMITS, { episodes: FACELESS_LIMITS.season, title: FACELESS_LIMITS.episodeTitle, summary: FACELESS_LIMITS.episodeSummary, files: FACELESS_LIMITS.files })
   assert.equal(server.MAX_DATA_BYTES, MAX_DATA_BYTES)
   assert.deepEqual(server.KINDS, PRODUCTION_KINDS)
   assert.deepEqual(server.normalizeProduction('faceless', 'Empires\nd’Afrique', { concept: 'x' }), { title: normalizeTitle('Empires\nd’Afrique'), data: normalizeProductionData('faceless', { concept: 'x' }) })
@@ -214,9 +212,7 @@ test('titre court de la vignette d’une vidéo prête (« MANSA MUSA » en capi
   assert.equal(shortTitle(undefined), '')
 })
 
-test('libellés du panneau : onglets « Idée, Script, Résultat », titre « Faceless », sous-titres « Jaune gras » par défaut', () => {
-  assert.deepEqual(FACELESS.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Résultat']])
-  assert.equal(FACELESS.stepsLabel, 'Étapes de la vidéo')
+test('libellés du panneau : titre « Faceless », sous-titres « Jaune gras » par défaut', () => {
   assert.equal(FACELESS.panelTitle, 'Faceless')
   assert.equal(FACELESS.title, 'Vidéo faceless') // nom accessible du panneau, comme la liste des formats
   assert.equal(FACELESS_SUBTITLES_DEFAULT, 'bold')

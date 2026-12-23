@@ -956,7 +956,7 @@ test('ancien site (sans `async`) : la route attend la fiche et répond comme ava
     await tick()
     await t.wake()
     const w = await written
-    assert.deepEqual([w.status, Object.keys(w.body).sort(), w.body.script, w.body.episode.script, w.body.remaining], [200, ['episode', 'remaining', 'script'], SCRIPT, SCRIPT, 29])
+    assert.deepEqual([w.status, Object.keys(w.body).sort(), w.body.script, w.body.episode.script, w.body.remaining], [200, ['brief', 'episode', 'remaining', 'script'], SCRIPT, SCRIPT, 29])
   } finally { t.restore() }
 })
 
@@ -997,7 +997,7 @@ test('ancien site qui coupe pendant l’attente : l’écriture se termine, scri
     assert.deepEqual([res.status, res.headers.get('content-type')], [200, 'application/json'])
     const reader = res.body.getReader()
     const first = await reader.read()
-    assert.deepEqual(Object.keys(JSON.parse(new TextDecoder().decode(first.value))).sort(), ['episode', 'remaining', 'script'])
+    assert.deepEqual(Object.keys(JSON.parse(new TextDecoder().decode(first.value))).sort(), ['brief', 'episode', 'remaining', 'script'])
     await tick() // rien n'est préparé d'avance : tant que la suite n'est pas demandée, la fiche n'est pas marquée
     assert.equal(t.rec(wid2).seenAt, null)
     assert.equal((await reader.read()).done, true)
@@ -1128,7 +1128,7 @@ test('refs : un appel abandonné (bail jamais rendu) fait répondre busy tant qu
 
 /* Titre proposé avec le script (vidéo faceless et conte animé) -------------------------------------------------------------------- */
 
-test('script d’un conte ou d’une vidéo faceless : le titre proposé est rendu dans la fiche, jamais écrit dans la production ; série courte : jamais de titre', async () => {
+test('script : le titre proposé est rendu dans la fiche, jamais écrit dans la production, pour un conte comme pour une série courte', async () => {
   const t = setup()
   try {
     const idea = 'Leuk le lièvre malin rend l’eau du puits à tout le village.'
@@ -1144,7 +1144,7 @@ test('script d’un conte ou d’une vidéo faceless : le titre proposé est ren
     assert.doesNotMatch(t.fal.calls[0].body.prompt, /«\s*»|Concept|sans nom/)
     const w = (await t.follow(id, r.body.write.id)).body.write
     assert.deepEqual([w.status, w.title, w.remaining, w.episode.id, w.episode.script], ['done', 'Leuk et le puits', 29, 'c-a1', w.script])
-    assert.deepEqual(Object.keys(w).sort(), ['ep', 'episode', 'id', 'name', 'remaining', 'script', 'startedAt', 'status', 'title'])
+    assert.deepEqual(Object.keys(w).sort(), ['brief', 'ep', 'episode', 'id', 'name', 'remaining', 'script', 'startedAt', 'status', 'title'])
     assert.equal(t.rec(r.body.write.id).result.title, 'Leuk et le puits')
     const kept = (await t.req(`/productions/${id}`)).body.production
     assert.deepEqual([kept.rev, kept.data.season[0].title], [made.production.rev, '']) // le site l'intègre lui-même (PATCH)
@@ -1156,13 +1156,13 @@ test('script d’un conte ou d’une vidéo faceless : le titre proposé est ren
     const again = await t.writeScript(id, 'c-a1', { model: 'stills' })
     await t.wake()
     assert.equal('title' in (await t.follow(id, again.body.write.id)).body.write, false)
-    // Série courte : son prompt ne demande pas de titre ; glissé par le modèle, il n'est pas rendu.
+    // Série courte : le titre est rendu aussi.
     t.fal.answer = () => ({ output: JSON.stringify({ refus: '', titre: 'Un titre', parties: ['Awa : Je ne peux pas.', 'Koffi : Attends !'] }) })
     const d = await t.drama()
     const dw = await t.writeScript(d)
     await t.wake()
     const done = (await t.follow(d, dw.body.write.id)).body.write
-    assert.deepEqual([done.status, done.script, 'title' in done], ['done', SCRIPT, false])
+    assert.deepEqual([done.status, done.script, done.title], ['done', SCRIPT, 'Un titre'])
   } finally { t.restore() }
 })
 
