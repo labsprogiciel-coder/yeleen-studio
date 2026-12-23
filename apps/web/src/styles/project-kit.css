@@ -595,6 +595,9 @@ dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
 .pk-styles[data-fade="l"]{-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(270deg,#000 calc(100% - 40px),transparent)}
 .pk-styles[data-fade="lr"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
 .pk-styles .pk-style{flex:0 0 auto;box-sizing:border-box;display:flex;flex-direction:column;min-width:104px;max-width:160px;margin:0;padding:3px 3px 0;border:1.5px solid transparent;border-radius:14px;background:none;color:var(--ink-2);font:inherit;cursor:pointer;transition:border-color .15s,background-color .15s}
+.pk-styles.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
+.pk-styles.grid .pk-style{min-width:0;max-width:none}
+.pk-styles.grid .pk-style-n{padding:0}
 .pk-style-tile{position:relative;display:block;height:64px;border-radius:10px}
 .pk-style-n{display:block;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500;line-height:28px;text-align:center}
 .pk-styles .pk-style:hover:not([aria-checked="true"]){background:var(--wash)}

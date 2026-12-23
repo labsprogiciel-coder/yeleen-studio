@@ -503,7 +503,7 @@ export default function NarratedPanel({ kind, kit, data, prod, episodes: eps = N
         <>
           <ScriptSheet open={open === 'script'} onClose={() => onOpen?.('')} kind={kind} eps={eps} ep={cur.id} script={cur.script} />
           <NarratedSettings open={open === 'settings'} onClose={() => onOpen?.('')} kit={kit} data={data} prod={prod} engine={engineOf(model)}>
-            <StylePicker title={ui.styleTitle} options={kit.styles} value={d.style} onChange={(v) => setData((x) => ({ ...x, style: v }))} />
+            <StylePicker grid={kind === 'conte'} title={ui.styleTitle} options={kit.styles} value={d.style} onChange={(v) => setData((x) => ({ ...x, style: v }))} />
           </NarratedSettings>
           <AssetModal open={library} onClose={() => setLibrary(false)} onAdd={addFiles} accept={accept} max={Math.max(0, room)} taken={files.filter((f) => f.asset).map((f) => f.asset.id)} />
         </>

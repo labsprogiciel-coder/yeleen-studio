@@ -9,9 +9,9 @@ import '../../styles/project-kit.css'
  * Style visuel : des vignettes sur leur dégradé, nom dessous, en choix unique (radiogroup : ← → changent le choix). La rangée défile
  * de côté, au téléphone comme au bureau (le panneau y a la même largeur), et le bord où il en reste s'estompe. Le style choisi est
  * bordé, teinté et coché ; il est amené au milieu de la rangée, ce qui découvre ses voisins : à la souris, sans molette de côté, un
- * clic sur la vignette à demi visible suffit pour atteindre les suivantes.
+ * clic sur la vignette à demi visible suffit pour atteindre les suivantes. `grid` : toutes les vignettes d'un coup, trois par rangée.
  */
-export default function StylePicker({ title, options, value, onChange }) {
+export default function StylePicker({ title, options, value, onChange, grid = false }) {
   const [row, onScroll] = useEdgeFade([options.length])
   const current = options.some((o) => o.id === value) ? value : options[0]?.id
   // À l'ouverture et à chaque choix : le style choisi au milieu de la rangée (sans faire défiler la page).
@@ -23,7 +23,7 @@ export default function StylePicker({ title, options, value, onChange }) {
   }, [current]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Section title={title} className="pk-stylesec">
-      <div ref={row} className="pk-styles" role="radiogroup" aria-label={title} onScroll={onScroll}
+      <div ref={row} className={`pk-styles${grid ? ' grid' : ''}`} role="radiogroup" aria-label={title} onScroll={onScroll}
         onKeyDown={(e) => radioKeys(e, options.map((o) => o.id), current, onChange)}>
         {options.map((o) => {
           const on = o.id === current

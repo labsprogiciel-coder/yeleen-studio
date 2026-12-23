@@ -56,6 +56,8 @@ export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPI
   const at = { name, n: cur.n }
   const video = useEpisodeVideo(e, fill(ui.file, at))
   const progress = progressText(e)
+  // Script en cours d'écriture : pas encore de génération à décrire, mais la vidéo est bien en création.
+  const todo = running(cur) ? 'En création' : cur.script.trim() ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta
   const ready = isReady(e)
   // Chapitres : seulement une vidéo prête, et ceux qui commencent avant sa fin (le déroulé peut être plus long que la vidéo).
   const chapters = ready ? chaptersWithin(data.chapters(d.outline), e.run?.seconds) : []
@@ -64,7 +66,7 @@ export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPI
       <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={style.stage} ready={ready} noun={kit.player.noun} badge={kit.player.badge}
         video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
         label={fill(ui.playerLabel, at)} eyebrow={fill(ui.eyebrow, at)} title={cur.title || undefined}
-        meta={`${stageMeta(e, cur.script.trim() ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta, kind)}`}
+        meta={stageMeta(e, todo, kind)}
         emptyText={progress || <EmptyVideo ui={ui} n={cur.n} summary={cur.summary.trim()} />} />
       {add && (
         <EpisodeGrid title={ui.gridTitle} unit={kit.unit} items={tiles} value={cur.id} onChange={onEp} meta={readyLabel(tales, kind)} add={add}
