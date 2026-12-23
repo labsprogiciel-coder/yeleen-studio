@@ -7,7 +7,7 @@ import { normalizePodcast } from '../src/lib/podcastData.js'
 import { normalizeFaceless } from '../src/lib/facelessData.js'
 import { normalizeConte } from '../src/lib/conteData.js'
 import {
-  EMPTY_SCRIPT_TEXT, EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, LOAD_RETRY, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, episodesLoaded, loadRetryDelay, allowedText, byId, caurisWord, chaptersWithin, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
+  EMPTY_SCRIPT_TEXT, EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, LOAD_RETRY, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, episodesLoaded, loadRetryDelay, allowedText, byId, caurisWord, confirmText, durationChoices, episodeChoice, episodeCta, episodeErrorText,
   episodeModels, episodeQuote, episodeTodoText, episodeWords, failureText, isReady, isRunning, keepAcrossRead, launchedText, montageCta, partsWord, pollEvery, progressShort, progressText, refusedText,
   randomRequestId, realExports, rechargeLabel, requestIds, savedFields, scriptErrorText, scriptFields, scriptStateText, scriptWrittenText, secsText, settledText,
   soonItems, stageMeta, videoAsset, videoRatio, videoSize, withRuns, NOT_WRITTEN_TEXT, STALE_TEXT,
@@ -213,13 +213,6 @@ test('action « Générer l’épisode N » : prix réel, script vide, solde cou
   assert.equal(episodeCta({ ...base, episode: { ...failed, run: { ...run, resolution: '480p' } }, confirming: true }).label, 'Confirmer : refaire l’épisode 2')
   assert.equal(confirmText(regen, 2), 'La vidéo actuelle reste dans Créations. Clique encore pour régénérer l’épisode 2 (216,2 cauris).')
   typo(confirmText({ action: 'generate', price: 216.2 }, 2))
-})
-
-test('chapitres sous la scène : avec une vidéo prête, seulement ceux qui commencent avant sa fin', () => {
-  const items = [{ t: 0, label: 'Intro' }, { t: 100, label: 'Sujet' }, { t: 220, label: 'Débat' }, { t: 280, label: 'Fin' }, { t: '–', label: 'Inconnu' }]
-  assert.deepEqual(chaptersWithin(items, 180).map((c) => c.label), ['Intro', 'Sujet', 'Inconnu'])
-  assert.deepEqual(chaptersWithin(items, null), items)
-  assert.deepEqual(chaptersWithin(undefined, 180), [])
 })
 
 test('action du Montage : télécharger la vidéo prête, sinon aller la générer ; sans API, rien', () => {

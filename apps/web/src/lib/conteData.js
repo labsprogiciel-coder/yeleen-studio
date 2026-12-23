@@ -15,7 +15,6 @@
  */
 import { CONTE_VOICE_DEFAULT, VOICES } from '@studio/catalog/voices'
 import { CONTE } from '../components/project/examples.js'
-import { podcastChapters } from './podcastData.js'
 import { FACELESS_LIMITS, narratedExports, narratedFinishes, narratedShape, narratorTile, narratorVoice } from './facelessData.js'
 
 export { MAX_DATA_BYTES, dataBytes, normalizeTitle, shortTitle, voiceLine } from './facelessData.js'
@@ -67,9 +66,6 @@ export const conteStyle = (id) => CONTE.styles.find((s) => s.id === id) ?? CONTE
 export const conteMusic = (id) => CONTE.music.find((m) => m.id === id) ?? CONTE.music[0]
 /** Nom affiché de la série : son titre, « Ta série » tant qu'il est vide. */
 export const collectionName = (title) => String(title ?? '').trim() || 'Ta série'
-
-/** Chapitres d'un épisode déduits du déroulé (comme le podcast) : le déroulé par défaut donne 0:00, 0:20, 1:20, 3:50, 4:50. */
-export const conteChapters = (outline = []) => podcastChapters(outline)
 
 /** La voix ElevenLabs du narrateur (entrée de VOICES) : celle choisie si elle est connue, sinon George (CONTE_VOICE_DEFAULT). */
 export const conteNarratorVoice = (voiceId) => narratorVoice(voiceId, CONTE_VOICE_DEFAULT)

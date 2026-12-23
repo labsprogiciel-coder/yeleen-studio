@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PODCAST } from '../src/components/project/examples.js'
 import {
   MAX_DATA_BYTES, PODCAST_FORMAT, PODCAST_HOSTS, PODCAST_LIMITS, PODCAST_OUTLINE, PODCAST_STUDIOS, PODCAST_SUBTITLES, dataBytes, durationSeconds, episodesTodoText,
-  hostMention, introLabel, namedHosts, normalizePodcast, normalizeTitle, podcastChapters, podcastEpisodePrompt, podcastEpisodes, podcastMentions, podcastPromptEmpty,
+  hostMention, introLabel, namedHosts, normalizePodcast, normalizeTitle, podcastEpisodePrompt, podcastEpisodes, podcastMentions, podcastPromptEmpty,
   podcastWaitText, text,
 } from '../src/lib/podcastData.js'
 import { mentionParts } from '../src/lib/projectKit.js'
@@ -113,13 +113,9 @@ test('taille : un podcast plein, saison accentuée de 24 épisodes comprise, res
   assert.ok(dataBytes(big) > 16 * 1024 && dataBytes(big) < 32 * 1024, String(dataBytes(big)))
 })
 
-test('durées écrites à la main et chapitres déduits du déroulé', () => {
+test('durées écrites à la main', () => {
   const cases = { '0:40': 40, '1:02:05': 3725, '≈ 3 min': 180, '1 min': 60, '30 s': 30, '1 min 30': 90, '1h20': 4800, '1,5 min': 90, 3: 180, '0 s': 0, '0 min': 0, '0:00': 0, '0 h 0': 0, '': null, 'bientôt': null, '3 jours': null }
   for (const [v, n] of Object.entries(cases)) assert.equal(durationSeconds(v), n, v)
-  assert.deepEqual(podcastChapters(EMPTY.outline), [{ t: 0, label: 'Le thé' }, { t: 40, label: 'Le sujet' }, { t: 220, label: 'La question des auditeurs' }, { t: 280, label: 'Le mot de la fin' }])
-  assert.deepEqual(podcastChapters([{ title: ' ', duration: '?' }, { title: 'B', duration: '1 min' }, { title: 'C', duration: '' }]), [{ t: 0, label: 'Partie 1' }, { t: '–', label: 'B' }, { t: '–', label: 'C' }])
-  // Une durée nulle se lit : elle ne coupe pas les temps qui suivent.
-  assert.deepEqual(podcastChapters([{ title: 'Intro', duration: '0 s' }, { title: 'Sujet', duration: '3 min' }, { title: 'Fin' }]), [{ t: 0, label: 'Intro' }, { t: 0, label: 'Sujet' }, { t: 180, label: 'Fin' }])
 })
 
 test('épisodes à écrire : la grille en montre douze au plus, le reste est compté', () => {

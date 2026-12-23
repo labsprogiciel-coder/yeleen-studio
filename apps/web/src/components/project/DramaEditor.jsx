@@ -331,8 +331,8 @@ function PanelPlayer({ e, n, total, name, cur, ratio, video }) {
 /**
  * Scène d'une série courte : lecteur en attente (téléphone 9:16 de 338 px à gauche, liste des épisodes à droite ; en 16:9, lecteur
  * pleine largeur et grille de vignettes dessous), sur le décor de la série, avec son nom et le titre de l'épisode choisi (résumé au
- * centre s'il est écrit). Liste : six épisodes, « Écrit » ou « À écrire », le reste résumé (« + 24 épisodes à écrire »). Pas de
- * chapitres. `ep`, `onEp` : épisode choisi (synchronisé avec le sélecteur du panneau). `as` : élément racine.
+ * centre s'il est écrit). Liste : six épisodes, « Écrit » ou « À écrire », le reste résumé (« + 24 épisodes à écrire »).
+ * `ep`, `onEp` : épisode choisi (synchronisé avec le sélecteur du panneau). `as` : élément racine.
  * `episodes` (lib/useEpisodes.js) : un épisode généré se lit dans le lecteur (Télécharger, Partager) ; la liste montre l'état des
  * générations (« En cours », « Prêt », « Échec »).
  */

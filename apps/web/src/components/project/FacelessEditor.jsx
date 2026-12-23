@@ -1,4 +1,4 @@
-import { FACELESS_FORMAT, FACELESS_LIMITS, facelessChapters, facelessStyle, narratorTile, narratorVoice, seriesName } from '../../lib/facelessData.js'
+import { FACELESS_FORMAT, FACELESS_LIMITS, facelessStyle, narratorTile, narratorVoice, seriesName } from '../../lib/facelessData.js'
 import { FACELESS } from './examples.js'
 import NarratedPanel from './NarratedPanel.jsx'
 import NarratedStage from './NarratedStage.jsx'
@@ -16,11 +16,11 @@ import NarratedStage from './NarratedStage.jsx'
 
 // Briques d'affichage de la faceless, sous les noms de l'éditeur partagé (voir NarratedStage.jsx).
 const DATA = {
-  format: FACELESS_FORMAT, limits: FACELESS_LIMITS, name: seriesName, style: facelessStyle, chapters: facelessChapters, voice: narratorVoice, tile: narratorTile,
+  format: FACELESS_FORMAT, limits: FACELESS_LIMITS, name: seriesName, style: facelessStyle, voice: narratorVoice, tile: narratorTile,
 }
 
 /** Panneau d'une vidéo faceless : modèle, description, fichiers, « Générer la vidéo » (voir NarratedPanel). */
 export const FacelessEditorPanel = (props) => <NarratedPanel {...props} kind="faceless" kit={FACELESS} data={DATA} />
 
-/** Scène d'une vidéo faceless : lecteur, grille des vidéos (et sa tuile « + ») et chapitres YouTube (voir NarratedStage). */
+/** Scène d'une vidéo faceless : lecteur et grille des vidéos (et sa tuile « + ») (voir NarratedStage). */
 export const FacelessEditorStage = (props) => <NarratedStage {...props} kind="faceless" kit={FACELESS} data={DATA} />

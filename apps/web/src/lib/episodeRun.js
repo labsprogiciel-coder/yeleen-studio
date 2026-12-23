@@ -616,16 +616,6 @@ export function stageMeta(e, fallback = '', kind = 'drama', { by = null, voices 
   return fallback
 }
 
-/**
- * Chapitres montrés sous la scène : avec une vidéo prête, seulement ceux qui commencent avant sa fin (le déroulé par défaut peut
- * dépasser la durée réelle de l'épisode) ; `seconds` absent : tous.
- */
-export function chaptersWithin(items, seconds = null) {
-  const list = items ?? []
-  if (!Number.isFinite(seconds) || seconds <= 0) return list
-  return list.filter((c) => typeof c.t !== 'number' || c.t < seconds)
-}
-
 /** Options du montage pas encore faites (pas de ffmpeg) : marquées « bientôt », sauf celles qui ont déjà leur précision. */
 export const soonItems = (items) => (items ?? []).map((x) => ({ ...x, hint: x.hint ?? SOON }))
 

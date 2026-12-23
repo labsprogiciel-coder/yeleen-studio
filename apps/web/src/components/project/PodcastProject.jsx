@@ -17,7 +17,6 @@ import OptionList from './OptionList.jsx'
 import ExportList from './ExportList.jsx'
 import PlayerFrame from './PlayerFrame.jsx'
 import EpisodeGrid from './EpisodeGrid.jsx'
-import ChapterList from './ChapterList.jsx'
 import { PodcastEditorPanel, PodcastEditorStage } from './PodcastEditor.jsx'
 import useProduction, { CONFLICT_TEXT } from '../../lib/useProduction.js'
 import useEpisodes from '../../lib/useEpisodes.js'
@@ -137,8 +136,8 @@ export function PodcastPanel({ project: p, onBack, backLabel = 'Vidéo', id, tab
 }
 
 /**
- * Scène d'un projet podcast : lecteur 16:9 de l'épisode choisi, grille des épisodes (synchronisée avec le panneau), chapitres YouTube
- * d'un épisode prêt. `as` : l'élément racine (`div` par défaut, `main` dans une page) ; `id`, `tabIndex`, `className` lui passent.
+ * Scène d'un projet podcast : lecteur 16:9 de l'épisode choisi, grille des épisodes (synchronisée avec le panneau).
+ * `as` : l'élément racine (`div` par défaut, `main` dans une page) ; `id`, `tabIndex`, `className` lui passent.
  * `onDownload` / `onShare` : outils du lecteur, absents si non fournis (le podcast d'exemple n'a pas de fichier à télécharger).
  */
 export function PodcastStage({ project: p, as: Tag = 'div', className = '', onDownload, onShare, ...rest }) {
@@ -152,7 +151,6 @@ export function PodcastStage({ project: p, as: Tag = 'div', className = '', onDo
       </PlayerFrame>
       <EpisodeGrid title="Épisodes" unit={T.unit} items={p.units} value={p.ep} onChange={p.setEp} meta={p.readyMeta}
         renderThumb={() => <span className="pk-thumb-duo">{T.cast.map((c) => <i key={c.id} style={{ background: c.color }} />)}</span>} />
-      {ready && <ChapterList title="Chapitres YouTube" items={T.chapters} />}
     </Tag>
   )
 }

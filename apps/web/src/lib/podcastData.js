@@ -100,20 +100,6 @@ export function durationSeconds(value) {
 }
 
 /**
- * Chapitres d'un épisode déduits du déroulé : { t, label } dans l'ordre, `t` en secondes cumulées ; dès qu'une durée précédente ne
- * se lit pas, `t` vaut « – » (temps inconnu). Libellé vide : « Partie n ».
- */
-export function podcastChapters(outline = []) {
-  let t = 0
-  return outline.map((o, i) => {
-    const c = { t: t == null ? '–' : t, label: o.title.trim() || `Partie ${i + 1}` }
-    const d = durationSeconds(o.duration)
-    t = t == null || d == null ? null : t + d
-    return c
-  })
-}
-
-/**
  * Épisodes de la saison pour la grille et le lecteur : ceux de la saison écrite (`season`, statut 'written', leur titre et leur
  * résumé), puis, si le format en demande plus, les suivants « Sujet à venir » (statut 'todo'). Total : le format, ou la saison
  * écrite si elle en compte plus (rien d'écrit n'est caché). Les `shown` premiers seulement ; `rest` : le nombre de ceux qui ne sont

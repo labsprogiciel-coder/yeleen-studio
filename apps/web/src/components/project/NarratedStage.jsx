@@ -1,12 +1,10 @@
 import { minutesLabel, shortTitle } from '../../lib/facelessData.js'
-import { chaptersWithin, isReady, progressText, runModelId, stageMeta, videoRatio } from '../../lib/episodeRun.js'
-import { withRun, withRunRecit } from '../../lib/narratedPanel.js'
+import { isReady, progressText, stageMeta, videoRatio } from '../../lib/episodeRun.js'
 import { fill } from '../../lib/projectKit.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import { currentTale, hasVideo, readyLabel, stageTales, statusPill, taleList, taleName, taleWords, tileTale } from '../../lib/tales.js'
 import PlayerFrame from './PlayerFrame.jsx'
 import EpisodeGrid from './EpisodeGrid.jsx'
-import ChapterList from './ChapterList.jsx'
 import { useEpisodeVideo } from './EpisodeStep.jsx'
 import '../../styles/project-kit.css'
 
@@ -20,7 +18,7 @@ function EmptyVideo({ ui, n, summary }) {
  * Scène d'un format raconté : lecteur (16:9 ou 9:16 selon le format) en attente, sur le décor du style visuel choisi, avec le nom du
  * recueil (de la chaîne) et le titre du conte ouvert (son idée au centre tant qu'il n'a pas de vidéo) ; grille des contes commencés
  * seulement, sous leur nom (« 3 · Kacou Ananzè », « Épisode 4 » sans titre) et leur état (« Idée », « Écrit », « En cours », « Prêt »,
- * « Échec », « À régénérer ») ; chapitres YouTube déduits du déroulé, une fois la vidéo prête. `ep`, `onEp` : conte ouvert. `as` :
+ * « Échec », « À régénérer »). `ep`, `onEp` : conte ouvert. `as` :
  * élément racine. `episodes` (lib/useEpisodes.js) : une vidéo générée se lit dans le lecteur (Télécharger, Partager, badge du kit) ;
  * la vignette d'un conte prêt prend le décor du style visuel avec son titre court (les générations n'ont pas encore d'image d'aperçu).
  * Ce qui change d'un format à l'autre (aussi dans le panneau, NarratedPanel.jsx) vient de trois props :
@@ -28,7 +26,7 @@ function EmptyVideo({ ui, n, summary }) {
  *   lib/tales.js `taleWords` : « la vidéo », « l’épisode ») ;
  * - `kit` : le kit d'exemple (examples.js, FACELESS ou CONTE) : styles, musiques, récits, et ses libellés `ui` ;
  * - `data` : les briques d'affichage du format (lib/facelessData.js, lib/conteData.js), sous des noms communs : `format`, `limits`,
- *   `name` (nom affiché), `style`, `chapters`, `voice` (voix ElevenLabs du narrateur), `tile` (sa tuile), `recit` (animation).
+ *   `name` (nom affiché), `style`, `voice` (voix ElevenLabs du narrateur), `tile` (sa tuile), `recit` (animation).
  * `onNew` : la grille finit par une tuile « + » qui ouvre une vidéo neuve ; elle montre aussi la vidéo ouverte encore vide. Une vidéo
  * sans script n'a pas de ligne d'état (« Idée » n'apprend rien) ; une vidéo en création a une bordure animée au lieu de « En cours ».
  */
@@ -60,10 +58,6 @@ export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPI
   // Script en cours d'écriture : pas encore de génération à décrire, mais la vidéo est bien en création.
   const todo = running(cur) ? 'En création' : cur.script.trim() ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta
   const ready = isReady(e)
-  // Chapitres : seulement une vidéo prête, et ceux qui commencent avant sa fin (le déroulé peut être plus long que la vidéo).
-  // Le récit d'une animation est commun à la série : une vidéo prête garde les chapitres du sien.
-  const made = ready ? withRunRecit({ kind, data: withRun(kind, d, e.run), recits: kit.recits, withRecit: data.recit, known: episodes.view?.briefs?.[cur.id], script: cur.script, summary: cur.summary, modelId: runModelId(e.run?.model) }) : d
-  const chapters = ready ? chaptersWithin(data.chapters(made.outline), e.run?.seconds) : []
   return (
     <Tag className={`pk-stage pk-narrated pk-${kind}${className ? ` ${className}` : ''}`} {...rest}>
       <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={style.stage} ready={ready} noun={kit.player.noun} badge={kit.player.badge}
@@ -75,7 +69,6 @@ export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPI
         <EpisodeGrid title={ui.gridTitle} unit={kit.unit} items={tiles} value={cur.id} onChange={onEp} meta={readyLabel(tales, kind)} add={add}
           renderThumb={(it) => <span className="pk-thumb-t">{shortTitle(it.title)}</span>} />
       )}
-      {chapters.length > 0 && <ChapterList title={ui.chaptersTitle} items={chapters} />}
     </Tag>
   )
 }

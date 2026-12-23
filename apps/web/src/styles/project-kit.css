@@ -307,12 +307,11 @@ button.pk-tile{cursor:pointer}
 .pk-thumb-duo{display:flex;gap:4px}
 .pk-thumb-duo i{width:18px;height:18px;border-radius:50%}
 
-/* Zone principale d'un projet (scène) : lecteur, liste des unités, chapitres, empilés (20 px entre eux, comme les maquettes). */
+/* Zone principale d'un projet (scène) : lecteur, liste des unités, empilés (20 px entre eux, comme les maquettes). */
 .pk-stage{box-sizing:border-box;display:flex;flex-direction:column;gap:20px;min-width:0;color:var(--ink);container-type:inline-size}
-/* Scène étroite (tablette, colonne de 400 px) : trois vignettes par ligne et chapitres sur une colonne, quelle que soit la fenêtre. */
+/* Scène étroite (tablette, colonne de 400 px) : trois vignettes par ligne, quelle que soit la fenêtre. */
 @container (max-width:640px){
   .pk-stage .pk-eps:not(.list):not(.rows){grid-template-columns:repeat(3,minmax(0,1fr))}
-  .pk-stage .pk-chapters{grid-template-columns:minmax(0,1fr)}
 }
 
 /* Liste des unités : grille de vignettes 16:9, lignes à vignette 9:16. Comme les maquettes : cartes sur la surface (la choisie
@@ -401,14 +400,8 @@ button.pk-tile{cursor:pointer}
 @container (max-width:480px){.pk-pl-wait .pk-pl-sum{-webkit-line-clamp:3}}
 @container (max-width:310px){.pk-pl-wait .pk-pl-sum{-webkit-line-clamp:2}}
 
-/* Chapitres */
-.pk-chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;margin:0;padding:0;list-style:none;font-size:14px}
-.pk-chapters li{display:flex;gap:10px;min-width:0}
-.pk-chapters time{flex:none;min-width:36px;font-weight:700;color:var(--lime-ink);font-variant-numeric:tabular-nums}
-
 @media (max-width:560px){
   .pk-eps:not(.list):not(.rows){grid-template-columns:repeat(3,minmax(0,1fr))}
-  .pk-chapters{grid-template-columns:minmax(0,1fr)}
 }
 
 /* Série courte (DramaEditor) : bascule de format, règles cochées, fiches, lecteur vertical à côté de la liste */

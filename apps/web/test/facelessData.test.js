@@ -6,7 +6,7 @@ import { FACELESS } from '../src/components/project/examples.js'
 import { VOICES } from '@studio/catalog/voices'
 import {
   FACELESS_FORMAT, FACELESS_FORMAT_DEFAULT, FACELESS_LIMITS, FACELESS_MUSIC, FACELESS_OUTLINE, FACELESS_STYLES, FACELESS_SUBTITLES, FACELESS_VOICES,
-  FACELESS_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, dataBytes, facelessChapters, facelessExports, facelessFinishes, facelessMusic,
+  FACELESS_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, dataBytes, facelessExports, facelessFinishes, facelessMusic,
   facelessStyle, minutesLabel, narratorTile, narratorVoice, normalizeFaceless, normalizeTitle, seriesName, shortTitle, voiceLine,
   FACELESS_SUBTITLES_DEFAULT,
 } from '../src/lib/facelessData.js'
@@ -125,9 +125,7 @@ test('voix ElevenLabs du narrateur : une voix du catalogue, sinon vide (Brian, l
 
 /* Affichage ----------------------------------------------------------------------------------------------------------------- */
 
-test('chapitres du déroulé par défaut : 0:00, 0:30, 2:00, 7:00 ; narrateur, style, musique, nom de la série', () => {
-  assert.deepEqual(facelessChapters(FACELESS_OUTLINE).map((c) => c.t), [0, 30, 120, 420])
-  assert.deepEqual(facelessChapters(FACELESS_OUTLINE).map((c) => c.label), OUTLINE.map((o) => o.title))
+test('narrateur, style, musique, nom de la série', () => {
   // « Images + voix off » (par défaut) : la voix ElevenLabs choisie, Brian sans choix ; clips animés : la voix décrite. Un ancien prénom
   // enregistré (`name`) n'est plus affiché : ni en second sur la tuile (`role`), ni dans les libellés (`whose`).
   assert.deepEqual(narratorTile({ name: ' Ibrahim ', voice: 'grave de conteur', voiceId: 'George' }), { id: 'narrator', name: 'Narrateur', whose: 'du narrateur', voice: 'George · chaleureux, narrateur', voiceId: 'George' })

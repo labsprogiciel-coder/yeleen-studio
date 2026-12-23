@@ -1,4 +1,4 @@
-import { CONTE_FORMAT, CONTE_LIMITS, collectionName, conteChapters, conteNarratorTile, conteNarratorVoice, conteStyle, withRecit } from '../../lib/conteData.js'
+import { CONTE_FORMAT, CONTE_LIMITS, collectionName, conteNarratorTile, conteNarratorVoice, conteStyle, withRecit } from '../../lib/conteData.js'
 import { CONTE } from './examples.js'
 import NarratedPanel from './NarratedPanel.jsx'
 import NarratedStage from './NarratedStage.jsx'
@@ -17,12 +17,12 @@ import NarratedStage from './NarratedStage.jsx'
 // Briques d'affichage de l'animation, sous les noms de l'éditeur partagé (voir NarratedStage.jsx) ; `recit(data, récit)` : les
 // données avec ce style de récit (le déroulé par défaut suit, voir lib/conteData.js `withRecit`).
 const DATA = {
-  format: CONTE_FORMAT, limits: CONTE_LIMITS, name: collectionName, style: conteStyle, chapters: conteChapters, voice: conteNarratorVoice, tile: conteNarratorTile,
+  format: CONTE_FORMAT, limits: CONTE_LIMITS, name: collectionName, style: conteStyle, voice: conteNarratorVoice, tile: conteNarratorTile,
   recit: withRecit,
 }
 
 /** Panneau d'une animation : modèle, durée, qualité, récit, description, fichiers, « Générer l’épisode » (voir NarratedPanel). */
 export const ConteEditorPanel = (props) => <NarratedPanel {...props} kind="conte" kit={CONTE} data={DATA} />
 
-/** Scène d'une animation : lecteur, grille des épisodes (et sa tuile « + ») et chapitres YouTube (voir NarratedStage). */
+/** Scène d'une animation : lecteur et grille des épisodes (et sa tuile « + ») (voir NarratedStage). */
 export const ConteEditorStage = (props) => <NarratedStage {...props} kind="conte" kit={CONTE} data={DATA} />

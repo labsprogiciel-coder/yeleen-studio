@@ -18,7 +18,6 @@ import { EPISODE_FILES_MAX } from '@studio/catalog/episodes'
 import { BRIEF_CHARS } from '@studio/catalog/text'
 import { FACELESS_VOICE_DEFAULT, VOICES } from '@studio/catalog/voices'
 import { FACELESS } from '../components/project/examples.js'
-import { podcastChapters } from './podcastData.js'
 import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, text } from './productionShape.js'
 
 export { MAX_DATA_BYTES, dataBytes, normalizeTitle }
@@ -124,9 +123,6 @@ export const seriesName = (title) => String(title ?? '').trim() || 'Ta série'
  * précède la première virgule, le premier deux-points ou tiret (« Mansa Musa, l’homme le plus riche… » → « Mansa Musa »), sinon le titre.
  */
 export const shortTitle = (title) => String(title ?? '').split(/\s*(?:[,:;(]|\s[–—-]\s)/)[0].trim() || String(title ?? '').trim()
-
-/** Chapitres d'une vidéo déduits du déroulé (comme le podcast) : le déroulé par défaut donne 0:00, 0:30, 2:00, 7:00. */
-export const facelessChapters = (outline = []) => podcastChapters(outline)
 
 /**
  * La voix ElevenLabs du narrateur (entrée de VOICES) : celle choisie si elle est connue, sinon `def`, la voix par défaut (Brian,

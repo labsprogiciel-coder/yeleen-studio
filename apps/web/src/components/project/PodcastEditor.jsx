@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
-  PODCAST_FORMAT, PODCAST_LIMITS as L, RATIO_LABELS, episodesTodoText, introLabel, minutesLabel, namedHosts, podcastChapters, podcastEpisodes, podcastWaitText,
+  PODCAST_FORMAT, PODCAST_LIMITS as L, RATIO_LABELS, episodesTodoText, introLabel, minutesLabel, namedHosts, podcastEpisodes, podcastWaitText,
 } from '../../lib/podcastData.js'
 import Icon from '../../lib/icons.jsx'
 import {
-  SOON, chaptersWithin, episodeTodoText, isReady, notWrittenText, progressText, readyCount, realExports, runSound, soonItems, stageMeta, withRuns,
+  SOON, episodeTodoText, isReady, notWrittenText, progressText, readyCount, realExports, runSound, soonItems, stageMeta, withRuns,
 } from '../../lib/episodeRun.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import { mismatchText, seasonLabels, writtenText } from '../../lib/seasonWriter.js'
@@ -27,7 +27,6 @@ import OptionList from './OptionList.jsx'
 import ExportList from './ExportList.jsx'
 import PlayerFrame from './PlayerFrame.jsx'
 import EpisodeGrid from './EpisodeGrid.jsx'
-import ChapterList from './ChapterList.jsx'
 import { EpisodeMontage, EpisodeRun, EpisodeScript, EpisodeSettings, montageAction, useEpisodeStep, useEpisodeVideo } from './EpisodeStep.jsx'
 import '../../styles/chrome.css' // .sr-only
 import '../../styles/project-kit.css'
@@ -273,8 +272,8 @@ function WaitText({ lines }) {
 /**
  * Scène d'une production podcast : lecteur (16:9 ou 9:16 selon le format) en attente, sur le décor du plateau choisi, avec le nom
  * de l'émission et le titre de l'épisode choisi, et au centre ce qui reste à faire (texte seul, comme la maquette) ; grille des
- * épisodes, « Écrit » ou « À écrire » (douze au plus, le reste résumé ; « 1 prêt sur 12 » en tête) ; chapitres YouTube déduits du
- * déroulé, une fois l'épisode prêt. `ep`, `onEp` : épisode choisi. `as` : élément racine.
+ * épisodes, « Écrit » ou « À écrire » (douze au plus, le reste résumé ; « 1 prêt sur 12 » en tête).
+ * `ep`, `onEp` : épisode choisi. `as` : élément racine.
  * `episodes` (lib/useEpisodes.js) : un épisode généré se lit dans le lecteur (Télécharger, Partager ; méta « 5 min 12 · prêt · 2 voix ») ;
  * la grille montre l'état des générations (« En cours », « Prêt », « Échec ») et, pour un épisode prêt, une vignette prune aux
  * pastilles des animateurs (les générations n'ont pas d'image d'aperçu).
@@ -304,8 +303,6 @@ export function PodcastEditorStage({ prod, episodes = NO_EPISODES, ep, onEp, as:
   const fallback = isWritten ? `${minutesLabel(d.format.minutes)} · ${hosts.length ? hosts.map((h) => h.name).join(' et ') : '2 animateurs'}` : 'Pas encore écrit'
   const voices = ready && runSound(e.run) ? d.hosts.length : null
   const script = Boolean(String(episodes.scripts?.[cur?.id]?.text ?? e?.script ?? '').trim())
-  // Chapitres : seulement un épisode prêt (comme la maquette), et ceux qui commencent avant sa fin (le déroulé peut être plus long).
-  const chapters = ready ? chaptersWithin(podcastChapters(d.outline), e.run?.seconds) : []
   return (
     <Tag className={`pk-stage${className ? ` ${className}` : ''}`} {...rest}>
       <PlayerFrame aspect={d.format.ratio} width={tall ? 300 : undefined} background={studio.stage} ready={ready} noun="l’épisode"
@@ -315,7 +312,6 @@ export function PodcastEditorStage({ prod, episodes = NO_EPISODES, ep, onEp, as:
         emptyText={running || <WaitText lines={podcastWaitText(index + 1, { isWritten, written: d.season.length, script })} />} />
       <EpisodeGrid title="Épisodes" unit={PODCAST.unit} items={tiles} value={items[index]?.id} onChange={onEp} meta={eps.meta} more={eps.more ?? undefined} lockTodo
         renderThumb={() => <span className="pk-thumb-duo">{d.hosts.map((h, i) => <i key={h.id} style={{ background: HOST_COLORS[i]?.color }} />)}</span>} />
-      {chapters.length > 0 && <ChapterList title="Chapitres YouTube" items={chapters} />}
     </Tag>
   )
 }

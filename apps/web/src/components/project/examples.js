@@ -92,7 +92,6 @@ export const PODCAST = {
     { id: 'shorts', label: '3 extraits Shorts', meta: '9:16' },
     { id: 'mp3', label: 'Audio seul', meta: 'MP3' },
   ],
-  chapters: [{ t: 0, label: 'Le thé' }, { t: 40, label: 'Le sujet' }, { t: 220, label: 'La question des auditeurs' }, { t: 282, label: 'Le mot de la fin' }],
   // `wave` : hauteurs de 0 à 1 de l'onde entre les deux animateurs (composition du lecteur).
   player: { aspect: '16:9', noun: 'l’épisode', meta: '5 min 12 · prêt · 2 voix', wave: [0.26, 0.49, 0.74, 0.4, 0.91, 0.57, 0.31, 0.8, 1, 0.51, 0.69, 0.37, 0.6, 0.29] },
   cta: { concept: 'Écrire la saison', cast: 'Créer les 2 animateurs', unitsReady: 'Régénérer l’épisode {n}', unitsTodo: 'Écrire et générer l’épisode {n}', edit: 'Monter l’épisode 1' },
@@ -232,7 +231,7 @@ export const FACELESS = {
     title: 'Concept',
     text: 'L’histoire des grands empires d’Afrique racontée comme un film : une voix off, des images d’époque, aucun visage à l’écran.',
     format: ['20 vidéos', '≈ 8 min', '16:9'],
-    // Déroulé de chaque vidéo : 8 min en tout (chapitres 0:00, 0:30, 2:00, 7:00).
+    // Déroulé de chaque vidéo : 8 min en tout.
     outline: [
       { title: 'L’accroche', meta: '30 s' },
       { title: 'Le contexte', meta: '1 min 30' },
@@ -285,7 +284,6 @@ export const FACELESS = {
     { id: 'shorts', label: '3 extraits Shorts', meta: '9:16' },
     { id: 'thumb', label: 'Miniature YouTube', meta: '1280 × 720', still: true },
   ],
-  chapters: [{ t: 0, label: 'L’accroche' }, { t: 30, label: 'L’empire du Mali' }, { t: 120, label: 'Le pèlerinage de 1324' }, { t: 424, label: 'Tombouctou, la ville du savoir' }],
   player: { aspect: '16:9', noun: 'la vidéo', badge: { label: 'Voix off', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '8 min 04 · prête', subtitle: 'En 1324, Mansa Musa quitte Niani avec 60 000 hommes… et 12 tonnes d’or.' },
   // Libellés de l'écran (NarratedPanel.jsx, NarratedStage.jsx, NarratedSettings.jsx) ; les phrases du parcours sont dans lib/tales.js (`taleWords`).
   ui: {
@@ -308,7 +306,6 @@ export const FACELESS = {
     musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',
     gridTitle: 'Vidéos',
-    chaptersTitle: 'Chapitres YouTube',
     file: '{name} · Vidéo {n}.mp4',
     playerLabel: '{name}, vidéo {n}',
     eyebrow: '{name} · Vidéo {n}',
@@ -339,7 +336,7 @@ export const CONTE = {
     title: 'Concept',
     text: 'Les contes de la savane racontés aux enfants comme à la veillée : la voix d’un conteur, des illustrations douces, une morale au bout de chaque histoire.',
     format: ['10 épisodes', '≈ 5 min', '16:9'],
-    // Déroulé de chaque épisode au récit « Conte » : 5 min en tout (chapitres 0:00, 0:20, 1:20, 3:50, 4:50).
+    // Déroulé de chaque épisode au récit « Conte » : 5 min en tout.
     outline: [
       { title: 'Il était une fois', meta: '20 s' },
       { title: 'Les personnages', meta: '1 min' },
@@ -404,7 +401,6 @@ export const CONTE = {
     { id: 'shorts', label: '3 extraits Shorts', meta: '9:16' },
     { id: 'thumb', label: 'Miniature YouTube', meta: '1280 × 720', still: true },
   ],
-  chapters: [{ t: 0, label: 'Il était une fois' }, { t: 20, label: 'Leuk et le lion' }, { t: 80, label: 'Le secret du puits' }, { t: 230, label: 'L’eau pour tous' }, { t: 290, label: 'La morale' }],
   player: { aspect: '16:9', noun: 'l’épisode', badge: { label: 'Voix du narrateur', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '5 min 02 · prêt', subtitle: 'Il était une fois, au bord de la grande savane, un petit lièvre que tout le monde appelait Leuk…' },
   // Mêmes clés que FACELESS.ui (test) ; les phrases du parcours sont dans lib/tales.js (`taleWords`).
   ui: {
@@ -427,7 +423,6 @@ export const CONTE = {
     musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',
     gridTitle: 'Épisodes',
-    chaptersTitle: 'Chapitres YouTube',
     file: '{name} · Épisode {n}.mp4',
     playerLabel: '{name}, épisode {n}',
     eyebrow: '{name} · Épisode {n}',

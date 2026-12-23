@@ -6,7 +6,7 @@ import { CONTE, FACELESS } from '../src/components/project/examples.js'
 import { VOICES } from '@studio/catalog/voices'
 import {
   CONTE_FORMAT, CONTE_FORMAT_DEFAULT, CONTE_LIMITS, CONTE_MUSIC, CONTE_OUTLINE, CONTE_STYLES, CONTE_SUBTITLES, CONTE_SUBTITLES_DEFAULT, CONTE_VOICES,
-  CONTE_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, collectionName, conteChapters, conteExports, conteFinishes, conteMusic,
+  CONTE_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, collectionName, conteExports, conteFinishes, conteMusic,
   conteNarratorTile, conteNarratorVoice, conteStyle, dataBytes, minutesLabel, normalizeConte, normalizeTitle, shortTitle, voiceLine,
   CONTE_RECITS, LIBRE_OUTLINE, withRecit,
 } from '../src/lib/conteData.js'
@@ -132,7 +132,6 @@ test('récit : « conte » par défaut, « libre » au choix ; le déroulé par 
   assert.deepEqual(LIBRE_OUTLINE.map((o) => o.id), ['ouverture', 'personnage', 'probleme', 'tournant', 'fin'])
   assert.deepEqual(LIBRE_OUTLINE.map((o) => o.title), ['L’ouverture', 'Le personnage', 'Le problème', 'Le tournant', 'La fin'])
   assert.deepEqual(LIBRE_OUTLINE.map((o) => o.duration), OUTLINE.map((o) => o.duration))
-  assert.deepEqual(conteChapters(LIBRE_OUTLINE).map((c) => c.t), [0, 20, 80, 200, 260])
   assert.deepEqual(normalizeConte({ recit: 'libre' }).outline, LIBRE_OUTLINE)
   // Pas retouché : le déroulé de l'autre récit devient celui du récit choisi, dans les deux sens.
   assert.deepEqual(normalizeConte({ recit: 'libre', outline: OUTLINE }).outline, LIBRE_OUTLINE)
@@ -205,9 +204,7 @@ test('contes : plus de liste complétée jusqu’au nombre du format (un conte �
   assert.ok(!('aiLabel' in CONTE.concept) && !('aiLabel' in FACELESS.concept)) // plus d'écriture de tout le recueil
 })
 
-test('chapitres du déroulé par défaut : 0:00, 0:20, 1:20, 3:20, 4:20 ; style, musique, nom de la série, titre court', () => {
-  assert.deepEqual(conteChapters(CONTE_OUTLINE).map((c) => c.t), [0, 20, 80, 200, 260])
-  assert.deepEqual(conteChapters(CONTE_OUTLINE).map((c) => c.label), OUTLINE.map((o) => o.title))
+test('style, musique, nom de la série, titre court', () => {
   assert.equal(conteStyle('ombres').name, 'Ombres chinoises')
   assert.equal(conteStyle('peinture').id, 'aquarelle')
   assert.match(conteStyle('pastel').stage, /^linear-gradient\(/)
