@@ -112,14 +112,14 @@ export const unitOf = (kind) => (kind === 'faceless' ? { noun: 'vidéo', feminin
 /**
  * Mots des textes du parcours selon le `kind`, accordés et élidés (lib/projectKit.js `nounForms`) : « l’épisode » / « la vidéo »
  * (`the`), « Cet épisode » / « Cette vidéo » (`This`), « de l’épisode » / « de la vidéo » (`of`), « prêt » / « prête », « il » /
- * « elle »… `where` : où s'écrit la suite (l’onglet Émission, la Bible ; l’onglet Idée d'une vidéo faceless ou d'un épisode d'animation,
- * qui s'écrivent un par un, voir lib/tales.js) ; `suite` : ce qui s'y écrit (le podcast écrit toute la saison d'un coup, pas une
- * suite) ; `step` : l'étape de la génération (note de l'action du montage ; l’onglet Script des formats racontés).
+ * « elle »… `where` : où s'écrit la suite (l’onglet Émission, la Bible ; la description d'une vidéo faceless ou d'un épisode d'animation,
+ * qui se font un par un, voir lib/tales.js) ; `suite` : ce qui s'y écrit (le podcast écrit toute la saison d'un coup, pas une
+ * suite) ; `step` : l'étape de la génération (note de l'action du montage).
  */
 export function episodeWords(kind) {
   const w = nounForms(unitOf(kind))
   const words = { ...w, ready: `prêt${w.e}`, written: `écrit${w.e}` }
-  if (isNarrated(kind)) return { ...words, suite: `les ${w.noun}s`, where: kind === 'faceless' ? '«\u00a0Décris ta vidéo\u00a0»' : 'l’onglet Idée', step: 'Onglet Script' }
+  if (isNarrated(kind)) return { ...words, suite: `les ${w.noun}s`, where: `«\u00a0Décris ${kind === 'faceless' ? 'ta vidéo' : 'ton épisode'}\u00a0»`, step: '' }
   return {
     ...words, suite: kind === 'podcast' ? 'la saison' : 'la suite de la saison', where: kind === 'podcast' ? 'l’onglet Émission' : 'la Bible',
     step: 'Étape Épisodes',
@@ -215,17 +215,6 @@ export function modelDetail(m) {
 }
 
 /**
- * Détail court d'un modèle, sur une ligne de la feuille des modèles (téléphone) : « 6 images/min » pour « Images + voix off »,
- * « 2 à 45 s · 480p » pour un modèle vidéo (durée d'un clip, puis `resolution` : celle du prix affiché à côté) ; « indisponible »
- * quand son fournisseur ne répond pas.
- */
-export function modelShort(m, resolution = null) {
-  if (m.available === false) return 'indisponible'
-  if (engineOf(m) === STILLS) return `${m.perPart?.images ?? STILLS_IMAGES_PER_PART} images/min`
-  return [`${m.clip.min} à ${m.clip.max}\u00a0s`, resolution].filter(Boolean).join(' · ')
-}
-
-/**
  * Le modèle `m` génère-t-il le son de l'épisode (« Son ON ») ? Vrai pour un modèle de clips du catalogue à son natif (`audio` toggle ou
  * always) : l'API lance toujours les clips d'un épisode avec le son (`sound: true`, apps/api/src/episodes.js). Faux pour « Images +
  * voix off » (la voix vient d'ElevenLabs) et pour un modèle que le catalogue ne connaît pas : rien plutôt qu'un « Son ON » faux.
@@ -244,16 +233,6 @@ export function runModelName(run, models = []) {
   if (!id || id === STILLS) return null
   return (models ?? []).find((m) => m.id === id)?.name ?? findEpisodeModel(id)?.name ?? null
 }
-
-/**
- * « Images + voix off » d'une vidéo faceless, présenté en deux lignes comme la maquette : les images (Nano Banana, la ligne qui ouvre la
- * liste des modèles) et la voix off (ElevenLabs, avec la voix du narrateur `voice`, « Brian », si elle est connue). `model` : l'identifiant
- * du modèle du catalogue, pour son logo (lib/modelLogos.js).
- */
-export const stillsRows = (voice = null) => [
-  { id: 'image', model: STILLS_ENGINE.image, name: 'Nano Banana', detail: 'images' },
-  { id: 'voice', model: STILLS_ENGINE.tts, name: 'ElevenLabs', detail: voice ? `voix off · ${voiceLabel(stillsVoice(voice))}` : 'voix off' },
-]
 
 /**
  * Durées d'un épisode proposées à l'étape Épisodes (les mêmes que dans la Bible ou l'Émission) : { id (valeur du format), seconds,
@@ -556,7 +535,7 @@ export function episodeCta({ n, kind = 'drama', limits = null, available = true,
 
 /**
  * L'action de l'étape Montage : l'assemblage des clips EST le montage (fait à la génération). Vidéo prête : la télécharger
- * (`download`) ; en cours : occupée ; sinon : aller la générer (`units`, étape Épisodes ; onglet Script d'un format raconté). `kind` : l'unité des libellés.
+ * (`download`) ; en cours : occupée ; sinon : aller la générer (`units`, étape Épisodes). `kind` : l'unité des libellés.
  */
 export function montageCta({ n, available = true, episode = null, kind = 'drama' }) {
   const w = episodeWords(kind)
@@ -569,38 +548,35 @@ export function montageCta({ n, available = true, episode = null, kind = 'drama'
 /** Épisode du sélecteur pas encore écrit (au-delà de la saison) : ni script ni génération. */
 export const NOT_WRITTEN_TEXT = 'Épisode pas encore écrit\u00a0: écris la suite de la saison, puis son script.'
 // Ce qu'il faut faire pour écrire un épisode manquant. Podcast : l'écriture refait toute la saison, pas une « suite » seule, donc
-// « réécris la saison » dès qu'une partie est écrite (`written` : épisodes déjà écrits). Vidéo faceless et conte : ils s'écrivent un
-// par un, de leur idée (onglet Idée) à leur script (onglet Script).
+// « réécris la saison » dès qu'une partie est écrite (`written` : épisodes déjà écrits). Vidéo faceless et animation : un seul
+// écran, sans onglets, où elles se décrivent une par une.
 const WHOLE = { podcast: ' (toute la saison est réécrite)' }
 const todoAction = (kind, w, written) => (Object.hasOwn(WHOLE, kind) && written > 0 ? `réécris ${w.suite}` : `écris ${w.suite}`)
 const todoNote = (kind, written) => (Object.hasOwn(WHOLE, kind) && written > 0 ? WHOLE[kind] : '')
 
 /**
  * Le même selon le `kind`. Podcast : « écris la saison », « réécris la saison (toute la saison est réécrite) » si `written` épisodes
- * le sont déjà. Conte : « Épisode pas encore écrit : donne-lui une idée dans l’onglet Idée, puis son script. »
+ * le sont déjà. Animation : « Épisode pas encore fait : décris-le dans le panneau, puis génère-le. »
  */
 export const notWrittenText = (kind, written = 0) => {
-  if (kind === 'faceless') return 'Vidéo pas encore faite\u00a0: décris-la dans le panneau, puis génère-la.' // un seul écran, sans onglets
   const w = episodeWords(kind)
-  if (isNarrated(kind)) return `${w.Cap} pas encore ${w.written}\u00a0: donne-lui une idée dans ${w.where}, puis son script.`
+  if (isNarrated(kind)) { const it = w.e ? 'la' : 'le'; return `${w.Cap} pas encore fait${w.e}\u00a0: décris-${it} dans le panneau, puis génère-${it}.` }
   return `${w.Cap} pas encore ${w.written}\u00a0: ${todoAction(kind, w, written)}${todoNote(kind, written)}, puis son script.`
 }
 
 /**
  * À l'étape Épisodes, un épisode pas encore écrit : où l'écrire (`summary` : l'idée, s'il y en a une ; `written` : épisodes
- * déjà écrits, pour le podcast qui se réécrit en entier). Vidéo faceless, conte : avec une idée, il ne manque que le script
- * (« … : écris son script dans l’onglet Script. ») ; sans idée, l'idée d'abord. Podcast, en phrases comme la maquette :
+ * déjà écrits, pour le podcast qui se réécrit en entier). Vidéo faceless, animation : voir notWrittenText. Podcast, en phrases comme la maquette :
  * « Épisode pas encore écrit. Écris la saison dans l’onglet Émission, puis son script ici. » (le script s'écrit ici, pas avec la saison).
  */
 export function episodeTodoText(kind, summary = '', written = 0) {
   const w = episodeWords(kind)
   const idea = String(summary ?? '').trim()
-  if (kind === 'faceless') return notWrittenText(kind)
+  if (isNarrated(kind)) return notWrittenText(kind)
   if (kind === 'podcast') {
     const act = todoAction(kind, w, written)
     return `${w.Cap} pas encore ${w.written}.${idea ? ` Idée\u00a0: ${/[.!?…»]$/.test(idea) ? idea : `${idea}.`}` : ''} ${act[0].toUpperCase()}${act.slice(1)} dans ${w.where}${todoNote(kind, written)}, puis son script ici.`
   }
-  if (isNarrated(kind)) return idea ? `${w.Cap} pas encore ${w.written} (idée\u00a0: ${idea})\u00a0: écris son script dans l’onglet Script.` : notWrittenText(kind)
   return `${w.Cap} pas encore ${w.written}${idea ? ` (idée\u00a0: ${idea})` : ''}\u00a0: ${todoAction(kind, w, written)} dans ${w.where}${todoNote(kind, written)}, puis son script ici.`
 }
 
@@ -794,43 +770,23 @@ export function scriptErrorText(err, { kind = 'drama' } = {}) {
       ? `${w.This} n’a pas encore d’idée. Écris quelques mots dans ${w.where}, puis réessaie.`
       : `Donne d’abord un titre ou un résumé à ${w.this} (« Modifier le titre et le résumé »).`
     case 'duration_not_allowed': return quoteErrorText('duration_not_allowed', { kind })
-    case 'moderation': return kind === 'faceless'
+    case 'moderation': return isNarrated(kind)
       ? 'L’IA ne peut pas écrire ce script. Reformule l’idée, le concept ou le déroulé, puis réessaie.'
-      : kind === 'conte' ? 'L’IA ne peut pas écrire ce script. Reformule l’idée, le concept ou le déroulé, puis réessaie.'
-        : `L’IA ne peut pas écrire ce script. Reformule le titre, le résumé ou ${kind === 'podcast' ? 'le concept de l’émission' : 'la Bible'}, puis réessaie.`
+      : `L’IA ne peut pas écrire ce script. Reformule le titre, le résumé ou ${kind === 'podcast' ? 'le concept de l’émission' : 'la Bible'}, puis réessaie.`
     case 'refused': return b.reason ? `L’IA refuse d’écrire ce script\u00a0: ${b.reason}` : `L’IA refuse d’écrire ce script. Reformule ${w.the}, puis réessaie.`
-    case 'daily_limit': if (kind === 'faceless') return `Limite du jour atteinte${Number.isFinite(b.max) ? `\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA` : ''}. Reviens demain.`
+    case 'daily_limit': if (isNarrated(kind)) return `Limite du jour atteinte${Number.isFinite(b.max) ? `\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA` : ''}. Reviens demain.`
       return Number.isFinite(b.max)
       ? `Limite du jour atteinte\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA. Reviens demain, ou écris-le toi-même.`
       : 'Limite du jour atteinte. Reviens demain, ou écris le script toi-même.'
-    case 'daily_failures': return `Trop d’écritures ont échoué aujourd’hui. Reviens demain${kind === 'faceless' ? '' : ', ou écris le script toi-même'}.`
+    case 'daily_failures': return `Trop d’écritures ont échoué aujourd’hui. Reviens demain${isNarrated(kind) ? '' : ', ou écris le script toi-même'}.`
     case 'busy': return 'Une autre écriture est en cours. Réessaie dans un instant.'
     case 'script_too_long': return `Le script dépasse ${Number.isFinite(b.max) ? `${b.max} caractères` : 'la longueur permise'}\u00a0: raccourcis-le.`
     case 'unavailable': return 'L’écriture et l’enregistrement du script demandent d’être connecté au studio.'
     case 'not_loaded': return 'Le script enregistré n’est pas encore chargé. Attends un instant, puis réessaie.'
     case 'provider': return 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
     // La page a cessé d'attendre une écriture qui continue côté serveur (lib/aiWrites.js) : le script enregistré arrivera par la lecture des épisodes.
-    case 'write_pending': return kind === 'faceless' ? 'La préparation prend plus de temps que prévu. Elle continue\u00a0: ta vidéo apparaîtra ici.' : 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
+    case 'write_pending': return isNarrated(kind) ? `La préparation prend plus de temps que prévu. Elle continue\u00a0: ${kind === 'faceless' ? 'ta vidéo' : 'ton épisode'} apparaîtra ici.` : 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
     default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
-  }
-}
-
-/**
- * Message d'un échec de « Proposer une idée avec l'IA » (POST /productions/:id/idea, formats racontés) : une ligne, rien n'est facturé
- * (la proposition est gratuite, sous son propre quota du jour).
- */
-export function ideaErrorText(err) {
-  const code = codeOf(err)
-  const b = bodyOf(err)
-  switch (code) {
-    case 'daily_limit': return Number.isFinite(b.max)
-      ? `Limite du jour atteinte\u00a0: ${b.max} idée${b.max > 1 ? 's' : ''} proposée${b.max > 1 ? 's' : ''} par l’IA. Reviens demain, ou écris la tienne.`
-      : 'Limite du jour atteinte. Reviens demain, ou écris ton idée toi-même.'
-    case 'daily_failures': return 'Trop de propositions ont échoué aujourd’hui. Reviens demain, ou écris ton idée toi-même.'
-    case 'busy': return 'Une autre écriture est en cours. Réessaie dans un instant.'
-    case 'moderation': return 'L’IA ne peut pas proposer d’idée ici. Reformule le concept dans les Réglages, puis réessaie.'
-    case 'unavailable': return 'Les idées de l’IA demandent d’être connecté au studio.'
-    default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? 'La proposition n’a pas abouti. Réessaie dans un instant.'
   }
 }
 

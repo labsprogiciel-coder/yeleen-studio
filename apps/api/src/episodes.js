@@ -1048,11 +1048,11 @@ export async function savedScript(ctx, db, production, epId, script, title = '')
 
 /**
  * Fichiers envoyés avec un lancement (`files` : [{ kind: 'image'|'audio', url }], déposés chez fal par le site, comme les références
- * d'une génération ordinaire) : { files } ou { error }. Vidéo faceless seulement ; au plus ce que le modèle prend (fileCaps).
+ * d'une génération ordinaire) : { files } ou { error }. Vidéo faceless et animation seulement ; au plus ce que le modèle prend (fileCaps).
  */
 export function launchFiles(production, modelId, given) {
   if (given == null || (Array.isArray(given) && !given.length)) return { files: [] }
-  if (production.kind !== 'faceless') return { error: out(400, { error: 'references_unsupported' }) }
+  if (!isNarrated(production.kind)) return { error: out(400, { error: 'references_unsupported' }) }
   if (!Array.isArray(given) || given.length > EPISODE_FILES_MAX) return { error: out(400, { error: 'too_many_references', max: EPISODE_FILES_MAX }) }
   if (given.some((f) => !['image', 'audio'].includes(f?.kind) || typeof f.url !== 'string' || f.url.length > 500 || !FAL_FILE.test(f.url))) return { error: out(400, { error: 'invalid_references' }) }
   const files = given.map(({ kind, url }) => ({ kind, url }))

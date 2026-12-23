@@ -10,12 +10,6 @@
 /** Étapes : quatre clés communes à tous les outils, libellés propres à chacun. */
 export const STEP_KEYS = ['concept', 'cast', 'units', 'edit']
 const steps = (labels) => STEP_KEYS.map((key, i) => ({ key, label: labels[i] }))
-/**
- * Formats racontés (vidéo faceless, animation), « Départ express » : un épisode (une vidéo) à la fois (lib/tales.js). Idée et Script,
- * puis Résultat, qui ne paraît qu'une fois une génération lancée (lib/tales.js `taleSteps`) : il n'y a rien à monter soi-même.
- * Leurs clés leur sont propres ; le nom, le concept, le cadre, la voix et le déroulé sont dans la feuille « Réglages ».
- */
-const NARRATED_STEPS = [{ key: 'idea', label: 'Idée' }, { key: 'script', label: 'Script' }, { key: 'edit', label: 'Résultat' }]
 
 /** Musiques de fond communes (podcast exclu) ; « Sans musique » sur fond neutre. */
 const MUSIC = [
@@ -222,7 +216,7 @@ export const DRAMA = {
 /* Faceless « Empires d’Afrique » : une série de vidéos en voix off, sans visage à l'écran                             */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-// Pas de `models` ici : l'onglet Idée montre le vrai modèle choisi (« Images + voix off » par défaut, voir EpisodeStep.jsx), puis
+// Pas de `models` ici : le panneau montre le vrai modèle choisi (« Images + voix off » par défaut, voir EpisodeStep.jsx), puis
 // les modèles vidéo.
 // `title` : nom accessible du panneau (« Vidéo faceless », comme la liste des formats) ; `panelTitle` : le titre affiché, court.
 // `crumb` : le format dans le fil d'Ariane de la barre du haut (« Projet personnel / Empires d’Afrique · Faceless »).
@@ -233,8 +227,6 @@ export const FACELESS = {
   crumb: 'Faceless',
   icon: { brand: 'youtube' },
   project: 'Empires d’Afrique',
-  steps: NARRATED_STEPS.map((x) => ({ ...x })),
-  stepsLabel: 'Étapes de la vidéo',
   unit: { noun: 'vidéo', feminine: true, plural: 'Vidéos', todo: 'À écrire' },
   concept: {
     title: 'Concept',
@@ -295,7 +287,7 @@ export const FACELESS = {
   ],
   chapters: [{ t: 0, label: 'L’accroche' }, { t: 30, label: 'L’empire du Mali' }, { t: 120, label: 'Le pèlerinage de 1324' }, { t: 424, label: 'Tombouctou, la ville du savoir' }],
   player: { aspect: '16:9', noun: 'la vidéo', badge: { label: 'Voix off', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '8 min 04 · prête', subtitle: 'En 1324, Mansa Musa quitte Niani avec 60 000 hommes… et 12 tonnes d’or.' },
-  // Libellés de l'écran (NarratedEditor.jsx, NarratedSettings.jsx) ; les phrases du parcours sont dans lib/tales.js (`taleWords`).
+  // Libellés de l'écran (NarratedPanel.jsx, NarratedStage.jsx, NarratedSettings.jsx) ; les phrases du parcours sont dans lib/tales.js (`taleWords`).
   ui: {
     loading: 'Chargement de ta chaîne…',
     loadFailed: 'Ta chaîne n’a pas pu être chargée.',
@@ -313,10 +305,8 @@ export const FACELESS = {
     narratorVoicePlaceholder: 'Ex. grave de conteur, accent d’Afrique de l’Ouest',
     narratorVoiceHint: 'Pour les clips vidéo animés seulement.',
     styleTitle: 'Style',
-    modelTitle: 'Modèle',
     musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',
-    pickerTitle: 'Vidéo',
     gridTitle: 'Vidéos',
     chaptersTitle: 'Chapitres YouTube',
     file: '{name} · Vidéo {n}.mp4',
@@ -344,8 +334,6 @@ export const CONTE = {
   crumb: 'Animation',
   icon: { name: 'book', bg: '#ff5a1f', ink: '#ffffff' },
   project: 'Contes de la savane',
-  steps: NARRATED_STEPS.map((x) => ({ ...x })),
-  stepsLabel: 'Étapes de l’épisode',
   unit: { noun: 'épisode', feminine: false, plural: 'Épisodes', todo: 'À écrire' },
   concept: {
     title: 'Concept',
@@ -436,19 +424,17 @@ export const CONTE = {
     narratorVoicePlaceholder: 'Ex. chaleureuse et posée, accent d’Afrique de l’Ouest',
     narratorVoiceHint: 'Pour les clips vidéo animés seulement.',
     styleTitle: 'Style',
-    modelTitle: 'Modèle',
     musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',
-    pickerTitle: 'Épisode',
     gridTitle: 'Épisodes',
     chaptersTitle: 'Chapitres YouTube',
     file: '{name} · Épisode {n}.mp4',
     playerLabel: '{name}, épisode {n}',
     eyebrow: '{name} · Épisode {n}',
     writtenMeta: 'écrit, pas encore généré',
-    todoMeta: 'Pas encore écrit',
-    emptyTitle: 'Épisode {n} sans idée.',
-    emptyWrite: 'Écris quelques mots dans l’onglet Idée.',
+    todoMeta: 'Pas encore fait',
+    emptyTitle: 'Ton épisode {n} apparaîtra ici.',
+    emptyWrite: 'Décris-le dans le panneau.',
   },
   price: null,
 }

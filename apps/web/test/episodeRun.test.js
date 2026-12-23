@@ -12,8 +12,8 @@ import {
   randomRequestId, realExports, rechargeLabel, requestIds, savedFields, scriptErrorText, scriptFields, scriptStateText, scriptWrittenText, secsText, settledText,
   soonItems, stageMeta, videoAsset, videoRatio, videoSize, withRuns, NOT_WRITTEN_TEXT, STALE_TEXT,
   notWrittenText, quoteErrorText, staleText, unitOf,
-  STILLS, allowedFor, assemblingLabel, engineOf, episodeDefaultModel, isStillsRun, launchModelId, modelDetail, modelShort, narratorVoiceId, replacedText,
-  resolutionLabel, runModelId, runVoice, scriptMax, scriptWritingText, SCRIPT_WRITING_TEXT, noApiText, readyCount, stillsRows,
+  STILLS, allowedFor, assemblingLabel, engineOf, episodeDefaultModel, isStillsRun, launchModelId, modelDetail, narratorVoiceId, replacedText,
+  resolutionLabel, runModelId, runVoice, scriptMax, scriptWritingText, SCRIPT_WRITING_TEXT, noApiText, readyCount,
   nativeSound, runDuration, runModelName, runSound,
 } from '../src/lib/episodeRun.js'
 
@@ -300,11 +300,12 @@ test('messages du script : écriture par l’IA et enregistrement', () => {
   assert.match(scriptErrorText(new ApiError(0, { error: 'unavailable' })), /connecté au studio/)
   assert.match(scriptErrorText(new ApiError(502, { error: 'provider' })), /n’a pas abouti/)
   assert.match(scriptErrorText(new ApiError(500, {})), /n’a pas abouti/)
-  // Écriture suivie (lib/aiWrites.js) : la page a cessé d'attendre, l'écriture continue ; le même texte pour chaque format, sauf la vidéo faceless (son script ne se demande pas).
+  // Écriture suivie (lib/aiWrites.js) : la page a cessé d'attendre, l'écriture continue ; le même texte pour chaque format, sauf la vidéo faceless et l'animation (leur script ne se demande pas).
   const pending = 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
   assert.equal(scriptErrorText(new ApiError(0, { error: 'write_pending' })), pending)
-  for (const kind of ['podcast', 'drama', 'conte']) assert.equal(scriptErrorText('write_pending', { kind }), pending)
+  for (const kind of ['podcast', 'drama']) assert.equal(scriptErrorText('write_pending', { kind }), pending)
   assert.match(scriptErrorText('write_pending', { kind: 'faceless' }), /ta vidéo apparaîtra ici/)
+  assert.match(scriptErrorText('write_pending', { kind: 'conte' }), /ton épisode apparaîtra ici/)
   assert.notEqual(pending, scriptErrorText(new ApiError(0, { error: 'unreachable' })))
   // L'échec d'une écriture suivie garde le statut et le corps du serveur (`status` compris) : mêmes textes que l'ancienne route.
   assert.equal(scriptErrorText(new ApiError(422, { error: 'refused', status: 422, reason: 'violence explicite' })), 'L’IA refuse d’écrire ce script\u00a0: violence explicite')
@@ -445,7 +446,7 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.equal(confirmText({ action: 'generate', price: 216.2 }, 2), 'Réglages différents de l’essai précédent\u00a0: tout l’épisode 2 sera refait (216,2 cauris)\u00a0; les clips déjà payés restent dans Créations. Clique encore pour confirmer.')
   // Montage.
   assert.deepEqual(montageCta({ n: 1, kind: 'faceless', episode: ready }), { action: 'download', label: 'Télécharger la vidéo 1', price: null, note: 'Assemblé' })
-  assert.deepEqual(montageCta({ n: 1, kind: 'faceless' }), { action: 'units', label: 'Générer la vidéo 1 d’abord', price: null, note: 'Onglet Script' })
+  assert.deepEqual(montageCta({ n: 1, kind: 'faceless' }), { action: 'units', label: 'Générer la vidéo 1 d’abord', price: null, note: '' })
   assert.equal(montageCta({ n: 1, kind: 'faceless', available: false }).label, 'Monter la vidéo 1')
   assert.equal(montageCta({ n: 1, kind: 'faceless', episode: { status: 'busy', parts: [] } }).label, 'Génération de la vidéo 1…')
   // Annonces.
@@ -482,7 +483,6 @@ test('faceless : actions « Générer la vidéo N », montage, annonces, textes 
   assert.deepEqual(unitOf('podcast'), { noun: 'épisode', feminine: false })
   assert.equal(episodeWords('drama').where, 'la Bible')
   assert.equal(episodeWords('podcast').where, 'l’onglet Émission')
-  assert.equal(episodeWords('faceless').step, 'Onglet Script')
   assert.equal(episodeWords('faceless').where, '«\u00a0Décris ta vidéo\u00a0»')
   for (const t of [staleText('faceless'), notWrittenText('faceless'), episodeTodoText('faceless', 'x'), episodeTodoText('podcast', 'x', 6), notWrittenText('podcast', 6)]) typo(t)
 })
@@ -519,11 +519,6 @@ test('stills : proposé en premier et par défaut pour la vidéo faceless (catal
   assert.deepEqual([engineOf(STILLS_VIEW), engineOf(happy), engineOf({ id: 'stills:Brian' }), engineOf(null)], ['stills', 'clips', 'stills', 'clips'])
   assert.equal(modelDetail(STILLS_VIEW), '6 images par minute · voix ElevenLabs')
   assert.equal(modelDetail({ ...STILLS_VIEW, available: false }), 'indisponible')
-  // Feuille des modèles (téléphone) : le détail court, sur une ligne.
-  assert.equal(modelShort(STILLS_VIEW, '1K'), '6 images/min')
-  assert.equal(modelShort(happy, '480p'), '2 à 45\u00a0s · 480p')
-  assert.equal(modelShort(happy), '2 à 45\u00a0s')
-  assert.equal(modelShort({ ...happy, available: false }, '480p'), 'indisponible')
   assert.deepEqual([resolutionLabel(STILLS_VIEW, '1K'), resolutionLabel(STILLS_VIEW, '2K'), resolutionLabel(happy, '480p')], ['Standard', 'HD', ''])
 })
 
@@ -679,11 +674,6 @@ test('readyCount : les vidéos générées (« Ancienne version » comprise), pa
   assert.equal(readyCount([], runs), 0)
 })
 
-test('« Images + voix off » en deux lignes, comme la maquette : Nano Banana · images, ElevenLabs · voix off (et la voix)', () => {
-  assert.deepEqual(stillsRows().map((r) => [r.model, r.name, r.detail]), [['nano-banana-2', 'Nano Banana', 'images'], ['eleven-v3', 'ElevenLabs', 'voix off']])
-  assert.equal(stillsRows('Brian')[1].detail, 'voix off · Brian')
-})
-
 test('durée d’un épisode prêt (montage), modèle de la génération et son natif', () => {
   // Série en secondes, podcast et vidéo faceless en minutes et secondes (« 8 min 04 », « 5 min 12 »), comme les maquettes.
   assert.equal(runDuration(48, 'drama'), '48\u00a0s')
@@ -741,13 +731,12 @@ test('animation (id conte) : « Images + voix off » en premier et par défaut (
   assert.equal(episodeQuote({ kind: 'conte', data: conte(), model: happy, resolution: '480p' }).ok, true)
   assert.equal(episodeQuote({ kind: 'conte', data: { ...conte(), format: { ...conte().format, minutes: 8 } }, model: models[0], resolution: '1K' }).error, 'duration_not_allowed')
   assert.equal(scriptMax('conte'), 15000)
-  assert.equal(stillsRows('George')[1].detail, 'voix off · George')
 })
 
-test('animation (id conte) : mots de l’épisode, élidés (« l’épisode », « cet épisode », « prêt », « il »), onglets Idée et Script, textes sans API et messages d’échec', () => {
+test('animation (id conte) : mots de l’épisode, élidés (« l’épisode », « cet épisode », « prêt », « il »), textes sans API et messages d’échec', () => {
   const w = episodeWords('conte')
   assert.deepEqual([w.the, w.The, w.this, w.This, w.a, w.all, w.noun, w.Cap, w.e, w.ready, w.written, w.he, w.suite, w.where, w.step],
-    ['l’épisode', 'L’épisode', 'cet épisode', 'Cet épisode', 'un épisode', 'tout l’épisode', 'épisode', 'Épisode', '', 'prêt', 'écrit', 'il', 'les épisodes', 'l’onglet Idée', 'Onglet Script'])
+    ['l’épisode', 'L’épisode', 'cet épisode', 'Cet épisode', 'un épisode', 'tout l’épisode', 'épisode', 'Épisode', '', 'prêt', 'écrit', 'il', 'les épisodes', '«\u00a0Décris ton épisode\u00a0»', ''])
   assert.deepEqual(unitOf('conte'), { noun: 'épisode', feminine: false })
   // « de » + « l’épisode » : « de l’épisode » (lancement, CTA en cours, durée, script).
   assert.deepEqual(['drama', 'podcast', 'faceless', 'conte'].map((k) => episodeWords(k).of), ['de l’épisode', 'de l’épisode', 'de la vidéo', 'de l’épisode'])
@@ -755,10 +744,10 @@ test('animation (id conte) : mots de l’épisode, élidés (« l’épisode »,
   assert.match(launchedText({ mode: 'resume', n: 2, kind: 'conte' }), /^Relance de l’épisode 2 lancée\./)
   assert.equal(noApiText('conte'), 'La génération des épisodes demande d’être connecté au studio\u00a0: rien n’est lancé ni facturé ici.')
   assert.equal(episodeCta({ n: 1, kind: 'conte', available: false }).label, 'Générer l’épisode 1')
-  assert.deepEqual(montageCta({ n: 2, kind: 'conte' }), { action: 'units', label: 'Générer l’épisode 2 d’abord', price: null, note: 'Onglet Script' })
-  assert.equal(notWrittenText('conte'), 'Épisode pas encore écrit\u00a0: donne-lui une idée dans l’onglet Idée, puis son script.')
+  assert.deepEqual(montageCta({ n: 2, kind: 'conte' }), { action: 'units', label: 'Générer l’épisode 2 d’abord', price: null, note: '' })
+  assert.equal(notWrittenText('conte'), 'Épisode pas encore fait\u00a0: décris-le dans le panneau, puis génère-le.')
   assert.equal(notWrittenText('conte', 4), notWrittenText('conte')) // un épisode à la fois : plus de « réécris les épisodes »
-  assert.equal(episodeTodoText('conte', 'Leuk et le puits', 4), 'Épisode pas encore écrit (idée\u00a0: Leuk et le puits)\u00a0: écris son script dans l’onglet Script.')
+  assert.equal(episodeTodoText('conte', 'Leuk et le puits', 4), notWrittenText('conte'))
   assert.equal(staleText('conte'), 'L’idée ou le script a changé depuis la génération\u00a0: régénère l’épisode pour suivre la nouvelle version.')
   const ready = { status: 'ready', video: { url: 'https://x/v.mp4' }, run: { resolution: '1K', seconds: 300 } }
   assert.equal(settledText(ready, 3, 'conte'), 'Épisode 3 prêt\u00a0: il est dans le lecteur et dans Mes générations.')
@@ -766,7 +755,7 @@ test('animation (id conte) : mots de l’épisode, élidés (« l’épisode »,
   assert.equal(episodeErrorText(new ApiError(409, { error: 'already_ready' }), { kind: 'conte' }), 'Cet épisode est déjà prêt.')
   assert.equal(episodeErrorText(new ApiError(404, { error: 'episode_not_found' }), { kind: 'conte' }), 'Cet épisode n’est pas encore enregistré. Attends un instant, puis réessaie.')
   assert.equal(episodeErrorText(new ApiError(401, {}), { kind: 'conte' }), noApiText('conte'))
-  assert.equal(scriptErrorText(new ApiError(400, { error: 'episode_empty' }), { kind: 'conte' }), 'Cet épisode n’a pas encore d’idée. Écris quelques mots dans l’onglet Idée, puis réessaie.')
+  assert.equal(scriptErrorText(new ApiError(400, { error: 'episode_empty' }), { kind: 'conte' }), 'Cet épisode n’a pas encore d’idée. Écris quelques mots dans «\u00a0Décris ton épisode\u00a0», puis réessaie.')
   assert.equal(scriptErrorText(new ApiError(422, { error: 'moderation' }), { kind: 'conte' }), 'L’IA ne peut pas écrire ce script. Reformule l’idée, le concept ou le déroulé, puis réessaie.')
   assert.equal(scriptErrorText(new ApiError(422, { error: 'refused' }), { kind: 'conte' }), 'L’IA refuse d’écrire ce script. Reformule l’épisode, puis réessaie.')
   for (const t of [notWrittenText('conte', 4), episodeTodoText('conte', 'x'), staleText('conte'), noApiText('conte')]) typo(t)

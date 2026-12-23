@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { VIDEO_MODELS, findModel, toJetons, videoCost } from '../src/models.js'
 import { findTool, toolCost } from '../src/tools.js'
 import {
+  scriptBrief,
   EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_PROMPT_MAX, EPISODE_SECONDS, MERGE_MAX, MERGE_TOOL, allowedSeconds, clipCost,
   defaultResolution, episodeModelView, episodePlan, episodeQuotes, episodeSeconds, findEpisodeModel, isEpisodeModel, mergeCost, mergeStages,
   NARRATED_KINDS, promptLimit, SCRIPT_MAX_BY_KIND, STILLS_SECONDS, isNarrated, scriptMax, splitSecs, stillsSecondsFor, fileCaps, sortFiles,
@@ -212,4 +213,12 @@ test('fichiers joints : ce que prend chaque modèle, tri, places des photos', ()
   assert.deepEqual(photoSlots(180, 3), [[0, 3], [1, 3], [2, 3]]) // réparties sur toute la vidéo
   const q = stillsQuote({ seconds: 180, resolution: '1K', photos: 18 })
   assert.deepEqual([q.ok, q.items, q.images], [true, 3, 18])
+})
+
+test('empreinte de la demande : le récit d’une animation en fait partie ; sans récit (faceless), rien ne change', () => {
+  const data = { concept: 'Contes', outline: [], format: { minutes: 3 } }
+  const of = (kind, extra) => scriptBrief({ kind, data: { ...data, ...extra }, ep: { summary: 'Leuk et le puits' }, modelId: 'stills' })
+  assert.notEqual(of('conte', { recit: 'conte' }), of('conte', { recit: 'libre' }))
+  assert.equal(of('conte', { recit: 'conte' }), of('conte', { recit: 'conte' }))
+  assert.equal(of('faceless', {}), of('faceless', { recit: undefined }))
 })

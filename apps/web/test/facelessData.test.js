@@ -198,7 +198,7 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   assert.deepEqual(server.FACELESS_OUTLINE, FACELESS_OUTLINE)
   assert.deepEqual(server.FACELESS_NARRATOR, { name: FACELESS_LIMITS.narratorName, voice: FACELESS_LIMITS.narratorVoice })
   assert.deepEqual(server.FACELESS_VOICES, FACELESS_VOICES)
-  assert.deepEqual(server.FACELESS_SEASON_LIMITS, { episodes: FACELESS_LIMITS.season, title: FACELESS_LIMITS.episodeTitle, summary: FACELESS_LIMITS.episodeSummary, lines: true, files: FACELESS_LIMITS.files })
+  assert.deepEqual(server.FACELESS_SEASON_LIMITS, { episodes: FACELESS_LIMITS.season, title: FACELESS_LIMITS.episodeTitle, summary: FACELESS_LIMITS.episodeSummary, files: FACELESS_LIMITS.files })
   assert.equal(server.MAX_DATA_BYTES, MAX_DATA_BYTES)
   assert.deepEqual(server.KINDS, PRODUCTION_KINDS)
   assert.deepEqual(server.normalizeProduction('faceless', 'Empires\nd’Afrique', { concept: 'x' }), { title: normalizeTitle('Empires\nd’Afrique'), data: normalizeProductionData('faceless', { concept: 'x' }) })
@@ -214,9 +214,7 @@ test('titre court de la vignette d’une vidéo prête (« MANSA MUSA » en capi
   assert.equal(shortTitle(undefined), '')
 })
 
-test('libellés du panneau : onglets « Idée, Script, Résultat », titre « Faceless », sous-titres « Jaune gras » par défaut', () => {
-  assert.deepEqual(FACELESS.steps.map((s) => [s.key, s.label]), [['idea', 'Idée'], ['script', 'Script'], ['edit', 'Résultat']])
-  assert.equal(FACELESS.stepsLabel, 'Étapes de la vidéo')
+test('libellés du panneau : titre « Faceless », sous-titres « Jaune gras » par défaut', () => {
   assert.equal(FACELESS.panelTitle, 'Faceless')
   assert.equal(FACELESS.title, 'Vidéo faceless') // nom accessible du panneau, comme la liste des formats
   assert.equal(FACELESS_SUBTITLES_DEFAULT, 'bold')

@@ -6,7 +6,7 @@ import { BRIEF_CHARS, ENHANCE_CHARS, REFS_CHARS } from '@studio/catalog/text'
 /**
  * « Améliorer » : réécrit l'instruction d'une génération (vidéo ou image) pour le modèle choisi, ou écrit le script d'une voix off
  * à partir d'une idée (`kind: 'voice'`), précise un texte d'un modèle de la page Modèles (`kind: 'template'`) ou une retouche
- * d'image (`kind: 'edit'`, outils image), précise la demande d'une vidéo faceless dont le script reste à écrire (`kind: 'brief'`), découpe une idée en plans pour un modèle vidéo multi-plans (`kind: 'shots'`, mode Auto),
+ * d'image (`kind: 'edit'`, outils image), précise la demande d'une vidéo faceless ou d'une animation dont le script reste à écrire (`kind: 'brief'`), découpe une idée en plans pour un modèle vidéo multi-plans (`kind: 'shots'`, mode Auto),
  * ou lit un scénario pour proposer les images de référence à créer (`kind: 'refs'`, modèles à références), par un modèle de texte chez fal
  * (point d'accès `openrouter/router`, modèle réglable par ENHANCE_MODEL). Gratuit, avec un quota par jour et par compte.
  * Les références « @mot » de l'utilisateur doivent survivre telles quelles : sans elles, la génération perdrait ses images.
@@ -125,7 +125,7 @@ Règles :
 - Recopie à l'identique chaque mot commençant par @, numéro compris (« @Image 1 »).
 - Une seule instruction, 20 à 60 mots, en texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
 
-// Vidéo faceless (« Décris ta vidéo ») : une demande pour une vidéo entière, dont une autre IA tire ensuite le script ; ni plan, ni script.
+// Vidéo faceless et animation (« Décris ta vidéo », « Décris ton épisode ») : une demande pour une vidéo entière, dont une autre IA tire ensuite le script ; ni plan, ni script.
 const SYSTEM_BRIEF = `Tu précises la demande d'un utilisateur pour une vidéo racontée par une voix off, sans présentateur à l'écran. Une autre IA écrira le script à partir de ta réponse.
 Règles :
 - Garde la langue de l'utilisateur (français par défaut), son sujet, son intention et toutes ses informations exactes (noms, prix, dates, lieux, contacts).
@@ -336,7 +336,7 @@ export function enhanceInput({ text, kind, modelId, language, workflowId, field,
   }
 }
 
-/** La demande d'une vidéo faceless dans sa limite (BRIEF_CHARS), coupée à la fin d'une phrase, sinon d'un mot. */
+/** La demande d'une vidéo faceless ou d'une animation dans sa limite (BRIEF_CHARS), coupée à la fin d'une phrase, sinon d'un mot. */
 export function fitBrief(text) {
   if (!text || text.length <= BRIEF_CHARS) return text
   const head = text.slice(0, BRIEF_CHARS)

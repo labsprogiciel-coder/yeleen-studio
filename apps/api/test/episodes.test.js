@@ -2080,7 +2080,7 @@ test('Départ express, POST script (IA) : unité vide → 400 episode_empty ; un
     t.fal.script = () => ({ output: JSON.stringify({ refus: '', titre: '« Conte 1 : Leuk et le puits du village »', parties: parts }) })
     const r = await write('c-a1', { model: 'stills' })
     assert.equal(r.status, 200, JSON.stringify(r.body))
-    assert.deepEqual(Object.keys(r.body).sort(), ['episode', 'remaining', 'script', 'title'])
+    assert.deepEqual(Object.keys(r.body).sort(), ['brief', 'episode', 'remaining', 'script', 'title'])
     assert.equal(r.body.title, 'Leuk et le puits du village')
     assert.equal(r.body.remaining, 29) // la demande vide n'a rien compté
     assert.match(r.body.script, /^\[Partie 1\]\n\(Leuk au bord du puits\.\)\nConteur : partie 1\./)
@@ -2096,7 +2096,7 @@ test('Départ express, POST script (IA) : unité vide → 400 episode_empty ; un
     for (const titre of [undefined, '  ', 'nsfw']) {
       t.fal.script = () => ({ output: JSON.stringify({ refus: '', ...(titre === undefined ? {} : { titre }), parties: parts }) })
       const plain = await write('c-a1', { model: 'stills' })
-      assert.deepEqual([plain.status, Object.keys(plain.body).sort()], [200, ['episode', 'remaining', 'script']], String(titre))
+      assert.deepEqual([plain.status, Object.keys(plain.body).sort()], [200, ['brief', 'episode', 'remaining', 'script']], String(titre))
     }
     // Vidéo faceless en clips : le titre aussi. Podcast et série courte : jamais, même si le modèle en glisse un.
     const titled = (n) => () => ({ output: JSON.stringify({ refus: '', titre: 'Vidéo 3 : L’or du Mali', parties: Array.from({ length: n }, (_, i) => `Narrateur : partie ${i + 1}.`) }) })
@@ -2373,10 +2373,10 @@ test('stale (conte en clips) : vidéo mêlée, texte remis, titre changé pendan
   } finally { t.restore() }
 })
 
-test('fichiers joints à une vidéo faceless en clips : références de chaque clip, citées ; même prix ; refusés par un modèle qui n’en prend pas', async () => {
+test('fichiers joints en clips (vidéo faceless, animation) : références de chaque clip, citées ; même prix ; refusés par un modèle qui n’en prend pas, et au podcast', async () => {
   const t = setup()
   try {
-    await t.acct('/credit', { paymentId: 'pay-files', amount: 700 })
+    await t.acct('/credit', { paymentId: 'pay-files', amount: 1400 })
     const id = await t.faceless({ format: { episodes: 6, minutes: 3 } })
     const secs = splitSecs(180, findEpisodeModel('happy-wan').caps.duration)
     await t.setScript(id, secs.map((s, k) => facelessPart(k + 1, 300)).join('\n\n'))
@@ -2393,8 +2393,15 @@ test('fichiers joints à une vidéo faceless en clips : références de chaque c
       assert.match(x.input.prompt, /Images fournies .* : Image 1, Image 2\./)
       assert.match(x.input.prompt, /Son fourni.* : Audio 1\./)
     }
+    const before = t.fal.reqs.size
     const conte = await t.conte({ format: { episodes: 6, minutes: 3 } })
     await t.setScript(conte, secs.map((s, k) => facelessPart(k + 1, 300)).join('\n\n'))
-    assert.equal((await t.generate(conte, { ...go, requestId: 'fichiers-0002', model: 'happy-wan' })).body.error, 'references_unsupported')
+    const tale = await t.generate(conte, { ...go, requestId: 'fichiers-0002', model: 'happy-wan' })
+    assert.equal(tale.status, 202, JSON.stringify(tale.body))
+    const sent = [...t.fal.reqs.values()].slice(before)
+    assert.ok(sent.length > 0 && sent.every((x) => x.input.reference_image_urls.length === 2 && x.input.reference_audio_urls.length === 1))
+    const show = await t.podcast({ format: { episodes: 6, minutes: 3 } })
+    await t.setScript(show, secs.map((s, k) => facelessPart(k + 1, 300)).join('\n\n'))
+    assert.equal((await t.generate(show, { ...go, requestId: 'fichiers-0003', model: 'happy-wan' })).body.error, 'references_unsupported')
   } finally { t.restore() }
 })

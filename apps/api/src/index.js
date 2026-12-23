@@ -7,7 +7,7 @@ import { legacyOpen } from './legacy.js'
 import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
 import { REFS_CHARS } from '@studio/catalog/text'
-import { scriptBrief } from '@studio/catalog/episodes'
+import { isNarrated, scriptBrief } from '@studio/catalog/episodes'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
 import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, cleanExisting, cleanOutput, enhanceInput, fitBrief, parseRefs, parseShots, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today } from './enhance.js'
@@ -558,8 +558,8 @@ app.get('/productions/:id/episodes', withDb(async (c, db) => {
   const listed = () => readAccount(c, `/write/list?production=${production.id}`)
   const writes = await listed().catch((e) => { console.error('écritures IA (liste)', e.message); return listed() })
   const view = await listEpisodesView(jobCtx(c), db, production)
-  // Vidéo faceless : la demande dont vient chaque script (`briefs`), pour savoir s'il sert encore ou s'il faut en écrire un autre.
-  const briefs = production.kind === 'faceless' ? { briefs: await readAccount(c, `/write/briefs?production=${production.id}`).catch(() => ({})) } : {}
+  // Vidéo faceless, animation : la demande dont vient chaque script (`briefs`), pour savoir s'il sert encore ou s'il faut en écrire un autre.
+  const briefs = isNarrated(production.kind) ? { briefs: await readAccount(c, `/write/briefs?production=${production.id}`).catch(() => ({})) } : {}
   return reply(c, view.status === 200 ? { ...view, body: { ...view.body, writes, ...briefs } } : view)
 }))
 // Le script d'un épisode, écrit ou modifié par l'utilisateur (vide : effacé) : gratuit, scriptMax(kind) caractères au plus.
@@ -576,7 +576,7 @@ app.put('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db)
 // episode_empty (une idée seule, dans le résumé, suffit). Vidéo faceless et conte animé : le modèle propose aussi un titre, rendu avec
 // le script (`title`, une ligne de 70 caractères au plus, absent s'il n'y en a pas d'utilisable) dans le corps 200 comme dans la fiche ;
 // il n'est pas enregistré dans la production : le site le met dans sa saison.
-// Vidéo faceless, `launch: { requestId, resolution, expectedCost, files? }` (avec `async` et `model`) : une fois le script enregistré, le
+// Vidéo faceless et animation, `launch: { requestId, resolution, expectedCost, files? }` (avec `async` et `model`) : une fois le script enregistré, le
 // compte lance lui-même la génération (generateEpisode, mêmes contrôles), page ouverte ou non ; son issue est rendue avec l'écriture
 // (`launch`). Refus immédiats : 409 running, 402 insufficient, 400 pour des fichiers que le modèle ne prend pas.
 app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db) => {
@@ -597,7 +597,7 @@ app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db
   if (body?.launch != null) {
     // « Générer la vidéo » en un clic : le lancement est contrôlé tout de suite pour ce qui peut l'être, puis fait après le script.
     const l = body.launch
-    if (production.kind !== 'faceless' || typeof l !== 'object' || body.async !== true || typeof modelId !== 'string') return c.json({ error: 'bad_request' }, 400)
+    if (!isNarrated(production.kind) || typeof l !== 'object' || body.async !== true || typeof modelId !== 'string') return c.json({ error: 'bad_request' }, 400)
     if (typeof l.requestId !== 'string' || !REQUEST_KEY.test(l.requestId)) return c.json({ error: 'invalid_request_id' }, 400)
     if (!Number.isFinite(l.expectedCost)) return c.json({ error: 'bad_request' }, 400)
     const { files, error: badFiles } = launchFiles(production, modelId, l.files)
@@ -615,7 +615,7 @@ app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db
     max: Number(c.env.MAX_SCRIPT_PER_DAY ?? 30), failures: Number(c.env.MAX_SCRIPT_FAILURES_PER_DAY ?? 5),
     // « Images + voix off » : un script plus long (blocs d’images et narration), donc plus de temps.
     task: { input, timeout: engine === 'stills' ? SCRIPT_TIMEOUT_STILLS : SCRIPT_TIMEOUT, kind: production.kind, n: parts.length, engine,
-      ...(production.kind === 'faceless' ? { brief: scriptBrief({ kind: production.kind, data: production.data, ep, modelId }) } : {}), ...(launch ? { launch } : {}) },
+      ...(isNarrated(production.kind) ? { brief: scriptBrief({ kind: production.kind, data: production.data, ep, modelId }) } : {}), ...(launch ? { launch } : {}) },
   })
 }))
 // Lance (ou reprend après un échec) la génération payante d'un épisode : { requestId, model, resolution, expectedCost, fresh? }.
@@ -652,7 +652,7 @@ app.get('/ledger', async (c) => {
 
 // « Améliorer » (bouton étincelle des zones de texte) : réécrit l'instruction pour le modèle choisi, écrit un script de voix off
 // (kind: 'voice', dans la langue choisie) ou précise le texte d'un modèle de la page Modèles (kind: 'template', workflowId + field).
-// La demande d'une vidéo faceless (kind: 'brief', minutes) est précisée pour l'IA qui en écrira le script.
+// La demande d'une vidéo faceless ou d'une animation (kind: 'brief', minutes) est précisée pour l'IA qui en écrira le script.
 // Gratuit, MAX_ENHANCE_PER_DAY fois par jour et par compte (30 par défaut, partagé) ; un échec ne compte pas. Le texte est contrôlé
 // avant et après, comme une génération. La proposition de références (kind: 'refs') a ses bornes et ses quotas : voir proposeRefs.
 app.post('/enhance', notBlocked, async (c) => {

@@ -64,6 +64,9 @@ export function mentionOf(name) {
   return /^\p{L}/u.test(handle) ? `@${handle}` : null
 }
 
+/** Libellé à trous : fill('{name}, vidéo {n}', { name: 'Ma chaîne', n: 2 }) → « Ma chaîne, vidéo 2 ». */
+export const fill = (t, vars) => t.replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(vars, k) ? String(vars[k]) : m))
+
 const secs = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Math.floor(Number(n)) : 0)
 const pad2 = (n) => String(n).padStart(2, '0')
 

@@ -13,7 +13,7 @@ import '../../styles/project-kit.css'
  * (une liste ouverte qui se referme, la feuille qui rétrécit) ou posé sur la marge intérieure ne ferme rien.
  * La page ne défile pas tant qu'elle est ouverte. Elle reste montée, fermée : c'est `open` qui l'ouvre et la ferme.
  * Une liste déroulante ouverte dans la feuille (lib/useListbox.js) garde Échap pour elle : la feuille ne se ferme qu'au suivant.
- * Sert à la liste des modèles (ModelSheet.jsx), à celle des contes (TaleSheet.jsx) et aux réglages (NarratedSettings.jsx).
+ * Sert aux réglages (NarratedSettings.jsx) et au script (NarratedPanel.jsx).
  *
  * <Sheet open={open} onClose={close} title="Réglages">…</Sheet>
  */

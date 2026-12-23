@@ -1,27 +1,31 @@
 /**
- * Règles du panneau d'une vidéo faceless (components/project/FacelessPanel.jsx) : un seul écran, dans l'ordre Modèle, « Décris ta
- * vidéo », fichiers, « Générer la vidéo ». Sans React ni DOM (testé sous `node --test`, test/facelessPanel.test.js). Les prix sont ceux
+ * Règles du panneau d'un format raconté, vidéo faceless ou animation (components/project/NarratedPanel.jsx) : un seul écran, dans
+ * l'ordre Modèle, « Décris ta vidéo », fichiers, « Générer la vidéo ». `kind` : 'faceless' ou 'conte' (durées, prix et textes en
+ * dépendent). Sans React ni DOM (testé sous `node --test`, test/narratedPanel.test.js). Les prix sont ceux
  * de lib/episodeRun.js (`episodeQuote`) ; ce que prend chaque modèle vient du catalogue (`fileCaps`, `sortFiles`).
  */
 import { EPISODE_FILES_MAX, fileCaps, readBrief, scriptBrief, sortFiles } from '@studio/catalog/episodes'
 import { stillsQuote } from '@studio/catalog/stills'
+import { BRIEF_CHARS } from '@studio/catalog/text'
 import { isPending } from './aiWrites.js'
 import { ApiError } from './api.js'
-import { FACELESS_FORMAT, FACELESS_LIMITS } from './facelessData.js'
+import { CONTE_FORMAT } from './conteData.js'
+import { FACELESS_FORMAT } from './facelessData.js'
 import {
   STILLS, cauris, caurisWord, engineOf, episodeErrorText, episodeQuote, isReady, isRunning, isStillsRun, nativeSound, resolutionLabel, runModelId, scriptErrorText,
 } from './episodeRun.js'
 
-const KIND = 'faceless'
+const FORMATS = { faceless: FACELESS_FORMAT, conte: CONTE_FORMAT }
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`
 const orList = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ou ${names.at(-1)}`)
 const withMinutes = (data, minutes) => (data.format.minutes === minutes ? data : { ...data, format: { ...data.format, minutes } })
 
 /** Les données avec le format d'une vidéo déjà lancée : sa durée et son cadre (les mêmes données si rien ne change). */
-export function withRun(data, run) {
+export function withRun(kind, data, run) {
+  const f = FORMATS[kind]
   const minutes = run?.seconds ? Math.round(run.seconds / 60) : null
   const format = {
-    ...data.format, ...(FACELESS_FORMAT.minutes.includes(minutes) ? { minutes } : {}), ...(FACELESS_FORMAT.ratio.includes(run?.ratio) ? { ratio: run.ratio } : {}),
+    ...data.format, ...(f.minutes.includes(minutes) ? { minutes } : {}), ...(f.ratio.includes(run?.ratio) ? { ratio: run.ratio } : {}),
   }
   return format.minutes === data.format.minutes && format.ratio === data.format.ratio ? data : { ...data, format }
 }
@@ -32,26 +36,26 @@ export function withRun(data, run) {
  * Prix d'une vidéo de `minutes` avec ce modèle et cette qualité (episodeQuote). `photos` : photos jointes utilisées par « Images + voix
  * off » ; chacune prend la place d'une image, qui n'est alors ni générée ni payée. Les clips animés coûtent autant avec ou sans fichiers.
  */
-export function quoteAt({ view = null, data, minutes = data.format.minutes, model, resolution, photos = 0 }) {
-  const q = episodeQuote({ view, kind: KIND, data: withMinutes(data, minutes), model, resolution })
+export function quoteAt({ kind, view = null, data, minutes = data.format.minutes, model, resolution, photos = 0 }) {
+  const q = episodeQuote({ view, kind, data: withMinutes(data, minutes), model, resolution })
   if (!photos || !q.ok || engineOf(model) !== STILLS) return q
   return { ...q, cost: stillsQuote({ seconds: minutes * 60, resolution, photos }).cost }
 }
 
 /** Qualités que ce modèle peut faire pour cette durée (prix sous le plafond, fournisseur disponible) ; [] : pas pour cette durée. */
-export const qualitiesAt = ({ view, data, minutes = data.format.minutes, model }) =>
-  (!model || model.available === false ? [] : model.resolutions.filter((r) => quoteAt({ view, data, minutes, model, resolution: r }).ok))
+export const qualitiesAt = ({ kind, view, data, minutes = data.format.minutes, model }) =>
+  (!model || model.available === false ? [] : model.resolutions.filter((r) => quoteAt({ kind, view, data, minutes, model, resolution: r }).ok))
 
 /**
  * Modèle et qualité retenus : ceux choisis, sinon ceux de la dernière génération de cette vidéo, sinon « Images + voix off ». Un modèle
  * qui ne fait pas la durée choisie laisse la place au premier qui la fait. La qualité : la moins chère, sauf choix contraire.
  */
-export function panelChoice({ view, data, models, picked = null, run = null, defaultModel = STILLS }) {
+export function panelChoice({ kind, view, data, models, picked = null, run = null, defaultModel = STILLS }) {
   const find = (id) => (id ? models.find((m) => m.id === id) ?? null : null)
   const ran = runModelId(run?.model)
   const wanted = find(picked?.model) ?? find(ran) ?? find(defaultModel) ?? models[0] ?? null
   if (!wanted) return { model: null, resolution: null }
-  const can = (m) => qualitiesAt({ view, data, model: m })
+  const can = (m) => qualitiesAt({ kind, view, data, model: m })
   const model = can(wanted).length ? wanted : models.find((m) => can(m).length) ?? wanted
   const all = can(model)
   const asked = [picked?.model === model.id ? picked.resolution : null, ran === model.id ? run.resolution : null]
@@ -62,24 +66,24 @@ export function panelChoice({ view, data, models, picked = null, run = null, def
  * La liste des modèles : [{ id, name, text, cost, off }]. Le prix est celui de la qualité choisie pour le modèle ouvert, de la moins chère
  * pour les autres ; `photosFor(modèle)` : photos que chacun utiliserait. Un modèle qui ne fait pas cette durée est éteint et le dit.
  */
-export function modelRows({ view, data, models, choice, photosFor = () => 0 }) {
+export function modelRows({ kind, view, data, models, choice, photosFor = () => 0 }) {
   return models.map((m) => {
-    const all = qualitiesAt({ view, data, model: m })
+    const all = qualitiesAt({ kind, view, data, model: m })
     const off = !all.length
     const resolution = m.id === choice.model?.id && all.includes(choice.resolution) ? choice.resolution : all[0]
     const text = m.available === false ? 'Indisponible pour l’instant'
       : off ? `Pas disponible en ${data.format.minutes} min`
         : engineOf(m) === STILLS ? 'Images fixes, voix ElevenLabs' : nativeSound(m) ? 'Clips animés, son inclus' : 'Clips animés'
-    return { id: m.id, name: m.name, text, off, cost: off ? null : quoteAt({ view, data, model: m, resolution, photos: photosFor(m) }).cost }
+    return { id: m.id, name: m.name, text, off, cost: off ? null : quoteAt({ kind, view, data, model: m, resolution, photos: photosFor(m) }).cost }
   })
 }
 
 /** Durées du format : [{ id, label, aria, off }] ; éteintes quand le modèle choisi n'a pas de prix pour elles. */
-export const durationRows = ({ view, data, model }) => FACELESS_FORMAT.minutes.map((m) => ({
-  id: m, label: `${m}\u00a0min`, aria: `${m} minutes`, off: !qualitiesAt({ view, data, minutes: m, model }).length,
+export const durationRows = ({ kind, view, data, model }) => FORMATS[kind].minutes.map((m) => ({
+  id: m, label: `${m}\u00a0min`, aria: `${m} minutes`, off: !qualitiesAt({ kind, view, data, minutes: m, model }).length,
 }))
 /** Qualités du modèle pour cette durée : « Standard », « HD », ou « 480p », « 720p », « 1080p ». */
-export const qualityRows = ({ view, data, model }) => qualitiesAt({ view, data, model }).map((r) => ({ id: r, label: resolutionLabel(model, r) || r, aria: resolutionLabel(model, r) || r }))
+export const qualityRows = ({ kind, view, data, model }) => qualitiesAt({ kind, view, data, model }).map((r) => ({ id: r, label: resolutionLabel(model, r) || r, aria: resolutionLabel(model, r) || r }))
 
 /* Fichiers joints ------------------------------------------------------------------------------------------------------------ */
 
@@ -122,22 +126,22 @@ const NAMES = { image: ['photo', 'photos'], video: ['vidéo', 'vidéos'], audio:
  * L'avis au-dessus du bouton orange : ce que le modèle choisi ne prend pas parmi les fichiers joints. '' : tout servira.
  * `models` : les modèles proposés, pour citer ceux qui prennent des fichiers à cette durée.
  */
-export function filesNotice({ files, model, models, view, data }) {
+export function filesNotice({ kind, files, model, models, view, data }) {
   if (!files.length || !model) return ''
   const seconds = data.format.minutes * 60
   const caps = fileCaps(model.id, seconds)
   if (!caps.images && !caps.audios) {
-    const others = models.filter((m) => filesMax(m.id, seconds) > 0 && qualitiesAt({ view, data, model: m }).length).map((m) => m.name)
+    const others = models.filter((m) => filesMax(m.id, seconds) > 0 && qualitiesAt({ kind, view, data, model: m }).length).map((m) => m.name)
     return `${model.name} ne prend pas de fichiers.${others.length ? ` Pour t’en servir, choisis ${orList(others)}.` : ''}`
   }
   const { unused } = splitFiles(files, model.id, seconds)
   const out = []
-  for (const kind of ['video', 'audio', 'image']) {
-    const left = unused.filter((f) => f.asset && f.kind === kind)
+  for (const type of ['video', 'audio', 'image']) {
+    const left = unused.filter((f) => f.asset && f.kind === type)
     if (!left.length) continue
-    const cap = { image: caps.images, audio: caps.audios, video: 0 }[kind]
+    const cap = { image: caps.images, audio: caps.audios, video: 0 }[type]
     const lost = left.length === 1 ? `${left[0].name} ne servira pas` : `${left.length} fichiers ne serviront pas`
-    out.push(cap ? `${model.name} prend ${plural(cap, ...NAMES[kind])} au plus pour ${data.format.minutes} min\u00a0: ${lost}.` : `${model.name} ne prend pas de ${NAMES[kind][1]}\u00a0: ${lost}.`)
+    out.push(cap ? `${model.name} prend ${plural(cap, ...NAMES[type])} au plus pour ${data.format.minutes} min\u00a0: ${lost}.` : `${model.name} ne prend pas de ${NAMES[type][1]}\u00a0: ${lost}.`)
   }
   const gone = unused.filter((f) => !f.asset).length
   if (gone) out.push(gone === 1 ? 'Un fichier est introuvable\u00a0: il ne servira pas.' : `${gone} fichiers sont introuvables\u00a0: ils ne serviront pas.`)
@@ -147,13 +151,24 @@ export function filesNotice({ files, model, models, view, data }) {
 /* Demande, script, états ------------------------------------------------------------------------------------------------------ */
 
 /** La demande telle qu'elle s'enregistre : retours à la ligne gardés, 1 000 caractères au plus. */
-export const cleanRequest = (text) => [...String(text ?? '')].slice(0, FACELESS_LIMITS.episodeSummary).join('')
+export const cleanRequest = (text) => [...String(text ?? '')].slice(0, BRIEF_CHARS).join('')
 
 /** Empreinte de la demande dont le script serait tiré maintenant (la même que celle du serveur : @studio/catalog/episodes). */
-export const briefOf = ({ data, summary, modelId }) => scriptBrief({ kind: KIND, data, ep: { summary }, modelId })
+export const briefOf = ({ kind, data, summary, modelId }) => scriptBrief({ kind, data, ep: { summary }, modelId })
 /**
- * Il faut écrire un script avant de générer : il n'y en a pas, ou celui qui est là vient d'une autre demande (texte, durée ou type de
- * modèle changés). `known` : empreinte gardée avec le script (`view.briefs`) ; sans elle (script d'avant ce panneau), le script sert tant
+ * Les données avec le récit (« Conte », « Libre ») d'un épisode déjà lancé : celui dont l'empreinte est gardée avec son script. Le récit est
+ * commun à la série ; en changer pour un autre épisode ne change pas celui-ci. `recits` : ceux du kit (aucun pour la vidéo faceless),
+ * `withRecit(data, récit)` : lib/conteData.js. Les mêmes données si rien ne change, ou si l'empreinte ne répond à aucun récit.
+ */
+export function withRunRecit({ kind, data, recits, withRecit, known, script, summary, modelId }) {
+  const kept = recits && readBrief(known, script)?.brief
+  if (!kept || briefOf({ kind, data, summary, modelId }) === kept) return data
+  const others = recits.filter((r) => r.id !== data.recit).map((r) => withRecit(data, r.id))
+  return others.find((x) => briefOf({ kind, data: x, summary, modelId }) === kept) ?? data
+}
+/**
+ * Il faut écrire un script avant de générer : il n'y en a pas, ou celui qui est là vient d'une autre demande (texte, durée, récit ou type
+ * de modèle changés). `known` : empreinte gardée avec le script (`view.briefs`) ; sans elle (script d'avant ce panneau), le script sert tant
  * que rien n'a changé depuis l'ouverture (`opened`).
  */
 export const needsScript = ({ script, brief, known, opened }) => !String(script ?? '').trim() || (readBrief(known, script)?.brief ?? opened ?? brief) !== brief
@@ -210,8 +225,8 @@ export const shortText = (missing) => `Solde insuffisant\u00a0: il manque ${caur
 const SCRIPT_CODES = ['episode_empty', 'daily_limit', 'daily_failures', 'busy', 'refused', 'not_loaded', 'write_pending', 'unavailable', 'episode_not_found', 'provider', 'moderation']
 /** L'issue d'une demande reste inconnue (pas de réponse, attente abandonnée) : elle a pu être faite quand même. */
 export const unknownOutcome = (err) => isPending(err) || err?.body?.error === 'unreachable'
-/** Texte d'un « Générer la vidéo » refusé. `scripting` : l'erreur vient de la demande de script (et non du lancement qui la suit). */
-export function launchErrorText(err, { scripting = false } = {}) {
+/** Texte d'un « Générer la vidéo » (ou « l'épisode ») refusé. `scripting` : l'erreur vient de la demande de script (et non du lancement qui la suit). */
+export function launchErrorText(err, { kind, scripting = false } = {}) {
   const code = typeof err === 'string' ? err : err instanceof ApiError ? err.body?.error : null
-  return scripting && (code == null || SCRIPT_CODES.includes(code)) ? scriptErrorText(err, { kind: KIND }) : episodeErrorText(err, { kind: KIND })
+  return scripting && (code == null || SCRIPT_CODES.includes(code)) ? scriptErrorText(err, { kind }) : episodeErrorText(err, { kind })
 }

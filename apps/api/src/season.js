@@ -8,7 +8,7 @@
  * En bas du fichier, « Proposer une idée avec l’IA » : une seule idée de vidéo faceless ou de conte animé à la fois (IDEA_WRITERS,
  * route POST /productions/:id/idea), avec ses propres quotas.
  */
-import { CONTE_SEASON_LIMITS, DRAMA_SEASON_LIMITS, FACELESS_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
+import { DRAMA_SEASON_LIMITS, FACELESS_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
 
 export const SEASON_TIMEOUT = 90_000 // ms : 24 épisodes, près de 4 000 jetons en sortie, dépassent les 30 s d'un appel direct
 export const SEASON_MIN_CONCEPT = 20 // caractères du concept (sans les espaces au bord) : en dessous, rien à écrire
@@ -279,8 +279,8 @@ export function parseSeason(output, { n, partial = false, limits = SEASON_LIMITS
  * textes relus par la modération avant tout envoi (nom, concept et tout ce que l'utilisateur a écrit et qui part dans le prompt) ;
  * `limits`, les bornes de la saison et `numbered`, les numéros retirés en tête (parseSeason). Un `kind` absent ne s'écrit pas (400 not_writable).
  */
-// Vidéo faceless : ce que l'IA écrit reste court (résumé de 220 caractères) ; la demande de l'utilisateur, elle, peut aller à 1 000.
-export const FACELESS_WRITTEN = { ...FACELESS_SEASON_LIMITS, summary: 220 }
+// Vidéo faceless et animation : ce que l'IA écrit reste court (résumé de 220 caractères) ; la demande de l'utilisateur, elle, peut aller à 1 000.
+export const NARRATED_WRITTEN = { ...FACELESS_SEASON_LIMITS, summary: 220 }
 // Série racontée par une voix off (faceless, conte) : nom, concept, déroulé et voix décrite du narrateur (ou du conteur).
 const narratedScreened = ({ title, data: d }) => [title, d.concept, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.voice]
 export const SEASON_WRITERS = {
@@ -296,12 +296,12 @@ export const SEASON_WRITERS = {
   },
   faceless: {
     input: facelessSeasonInput,
-    limits: FACELESS_WRITTEN,
+    limits: NARRATED_WRITTEN,
     screened: narratedScreened,
   },
   conte: {
     input: conteSeasonInput,
-    limits: CONTE_SEASON_LIMITS,
+    limits: NARRATED_WRITTEN,
     numbered: NUMBERED_CONTE,
     screened: narratedScreened,
   },
@@ -409,8 +409,8 @@ export function ideaInput(production, model) {
  */
 const ideaScreened = ({ title, data: d }) => [title, d.concept, d.narrator.voice, ...d.season.flatMap((e) => [e.title, e.summary])]
 export const IDEA_WRITERS = {
-  faceless: { input: ideaInput, limits: FACELESS_WRITTEN, screened: ideaScreened },
-  conte: { input: ideaInput, limits: CONTE_SEASON_LIMITS, numbered: NUMBERED_CONTE, screened: ideaScreened },
+  faceless: { input: ideaInput, limits: NARRATED_WRITTEN, screened: ideaScreened },
+  conte: { input: ideaInput, limits: NARRATED_WRITTEN, numbered: NUMBERED_CONTE, screened: ideaScreened },
 }
 
 /** L'idée tirée de la réponse : { title, summary } (parseSeason avec une seule unité, mêmes nettoyages et mêmes bornes), ou null. */

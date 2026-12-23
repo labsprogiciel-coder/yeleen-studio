@@ -230,6 +230,7 @@ export function scriptBrief({ kind, data, ep, modelId }) {
   const parts = stills ? Math.round((seconds ?? 0) / STILLS_PART_SECS) : splitSecs(seconds, m.caps.duration)?.length ?? 0
   return shortHash(JSON.stringify([
     flat(ep?.summary), flat(data?.concept), (data?.outline ?? []).map((o) => [flat(o.title), flat(o.duration)]), seconds, stills ? STILLS_ENGINE.id : 'clips', parts,
+    ...(data?.recit ? [data.recit] : []), // animation : « Conte » ou « Libre »
   ]))
 }
 

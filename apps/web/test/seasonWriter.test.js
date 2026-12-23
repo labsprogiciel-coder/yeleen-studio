@@ -224,11 +224,11 @@ test('animation (id conte) : messages qui nomment la série et les épisodes, li
   for (const t of ['concept_too_short', 'moderation', 'not_saved'].map((c) => seasonErrorText(c, 'conte'))) { assert.doesNotMatch(t, /'/, t); assert.doesNotMatch(t, / [:;?!]/, t) }
 })
 
-test('animation (id conte) : applySeason garde 20 épisodes (titre 70, résumé 220), le reste de la série ne bouge pas', () => {
+test('animation (id conte) : applySeason garde 20 épisodes (titre 70, demande entière), le reste de la série ne bouge pas', () => {
   const data = normalizeConte({ concept: 'Les contes de la savane racontés aux enfants.', narrator: { name: 'Moussa' }, style: 'ombres' })
   const out = applySeason(data, Array.from({ length: 30 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })), 'conte')
   assert.equal(out.season.length, 20)
-  assert.deepEqual([out.season[19].id, [...out.season[0].title].length, [...out.season[0].summary].length], ['ep20', 70, 220])
+  assert.deepEqual([out.season[19].id, [...out.season[0].title].length, [...out.season[0].summary].length], ['ep20', 70, 300])
   assert.deepEqual({ ...out, season: [] }, data)
 })
 

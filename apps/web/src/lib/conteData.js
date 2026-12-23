@@ -9,7 +9,7 @@
  *
  * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
  *   narrator: { name ≤ 40 (ancien prénom : gardé, plus saisi ni affiché), voice ≤ 60, voiceId (CONTE_VOICES ou '' : George, la voix par défaut) }, style, music, subtitles,
- *   options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (20 au plus ;
+ *   options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 1 000, files? }] (20 au plus ;
  *   vide : série pas encore écrite), recit ('conte' ou 'libre', 'conte' par défaut) } ; le nom de la série est le `title` de la
  *   production (80 au plus). Mêmes noms de champs que la série faceless : l'unité s'appelle « épisode » à l'écran.
  */
@@ -22,9 +22,7 @@ export { MAX_DATA_BYTES, dataBytes, normalizeTitle, shortTitle, voiceLine } from
 export { minutesLabel, RATIO_LABELS } from './podcastData.js'
 
 /** Longueurs maximales : les mêmes que la série faceless (et que l'API). */
-// Sans les fichiers joints ni la demande longue de la vidéo faceless (ses deux seules différences) : une idée d'une ligne, 220 au plus.
-const { files: _files, ...SHARED } = FACELESS_LIMITS
-export const CONTE_LIMITS = { ...SHARED, episodeSummary: 220 }
+export const CONTE_LIMITS = FACELESS_LIMITS
 /** Choix du format : nombre d'épisodes, durée d'un épisode (minutes : 3 ou 5), cadre. Défauts : 10 épisodes de 5 min en 16:9. */
 export const CONTE_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5], ratio: ['16:9', '9:16'] }
 export const CONTE_FORMAT_DEFAULT = { episodes: 10, minutes: 5, ratio: '16:9' }

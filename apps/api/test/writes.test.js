@@ -1144,7 +1144,7 @@ test('script d’un conte ou d’une vidéo faceless : le titre proposé est ren
     assert.doesNotMatch(t.fal.calls[0].body.prompt, /«\s*»|Concept|sans nom/)
     const w = (await t.follow(id, r.body.write.id)).body.write
     assert.deepEqual([w.status, w.title, w.remaining, w.episode.id, w.episode.script], ['done', 'Leuk et le puits', 29, 'c-a1', w.script])
-    assert.deepEqual(Object.keys(w).sort(), ['ep', 'episode', 'id', 'name', 'remaining', 'script', 'startedAt', 'status', 'title'])
+    assert.deepEqual(Object.keys(w).sort(), ['brief', 'ep', 'episode', 'id', 'name', 'remaining', 'script', 'startedAt', 'status', 'title'])
     assert.equal(t.rec(r.body.write.id).result.title, 'Leuk et le puits')
     const kept = (await t.req(`/productions/${id}`)).body.production
     assert.deepEqual([kept.rev, kept.data.season[0].title], [made.production.rev, '']) // le site l'intègre lui-même (PATCH)

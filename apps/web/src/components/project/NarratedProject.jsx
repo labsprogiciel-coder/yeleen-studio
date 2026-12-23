@@ -8,8 +8,8 @@ import { applyTitle, currentTale, retiredSeasonWrites, startTale, taleList, tile
 import '../../styles/project-kit.css'
 
 /**
- * Projet d'un format raconté (animation, vidéo faceless), « Départ express », en deux éléments frères comme le podcast
- * (PodcastProject.jsx) : le panneau à trois onglets puis la scène, à poser dans une mise en page à deux colonnes (Cinéma : `.cx-body`).
+ * Projet d'un format raconté (animation, vidéo faceless), en deux éléments frères comme le podcast
+ * (PodcastProject.jsx) : le panneau (un seul écran) puis la scène, à poser dans une mise en page à deux colonnes (Cinéma : `.cx-body`).
  * Ce sont les données du compte : la production la plus récente de ce `kind` (lib/useProduction.js), ou une production vide créée
  * côté serveur à la première modification, enregistrée toute seule. ConteProject.jsx et FacelessProject.jsx n'y branchent que leur
  * format : `kind`, `kit` (examples.js), `Panel` et `Stage` (ConteEditor.jsx, FacelessEditor.jsx).
@@ -18,7 +18,7 @@ import '../../styles/project-kit.css'
  * l'ouverture, si le focus s'est perdu (le bouton cliqué a disparu avec la liste), il va au panneau (`panel.id`, `tabIndex` -1).
  * `onCrumb(texte, nom)` : le fil d'Ariane de la barre du haut (« Contes de la savane · Animation », et le nom seul pour le téléphone),
  * redonné quand le nom change.
- * À l'ouverture : l'onglet Idée, sur le premier conte commencé qui n'a pas encore de vidéo, sinon le dernier commencé, sinon un
+ * À l'ouverture : le premier conte commencé qui n'a pas encore de vidéo, sinon le dernier commencé, sinon un
  * conte neuf (lib/tales.js `startTale`). Le conte n'est choisi qu'une fois la production et ses épisodes lus (ou leur lecture en
  * échec) : d'ici là le panneau attend, pour ne pas changer de conte sous les doigts ; un conte choisi entre-temps est gardé.
  * Titre proposé par l'IA avec le script (`onTitle`) : posé sur le conte s'il n'en a pas et n'a encore aucune génération (sauf celle
@@ -29,9 +29,8 @@ import '../../styles/project-kit.css'
  * ancienne) n'est jamais intégrée ; une fois terminée, elle est seulement accusée de réception, pour ne plus être listée.
  */
 export default function NarratedProject({ kind, kit, Panel, Stage, onBack, onCrumb, onHead, onPanel, panel = {}, stage = {} }) {
-  const [step, setStepRaw] = useState('idea')
   const [notice, setNotice] = useState('')
-  const [open, setOpen] = useState('') // feuille ou liste ouverte : 'tales' | 'settings' | 'model' (modèles vidéo) | ''
+  const [open, setOpen] = useState('') // feuille ouverte : 'settings' | 'script' | ''
   const [ep, setEpRaw] = useState(null) // conte ouvert, le même dans le panneau et la scène ; null tant qu'il n'est pas choisi
   const chosen = useRef(false)
   const prod = useProduction(kind, { onConflict: () => setNotice(CONFLICT_TEXT) })
@@ -53,7 +52,6 @@ export default function NarratedProject({ kind, kit, Panel, Stage, onBack, onCru
     },
   })
   runs.current = episodes.byId
-  const setStep = (s) => { setStepRaw(s); setNotice(''); setOpen('') }
   const setEp = (id) => { chosen.current = true; setEpRaw(id) }
   // Un conte choisi dans la grille de la scène ferme aussi la feuille ouverte du panneau.
   const pick = (id) => { setEp(id); setOpen('') }
@@ -93,7 +91,7 @@ export default function NarratedProject({ kind, kit, Panel, Stage, onBack, onCru
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <Panel prod={prod} episodes={episodes} step={step} onStep={setStep} ep={ep} onEp={setEp} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} onHead={onHead} ask={ask} {...panel} />
+      <Panel prod={prod} episodes={episodes} ep={ep} onEp={setEp} notice={notice} say={setNotice} open={open} onOpen={setOpen} onBack={back} onHead={onHead} ask={ask} {...panel} />
       <Stage prod={prod} episodes={episodes} ep={ep} onEp={pick} onNew={startNew} {...stage} />
     </>
   )

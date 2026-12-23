@@ -957,10 +957,10 @@ const write = (t, id, launch, extra = {}) => t.req(`/productions/${id}/episodes/
 const IDEA = [...SEASON, { id: 'ep3', title: '', summary: 'Le sel de Taoudeni.\nMontre les caravanes.', files: ['a-1', 'a-2'] }]
 const LAUNCH = { requestId: 'panneau-00001', resolution: '1K', expectedCost: PLAN3.cost, files: PHOTOS }
 
-test('un clic : script écrit puis vidéo lancée par le compte, avec le titre proposé ; empreinte de la demande rendue', async () => {
+for (const kind of ['faceless', 'conte']) test(`un clic (${kind}) : script écrit puis vidéo lancée par le compte, avec le titre proposé ; empreinte de la demande rendue`, async () => {
   const t = setup({}, { writer: 'launch' })
   try {
-    const id = await t.faceless(3, { season: IDEA })
+    const id = await t[kind](3, { season: IDEA })
     t.fal.script = () => ({ output: JSON.stringify({ refus: '', titre: 'La route du sel', parties: [1, 2, 3].map((k) => part(k).replace(/^\[Partie \d+\]\n/, '')) }) })
     const r = await write(t, id, LAUNCH)
     assert.equal(r.status, 202, JSON.stringify(r.body))
@@ -976,7 +976,7 @@ test('un clic : script écrit puis vidéo lancée par le compte, avec le titre p
     assert.match(t.sent('fal-ai/nano-banana-2')[0].input.prompt, /La route du sel/)
     // L'empreinte est celle que calcule le site pour la même demande.
     const production = (await t.req(`/productions/${id}`)).body.production
-    const brief = (over = {}) => scriptBrief({ kind: 'faceless', data: production.data, ep: { ...production.data.season[2], ...over }, modelId: 'stills' })
+    const brief = (over = {}) => scriptBrief({ kind, data: production.data, ep: { ...production.data.season[2], ...over }, modelId: 'stills' })
     assert.deepEqual(readBrief(view.briefs.ep3, e.script), { brief: brief(), edited: false })
     assert.deepEqual(readBrief(w.brief, `${e.script} Fin.`), { brief: brief(), edited: true }) // modifié à la main depuis
     assert.equal(readBrief(undefined, 'x'), null)
