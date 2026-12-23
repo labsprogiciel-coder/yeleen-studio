@@ -122,6 +122,12 @@ export function taleList(season, byId = {}, scripts = {}) {
 }
 /** Les contes commencés seulement (listes, compteurs, grille de la scène). */
 export const startedTales = (tales) => (tales ?? []).filter((t) => t.started)
+/** Ceux de la scène quand elle a sa tuile « + » (vidéo faceless) : les commencés et celui qui est ouvert, même vide (sauf saison pleine). */
+export function stageTales(tales, cur) {
+  const all = tales ?? []
+  const shown = all.filter((t) => t.started || t.id === cur?.id)
+  return cur?.draft && !isFullDraft(all, cur) ? [...shown, cur] : shown
+}
 /**
  * Le sélecteur de conte se montre sur l'onglet Idée dès qu'un AUTRE conte est commencé : deux contes commencés, ou un conte neuf
  * ouvert à côté d'un conte commencé. Il ne dépend donc pas de ce qu'on tape dans le conte ouvert : la première lettre d'une idée
@@ -170,6 +176,12 @@ export function newTale(tales, clock) {
   return blank ? { id: blank.id, n: blank.n, draft: false } : freshTale(all, clock)
 }
 const freshTale = (all, clock) => (all.length >= TALES_MAX ? null : { id: taleId(clock, all), n: all.length + 1, draft: true })
+
+/**
+ * La vidéo qu'ouvre la tuile « + » de la scène : celle qui est ouverte si elle est encore vide (pas deux vides d'affilée), sinon une
+ * neuve (`newTale`). null : saison pleine.
+ */
+export const tileTale = (tales, cur, clock) => (cur && !cur.started && !isFullDraft(tales, cur) ? cur : newTale(tales, clock))
 
 /**
  * Le conte ouvert à l'arrivée : le premier commencé qui n'a pas encore de vidéo, sinon le dernier commencé, sinon un conte neuf

@@ -16,7 +16,7 @@ import {
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import {
   IDEA_MAX, canHoldTale, cleanIdea, cleanTitle, counterText, currentTale, failedPart, hasIdea, hasOtherTale, hasVideo, ideaProposedText, isFullDraft, keptText, newTale, nextTale,
-  noticeShown, readyLabel, startedTales, statusPill, taleList, taleName, taleSteps, taleWords, upsertTale,
+  noticeShown, readyLabel, stageTales, startedTales, statusPill, taleList, taleName, taleSteps, taleWords, tileTale, upsertTale,
 } from '../../lib/tales.js'
 import { Amount } from '../Cauri.jsx'
 import ModelLogo from '../ModelLogo.jsx'
@@ -587,9 +587,10 @@ function EmptyVideo({ ui, n, summary }) {
  * « Échec », « À régénérer ») ; chapitres YouTube déduits du déroulé, une fois la vidéo prête. `ep`, `onEp` : conte ouvert. `as` :
  * élément racine. `episodes` (lib/useEpisodes.js) : une vidéo générée se lit dans le lecteur (Télécharger, Partager, badge du kit) ;
  * la vignette d'un conte prêt prend le décor du style visuel avec son titre court (les générations n'ont pas encore d'image d'aperçu).
- * `kind`, `kit`, `data` : voir plus haut.
+ * `kind`, `kit`, `data` : voir plus haut. `onNew` (vidéo faceless) : la grille finit par une tuile « + » qui ouvre une vidéo neuve ; elle
+ * montre alors aussi la vidéo ouverte encore vide, et une vidéo sans script n'a pas de ligne d'état (« Idée » n'apprend rien).
  */
-export function NarratedEditorStage({ kind, kit, data, prod, episodes = NO_EPISODES, ep, onEp, as: Tag = 'div', className = '', ...rest }) {
+export function NarratedEditorStage({ kind, kit, data, prod, episodes = NO_EPISODES, ep, onEp, onNew, as: Tag = 'div', className = '', ...rest }) {
   const { doc } = prod
   const d = doc.data
   const ui = kit.ui
@@ -599,9 +600,11 @@ export function NarratedEditorStage({ kind, kit, data, prod, episodes = NO_EPISO
   const cur = currentTale(tales, ep)
   const e = cur.e
   // Vignette d'un conte prêt : le décor du style visuel (pas d'image d'aperçu dans la génération), son titre court par-dessus.
-  const tiles = startedTales(tales).map((t) => ({
+  const add = onNew && prod.load === 'ready' && ep != null
+    ? { label: taleWords(kind).fresh, onClick: onNew, full: tileTale(tales, cur, 0) ? '' : taleWords(kind).full } : undefined
+  const tiles = (add ? stageTales(tales, cur) : startedTales(tales)).map((t) => ({
     id: t.id, badge: String(t.n), title: taleName(kind, t.title, t.n), caption: t.title ? `${t.n} · ${t.title}` : taleName(kind, t.title, t.n),
-    ...statusPill(t.status, kind), thumb: hasVideo(t) ? style.stage : undefined,
+    ...statusPill(t.status, kind), ...(add && t.status === 'idea' ? { statusLabel: '' } : {}), thumb: hasVideo(t) ? style.stage : undefined,
   }))
   // Cadre du lecteur : celui de la vidéo prête (le format a pu changer depuis), sinon celui choisi.
   const aspect = videoRatio(e, d.format.ratio)
@@ -619,8 +622,8 @@ export function NarratedEditorStage({ kind, kit, data, prod, episodes = NO_EPISO
         label={fill(ui.playerLabel, at)} eyebrow={fill(ui.eyebrow, at)} title={cur.title || undefined}
         meta={`${stageMeta(e, cur.script.trim() ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta, kind)}`}
         emptyText={running || <EmptyVideo ui={ui} n={cur.n} summary={cur.summary.trim()} />} />
-      {tiles.length > 0 && (
-        <EpisodeGrid title={ui.gridTitle} unit={kit.unit} items={tiles} value={cur.id} onChange={onEp} meta={readyLabel(tales, kind)}
+      {(tiles.length > 0 || add) && (
+        <EpisodeGrid title={ui.gridTitle} unit={kit.unit} items={tiles} value={cur.id} onChange={onEp} meta={readyLabel(tales, kind)} add={add}
           renderThumb={(it) => <span className="pk-thumb-t">{shortTitle(it.title)}</span>} />
       )}
       {chapters.length > 0 && <ChapterList title={ui.chaptersTitle} items={chapters} />}

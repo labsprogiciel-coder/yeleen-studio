@@ -24,4 +24,4 @@ const DATA = {
 export const ConteEditorPanel = (props) => <NarratedEditorPanel {...props} kind="conte" kit={CONTE} data={DATA} />
 
 /** Scène d'une animation : lecteur, grille des épisodes commencés et chapitres YouTube (voir NarratedEditorStage). */
-export const ConteEditorStage = (props) => <NarratedEditorStage {...props} kind="conte" kit={CONTE} data={DATA} />
+export const ConteEditorStage = ({ onNew: _, ...props }) => <NarratedEditorStage {...props} kind="conte" kit={CONTE} data={DATA} />

@@ -132,11 +132,12 @@ function ScriptSheet({ open, onClose, eps, ep, script }) {
  * Mêmes props que NarratedEditorPanel, sans les étapes : `prod`, `episodes`, `ep`/`onEp`, `notice`/`say`, `open`/`onOpen` ('settings' :
  * « Style et voix », 'script'), `onHead` (en-tête sur la ligne de « Créer / Créations » au téléphone). Règles et textes :
  * lib/facelessPanel.js ; envoi des fichiers : lib/launchFiles.js.
+ * `ask` : change quand la tuile « + » de la scène ouvre une vidéo neuve, le focus va à sa description.
  * Les fichiers joints sont gardés avec la vidéo (`files` de la saison : identifiants de la bibliothèque) et envoyés au lancement. Avec
  * « Images + voix off », chaque photo prend la place d'une image, qui n'est ni générée ni payée ; un modèle de clips les reçoit en
  * références.
  */
-export default function FacelessPanel({ kit, data, prod, episodes: eps = NO_EPISODES, ep, onEp, notice, say, open = '', onOpen, onBack, onHead, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
+export default function FacelessPanel({ kit, data, prod, episodes: eps = NO_EPISODES, ep, onEp, notice, say, open = '', onOpen, onBack, onHead, ask = 0, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
   const { doc, update, load } = prod
   const all = doc.data
   const ui = kit.ui
@@ -219,11 +220,13 @@ export default function FacelessPanel({ kit, data, prod, episodes: eps = NO_EPIS
   const anchor = useRef(null)
   const field = useRef(null)
   const wantField = useRef(false)
+  const asked = useRef(ask)
   useEffect(() => {
+    if (asked.current !== ask) { asked.current = ask; wantField.current = true }
     const on = document.activeElement
     if (wantField.current && field.current) { wantField.current = false; field.current.focus(); return }
     if (!on || on === document.body) anchor.current?.focus({ preventScroll: true })
-  }, [view, cur.id])
+  }, [view, cur.id, ask])
 
   // Fichiers : ajoutés depuis la bibliothèque ; un élément de la bibliothèque Qreativ (gardé pour la visite seulement) est copié.
   const [library, setLibrary] = useState(false)

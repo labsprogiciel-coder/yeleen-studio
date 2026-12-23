@@ -4,7 +4,7 @@ import { ApiError } from '../src/lib/api.js'
 import { failureHead, ideaErrorText, progressHead, stageMeta } from '../src/lib/episodeRun.js'
 import {
   IDEA_MAX, TALES_MAX, TALE_STATUSES, TALE_TITLE_MAX, applyTitle, canHoldTale, cleanIdea, cleanTitle, counterText, currentTale, failedPart, hasIdea, hasOtherTale, hasVideo,
-  ideaProposedText, isFullDraft, keptText, listSummary, newTale, nextTale, noticeShown, readyLabel, retiredSeasonWrites, runShort, startTale, startedTales, statusPill, statusText, taleId, taleLabel, taleList, taleSteps,
+  ideaProposedText, isFullDraft, keptText, listSummary, newTale, nextTale, noticeShown, readyLabel, retiredSeasonWrites, runShort, stageTales, startTale, startedTales, statusPill, statusText, taleId, taleLabel, taleList, taleSteps, tileTale,
   taleName, taleStatus, taleSub, taleWords, upsertTale,
 } from '../src/lib/tales.js'
 import { CONTE, FACELESS } from '../src/components/project/examples.js'
@@ -507,4 +507,28 @@ test('taleSteps : « Résultat » ne paraît qu’avec une génération, et ne d
   assert.deepEqual(keys({ step: 'script', run: null }), ['idea', 'script'])
   assert.deepEqual(keys({ step: 'idea', run: { id: 'r1' } }), ['idea', 'script', 'edit'])
   assert.deepEqual(keys({ step: 'edit', run: undefined }), ['idea', 'script', 'edit'])
+})
+
+test('scène avec la tuile « + » : les vidéos commencées et celle qui est ouverte, même vide', () => {
+  const ids = (list) => list.map((t) => t.id)
+  assert.deepEqual(ids(stageTales([], currentTale([], 'n'))), ['n'])
+  const tales = taleList([{ id: 'a', summary: 'Mansa Musa' }, { id: 'b' }, { id: 'c', title: 'Les griots' }])
+  assert.deepEqual(ids(stageTales(tales, currentTale(tales, 'a'))), ['a', 'c'])
+  assert.deepEqual(ids(stageTales(tales, currentTale(tales, 'b'))), ['a', 'b', 'c'])
+  assert.deepEqual(stageTales(tales, currentTale(tales, 'n')).map((t) => t.n), [1, 3, 4])
+  const full = taleList(Array.from({ length: TALES_MAX }, (_, i) => ({ id: `t${i}`, title: 'x' })))
+  assert.equal(stageTales(full, currentTale(full, 'n')).length, TALES_MAX)
+})
+
+test('tuile « + » : la vidéo ouverte encore vide sert, sinon une neuve, rien quand la chaîne est pleine', () => {
+  const tales = taleList([{ id: 'a', summary: 'Mansa Musa' }])
+  const next = tileTale(tales, currentTale(tales, 'a'), 5)
+  assert.equal(next.draft, true)
+  assert.equal(next.n, 2)
+  assert.equal(tileTale(tales, currentTale(tales, 'n'), 5).id, 'n')
+  const blank = taleList([{ id: 'a', summary: 'x' }, { id: 'b' }])
+  assert.equal(tileTale(blank, currentTale(blank, 'a'), 5).id, 'b')
+  const full = taleList(Array.from({ length: TALES_MAX }, (_, i) => ({ id: `t${i}`, title: 'x' })))
+  assert.equal(tileTale(full, currentTale(full, 't0'), 5), null)
+  assert.equal(tileTale(full, currentTale(full, 'n'), 5), null)
 })

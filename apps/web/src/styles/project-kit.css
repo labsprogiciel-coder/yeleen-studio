@@ -321,6 +321,8 @@ button.pk-tile{cursor:pointer}
    cerclée, pas teintée), vignette d'une unité pas prête sombre (--thumb-bg) avec son numéro en petit. */
 .pk-eps{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
 .pk-eps .pk-ep{display:flex;flex-direction:column;gap:6px;width:100%;min-width:0;padding:5px 5px 6px;border:2px solid var(--line-soft);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s}
+/* Grille : toutes les tuiles d'une rangée ont la même hauteur, avec ou sans ligne d'état. */
+.pk-eps:not(.list):not(.rows) .pk-ep{height:100%}
 .pk-ep:hover{border-color:var(--line-strong)}
 .pk-ep[aria-pressed="true"]{border-color:var(--focus)}
 /* Focus clavier : anneau détaché du cadre (la sélection, elle, colore le cadre) ; les deux se distinguent. */
@@ -335,6 +337,15 @@ button.pk-tile{cursor:pointer}
 .pk-ep-cap{display:flex;flex-direction:column;gap:1px;min-width:0;padding:0 2px 2px}
 .pk-ep-cap b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk-ep-cap .pk-st{font-size:11.5px}
+/* Tuile « + » (EpisodeGrid `add`) : le gabarit gris d'une vignette, sans cadre ; la barre tient la place du titre. */
+.pk-eps .pk-ep-add{border-color:transparent;background:none}
+.pk-eps .pk-ep-add .pk-thumb{background:var(--fill);color:var(--ink);transition:background-color .15s}
+.pk-eps .pk-ep-add:hover:not(:disabled){border-color:transparent}
+.pk-eps .pk-ep-add:hover:not(:disabled) .pk-thumb{background:var(--line)}
+.pk-ep-add .pk-ep-cap i{width:55%;height:8px;margin-top:5px;border-radius:4px;background:var(--fill)}
+.pk-ep-add .pk-ep-cap small{font-size:11.5px;color:var(--ink-3)}
+.pk-eps .pk-ep-add:disabled{cursor:not-allowed}
+.pk-eps .pk-ep-add:disabled .pk-thumb{color:var(--ink-3)}
 /* « + 24 épisodes à écrire » : note sous la liste, sur toute la largeur (pas une case de la grille, qu'on prendrait pour une vignette). */
 .pk-eps .pk-more{grid-column:1/-1;margin-top:-2px;font-size:12.5px;font-weight:400;color:var(--ink-3)}
 .pk-eps.list{grid-template-columns:minmax(0,1fr);gap:6px}

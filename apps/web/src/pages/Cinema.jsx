@@ -717,7 +717,7 @@ export default function Cinema() {
           Son état (étape, épisode…) vit tant qu'il est ouvert ; « Vidéo » ramène à la liste des formats. */}
       {ProjectView ? (
         <Suspense fallback={null}>
-          <ProjectView key={tool} onBack={backFromProject} onCrumb={onCrumb} onHead={onHead}
+          <ProjectView key={tool} onBack={backFromProject} onCrumb={onCrumb} onHead={onHead} onPanel={() => setPview('creer')}
             panel={{ id: 'cx-outils', tabIndex: -1, className: 'cx-project', backName: 'Retour aux projets vidéo' }}
             stage={{ as: 'main', id: 'main', tabIndex: -1, className: 'cx-main' }} />
         </Suspense>

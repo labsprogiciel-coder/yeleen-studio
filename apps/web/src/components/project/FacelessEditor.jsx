@@ -22,5 +22,5 @@ const DATA = {
 /** Panneau d'une vidéo faceless : modèle, description, fichiers, « Générer la vidéo » (voir FacelessPanel). */
 export const FacelessEditorPanel = (props) => <FacelessPanel {...props} kit={FACELESS} data={DATA} />
 
-/** Scène d'une vidéo faceless : lecteur, grille des vidéos commencées et chapitres YouTube (voir NarratedEditorStage). */
+/** Scène d'une vidéo faceless : lecteur, grille des vidéos (et sa tuile « + ») et chapitres YouTube (voir NarratedEditorStage). */
 export const FacelessEditorStage = (props) => <NarratedEditorStage {...props} kind="faceless" kit={FACELESS} data={DATA} />
