@@ -8,7 +8,7 @@ import { sealWebhook } from '../src/jobs.js'
 import { createProduction } from '../src/productions.js'
 import { SCRIPT_TOKENS_STILLS, SYSTEM_CONTE_STILLS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT, parseScript, scriptChars, scriptInput } from '../src/episodes.js'
 import { POLL_MAX, stillsLeftToDo, stillsTexts } from '../src/stills.js'
-import { readBrief, scriptBrief } from '@studio/catalog/episodes'
+import { episodePlan, readBrief, scriptBrief } from '@studio/catalog/episodes'
 import { STILLS_NARRATION_MAX, composePayload, stillsPlan, stillsSeed } from '@studio/catalog/stills'
 import { normalizeConte, normalizeFaceless } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
@@ -956,6 +956,35 @@ test('photos : chacune prend la place d’une image (ni générée ni payée), p
 const write = (t, id, launch, extra = {}) => t.req(`/productions/${id}/episodes/ep3/script`, t.json('POST', { model: 'stills:Brian', async: true, launch, ...extra }))
 const IDEA = [...SEASON, { id: 'ep3', title: '', summary: 'Le sel de Taoudeni.\nMontre les caravanes.', files: ['a-1', 'a-2'] }]
 const LAUNCH = { requestId: 'panneau-00001', resolution: '1K', expectedCost: PLAN3.cost, files: PHOTOS }
+
+for (const [kind, seconds, ratio] of [['podcast', 180, '16:9'], ['drama', 60, '9:16']]) test(`un clic (${kind}) : script écrit, titré, puis épisode lancé par le compte ; empreinte rendue`, async () => {
+  const t = setup({}, { writer: 'launch' })
+  try {
+    const { cost, parts } = episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds })
+    const data = { format: { episodes: 6, ratio, ...(kind === 'drama' ? { seconds } : { minutes: seconds / 60 }) }, season: [{ id: 'ep1', title: '', summary: 'Karim ouvre la valise.' }] }
+    const { production: { id } } = await createProduction(t.db, 'demo', { kind, title: '', data })
+    t.fal.script = () => ({ output: JSON.stringify({ refus: '', titre: 'Épisode 1 : La valise', parties: Array.from({ length: parts.length }, () => 'Karim : Ouvre.') }) })
+    const go = (launch) => t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', { model: 'happy-wan', async: true, launch: { requestId: `saison-${kind}-1`, resolution: '480p', expectedCost: cost, ...launch } }))
+    assert.deepEqual((await go({ files: PHOTOS })).body, { error: 'references_unsupported' })
+    await t.balance()
+    t.store.set('wallet', { ...t.store.get('wallet'), balance: 500 })
+    const r = await go()
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    const w = r.body.write
+    assert.deepEqual([w.status, w.title, w.launch.ok, w.launch.cost], ['done', 'La valise', true, cost], JSON.stringify(w))
+    const view = (await t.episodes(id)).body
+    assert.equal(view.episodes[0].status, 'busy')
+    const production = (await t.req(`/productions/${id}`)).body.production
+    const brief = (over = {}) => scriptBrief({ kind, data: { ...production.data, ...over }, ep: production.data.season[0], modelId: 'happy-wan' })
+    assert.deepEqual(readBrief(view.briefs.ep1, view.episodes[0].script), { brief: brief(), edited: false })
+    // Un personnage ou un animateur nommé change le texte à dire.
+    assert.notEqual(brief(kind === 'drama' ? { cast: [{ name: 'Karim', role: 'le chef' }] } : { hosts: [{ name: 'Awa' }, { name: 'Koffi' }] }), brief())
+    assert.deepEqual((await go({ requestId: `saison-${kind}-2` })).body, { error: 'running' })
+    // Le site pose ensuite le titre : la vidéo reste à jour.
+    await t.req(`/productions/${id}`, t.json('PATCH', { rev: production.rev, data: { ...production.data, season: [{ ...production.data.season[0], title: 'La valise' }] } }))
+    assert.equal((await t.episode(id, 'ep1')).stale, false)
+  } finally { t.restore() }
+})
 
 for (const kind of ['faceless', 'conte']) test(`un clic (${kind}) : script écrit puis vidéo lancée par le compte, avec le titre proposé ; empreinte de la demande rendue`, async () => {
   const t = setup({}, { writer: 'launch' })

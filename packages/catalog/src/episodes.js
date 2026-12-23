@@ -220,7 +220,8 @@ function shortHash(s) {
 /**
  * Empreinte de la demande dont un script est tiré : l'idée de la vidéo, le concept et le déroulé de la chaîne, la durée et le découpage
  * du modèle choisi. Différente de celle gardée avec le script : la vidéo demande un nouveau script. Le titre (proposé par l'IA avec le
- * script), le style, la voix et les fichiers n'en font pas partie : ils ne changent pas le texte à dire.
+ * script), le style, la voix et les fichiers n'en font pas partie : ils ne changent pas le texte à dire. Podcast et série : les noms des
+ * animateurs, les personnages et les décors en font partie, le script les cite.
  */
 export function scriptBrief({ kind, data, ep, modelId }) {
   const flat = (v) => String(v ?? '').replace(/\s+/g, ' ').trim()
@@ -231,6 +232,8 @@ export function scriptBrief({ kind, data, ep, modelId }) {
   return shortHash(JSON.stringify([
     flat(ep?.summary), flat(data?.concept), (data?.outline ?? []).map((o) => [flat(o.title), flat(o.duration)]), seconds, stills ? STILLS_ENGINE.id : 'clips', parts,
     ...(data?.recit ? [data.recit] : []), // animation : « Conte » ou « Libre »
+    ...(kind === 'podcast' ? [(data?.hosts ?? []).map((h) => flat(h.name))] : []),
+    ...(kind === 'drama' ? [(data?.cast ?? []).map((c) => [flat(c.name), flat(c.role)]), (data?.sets ?? []).map((s) => [flat(s.name), flat(s.desc)])] : []),
   ]))
 }
 

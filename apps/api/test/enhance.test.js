@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
-import { cleanExisting, cleanOutput, enhanceInput, ENHANCE_MODEL, fitBrief, parseRefs, parseShots, refsAllowed, refsHave, REFS_TIMEOUT, shotModel, SYSTEM_REFS, tokensOf } from '../src/enhance.js'
+import { cleanExisting, cleanOutput, enhanceInput, ENHANCE_MODEL, briefChars, fitBrief, parseRefs, parseShots, refsAllowed, refsHave, REFS_TIMEOUT, shotModel, SYSTEM_REFS, tokensOf } from '../src/enhance.js'
 
 /** L'API avec le vrai Account (stockage en mémoire) et un faux fal (sa réponse peut être une promesse) ; `calls` : les appels faits à fal. */
 function setup(fal, vars = {}) {
@@ -564,4 +564,22 @@ test('demande d’une vidéo faceless (brief) : sa propre consigne, la durée, e
   assert.equal(fitBrief(null), null)
   assert.equal(fitBrief('court'), 'court')
   assert.ok(!fitBrief('mot '.repeat(400)).endsWith(' '))
+})
+
+test('demande d’un épisode de podcast ou de série (brief, show) : consigne du genre, réponse à la taille du résumé', async () => {
+  for (const [show, max, seconds, about, said] of [['drama', 200, 60, /série courte/, 'Épisode de 60 s.'], ['podcast', 220, 180, /podcast vidéo/, 'Épisode de 3 min.']]) {
+    const t = setup(() => ({ body: { output: 'Karim ouvre la valise et comprend tout. '.repeat(20) } }))
+    try {
+      const { text } = await (await t.req({ text: 'karim ouvre la valise', kind: 'brief', show, seconds })).json()
+      assert.ok(text.length <= max && text.length > max / 2, String(text.length))
+      assert.ok(text.endsWith('tout.'))
+      const { system_prompt: system, prompt } = t.calls[0].body
+      assert.match(system, about)
+      assert.match(system, new RegExp(`${max - 20} caractères au plus`))
+      assert.equal(prompt, `${said}\nDemande à préciser :\nkarim ouvre la valise`)
+    } finally { t.restore() }
+  }
+  // Genre inconnu : la consigne et la borne des vidéos racontées.
+  assert.match(enhanceInput({ text: 'x', kind: 'brief', show: 'constructor', minutes: 5 }).system_prompt, /voix off/)
+  assert.deepEqual(['drama', 'podcast', 'constructor', undefined].map(briefChars), [200, 220, 1000, 1000])
 })
