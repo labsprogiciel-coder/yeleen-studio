@@ -14,17 +14,30 @@ const u32le = (n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 2
 const ascii = (s) => [...s].map((ch) => ch.charCodeAt(0))
 const box = (type, ...payload) => { const body = bytes(...payload); return bytes(u32(8 + body.length), ascii(type), body) }
 
-/** MP4 : `secs` secondes, une piste vidéo w × h (tkhd version 0). */
-function mp4(secs, w, h) {
+/** Piste de `secs` secondes à 24 images par seconde : mdhd, puis la durée (stts) et le nombre (stsz) des images. */
+const media = (secs, frames = secs * 24) => box('mdia', box('mdhd', [0, 0, 0, 0], u32(0), u32(0), u32(24000), u32(1000), u32(0)),
+  box('minf', box('stbl', box('stts', u32(0), u32(1), u32(secs * 24), u32(1000)), box('stsz', u32(0), u32(0), u32(frames)))))
+
+/** MP4 : `secs` secondes, une piste vidéo w × h (tkhd version 0). `track` : boîtes de plus dans la piste ; `more` : dans moov. */
+function mp4(secs, w, h, track = [], more = []) {
   const mvhd = box('mvhd', [0, 0, 0, 0], u32(0), u32(0), u32(1000), u32(secs * 1000), new Array(80).fill(0))
   const tkhd = box('tkhd', [0, 0, 0, 0], new Array(72).fill(0), u32(w * 65536), u32(h * 65536))
-  return bytes(box('ftyp', ascii('isom'), u32(0)), box('moov', mvhd, box('trak', tkhd))).buffer
+  return bytes(box('ftyp', ascii('isom'), u32(0)), box('moov', mvhd, box('trak', tkhd, track), more)).buffer
 }
 
 test('MP4 et MOV : durée (mvhd) et plus petit côté de la piste vidéo, en portrait comme en paysage', () => {
   assert.deepEqual(mediaInfo(mp4(12, 1920, 1080), 'video/mp4'), { secs: 12, short: 1080 })
   assert.deepEqual(mediaInfo(mp4(8, 2160, 3840), 'video/quicktime'), { secs: 8, short: 2160 })
   assert.equal(mediaInfo(new Uint8Array([0, 0, 0, 8, 1, 2, 3, 4]).buffer, 'video/mp4'), null) // pas de moov
+})
+
+test('MP4 : un en-tête qui annonce moins que les images de la piste est signalé (`unsure`)', () => {
+  const read = (...a) => mediaInfo(mp4(4, 1280, 720, ...a), 'video/mp4')
+  assert.deepEqual(read(media(4)), { secs: 4, short: 720 })
+  assert.deepEqual(read(media(5)), { secs: 4, short: 720 }) // une seconde de tolérance
+  assert.deepEqual(read(media(30)), { secs: 4, short: 720, unsure: true })
+  assert.deepEqual(read(media(4, 30 * 24)), { secs: 4, short: 720, unsure: true }) // images sans durée
+  assert.deepEqual(read([], box('mvex')), { secs: 4, short: 720, unsure: true }) // fragmentée
 })
 
 test('WAV : durée = taille des données / octets par seconde', () => {
@@ -64,4 +77,4 @@ test('formats non lus : non mesurés (null)', () => {
   assert.equal(mediaInfo(new Uint8Array(64).buffer, 'audio/ogg'), null)
 })
 
-export { mp4, frames, mp3Frame, bytes }
+export { mp4, media, frames, mp3Frame, bytes }

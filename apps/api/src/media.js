@@ -3,7 +3,7 @@
  * Sert aux outils facturés pour une durée ou une résolution maximale : le serveur vérifie lui-même le fichier avant le débit,
  * au lieu de croire le navigateur. Formats lus : MP4, MOV et M4A (ISO BMFF), WAV, MP3. Les autres rendent null (non mesurés).
  * Retourne { secs, short } : `short` est le plus petit côté de l'image (1080 pour une vidéo 1080p, en portrait comme en
- * paysage), null pour un audio.
+ * paysage), null pour un audio. `unsure: true` (MP4, MOV) : l'image dure plus longtemps que ne le dit l'en-tête (voir trackSecs).
  */
 export function mediaInfo(buffer, type) {
   const b = new DataView(buffer instanceof ArrayBuffer ? buffer : buffer.buffer)
@@ -44,6 +44,8 @@ function isoInfo(b) {
   if (!scale) return null
   // Taille de l'image : la plus grande piste vidéo (tkhd, largeur et hauteur en 16.16).
   let short = null
+  const secs = Math.round((dur / scale) * 10) / 10
+  let unsure = inner.some((x) => x.type === 'mvex') // vidéo fragmentée : la suite des images est décrite hors de cet en-tête
   for (const trak of inner.filter((x) => x.type === 'trak')) {
     const tkhd = boxes(b, trak.start, trak.end).find((x) => x.type === 'tkhd')
     if (!tkhd) continue
@@ -51,8 +53,32 @@ function isoInfo(b) {
     const w = b.getUint32(at) / 65536
     const h = b.getUint32(at + 4) / 65536
     if (w > 0 && h > 0) short = Math.max(short ?? 0, Math.round(Math.min(w, h)))
+    if (trackSecs(b, trak) > secs + 1) unsure = true // une seconde : début coupé à l'image clé précédente, son un peu plus long
   }
-  return { secs: Math.round((dur / scale) * 10) / 10, short }
+  return { secs, short, ...(unsure && { unsure }) }
+}
+
+/**
+ * Durée d'une piste d'après ses images (stts : nombre et durée de chacune), la seule que suit un décodeur. L'en-tête du film (mvhd)
+ * n'est qu'une annonce : réécrit, il ferait payer 4 s une vidéo de 30 s. 0 si la piste ne décrit pas ses images.
+ */
+function trackSecs(b, trak) {
+  const child = (at, type) => at && boxes(b, at.start, at.end).find((x) => x.type === type)
+  const mdia = child(trak, 'mdia')
+  const mdhd = child(mdia, 'mdhd')
+  const stbl = child(child(mdia, 'minf'), 'stbl')
+  const stts = child(stbl, 'stts')
+  if (!mdhd || !stts) return 0
+  const scale = b.getUint32(mdhd.start + (b.getUint8(mdhd.start) === 1 ? 20 : 12))
+  let ticks = 0
+  let timed = 0
+  for (let i = 0, at = stts.start + 8, n = b.getUint32(stts.start + 4); i < n && at + 8 <= stts.end; i++, at += 8) {
+    timed += b.getUint32(at)
+    ticks += b.getUint32(at) * b.getUint32(at + 4)
+  }
+  const stsz = child(stbl, 'stsz')
+  const frames = stsz ? b.getUint32(stsz.start + 8) : timed // images présentes mais sans durée : comptées comme les autres
+  return scale && timed ? (ticks / scale) * Math.max(1, frames / timed) : 0
 }
 
 function wavInfo(b) {

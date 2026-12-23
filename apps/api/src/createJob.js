@@ -5,7 +5,7 @@
  * `ctx` = { env, uid, origin, admin, acct(path, body) (POST JSON au Durable Object du compte), read(path) (GET), waitUntil(promesse) }.
  * Les fonctions rendent { status, body } ; la route en fait la réponse.
  */
-import { VIDEO_MODELS, audioBilledSecs } from '@studio/catalog'
+import { VIDEO_MODELS, audioBilledSecs, editBilledSecs, editTooLong } from '@studio/catalog'
 import { findTool } from '@studio/catalog/tools'
 import { slotTokens } from '@studio/catalog/template-slots'
 import { falClient } from './fal.js'
@@ -239,8 +239,19 @@ export async function prepareJob(ctx, input, { trusted: serverTrusted = [] } = {
   // Outil facturé à la seconde de sa source (Genjutsu) : la durée mesurée au téléversement fixe le prix (sans mesure : la durée maximale).
   const bySecs = req.kind === 'tool' && !tpl ? findTool(req.modelId)?.bySecs : null
   const src = bySecs && typeof req.inputs?.[bySecs] === 'string' ? await measured(ctx, req.inputs[bySecs]) : null
-  const price = priceJob(req, { secs: tpl ? tpl.secs : src?.secs, trusted })
+  // Vidéo à modifier (la première jointe, voir seedanceRunware) : la sortie dure autant qu'elle, sa durée mesurée fixe donc le prix.
+  const edited = req.kind === 'video' && req.task === 'editing' && Array.isArray(req.references) ? req.references.find((r) => r?.kind === 'video') : null
+  const clip = typeof edited?.url === 'string' ? await measured(ctx, edited.url) : null
+  const range = VIDEO_MODELS.find((m) => m.id === req.modelId)?.caps.duration
+  const sure = clip?.secs > 0 && !clip.unsure
+  if (sure && range) {
+    if (editTooLong(range, clip.secs)) return { error: out(400, { error: 'invalid_duration' }) }
+    req = { ...req, secs: editBilledSecs(range, clip.secs) }
+  }
+  const price = priceJob(req, { secs: tpl ? tpl.secs : (src ?? clip)?.secs, trusted })
   if (!price.ok) return { error: out(400, { error: price.error }) }
+  // Durée illisible ou douteuse (WebM, fichier d'ailleurs, en-tête plus court que les images) : refusée avant le débit, plutôt que facturée au maximum sans que l'écran l'ait dit.
+  if (edited && !sure) return { error: out(400, { error: 'unmeasured_media' }) }
   const texts = req.kind === 'video' ? req.plans.map((p) => p.text)
     : req.kind === 'tool' ? price.model.inputs.filter((f) => f.type === 'text').map((f) => req.inputs?.[f.key] ?? '')
       : req.kind === 'workflow' ? Object.values(req.inputs ?? {}).filter((v) => typeof v === 'string') : [req.prompt ?? '']

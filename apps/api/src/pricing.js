@@ -1,4 +1,4 @@
-import { AUDIO_MODELS, IMAGE_MODELS, TRYON_MODEL, VIDEO_MODELS, findModel, imageCost, tryonCost, videoCost, voiceCost } from '@studio/catalog'
+import { AUDIO_MODELS, IMAGE_MODELS, TRYON_MODEL, VIDEO_MODELS, editBilledSecs, findModel, imageCost, tryonCost, videoCost, voiceCost } from '@studio/catalog'
 import { findWorkflow, workflowCost, workflowInputIssue } from '@studio/catalog/workflows'
 import { VOICES } from '@studio/catalog/voices'
 import { sentVideoText } from '@studio/catalog/text'
@@ -17,7 +17,8 @@ function serverFiles(t, inputs, ok) {
 /**
  * Le prix d'une génération, calculé ici à partir du catalogue : le prix envoyé par l'application n'est qu'un aperçu.
  * Valide aussi les options. Retourne { ok, cost, model, count } ou { ok: false, error }.
- * `secs` : durée mesurée du fichier d'un outil facturé à la seconde de sa source (`bySecs`, voir le catalogue des outils).
+ * `secs` : durée mesurée du fichier d'un outil facturé à la seconde de sa source (`bySecs`, voir le catalogue des outils), ou de la
+ * vidéo à modifier (tâche `editing`).
  * `trusted` : adresses de fichiers fournis par le serveur lui-même (source ou fichiers fixes d'une vidéo à refaire), acceptées comme
  * des fichiers déposés (une adresse ou une liste).
  */
@@ -67,7 +68,7 @@ export function priceJob(req, { secs, trusted } = {}) {
     const count = Math.min(Math.max(1, req.count ?? 1), model.caps.maxImages)
     return { ok: true, model, count, cost: imageCost(model, res, count) }
   }
-  if (req.kind === 'video') return priceVideo(req, model, isFile)
+  if (req.kind === 'video') return priceVideo(req, model, isFile, secs)
   const chars = req.prompt?.trim().length ?? 0
   if (!(chars > 0)) return { ok: false, error: 'invalid_text' }
   if (req.voice && !VOICES.some((v) => v.id === req.voice)) return { ok: false, error: 'unknown_voice' }
@@ -87,7 +88,7 @@ export function badDuration(c, secs, task = 'reference') {
   return secs < c.duration.min || secs > c.duration.max || Boolean(c.duration.integer && !Number.isInteger(secs))
 }
 
-function priceVideo(req, model, isFile) {
+function priceVideo(req, model, isFile, sourceSecs) {
   const c = model.caps
   const plans = Array.isArray(req.plans) ? req.plans : []
   if (!plans.length || plans.length > 4 || plans.some((p) => !(p.dur > 0))) return { ok: false, error: 'invalid_plans' }
@@ -136,12 +137,11 @@ function priceVideo(req, model, isFile) {
   }
 
   // Vidéos de référence : elles changent le tarif (Runware : tarif « vidéo en entrée » ; fal : leur durée est aussi facturée), et une
-  // modification produit une vidéo aussi longue que la source. Le serveur ne peut pas mesurer ces durées et ne croit pas celles que le
-  // client annonce : il compte le pire cas (30,2 s en entrée, durée maximale en sortie pour une modification). Le prix affiché dans
-  // l'interface peut donc être plus bas que le prix facturé, jamais l'inverse ; à rapprocher quand le serveur mesurera lui-même la
-  // durée du fichier. Le son compte aussi quand le fournisseur facture moins cher sans (Kling 3.0, Veo 3.1 Lite).
+  // modification produit une vidéo aussi longue que la source : c'est la durée de celle-ci, mesurée au téléversement (`sourceSecs`, voir
+  // prepareJob), qui est facturée, jamais celle que le client annonce ; sans mesure, la durée maximale. En entrée, le pire cas
+  // (30,2 s) : Runware n'en facture que le tarif, pas les secondes. Le son compte aussi quand le fournisseur facture moins cher sans (Kling 3.0, Veo 3.1 Lite).
   const inputSecs = count('video') ? 30.2 : 0
-  const billedSecs = task === 'editing' ? c.duration.max : secs
+  const billedSecs = task === 'editing' ? editBilledSecs(c.duration, sourceSecs) : secs
   const sound = c.audio === 'always' || req.sound !== false
   return { ok: true, model, count: 1, cost: videoCost(model, billedSecs, c.resolutions ? req.resolution : undefined, { inputSecs, sound }) }
 }

@@ -484,8 +484,8 @@ export class Account {
 
     // Fichiers téléversés mesurés (durée, plus petit côté) : `media:<adresse fal>`, lus avant le débit d'un outil limité.
     if (pathname === '/media/put') {
-      const { url: file, secs, short } = await request.json()
-      await this.state.storage.put(`media:${file}`, { secs, short: short ?? null })
+      const { url: file, secs, short, unsure } = await request.json()
+      await this.state.storage.put(`media:${file}`, { secs, short: short ?? null, ...(unsure && { unsure }) })
       return Response.json({ ok: true })
     }
     if (pathname === '/media/get') return Response.json((await this.state.storage.get(`media:${url.searchParams.get('url')}`)) ?? null)

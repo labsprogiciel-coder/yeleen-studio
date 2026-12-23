@@ -4,7 +4,7 @@ import { Section, DropTile, AddMedia, citeAssets, PlanSection, OptionChips, Gene
 import { findStyle } from '@studio/catalog/styles'
 import useGenSettings from '../../lib/useGenSettings.js'
 import useMediaSecs from '../../lib/useMediaSecs.js'
-import { VIDEO_MODELS, findModel, priceLabel } from '@studio/catalog'
+import { VIDEO_MODELS, editBilledSecs, editTooLong, findModel, priceLabel } from '@studio/catalog'
 import { modelItem } from '../../lib/modelItem.js'
 import { logoFor } from '../../lib/modelLogos.js'
 import ModelLogo from '../../components/ModelLogo.jsx'
@@ -144,6 +144,7 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
   const range = caps.duration.fromAudio
   const blocker = lostCited ? lostCited
     : mode === 'edit' && !files.source ? 'Joignez une vidéo à modifier.'
+    : mode === 'edit' && editTooLong(caps.duration, sourceSecs) ? `Pour être modifiée, la vidéo doit durer ${caps.duration.max} s au plus.`
     : caps.startFrame === 'required' && !files.start ? 'Ce modèle exige une image de départ.'
     : caps.endFrame === 'withStart' && files.end && !files.start ? 'Avec ce modèle, une image de fin demande aussi une image de départ.'
     : caps.audioRef === 'required' && !files.audio ? `Ce modèle exige un fichier audio${range ? ` de ${range.min} à ${range.max} s` : ''}.`
@@ -220,8 +221,8 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
         blocker={blocker}
         needsText={needsText}
         brand
-        secs={mode === 'edit' ? Math.max(4, Math.ceil(sourceSecs || 0)) : s.total}
-        live={{ model, files, source: files.source, sourceSecs: sourceSecs || 0, task: mode === 'edit' ? 'editing' : undefined, style: styleId ?? undefined }}
+        secs={mode === 'edit' ? (files.source && caps.duration.min ? editBilledSecs(caps.duration, sourceSecs) : 4) : s.total}
+        live={{ model, files, source: files.source, sourceSecs: sourceSecs || (files.source ? 0.1 : 0), task: mode === 'edit' ? 'editing' : undefined, style: styleId ?? undefined }}
         resolved={refMode ? refs.ref : null}
         onDone={onDone}
       />

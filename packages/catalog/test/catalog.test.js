@@ -356,3 +356,13 @@ test('timelineIssue : longueurs, entiers, chevauchements des voix, durée maxima
   assert.equal(timelineIssue(v({ ...long, image: [100000, 100000, 45001] })), 'timeline_too_long')
   assert.equal(timelineIssue(v(good, { seconds: 0 })), 'timeline_too_long')
 })
+
+test('editBilledSecs : la durée de la vidéo modifiée, sans seconde de trop pour une fraction, dans les limites du modèle', async () => {
+  const { editBilledSecs, editTooLong } = await import('../src/models.js')
+  const range = { min: 4, max: 30 }
+  assert.deepEqual([5, 5.04, 5.2, 5.25, 5.3, 12.4, 2, 30.4].map((s) => editBilledSecs(range, s)), [5, 5, 5, 6, 6, 13, 4, 30])
+  assert.deepEqual([0, null, undefined].map((s) => editBilledSecs(range, s)), [30, 30, 30])
+  assert.deepEqual([30, 30.5, 31, null].map((s) => editTooLong(range, s)), [false, false, true, false])
+  // Mesurée au dixième par le serveur, à la milliseconde par le navigateur : même prix.
+  for (let ms = 1000; ms < 31000; ms += 7) assert.equal(editBilledSecs(range, ms / 1000), editBilledSecs(range, Math.round(ms / 100) / 10), `${ms}`)
+})

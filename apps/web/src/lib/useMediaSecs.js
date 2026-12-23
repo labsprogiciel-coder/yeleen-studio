@@ -1,16 +1,17 @@
 // lib/useMediaSecs.js
 import { useEffect, useState } from 'react'
-export default function useMediaSecs(file, kind = 'audio') {
-  const [secs, setSecs] = useState(null)
+/** Durée réelle (au dixième) d'un fichier ou d'une adresse : null tant qu'elle n'est pas lue, NaN si le navigateur ne sait pas la lire. */
+export default function useMediaSecs(src, kind = 'audio') {
+  const [read, setRead] = useState({ src: null, secs: null })
   useEffect(() => {
-    if (!file) return setSecs(null)
-    const url = URL.createObjectURL(file)
+    if (!src) return undefined
+    const own = typeof src === 'string' ? null : URL.createObjectURL(src)
     const el = document.createElement(kind)
     el.preload = 'metadata'
-    el.onloadedmetadata = () => setSecs(Math.round(el.duration * 10) / 10)
-    el.onerror = () => setSecs(NaN)
-    el.src = url
-    return () => { el.removeAttribute('src'); URL.revokeObjectURL(url) }
-  }, [file, kind])
-  return secs
+    el.onloadedmetadata = () => setRead({ src, secs: Math.round(el.duration * 10) / 10 })
+    el.onerror = () => setRead({ src, secs: NaN })
+    el.src = own ?? src
+    return () => { el.onerror = null; el.removeAttribute('src'); if (own) URL.revokeObjectURL(own) }
+  }, [src, kind])
+  return src && read.src === src ? read.secs : null // jamais la durée du fichier précédent
 }
