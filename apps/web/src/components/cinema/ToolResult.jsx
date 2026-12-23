@@ -106,6 +106,7 @@ export default function ToolResult({ family, tool, items, phone, onNew, onDemand
   const name = job.prompt ? `${words.one} : ${job.prompt}` : words.one
   const download = () => downloadAsset(lib, asset).catch(() => toast('Téléchargement impossible : fichier introuvable.'))
   const remove = () => {
+    if (items.length < 2) onDemand() // plus rien à montrer : retour à la demande
     if (!asset) return dismiss(job.id)
     // Comme dans la bibliothèque : le fichier part pour de bon après quelques secondes, le temps d'un « Annuler ». Une seconde suppression
     // rend la première définitive (la corbeille ne garde que la dernière).
