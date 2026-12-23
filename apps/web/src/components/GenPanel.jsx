@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import Icon from '../lib/icons.jsx'
 import Menu from './Menu.jsx'
 import { jetons, useJobs } from '../lib/jobs.jsx'
@@ -190,7 +190,7 @@ export function PromptBox({ children, note = null, foot = null, enhance = null, 
       <div className="ep-pfoot">
         {foot}
         {enhance && <EnhanceButton {...enhance} />}
-        <button type="button" className="ep-clear" aria-label={clearLabel} disabled={!canClear} onClick={onClear}><Icon name="close" size={14} /></button>
+        {onClear && <button type="button" className="ep-clear" aria-label={clearLabel} disabled={!canClear} onClick={onClear}><Icon name="close" size={14} /></button>}
       </div>
     </div>
   )
@@ -392,7 +392,10 @@ export function ShortfallBlock({ price, what = 'générer' }) {
  * qu'un double appui ne lance pas deux générations payantes (voir lib/useLaunch.js). Un refus le rallume tout de suite.
  * Solde connu et trop court : le coût se voit avant de cliquer (voir ShortfallBlock) et le bouton devient « Recharger ».
  */
+/** Le mot du bouton « Générer » dans un écran qui le précise (« Générer la suite », « Modifier la vidéo » : pages/Cinema.jsx). */
+export const GenerateLabel = createContext('Générer')
 export function GenerateButton({ price, disabled, error, title, onClick }) {
+  const label = useContext(GenerateLabel)
   const [busy, run] = useLaunch(onClick)
   const view = useBalance()
   const short = !busy && view.known ? shortfall(view.balance, price) : null
@@ -412,7 +415,7 @@ export function GenerateButton({ price, disabled, error, title, onClick }) {
       {/* Au téléphone (Cinéma), la raison du bouton éteint s'écrit ici : l'infobulle `title` n'existe pas au doigt. */}
       {disabled && title && <p className="ep-gwhy">{title}</p>}
       <button type="button" className={`gen${busy ? ' busy' : ''}`} disabled={disabled} {...busyProps(busy)} title={title} onClick={() => run()}>
-        {busy ? <span className="gen-send"><BusySpin />Envoi…</span> : 'Générer'}<span><Cauri size={18} />{jetons(price)}</span>
+        {busy ? <span className="gen-send"><BusySpin />Envoi…</span> : <span className="gen-l">{label}</span>}<span><Cauri size={18} />{jetons(price)}</span>
       </button>
     </div>
   )

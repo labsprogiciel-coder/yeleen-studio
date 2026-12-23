@@ -79,11 +79,11 @@ export function useSendActions(asset, { withLibrary = false } = {}) {
 }
 
 /** Bouton « Envoyer vers » (menu), pour les cartes de génération et les vignettes. Une vidéo a son propre menu, « Avec cette vidéo ». */
-export default function SendToMenu({ asset, iconOnly = false, className = '', icon = 'send', title }) {
+export default function SendToMenu({ asset, iconOnly = false, className = '', icon = 'send', label = 'Envoyer vers', title }) {
   const actions = useSendActions(asset, { withLibrary: true })
   const phone = useMedia(`(max-width:${PHONE_MAX}px)`)
   const cls = `send ${iconOnly ? 'icon' : ''} ${className}`
-  const face = <><Icon name={icon} size={17} />{!iconOnly && <span>Envoyer vers</span>}</>
+  const face = <><Icon name={icon} size={17} />{!iconOnly && <span>{label}</span>}</>
   if (asset.kind === 'video' && phone) return <VideoSheet actions={actions} label={title ?? `${VIDEO_HEAD} : ${asset.name}`} className={cls}>{face}</VideoSheet>
   const video = asset.kind === 'video'
   const items = actions.map(({ run, ...a }) => ({ ...a, line: video && a.id === 'lib' }))

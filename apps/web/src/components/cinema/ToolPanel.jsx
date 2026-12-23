@@ -13,11 +13,21 @@ import ListGroup from './ListGroup.jsx'
  * L'onglet Vidéo liste les formats de projet (FormatList) : `onFormat(id)` ouvre celui touché, comme un outil des autres onglets ;
  * son panneau de projet remplace alors ce panneau (pages/Cinema.jsx). Les autres listes sont en deux groupes, « Créer » et
  * « Retoucher » (lib/cinemaTools.js `toolGroups`).
+ * `head` : l'en-tête d'un écran d'outil image ou vidéo (ToolHead.jsx) à la place des onglets et du titre.
+ * Absent (`undefined`) : le panneau d'avant (listes, audio, modèles).
  */
-export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, onFormat, children }) {
+export default function ToolPanel({ tab, onTab, tool, onTool, onTemplates, onFormat, head, children }) {
   const onTabKeys = useTabKeys()
   const tabs = Object.keys(TOOLS).filter((t) => t !== 'recipe' || tab === 'recipe')
   const open = tool ? toolById(tool) : null
+  if (head !== undefined) {
+    return (
+      <aside className="cx-panel is-ot" id="cx-outils" aria-label="Panneau de création" tabIndex={-1}>
+        {head}
+        <div className="cx-tool" id="cx-tool">{children}</div>
+      </aside>
+    )
+  }
   return (
     <aside className="cx-panel" id="cx-outils" aria-label="Panneau de création" tabIndex={-1}>
       <div className={`cx-tabs${tabs.length > 4 ? ' is-5' : ''}`} role="tablist" aria-label="Type de création" onKeyDown={onTabKeys}>

@@ -20,6 +20,8 @@
   --lime: var(--tangerine);   /* action principale (Tangerine) */
   --lime-hover: #ff6d38;      /* fond d'un bouton tangerine au survol */
   --lime-edge: #c9420f;       /* arête basse des boutons tangerine */
+  --warn-bg: #3a2e12;       /* avertissement : à savoir avant de lancer, rien de cassé */
+  --warn-ink: #f6d98a;
   --lime-tint: #3a1a14;       /* fond d'un état actif dont le texte est en accent */
   --lime-ink: #ff7a45;        /* texte ou icône en accent (prix, état actif) : 7,5:1 sur le fond sombre */
   --on-light: var(--plum);    /* texte sur un aplat clair ou tangerine (Plum sur Tangerine : 4,8:1) */
@@ -103,6 +105,8 @@
   --lime-tint: #ffe6dc;
   --lime-ink: var(--cobalt); /* texte en accent (sélection, état actif) : Cobalt, 6,4:1 sur blanc */
   --lime-edge: #c9420f;
+  --warn-bg: #fff4d6;
+  --warn-ink: #5c3d00;    /* 9:1 sur --warn-bg */
   --lime-hover: #f04c12;
   --focus: var(--cobalt);
 

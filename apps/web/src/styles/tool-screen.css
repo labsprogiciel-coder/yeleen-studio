@@ -1,0 +1,181 @@
+/* Écrans des outils image et vidéo de Cinéma (préfixe ot-) : l'en-tête (ToolHead.jsx), la demande dans `.cx-panel.is-ot` (pages/Cinema.jsx,
+   ToolForm.jsx et les panneaux partagés, rhabillés ici) et le résultat (ToolResult.jsx) dans `.cx-main.is-ot`.
+   Téléphone d'abord : une vue à la fois, le bouton orange collé en bas. */
+
+/* En-tête */
+.ot-head{flex:none;display:flex;align-items:center;gap:4px;min-height:48px;padding:2px 6px 2px 2px;border-radius:14px;background:var(--card-bg)}
+.ot-head .ot-back{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:none;color:var(--ink);cursor:pointer}
+.ot-head .ot-back:hover{background:var(--fill)}
+.ot-head.ot-head h2{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-body);font-size:18px;font-weight:700;font-stretch:100%;letter-spacing:0;line-height:1.25;text-transform:none;color:var(--ink)}
+.ot-head h2:focus{outline:0}
+.ot-head .ot-badge{flex:none;min-height:44px;padding:0 8px;border:0;border-radius:10px;background:none;color:var(--lime-ink);font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
+.ot-head .ot-badge:hover{text-decoration:underline}
+
+/* La demande */
+.cx-panel.is-ot{gap:12px}
+.cx-panel.is-ot .ep-sec{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cx-panel.is-ot .ep-sec>h2,.cx-panel.is-ot .ep-sec>div>h2,.cx-panel.is-ot .ep-row h2{margin:0;font-family:var(--font-body);font-size:14.5px;font-weight:700;letter-spacing:0;line-height:1.3;text-transform:none;color:var(--ink)}
+.ot-card{flex:none;display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:14px;background:var(--opt-on)}
+.ot-card .mn-btn.ep-msel{box-sizing:border-box;width:100%;min-height:52px;padding:0 10px 0 12px;border-radius:12px;font-weight:600}
+.ot-card .ot-price{flex:none;margin-left:auto;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.ot-card .mn-btn.ep-msel .ot-price+svg:last-child{margin-left:4px}
+.ot-sets{padding:0 4px 0 12px;border-radius:12px;background:var(--surface)}
+.ot-sets .pk-fp-set{flex-wrap:wrap;justify-content:space-between;row-gap:0;padding:2px 0;min-height:46px}
+.ot-sets .pk-fp-set>b{flex:0 1 auto}
+.ot-sets .pk-fp-opts{flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+.ot-sets .pk-fp-opts button{font-size:13.5px}
+.ot-sets .pk-fp-opts button:disabled:not([aria-checked="true"]){text-decoration:none}
+.ot-chips{display:flex;gap:6px;margin:0 -2px 0 -10px;padding:6px 0}
+.pk-fp-set+.ot-chips{border-top:1px solid var(--line-soft)}
+.ot-chips .mn-btn.ot-chip{flex:1 1 0;justify-content:center;gap:6px;min-width:0;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:13.5px;font-weight:600;white-space:nowrap}
+.ot-chips .mn-btn.ot-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ot-chips .mn-btn.ot-chip>svg:last-child{flex:none;margin-left:0}
+.ot-chips .mn-btn.ot-chip:hover:not(:disabled){border-color:var(--line-strong)}
+.ot-chips .mn-btn.ot-chip[aria-pressed="true"]{border:2px solid var(--focus)}
+.ot-chips .mn-btn.ot-chip:disabled{color:var(--ink-3);cursor:not-allowed}
+.ot-chips .mn-btn.ot-chip-ic{flex:0 0 44px;padding:0}
+
+.cx-panel.is-ot .ep-prompt{min-height:180px;border:1px solid var(--line-strong);border-radius:12px;background:var(--field)}
+.cx-panel.is-ot .ep-prompt:focus-within{border-color:var(--focus);outline:2px solid var(--focus);outline-offset:-1px}
+.cx-panel.is-ot .ep-prompt:has(button:focus-visible){border-color:var(--line-strong);outline:0}
+.cx-panel.is-ot .ep-prompt :is(textarea,.mt-back){font-size:16px}
+.cx-panel.is-ot .ep-pfoot{gap:4px;padding:0 6px 6px}
+.cx-panel.is-ot .ep-pfoot .ep-ai{margin-left:auto}
+.cx-panel.is-ot .ep-at{width:44px;height:44px;border:0}
+.cx-panel.is-ot .ot-ask{flex:1 0 auto}
+.cx-panel.is-ot .ot-ask .ep-prompt,.cx-panel.is-ot .ot-ask .ep-prompt :is(textarea,.mt,.mt-wrap){flex:1}
+.cx-panel.is-ot .ep-gen{margin-top:auto}
+.cx-panel.is-ot .ot-ask .tf-hint{margin:0}
+
+.ot-drop,.cx-panel.is-ot .ep-refs .ep-add:not(.stack){box-sizing:border-box;flex:none;display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-height:58px;padding:8px 14px;border:1.5px dashed var(--line-strong);border-radius:14px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.ot-drop:hover,.cx-panel.is-ot .ep-refs .ep-add:hover{border-color:var(--ink-3);background:var(--wash)}
+.ot-drop>svg{flex:none}
+.ot-drop>span,.cx-panel.is-ot .ep-refs .ep-add:not(.stack)>span:last-child{display:flex;flex-direction:column;gap:1px;min-width:0;white-space:normal}
+.ot-drop b,.cx-panel.is-ot .ep-refs .ep-add b{font-size:14.5px;font-weight:600}
+.ot-drop small,.cx-panel.is-ot .ep-refs .ep-add small{font-size:13px;font-weight:400;color:var(--ink-3)}
+/* Références : des cases carrées, le nom dessous, l'ajout à droite */
+.cx-panel.is-ot .ot-refs .ep-refs{display:flex;flex-direction:column;gap:8px}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles:not(.one){grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;gap:8px}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-tile{display:block;height:auto;min-height:0;padding:0;border:0;border-radius:12px;background:none;overflow:visible;color:var(--ink)}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-tile>.at{position:relative;inset:auto;width:100%;height:auto;aspect-ratio:1;border-radius:12px;opacity:1}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-tile>.at~svg,.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .at-play{display:none}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .at-dur{right:auto;left:5px;bottom:5px}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-tile>span{display:block;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:12.5px;font-weight:600;text-shadow:none;color:var(--ink-2)}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-tile.unused>.at{opacity:.45;filter:grayscale(1)}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-tile.busy{display:grid;place-items:center;align-content:center;aspect-ratio:1;padding:4px;background:var(--fill)}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-tile.busy>span{max-width:100%;white-space:normal;font-size:11.5px;line-height:1.2}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-more{display:grid;place-items:center;aspect-ratio:1;background:var(--fill);font-size:13px}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-add.stack{display:grid;place-items:center;min-height:0;height:auto;aspect-ratio:1;padding:0;border:1.5px dashed var(--line-strong);border-radius:12px;background:none}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-add.stack .ep-chips>i{width:auto;height:auto;border:0;background:none;color:var(--ink)}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-add.stack .ep-chips svg{width:20px;height:20px}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles .ep-add.stack>span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles.one .ep-add .ep-chips>i:not(:first-child){display:none}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles.one .ep-add .ep-chips>i{width:auto;height:auto;border:0;background:none;color:var(--ink)}
+.cx-panel.is-ot .ot-refs .ep-refs>.ep-tiles.one .ep-add .ep-chips svg{width:20px;height:20px}
+.cx-panel.is-ot .ep-from{margin:0}
+.ot-warn{display:flex;align-items:flex-start;gap:10px;margin:0;padding:11px 12px;border-radius:12px;background:var(--warn-bg);color:var(--warn-ink);font-size:14px;line-height:1.4}
+.ot-warn>svg{flex:none;margin-top:1px}
+.cx-panel.is-ot .ot-refs .ep-refstat .ep-refwarn{margin:0;padding:11px 12px;border-radius:12px;background:var(--warn-bg);color:var(--warn-ink);font-size:14px;line-height:1.4}
+
+/* Une seule photo à donner : une grande case */
+.ot-solo{flex:none}
+.cx-panel.is-ot .ot-solo .ep-tile{align-items:center;justify-content:center;gap:14px;width:100%;height:314px;border:1.5px dashed var(--line-strong);border-radius:16px;background-color:var(--field);background-position:center;background-size:contain;background-repeat:no-repeat;font-size:16px;font-weight:600}
+.cx-panel.is-ot .ot-solo .ep-tile:not(.has)>svg{box-sizing:border-box;width:56px;height:56px;padding:17px;border-radius:50%;background:var(--fill)}
+.cx-panel.is-ot .ot-solo .ep-tile.has{border:1px solid var(--line)}
+.cx-panel.is-ot .ot-solo .ep-tile.has>svg,.cx-panel.is-ot .ot-solo .ep-tile.has>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.cx-panel.is-ot .ot-solo .ep-x{top:10px;right:10px;width:32px;height:32px}
+.cx-panel.is-ot .ot-solo .ep-x::after{content:"";position:absolute;inset:-6px}
+
+/* Panneaux partagés avec l'écran Vidéo (« Modifier la vidéo ») : le modèle dans sa carte, les réglages en cases de 44 px */
+.cx-panel.is-ot .ep-tile .ep-lib{display:none} /* décor : toute la case ouvre la bibliothèque */
+.cx-panel.is-ot .ep-sec:has(>.mn-btn[aria-label="Modèle"]){gap:0;padding:8px;border-radius:14px;background:var(--opt-on)}
+.cx-panel.is-ot .ep-sec:has(>.mn-btn[aria-label="Modèle"])>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.cx-panel.is-ot .ep-sec>.mn-btn[aria-label="Modèle"]{width:100%;min-height:52px;border-color:var(--line);font-size:16px;border-radius:12px;background:var(--surface)}
+.cx-panel.is-ot .ep-opts .ep-chip{flex:1 1 auto;justify-content:center;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:13.5px;font-weight:600}
+.cx-panel.is-ot .ep-opts .ep-chip[aria-pressed="true"]{border:2px solid var(--focus);color:var(--ink)}
+
+/* Le bouton orange */
+.cx-panel.is-ot .ep-gen .gen{height:54px;padding:0 16px;border-radius:14px;box-shadow:inset 0 -3px 0 var(--lime-edge)}
+.cx-panel.is-ot .ep-gen .gen:is(:disabled,[aria-disabled=true]){border:0;background:var(--fill);color:var(--ink-3);box-shadow:none}
+.cx-panel.is-ot .ep-gen .gen-l{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Listes : modèles, formats, durées */
+.ot-list .mn-opt{align-items:center;min-height:48px}
+.ot-list .mn-ic{display:grid;place-items:center;width:40px;height:40px;margin:0;border-radius:10px;background:var(--fill)}
+.ot-list .mn-tx{flex:1}
+.ot-list .mn-tx b{font-size:15px}
+dialog.pk-msheet.ot-sheet{max-height:78vh;max-height:78dvh}
+.ot-sheet .ot-list{display:flex;flex-direction:column;gap:2px;padding-top:4px}
+.ot-sheet .mn-opt{padding:8px;border-radius:12px}
+.ot-sheet .mn-opt.on{background:var(--opt-on)}
+.ot-sheet .mn-group{padding:10px 8px 4px;font-size:13px;font-weight:600;color:var(--ink-3)}
+
+/* Le résultat */
+.cx-main.is-ot .cx-view{padding-top:20px}
+.ot-result{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ot-scene{position:relative;display:grid;place-items:center;height:min(480px,calc(100dvh - 330px));min-height:280px;border-radius:16px;background:linear-gradient(140deg,#3a2150,#1b0d29);color:#fff;text-align:center}
+.ot-scene.is-empty{background:var(--opt-on);color:var(--ink-3)}
+.ot-scene.is-empty p{margin:0;padding:0 24px;font-size:15px}
+.ot-scene>img,.ot-scene>video,.ot-scene>.ot-art{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;object-fit:contain}
+.ot-scene.is-cut{background:repeating-conic-gradient(#dfe3ec 0 25%,#fff 0 50%) 0 0/24px 24px}
+.ot-scene .ot-play{position:relative;display:grid;place-items:center;width:58px;height:58px;padding:0 0 0 3px;border:0;border-radius:50%;background:#fff;color:#3a1456;cursor:pointer}
+.ot-scene .ot-play:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.ot-scene>.pk-ep-run{border-radius:18px;padding:3px}
+.ot-wait{display:flex;flex-direction:column;gap:4px;max-width:80%}
+.ot-wait b{font-size:17px;font-weight:700}
+.ot-wait span{font-size:14px;color:rgba(255,255,255,.82)}
+.ot-scene .ot-stop{top:10px;right:10px}
+.ot-fail{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:min(420px,88%)}
+.ot-fail .gx-refund{color:#fff}
+.ot-size{position:absolute;right:12px;bottom:12px;padding:4px 9px;border-radius:8px;background:rgba(13,14,16,.78);color:#fff;font-size:13px;font-weight:700}
+
+.ot-acts{display:flex;justify-content:center;gap:6px}
+.ot-acts>:is(button,.mn-btn.send){flex:0 1 126px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:58px;height:58px;padding:0 4px;border:0;border-radius:12px;background:var(--opt-on);color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;line-height:1.2;white-space:nowrap;cursor:pointer}
+.ot-acts>:is(button,.mn-btn.send):hover{background:var(--fill)}
+.ot-acts>button>svg{width:20px;height:20px}
+.ot-acts>.mn-btn.send>svg:last-child{display:none}
+.ot-acts .busy-spin{width:18px;height:18px}
+
+.ot-strip{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ot-strip.ot-strip h2{margin:0;font-family:var(--font-body);font-size:14px;font-weight:700;font-stretch:100%;letter-spacing:0;text-transform:none;color:var(--ink)}
+/* La marge laisse voir l'anneau de la miniature regardée, que le défilement couperait. */
+.ot-ths{position:relative;display:flex;gap:8px;margin:-6px;padding:6px;overflow-x:auto;scrollbar-width:none}
+.ot-ths::-webkit-scrollbar{display:none}
+.ot-th{position:relative;flex:none;display:grid;place-items:center;width:64px;height:64px;padding:0;border:0;border-radius:12px;background:var(--thumb-bg);color:#fff;cursor:pointer}
+.is-video .ot-th{width:104px;height:60px}
+.ot-th>.at,.ot-th>.ot-art{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:inherit}
+.ot-th .at-play,.ot-th .at-dur{display:none}
+.ot-th[aria-pressed="true"]{box-shadow:0 0 0 2.5px var(--focus)}
+.ot-th.is-run[aria-pressed="true"]{box-shadow:none}
+.ot-th>.pk-ep-run{border-radius:14px}
+.ot-th:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.ot-th.ot-add{background:var(--fill);color:var(--ink)}
+.ot-th.ot-add:hover{background:var(--fill-hover)}
+
+.ot-demand{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.ot-demand>span{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.ot-demand b{font-size:14px;font-weight:600}
+.ot-demand small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--ink-3)}
+.ot-demand>svg{flex:none;color:var(--ink-2)}
+.ot-foot .pk-cta.pk-cta{min-height:54px;border-radius:14px;font-size:16px}
+
+@media (max-width:900px){
+  /* Chaque vue remplit l'écran sous la barre du projet : le champ de texte prend la place libre, le bouton reste en bas. */
+  .cx-panel.is-ot,.cx-main.is-ot{box-sizing:border-box;min-height:calc(100dvh - 88px)}
+  .cx-panel.is-ot .cx-tool,.cx-panel.is-ot .ep{flex:1}
+  .cx-main.is-ot>.ot-head{margin:12px 12px 0}
+  .cx-panel.is-ot .ot-compose .ep-gwhy{display:none} /* dit sous le texte ou sous les références */
+  .cx-panel.is-ot .ot-solo .ep-tile{height:min(350px,48dvh)}
+  .cx-main.is-ot{display:flex;flex-direction:column}
+  .cx-main.is-ot .cx-view{flex:1;display:flex;flex-direction:column;gap:12px;padding:12px 12px 0}
+  .cx-main.is-ot .ot-result{flex:1;gap:12px}
+  .ot-scene{height:330px;min-height:0}
+  .is-video>.ot-scene{height:196px}
+  .ot-acts{justify-content:stretch}
+  .ot-acts>:is(button,.mn-btn.send){flex:1 1 0}
+  .ot-foot{position:sticky;bottom:0;z-index:var(--z-sticky);margin:auto -12px 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--edge);border-radius:0 0 17px 17px;background:var(--panel-bg)}
+}
+@media (max-width:900px) and (max-height:700px){.is-image>.ot-scene,.is-photo>.ot-scene{height:250px}}
+@media (min-width:600px) and (max-width:900px){.is-video>.ot-scene{height:min(420px,54vw)}.is-image>.ot-scene,.is-photo>.ot-scene{height:460px}}
+@media (max-width:429px){.ot-th{width:58px;height:58px}}
+@media (max-width:374px){.ot-acts>:is(button,.mn-btn.send){font-size:11.5px}.ot-sets .pk-fp-opts button{padding:0 5px}}

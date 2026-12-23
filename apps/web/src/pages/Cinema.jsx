@@ -1,15 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Icon from '../lib/icons.jsx'
-import { IMAGE_MODELS, VIDEO_MODELS, editBilledSecs, editTooLong, findModel, imageCost, priceLabel, videoCost } from '@studio/catalog'
+import { IMAGE_MODELS, VIDEO_MODELS, editBilledSecs, editTooLong, findModel, imageCost, videoCost } from '@studio/catalog'
 import { recipeById, recipeCost } from '@studio/catalog/recipes'
 import { findTool } from '@studio/catalog/tools'
 import { SkipLink } from '../components/Headers.jsx'
-import Menu from '../components/Menu.jsx'
 import MentionTextarea from '../components/MentionTextarea.jsx'
 import PlanTabs from '../components/PlanTabs.jsx'
-import Segmented from '../components/Segmented.jsx'
-import { Section, PromptBox, GenerateButton, StyleSection } from '../components/GenPanel.jsx'
+import { PromptBox, GenerateButton, GenerateLabel } from '../components/GenPanel.jsx'
 import RefsSection from '../components/RefsSection.jsx'
 import useAttachments from '../lib/useAttachments.js'
 import RefsAI from '../components/RefsAI.jsx'
@@ -25,13 +23,20 @@ import { readRail, saveRail } from '../lib/railPrefs.js'
 import ToolPanel from '../components/cinema/ToolPanel.jsx'
 import Showcase from '../components/cinema/Showcase.jsx'
 import { formatById, isLive } from '../lib/videoFormats.js'
-import { TOOLS, tabOf } from '../components/cinema/tools.js'
+import { TAB_LABEL, TOOLS, tabOf, toolById } from '../components/cinema/tools.js'
 import ProjectPicker from '../components/cinema/ProjectPicker.jsx'
 import { CreateLeft } from './video/CreateTab.jsx'
 import AudioPanel from './audio/AudioPanel.jsx'
 import ToolForm, { toolJobs } from '../components/cinema/ToolForm.jsx'
 import GenjutsuForm from '../components/cinema/GenjutsuForm.jsx'
 import AssetModal from '../components/cinema/AssetModal.jsx'
+import PickMenu from '../components/cinema/PickMenu.jsx'
+import ToolHead from '../components/cinema/ToolHead.jsx'
+import ToolResult from '../components/cinema/ToolResult.jsx'
+import PanelChoice from '../components/project/PanelChoice.jsx'
+import { Amount } from '../components/Cauri.jsx'
+import { inProject, useProjects } from '../lib/projects.js'
+import { askText, ctaLabel, screenBadge, screenFamily, screenItems, screenJobs } from '../lib/toolScreen.js'
 import { RecipeForm, RunStrip } from '../components/cinema/Recipes.jsx'
 import { useAssets } from '../lib/assets.jsx'
 import { useBrand } from '../lib/brand.jsx'
@@ -50,7 +55,6 @@ import useGenSettings from '../lib/useGenSettings.js'
 import useMedia from '../lib/useMedia.js'
 import useMediaSecs from '../lib/useMediaSecs.js'
 import { useAssetUrl } from '../components/AssetThumb.jsx'
-import useEdgeFade from '../lib/useEdgeFade.js'
 import useTabKeys from '../lib/useTabKeys.js'
 import { PHONE_MAX } from '../lib/accountMenu.js'
 import { loadTemplates, useTemplates, withInputs } from '../lib/templates.js'
@@ -63,6 +67,7 @@ import { track } from '../lib/posthog.js'
 import '../styles/library.css'
 import '../styles/cinema.css'
 import '../styles/studio.css'
+import '../styles/tool-screen.css'
 
 // Le modèle audio vers vidéo se pilote par un fichier audio : il a sa place dans l'écran Vidéo, pas ici.
 const VIDEO_LIST = VIDEO_MODELS.filter((m) => m.input !== 'audio')
@@ -91,14 +96,15 @@ const PROJECT_VIEWS = {
   conte: lazy(() => import('../components/project/ConteProject.jsx')),
 }
 const PVIEWS = [{ id: 'creer', label: 'Créer', pane: 'cx-outils' }, { id: 'creations', label: 'Créations', pane: 'main' }] // `pane` : le panneau montré
-const nextOf = (list, v) => list[(list.indexOf(v) + 1) % list.length]
+const MODE_WORD = { edit: 'Modifier' } // mot court du mode, dans sa ligne
+const COUNTS = [1, 2, 3, 4]
 
 export default function Cinema() {
   useDocumentTitle('Studio cinéma')
   const toast = useToast()
   const { jobs, submit, balance, running, queued } = useJobs()
   const busy = running + queued // générations en file ou en cours
-  const { assets, pool, adopt, addUpload, getFile } = useAssets()
+  const { assets, pool, adopt, addUpload, getFile, byJob } = useAssets()
   const { pending, sendTo, take } = useHandoff()
   const { brand: kit, style } = useBrand()
   const area = useRef(null)
@@ -125,7 +131,7 @@ export default function Cinema() {
     // son panneau. Le focus va à l'onglet de la vue montrée, qui l'annonce, plutôt que de se perdre en haut de la page.
     const at = document.activeElement
     if (!at || at === document.body || at.closest('#cx-outils, #main')?.id === PVIEWS.find((v) => v.id !== pview).pane) {
-      document.getElementById(`cx-pv-${pview}`)?.focus({ preventScroll: true })
+      (document.querySelector(`#${PVIEWS.find((v) => v.id === pview).pane} .ot-head h2`) ?? document.getElementById(`cx-pv-${pview}`))?.focus({ preventScroll: true })
     }
     window.scrollTo(0, 0)
   }, [pview]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -374,8 +380,6 @@ export default function Cinema() {
   // Le modèle prolonge ou modifie lui-même une vidéo jointe (Seedance 2.5) ; des références seules (Cinema Studio 4.0) n'y suffisent pas.
   const native = Boolean(caps.references && caps.tasks?.some((t) => t !== 'reference'))
   const activeTask = native && !hasIn ? task : 'refs' // une vidéo à refaire part de ses entrées
-  // Réglages sous le texte : toujours une ligne ; si elle déborde, la rangée défile de côté et son bord s'estompe du côté où il en reste.
-  const [optsRef, fadeOpts] = useEdgeFade([phone, pview, tool, vmodel.id, imodel.id, activeTask])
   // Suite, Avant et Modifier d'un modèle sans prise en charge native passent par l'écran Vidéo : sans lui, seul « Références » reste (et le menu disparaît).
   const modeItems = native ? MODES.filter((m) => m.id !== 'prev') : features.video ? MODES : MODES.filter((m) => m.id === 'refs')
   const clips = hasIn ? [] : ref.references.filter((r) => r.kind === 'video')
@@ -395,9 +399,9 @@ export default function Cinema() {
   const clipLong = video && activeTask === 'edit' && editTooLong(caps.duration, editSecs)
   // Une pièce introuvable encore citée viserait une autre image : Générer attend qu'on la retire (« Retirer », dans Références).
   const stale = video && !hasIn ? lostCitedText(lostCited) : ''
-  const needs = stale || (hasIn && missing.length ? blockerText(missing) : needsClip ? `Joignez une vidéo avec + : elle sera ${activeTask === 'next' ? 'prolongée' : 'modifiée'}.` : clipLong ? `Pour être modifiée, la vidéo doit durer ${caps.duration.max} s au plus.` : needsStart && text.trim() ? 'Ce modèle part d’une image : ajoutez-en une avec +.' : null) // l'image est réclamée une fois que l'on a commencé à écrire
-  const idle = video && attached.length > 0 && ref.items.every((i) => i.role === 'unused') ? 'Ce modèle n’utilise pas ces références.' : null
-  const planHint = video && s.multi && s.plans.findIndex((p) => !p.text.trim()) >= 0 && s.current.text.trim() ? `Décrivez aussi le plan ${s.plans.findIndex((p) => !p.text.trim()) + 1}.` : null
+  const needs = stale || (hasIn && missing.length ? blockerText(missing) : needsClip ? `Ajoute la vidéo à ${activeTask === 'next' ? 'prolonger' : 'modifier'}.` : clipLong ? `Pour être modifiée, la vidéo doit durer ${caps.duration.max} s au plus.` : needsStart && text.trim() ? 'Ce modèle part d’une image : ajoute-la à tes références.' : null) // l'image est réclamée une fois que l'on a commencé à écrire
+  const idle = video && attached.length > 0 && ref.items.every((i) => i.role === 'unused') ? 'Ce modèle ne se sert pas de ces références.' : null
+  const planHint = video && s.multi && s.plans.findIndex((p) => !p.text.trim()) >= 0 && s.current.text.trim() ? `Décris aussi le plan ${s.plans.findIndex((p) => !p.text.trim()) + 1}.` : null
   const emptyPlan = video ? s.plans.findIndex((p) => !p.text.trim()) : (itext.trim() ? -1 : 0) // premier plan sans texte
   // Information : la plupart des modèles coupent ou ignorent les prompts très longs (au-delà de 600 caractères, on affiche la longueur).
   // Un modèle qui annonce sa limite (`caps.promptMax`, Happy Wan : 25 000) accepte un script minuté : rien à dire avant cette limite,
@@ -578,36 +582,105 @@ export default function Cinema() {
   // Le menu est verrouillé tant qu'une vidéo à refaire est suivie ; par sécurité, un autre modèle la laisse de côté, comme son ×.
   const onModel = video ? (id) => { if (startTpl && id !== startTpl.modelId) setStartTpl(null); setVideoId(id) } : setImageId
   const logo = logoFor(model.id)
-  const durations = s.picks.map((d) => ({ id: d, title: `${d} s` }))
+  const durations = s.picks.map((d) => ({ id: d, title: `${String(d).replace('.', ',')} s` }))
 
-  // Le formulaire des outils « Générateur d'images » et « Références et montage », sur le modèle du Générateur de vidéos.
-  const hint = needs || planHint || idle || long
+  // Le formulaire des outils « Générateur d'images » et « Références et montage » : le modèle et ses réglages dans une carte, puis le
+  // texte, puis ce qui est facultatif (style, références) ; le bouton dit ce qu'il fait et son prix.
+  const ask = askText(tool, activeTask)
+  const pickItems = video
+    ? modelItems.map((it) => ({ ...it, specs: undefined, desc: findModel(VIDEO_LIST, it.id).tagline }))
+    : modelItems.map((it) => { // le prix de chaque modèle pour la demande en cours
+      const m = findModel(IMAGE_MODELS, it.id)
+      const res = m.caps.resolutions.includes(iRes) ? iRes : m.caps.resolutions.includes('2K') ? '2K' : m.caps.resolutions[0]
+      return { ...it, specs: undefined, price: undefined, desc: m.tagline, cauris: imageCost(m, res, Math.min(iCount, m.caps.maxImages)) }
+    })
+  const face = <>{logo ? <ModelLogo logo={logo} size={20} /> : <Icon name="sparkle" size={20} />}<span className="ep-ell">{model.name}</span><span className="ot-price"><Amount n={cost} size={16} /></span></>
+  const hasClip = attached.some((x) => x.asset.kind === 'video')
+  const refsNote = activeTask === 'refs' ? 'Facultatif : photos, vidéos, sons' : hasClip ? 'Facultatif' : 'Il faut au moins une vidéo'
+  const caution = needs ?? idle // ce qui manque, ou ce qui ne servira pas, sous les références
+  const ratioWord = (r) => (r.toLowerCase() === 'auto' ? 'Auto' : r)
   const composer = (
-    <div className="ep">
-      <Section id="cn-model" title="Modèle">
+    <div className="ep ot-compose">
+      <div className="ot-card">
         {tplOn ? (
-          <div className="mn-btn ep-msel ep-locked" title={`Fixé par « ${startTpl.name} » : retirez la vidéo pour changer de modèle`}>
-            {logo ? <ModelLogo logo={logo} size={18} /> : <Icon name="sparkle" size={18} />}<span className="ep-ell">{model.name}</span><span className="ep-price">{priceLabel(model)}</span><Icon name="lock" size={16} />
-          </div>
+          <div className="mn-btn ep-msel ep-locked" title={`Fixé par « ${startTpl.name} » : retire la vidéo pour changer de modèle`}>{face}<Icon name="lock" size={16} /></div>
         ) : (
-          <Menu items={modelItems} value={modelValue} onChange={onModel} label={video ? 'Modèle vidéo' : 'Modèle image'} menuWidth={460} search="Rechercher un modèle…" className="ep-msel">
-            {logo ? <ModelLogo logo={logo} size={18} /> : <Icon name="sparkle" size={18} />}<span className="ep-ell">{model.name}</span><span className="ep-price">{priceLabel(model)}</span>
-          </Menu>
+          <PickMenu items={pickItems} value={modelValue} onChange={onModel} label={`Modèle : ${model.name}`} title="Modèle" menuWidth={400} search="Rechercher un modèle…" className="ep-msel">{face}</PickMenu>
         )}
-        {tplOn && <p className="ep-lockn">Le modèle de « {startTpl.name} » reste fixé pour un résultat fidèle à l’exemple.</p>}
-      </Section>
+        <div className="ot-sets">
+          {video && !hasIn && modeItems.length > 1 && (
+            <PanelChoice label="Mode" items={modeItems.map((m) => ({ id: m.id, label: MODE_WORD[m.id] ?? m.title }))} value={activeTask} onChange={native ? setTask : fromClip} />
+          )}
+          {video
+            ? s.resolutions?.length > 0 && <PanelChoice label="Qualité" items={s.resolutions.map((r) => ({ id: r, label: r }))} value={s.res} onChange={s.setRes} />
+            : <PanelChoice label="Qualité" items={imodel.caps.resolutions.map((r) => ({ id: r, label: r }))} value={iRes2} onChange={setIRes} />}
+          {!video && <PanelChoice label="Nombre" items={COUNTS.map((n) => ({ id: n, label: n, off: n > imodel.caps.maxImages, aria: `${n} image${n > 1 ? 's' : ''}` }))} value={iN} onChange={setICount} />}
+          <div className="ot-chips">
+            {!video && (
+              <PickMenu items={imodel.caps.ratios.map((r) => ({ id: r, title: ratioWord(r) }))} value={iRatio2} onChange={setIRatio} label={`Format : ${ratioWord(iRatio2)}`} title="Format" menuWidth={180} className="ot-chip">
+                <span>{iRatio2 === 'Auto' ? 'Format auto' : `Format ${iRatio2}`}</span>
+              </PickMenu>
+            )}
+            {video && (s.ratios ? (
+              <PickMenu items={s.ratios.map((r) => ({ id: r, title: ratioWord(r) }))} value={s.ratio} onChange={s.setRatio} label={`Format : ${ratioWord(s.ratio)}`} title="Format" menuWidth={160} className="ot-chip"><span>{ratioWord(s.ratio)}</span></PickMenu>
+            ) : (
+              <button type="button" className="mn-btn ot-chip" disabled title="Le format suit l’image de départ"><span>Auto</span></button>
+            ))}
+            {video && durations.length > 0 && activeTask !== 'edit' && (
+              <PickMenu items={durations} value={s.current.dur} onChange={(d) => s.patch(s.active, { dur: d })} label={`${s.multi ? `Durée du plan ${s.active + 1}` : 'Durée'} : ${s.current.dur} s`} title={s.multi ? `Durée du plan ${s.active + 1}` : 'Durée'} menuWidth={160} className="ot-chip">
+                <span>{String(s.current.dur).replace('.', ',')} s</span>
+              </PickMenu>
+            )}
+            {video && s.soundMode !== 'provided' && (
+              <button type="button" className="mn-btn ot-chip" aria-pressed={s.sound} aria-label="Son" disabled={s.soundMode === 'always'} onClick={() => s.setSound((v) => !v)} title={s.soundMode === 'always' ? 'Ce modèle génère toujours le son' : undefined}>
+                <span>{s.sound || s.soundMode === 'always' ? 'Son' : 'Sans son'}</span>
+              </button>
+            )}
+            {features.brand && !tplOn && <BrandToggle className="mn-btn ot-chip ot-chip-ic" iconOnly />}
+          </div>
+        </div>
+      </div>
 
-      {video && !hasIn && modeItems.length > 1 && (
-        <Section id="cn-mode" title="Mode">
-          <Segmented items={modeItems} value={activeTask} onChange={native ? setTask : fromClip} label="Mode de création" />
-        </Section>
-      )}
+      <section className="ep-sec ot-ask" aria-labelledby="cn-plan-h">
+        {video && caps.multiShot
+          ? <div className="ep-row"><PlanTabs s={s} controls="cn-plan" headingId="cn-plan-h" title={ask.title} /></div>
+          : <h2 id="cn-plan-h">{ask.title}</h2>}
+        <PromptBox
+          id="cn-plan" role={video && s.multi ? 'tabpanel' : undefined} aria-labelledby={video && s.multi ? `plan-tab-${s.active}` : undefined}
+          enhance={{ value: text, onChange: (t) => { setText(t); setError('') }, kind: video ? 'video' : 'image', modelId: model.id, text: 'Améliorer', tu: true }}
+          note={(planHint ?? long) && <p className="ep-refnote" role="status">{planHint ?? long}</p>}
+          foot={video && items.length > 0 && <button type="button" className="ep-at" aria-label="Citer une référence" onClick={() => area.current?.insertAt()}><Icon name="at" size={18} /></button>}
+        >
+          <MentionTextarea
+            ref={area}
+            mentions={Boolean(video)}
+            value={text}
+            onChange={(t) => { setText(t); setError('') }}
+            items={video ? items : []}
+            pattern={hasIn ? TOKEN_PATTERN : ATTACH_PATTERN}
+            isRef={(t) => (hasIn ? tplTokens.some((x) => x.token === t) : attached.some((x) => x.token === t))}
+            roles={roles}
+            emptyHint={hasIn ? 'Cette vidéo à refaire n’a pas de fichier à citer.' : 'Ajoute des références : tu pourras les citer ici.'}
+            placeholder={(video && !s.multi && !hasIn && taskPlaceholder(activeTask, sent && attached[0]?.token)) || (video && s.multi ? `Décris le plan ${s.active + 1}.` : ask.placeholder)}
+            aria-label={video && s.multi ? `Plan ${s.active + 1}` : ask.title}
+            rows={4}
+            data-prompt
+          />
+        </PromptBox>
+        {video && s.multi && <p className="tf-hint">{String(Math.round(s.total * 10) / 10).replace('.', ',')} s au total</p>}
+      </section>
+
+      {!video && (look
+        ? <StyleChip style={look} onOpen={() => setPicking('styles')} onClear={() => setStyleId(null)} />
+        : <button type="button" className="ot-drop" aria-haspopup="dialog" onClick={() => setPicking('styles')}><Icon name="palette" size={20} /><span><b>Choisir un style</b><small>Facultatif</small></span></button>)}
 
       {video && (
-        <Section id="cn-refs" title="Références">
+        <section className="ep-sec ot-refs" aria-label="Références">
+          {(attached.length > 0 || waiting || hasIn) && <h2>Tes références</h2>}
           <RefsSection
             attached={hasIn ? [] : attached} roles={roles} caps={caps} modelName={vmodel.name} lost={hasIn ? [] : lost} onPurge={purge}
             addTile loading={waiting ? 'Dernière image' : null}
+            addLabel={<><b>Ajouter tes références</b><small>{refsNote}</small></>}
             onAdd={hasIn ? null : attach} taken={att.map((x) => x.assetId)} style={tplOn ? undefined : styleId} onStyle={tplOn ? undefined : setStyleId}
             onCite={(token) => area.current?.insertAt(token)} onRemove={detach}
             extra={<>
@@ -624,80 +697,35 @@ export default function Cinema() {
                   busy={tbusy} costs={tcosts} onMake={makeImage} onCite={(tok) => area.current?.insertAt(tok)} />
               )}
               {look && <StyleChip style={look} onOpen={() => setPicking('styles')} onClear={() => setStyleId(null)} />}
+              {caution && <p className="ot-warn" role="status"><Icon name="alert" size={18} /><span>{caution}</span></p>}
             </>}
           >
             {features.refsai && apiEnabled && caps.references && <RefsAI ai={ai} />}
           </RefsSection>
-        </Section>
+        </section>
       )}
 
-      {!video && <StyleSection id="cn-style" value={styleId} onChange={setStyleId} />}
-
-      <section className="ep-sec" aria-labelledby="cn-plan-h">
-        {video && caps.multiShot
-          ? <div className="ep-row"><PlanTabs s={s} controls="cn-plan" headingId="cn-plan-h" /></div>
-          : <h2 id="cn-plan-h">{video ? 'Plan' : 'Description'}</h2>}
-        <PromptBox
-          id="cn-plan" role={video && s.multi ? 'tabpanel' : undefined} aria-labelledby={video && s.multi ? `plan-tab-${s.active}` : undefined}
-          canClear={Boolean(text)} onClear={() => setText('')} clearLabel={video ? 'Effacer le plan' : 'Effacer la description'}
-          enhance={{ value: text, onChange: (t) => { setText(t); setError('') }, kind: video ? 'video' : 'image', modelId: model.id }}
-          note={hint && <p className="ep-refnote" role="status">{hint}</p>}
-          foot={video && <button type="button" className="ep-at" aria-label="Citer une référence" onClick={() => area.current?.insertAt()}><Icon name="at" size={16} /></button>}
-        >
-          <MentionTextarea
-            ref={area}
-            mentions={Boolean(video)}
-            value={text}
-            onChange={(t) => { setText(t); setError('') }}
-            items={video ? items : []}
-            pattern={hasIn ? TOKEN_PATTERN : ATTACH_PATTERN}
-            isRef={(t) => (hasIn ? tplTokens.some((x) => x.token === t) : attached.some((x) => x.token === t))}
-            roles={roles}
-            emptyHint={hasIn ? 'Cette vidéo à refaire n’a pas de fichier à citer.' : 'Joignez des fichiers dans Références : vous pourrez les citer ici.'}
-            placeholder={(video && !s.multi && !hasIn && taskPlaceholder(activeTask, sent && attached[0]?.token)) || (video ? (s.multi ? `Décrivez le plan ${s.active + 1}. Tapez @ pour citer une référence jointe.` : 'Décrivez la scène. Tapez @ pour citer une référence jointe.') : 'Décrivez l’image que vous imaginez.')}
-            aria-label={video && s.multi ? `Plan ${s.active + 1}` : 'Description'}
-            rows={4}
-            data-prompt
-          />
-        </PromptBox>
-      </section>
-
-      <div className="ep-opts auto" ref={optsRef} onScroll={fadeOpts}>
-        {video ? (
-          <>
-            {s.ratios ? (
-              <Menu items={s.ratios.map((r) => ({ id: r, title: r === 'auto' ? 'Auto' : r }))} value={s.ratio} onChange={s.setRatio} label="Format" menuWidth={160} className="ep-chip"><Icon name="screen" size={16} />{s.ratio === 'auto' ? 'Auto' : s.ratio}</Menu>
-            ) : (
-              <button type="button" className="ep-chip" disabled title="Le format suit l’image de départ"><Icon name="screen" size={16} />Auto</button>
-            )}
-            {s.resolutions && (
-              <Menu items={s.resolutions.map((r) => ({ id: r, title: r }))} value={s.res} onChange={s.setRes} label="Résolution" menuWidth={160} className="ep-chip"><Icon name="upscale" size={16} />{s.res}</Menu>
-            )}
-            {durations.length > 0 && activeTask !== 'edit' && (
-              <Menu items={durations} value={s.current.dur} onChange={(d) => s.patch(s.active, { dur: d })} label={s.multi ? `Durée du plan ${s.active + 1}` : 'Durée'} menuWidth={160} className="ep-chip"><Icon name="clock" size={16} />{s.current.dur} s</Menu>
-            )}
-            {s.soundMode !== 'provided' && (
-              <button type="button" className="ep-chip" aria-pressed={s.sound} aria-label="Son" disabled={s.soundMode === 'always'} onClick={() => s.setSound((v) => !v)} title={s.soundMode === 'always' ? 'Ce modèle génère toujours le son' : s.sound ? 'Son activé : cliquer pour le couper' : 'Son coupé : cliquer pour l’activer'}><Icon name={s.sound ? 'sound' : 'mute'} size={16} />{s.sound ? 'ON' : 'OFF'}</button>
-            )}
-          </>
-        ) : (
-          <>
-            <button type="button" className="ep-chip" onClick={() => setIRatio(nextOf(imodel.caps.ratios, iRatio2))} aria-label={`Format : ${iRatio2}`}><Icon name="screen" size={16} />{iRatio2}</button>
-            <button type="button" className="ep-chip" disabled={imodel.caps.resolutions.length < 2} onClick={() => setIRes(nextOf(imodel.caps.resolutions, iRes2))} aria-label={`Résolution : ${iRes2}`}><Icon name="upscale" size={16} />{iRes2}</button>
-            <span className="ep-chip ep-step" role="group" aria-label="Nombre d’images">
-              <button type="button" onClick={() => setICount((c) => Math.max(1, c - 1))} aria-label="Moins" disabled={iN <= 1}>−</button>
-              <b>{iN}/{imodel.caps.maxImages}</b>
-              <button type="button" onClick={() => setICount((c) => Math.min(imodel.caps.maxImages, c + 1))} aria-label="Plus" disabled={iN >= imodel.caps.maxImages}>+</button>
-            </span>
-          </>
-        )}
-        {features.brand && !tplOn && <BrandToggle className="ep-chip ep-chip-ic" iconOnly />}
-      </div>
-      {video && s.multi && <p className="tf-hint">{Math.round(s.total * 10) / 10} s au total</p>}
-
       <GenerateButton price={cost} disabled={blocked} error={error} onClick={generate}
-        title={needs ?? (tooLong ? `Raccourcissez le texte : ${fr(promptMax)} caractères au plus` : emptyPlan >= 0 ? (s.multi ? `Décrivez le plan ${emptyPlan + 1}` : 'Décrivez d’abord la scène') : (video && !hasIn && caps.startFrame === 'required' && !ref.slots.start ? 'Ajoutez une image dans Références' : undefined))} />
+        title={needs ?? (tooLong ? `Raccourcis le texte : ${fr(promptMax)} caractères au plus` : emptyPlan >= 0 ? (s.multi ? `Décris le plan ${emptyPlan + 1}` : ask.title) : needsStart ? 'Ajoute une image dans tes références' : undefined)} />
     </div>
+  )
+
+  // Écran d'un outil image ou vidéo : la demande à gauche, le résultat à droite ; sur téléphone, une vue à la fois sous le même en-tête, le
+  // résultat à la place de la demande. L'onglet « Modèles » garde l'écran d'avant, comme les outils audio et les modèles.
+  const ids = tool && !ProjectView && !recipe ? toolJobs(tool)?.map((v) => v.id) ?? null : null
+  const family = tool && !ProjectView && !recipe ? screenFamily(tool, ids ? findTool(ids[0])?.output : undefined) : null
+  const { current: project } = useProjects()
+  const screenList = family ? screenItems(screenJobs(jobs.filter((j) => inProject(j, project)), family, ids), byJob) : []
+  const inResult = phone && pview === 'creations'
+  const screen = Boolean(family) && !(inResult && view === 'templates')
+  const cta = screen ? ctaLabel(tool, { count: iN, task: activeTask }) : 'Générer'
+  const toDemand = () => {
+    if (phone) return setPview('creer')
+    document.querySelector('#cx-outils [data-prompt], #cx-outils .ep-pick, #cx-outils .ep-add')?.focus()
+  }
+  const toolHead = screen && (
+    <ToolHead title={toolById(tool)?.title} backLabel={inResult ? 'Retour à ta demande' : `Retour : ${TAB_LABEL[tab]}`} onBack={inResult ? toDemand : () => openTool(null)}
+      badge={phone && !inResult ? screenBadge(screenList) : ''} onBadge={() => { setView('creations'); setPview('creations') }} />
   )
 
   const runBusy = recipe && Boolean(run)
@@ -748,7 +776,7 @@ export default function Cinema() {
           quand l'en-tête arrive ou repart. Le retour montre d'abord le panneau : le projet peut refuser de quitter (script pas
           encore enregistré) et le dit dans son panneau, caché dans la vue « Créations ». Sous 375 px, où le fil d'Ariane s'efface,
           le nom du projet passe sous le titre. */}
-      {phone && (
+      {phone && !screen && (
         <div className={head ? 'cx-phead' : 'cx-pseg'}>
           {head && <button type="button" className="cx-pback" aria-label="Retour aux projets vidéo" onClick={() => { setPview('creer'); head.onBack() }}><Icon name="chevL" size={18} /></button>}
           {head && (
@@ -761,7 +789,7 @@ export default function Cinema() {
         </div>
       )}
 
-      <div className={`cx-body${phone ? ` is-${pview}` : ''}${ProjectView ? ' is-project' : ''}`} {...(phone ? { id: 'cx-vue', role: 'tabpanel', 'aria-labelledby': `cx-pv-${pview}` } : {})}>
+      <div className={`cx-body${phone ? ` is-${pview}` : ''}${ProjectView ? ' is-project' : ''}`} {...(phone && !screen ? { id: 'cx-vue', role: 'tabpanel', 'aria-labelledby': `cx-pv-${pview}` } : {})}>
       {/* Un format de projet remplace le panneau d'outils et la zone principale : panneau à étapes à gauche, scène à droite (sur
           téléphone, « Créer » et « Créations »), mêmes identifiants pour le lien d'évitement et le focus des vues.
           Son état (étape, épisode…) vit tant qu'il est ouvert ; « Vidéo » ramène à la liste des formats. */}
@@ -772,7 +800,8 @@ export default function Cinema() {
             stage={{ as: 'main', id: 'main', tabIndex: -1, className: 'cx-main' }} />
         </Suspense>
       ) : (<>
-      <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates} onFormat={pickFormat}>
+      <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates} onFormat={pickFormat} head={screen ? toolHead : undefined}>
+      <GenerateLabel.Provider value={cta}>
       {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" onDone={launched} />}
       {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} onDone={launched} />}
       {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} onTool={openTool} onDone={launched} />}
@@ -783,6 +812,7 @@ export default function Cinema() {
         {recipe && recipeId && (runBusy
           ? <p className="cx-note">Le modèle « {recipeById(recipeId).name} » est en cours : suivez-le dans Créations.</p>
           : <RecipeForm id={recipeId} texts={rtext} onText={(k, v) => { setRtext((x) => ({ ...x, [k]: v })); setRerror('') }} photos={photos} onPhoto={(k, a) => { setPhotos((x) => ({ ...x, [k]: a ?? undefined })); setRerror('') }} onPick={openTool} error={rerror} onRun={() => { runRecipe(); setView('creations') }} />)}
+      </GenerateLabel.Provider>
       </ToolPanel>
 
       <Showcase
@@ -793,7 +823,9 @@ export default function Cinema() {
         onPickTemplate={(id) => { openTool(id); setView('creations') }}
         templates={templates}
         onRecreate={recreate}
-        picked={genTpl ?? startTpl}
+        picked={screen && screenList.length && phone ? null : genTpl ?? startTpl}
+        head={phone && screen ? toolHead : null}
+        result={screen && (screenList.length || !(genTpl ?? startTpl)) ? <ToolResult key={tool} family={family} tool={tool} items={screenList} phone={phone} onNew={toDemand} onDemand={toDemand} /> : screen ? <></> : null}
         onUnpick={() => { setGenTpl(null); setStartTpl(null); setView('templates') }}
         top={runBusy ? <RunStrip jobs={runJobs} onDone={() => setRun(null)} /> : null}
       />
