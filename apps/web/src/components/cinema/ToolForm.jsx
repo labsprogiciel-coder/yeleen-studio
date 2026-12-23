@@ -95,9 +95,10 @@ function ModelChoice({ field, value, onChange, costOf }) {
  * Formulaire d'un outil du catalogue (packages/catalog/src/tools.js) : fichiers, textes, choix et nombres, prix du catalogue,
  * puis une génération `tool` (les fichiers sont déposés chez fal avant l'envoi, voir lib/jobs.jsx). `onDone` : après l'envoi.
  * `sent` ({ asset, file }) : une vidéo envoyée depuis Créations (« Remplacer un personnage ») remplit la case `video` ; sans `file`, elle
- * est encore en cours de lecture et la case attend. `again` : la demande d'une génération passée, reprise si le formulaire est vide.
+ * est encore en cours de lecture et la case attend. `again` : la demande d'une génération passée, reprise si le formulaire est vide ;
+ * `onTemplate(again)` : la même chose quand elle venait d'une vidéo à refaire, qui a son propre formulaire (GenjutsuForm).
  */
-export default function ToolForm({ tool: uiTool, sent = null, again = null, onDone }) {
+export default function ToolForm({ tool: uiTool, sent = null, again = null, onTemplate, onDone }) {
   const variants = toolJobs(uiTool)
   const [variant, setVariant] = useState(variants[0].id)
   const tool = findTool(variant)
@@ -120,8 +121,9 @@ export default function ToolForm({ tool: uiTool, sent = null, again = null, onDo
   // « Ta demande » (`again` : le `live` d'une génération passée) : son formulaire est repris s'il est vide.
   useEffect(() => {
     if (!again || !variants.some((v) => v.id === again.modelId)) return
-    const filled = Object.values(files).some((f) => (Array.isArray(f) ? f.some(Boolean) : f)) || Object.values(values).some((v) => typeof v === 'string' && v.trim())
+    const filled = Object.values(files).some((f) => (Array.isArray(f) ? f.some(Boolean) : f)) || Object.values(values).some((v) => (typeof v === 'string' ? v.trim() : typeof v === 'number'))
     if (filled) return
+    if (again.template) return onTemplate?.(again)
     setVariant(again.modelId); setValues({ ...again.inputs }); setFiles({ ...again.inputFiles }); setFrom({})
   }, [again]) // eslint-disable-line react-hooks/exhaustive-deps
 

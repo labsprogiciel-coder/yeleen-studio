@@ -119,7 +119,7 @@ export default function ToolResult({ family, items, phone, visible = true, onNew
     if (items.length < 2) onDemand(job) // plus rien à montrer : retour à la demande
     if (!asset) return dismiss(job.id)
     // Comme dans la bibliothèque : le fichier part pour de bon après quelques secondes, le temps d'un « Annuler ». Une seconde suppression
-    // rend la première définitive (la corbeille ne garde que la dernière).
+    // rend la première définitive (son « Annuler » n'est plus affiché).
     if (undo.current) { clearTimeout(undo.current.timer); lib.purge([undo.current.id]) }
     const mark = { id: asset.id, timer: setTimeout(() => { lib.purge([asset.id]); if (undo.current === mark) undo.current = null }, 7000) }
     undo.current = mark
@@ -129,7 +129,7 @@ export default function ToolResult({ family, items, phone, visible = true, onNew
       if (undo.current !== mark) return
       clearTimeout(mark.timer)
       undo.current = null
-      lib.restore()
+      lib.restore([asset.id])
       if (mine.length < 2) toast('Remise dans ta bibliothèque.')
     } })
   }

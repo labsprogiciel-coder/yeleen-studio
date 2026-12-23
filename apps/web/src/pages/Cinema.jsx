@@ -197,11 +197,14 @@ export default function Cinema() {
   useEffect(() => { tplAct.current += 1 }, [startTpl])
   useEffect(() => {
     if (!tpl || vmodel.id !== tpl.modelId) return
-    s.replacePlans((vmodel.caps.multiShot ? tpl.plans : tpl.plans.slice(0, 1)).map((p) => ({ text: p.text, dur: p.dur })))
-    if (tpl.resolution && s.resolutions?.includes(tpl.resolution)) s.setRes(tpl.resolution)
-    if (tpl.ratio && s.ratios?.includes(tpl.ratio)) s.setRatio(tpl.ratio)
-    if (vmodel.caps.audio !== 'always') s.setSound(tpl.sound)
-    tplAct.current += 1; setStartTpl(tpl); setTin({}); setTgens({})
+    const { again: past, ...t } = tpl // `again` : une demande passée (« Ta demande »), avec les réglages choisis ce jour-là
+    if (past) { s.restore(past); setStyleId(past.styleId) } else {
+      s.replacePlans((vmodel.caps.multiShot ? t.plans : t.plans.slice(0, 1)).map((p) => ({ text: p.text, dur: p.dur })))
+      if (t.resolution && s.resolutions?.includes(t.resolution)) s.setRes(t.resolution)
+      if (t.ratio && s.ratios?.includes(t.ratio)) s.setRatio(t.ratio)
+      if (vmodel.caps.audio !== 'always') s.setSound(t.sound)
+    }
+    tplAct.current += 1; setStartTpl(t); setTin({}); setTgens({})
     setTprompts(Object.fromEntries(tplInputs(tpl).filter((i) => i.mode === 'generated').map((i) => [i.idx, i.prompt ?? ''])))
     toast(`« ${tpl.name} » est prêt. ${todoText(tpl)}`)
     setTpl(null)
@@ -498,7 +501,7 @@ export default function Cinema() {
       inputSecs: clipSecs || undefined,
     }
     const base = `${startTpl.name} · ${vmodel.name} · ${String(total).replace('.', ',')} s${s.resolutions ? ` · ${s.res}` : ''}${look ? ` · ${look.label}` : ''}`
-    const r = submit({ kind: 'video', title: startTpl.name, prompt: s.plans.map((p) => p.text.trim()).join(' / '), cost, secs: total, live, draft: { tool: 'video-refs', modelId: vmodel.id, tpl: startTpl, plans: s.plans }, brandStyle: styled ? style : undefined, meta: styled ? `${base} · style de la marque` : base })
+    const r = submit({ kind: 'video', title: startTpl.name, prompt: s.plans.map((p) => p.text.trim()).join(' / '), cost, secs: total, live, draft: { tool: 'video-refs', modelId: vmodel.id, tpl: startTpl, ...s.settings, styleId }, brandStyle: styled ? style : undefined, meta: styled ? `${base} · style de la marque` : base })
     if (r.ok) launched()
     setError(r.ok ? '' : `Solde insuffisant : il manque ${jetons(r.missing)} cauris.`)
     return r.ok
@@ -735,7 +738,7 @@ export default function Cinema() {
   // qui y est écrit. Elle s'ouvre dans l'outil qui l'a faite.
   const refill = (job) => {
     const { live, draft: d } = job.spec ?? {}
-    if (live?.kind === 'tool') return setAgain({ ...live })
+    if (live?.kind === 'tool') return genTpl ? undefined : setAgain({ ...live, tpl: d?.tpl }) // la vidéo à refaire ouverte garde son formulaire
     if (!d) return
     if (d.tool !== tool) openTool(d.tool)
     if (d.tool === 'image') {
@@ -744,7 +747,7 @@ export default function Cinema() {
     } else if (d.tool === 'video-refs') {
       if (startTpl || attached.length || s.plans.some((p) => p.text.trim())) return
       setVideoId(d.modelId)
-      if (d.tpl) setTpl({ ...d.tpl, plans: d.plans })
+      if (d.tpl) setTpl({ ...d.tpl, again: d })
       else setRedraft(d)
     } else setAgain({ ...d })
   }
@@ -837,7 +840,7 @@ export default function Cinema() {
       {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} onTool={openTool} onDone={launched} />}
       {tool && genTpl?.genjutsu.tool === tool
         ? <GenjutsuForm key={genTpl.id} template={genTpl} onClose={() => setGenTpl(null)} onDone={() => { setView('creations'); launched() }} />
-        : tool && toolJobs(tool) && <ToolForm key={tool} tool={tool} again={again} sent={sent?.action === 'swap' ? sent : null} onDone={() => { setView('creations'); launched() }} />}
+        : tool && toolJobs(tool) && <ToolForm key={tool} tool={tool} again={again} onTemplate={(a) => { setAgain(null); setGenTpl({ ...a.tpl, again: a }) }} sent={sent?.action === 'swap' ? sent : null} onDone={() => { setView('creations'); launched() }} />}
       {(tool === 'image' || tool === 'video-refs') && composer}
         {recipe && recipeId && (runBusy
           ? <p className="cx-note">Le modèle « {recipeById(recipeId).name} » est en cours : suivez-le dans Créations.</p>
