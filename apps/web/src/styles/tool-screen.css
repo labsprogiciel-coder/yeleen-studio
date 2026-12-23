@@ -130,7 +130,9 @@ dialog.pk-msheet.ot-sheet{max-height:78vh;max-height:78dvh}
 .ot-wait span{font-size:14px;color:rgba(255,255,255,.82)}
 .ot-scene .ot-stop{top:10px;right:10px}
 .ot-fail{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:min(420px,88%)}
-.ot-fail .gx-refund{color:#fff}
+.ot-fail .gx-refund{display:block;margin:0;text-align:center;line-height:1.5;color:#fff}
+.ot-fail .gx-refund>svg{display:inline;margin-right:5px;vertical-align:-2px}
+.ot-fail .gx-refund>span{margin:0 4px;vertical-align:middle}
 .ot-size{position:absolute;right:12px;bottom:12px;padding:4px 9px;border-radius:8px;background:rgba(13,14,16,.78);color:#fff;font-size:13px;font-weight:700}
 
 .ot-acts{display:flex;justify-content:center;gap:6px}
