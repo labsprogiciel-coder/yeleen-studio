@@ -435,7 +435,6 @@ export default function FacelessPanel({ kit, data, prod, episodes: eps = NO_EPIS
               <span className="pk-tx"><b>Ajouter tes fichiers</b><small>{filesHint(model, seconds)}</small></span>
             </button>
           )}
-          {voice && used.length > 0 && <p className="pk-fp-hint">Tes photos prennent la place d’autant d’images générées, sans les payer.</p>}
           {!rewrite && scriptCard}
         </>
       )}
