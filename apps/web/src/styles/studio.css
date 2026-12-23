@@ -454,6 +454,17 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
   .cx-main.pk-stage{overflow:visible;padding:12px}
 }
 
+/* Téléphone : toute la largeur sert au contenu. Le cadre autour de la page disparaît (elle en prend la couleur), et le panneau comme
+   la zone principale ne gardent que 8 px de chaque côté, au lieu de 20. */
+@media (max-width:600px){
+  .cx-page{background:var(--shell)}
+  .cx{padding:0;background:var(--shell)}
+  .cx-shell{border:0;border-radius:0}
+  .cx-top{margin-bottom:8px}
+  .cx-body{padding:0 8px 8px}
+  .cx-seg,.cx-phead{margin:0 8px 8px}
+}
+
 /* Téléphone, projet ouvert : « Projet personnel / Feu Ami » comme la maquette SerieMobile, sans la flèche du sélecteur pour que le nom
    tienne ; sous 375 px, la place manque, le fil s'efface (le nom est déjà le titre du panneau) et la flèche revient. */
 @media (max-width:900px) and (min-width:375px){
