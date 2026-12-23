@@ -468,6 +468,10 @@ export class Account {
     }
     if (pathname === '/write/get') return Response.json(await this.writes.get(url.searchParams.get('id'), { production: url.searchParams.get('production') }))
     if (pathname === '/write/list') return Response.json(await this.writes.list(url.searchParams.get('production')))
+    if (pathname === '/write/briefs' && request.method === 'POST') {
+      const { production, assumed } = await request.json()
+      return Response.json(await this.writes.assume(production, assumed))
+    }
     if (pathname === '/write/briefs') return Response.json(await this.writes.briefs(url.searchParams.get('production')))
     if (pathname === '/write/seen') {
       const { id, production = null } = (await request.json().catch(() => null)) ?? {}

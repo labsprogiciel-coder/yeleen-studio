@@ -205,4 +205,9 @@ test('animation : un épisode déjà lancé garde son récit, quel que soit celu
   assert.equal(withRunRecit({ ...o, data: conte, known: undefined }), conte)
   assert.equal(withRunRecit({ ...o, data: conte, known: keptBrief('autre', 'x') }), conte) // texte changé depuis : le récit de la série
   assert.equal(withRunRecit({ ...o, data: conte, recits: undefined, known }), conte) // vidéo faceless
+  // Refait en « Libre », refusé, puis l'ancien script remis : son récit revient avec lui.
+  const past = keptBrief(briefOf({ kind: 'conte', data: conte, summary: 'Leuk', modelId: 'stills' }), 'x')
+  const redone = keptBrief(briefOf({ kind: 'conte', data: libre, summary: 'Leuk', modelId: 'stills' }), 'y', { past, before: 'x' })
+  assert.equal(withRunRecit({ ...o, data: conte, known: redone }), conte)
+  assert.equal(withRunRecit({ ...o, data: conte, known: redone, script: 'y' }).recit, 'libre')
 })

@@ -992,6 +992,34 @@ for (const kind of ['faceless', 'conte']) test(`un clic (${kind}) : script écri
   } finally { t.restore() }
 })
 
+test('animation : un script d’avant les empreintes garde la demande de la première lecture ; remplacé puis remis, il retrouve la sienne', async () => {
+  const t = setup({}, { writer: 'launch' })
+  try {
+    const id = await t.conte(3, { season: IDEA })
+    const old = [1, 2, 3].map((k) => part(k)).join('\n\n')
+    assert.equal((await t.req(`/productions/${id}/episodes/ep3/script`, t.json('PUT', { script: old }))).status, 200)
+    const read = async () => (await t.req(`/productions/${id}`)).body.production
+    const briefOf = (p) => scriptBrief({ kind: 'conte', data: p.data, ep: p.data.season[2], modelId: 'stills' })
+    const p = await read()
+    const first = (await t.episodes(id)).body.briefs
+    assert.deepEqual(readBrief(first.ep3, old), { brief: briefOf(p), edited: true }) // peut-être écrit à la main
+    // Récit, durée et description changés, projet rouvert : la demande gardée reste celle du script.
+    const season = p.data.season.map((x) => (x.id === 'ep3' ? { ...x, summary: 'Leuk et le puits.' } : x))
+    await t.req(`/productions/${id}`, t.json('PATCH', { rev: p.rev, data: { ...p.data, recit: 'libre', season } }))
+    const now = briefOf(await read())
+    assert.notEqual(now, briefOf(p))
+    assert.deepEqual((await t.episodes(id)).body.briefs, first)
+    // Nouveau script, lancement refusé : il a sa demande, l'ancien garde la sienne s'il est remis en place.
+    t.fal.script = () => ({ output: JSON.stringify({ refus: '', parties: [1, 2, 3].map((k) => part(k).replace(/^\[Partie \d+\]\n/, 'Leuk. ')) }) })
+    const w = (await write(t, id, { ...LAUNCH, expectedCost: 50 })).body.write
+    assert.equal(w.launch.ok, false)
+    const { briefs } = (await t.episodes(id)).body
+    assert.equal(briefs.ep3, w.brief)
+    assert.deepEqual(readBrief(briefs.ep3, w.script ?? w.episode.script), { brief: now, edited: false })
+    assert.deepEqual(readBrief(briefs.ep3, old), { brief: briefOf(p), edited: true })
+  } finally { t.restore() }
+})
+
 test('un clic : solde court ou fichier refusé avant d’écrire ; lancement refusé après le script, le script reste', async () => {
   const t = setup({}, { writer: 'launch' })
   try {

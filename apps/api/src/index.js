@@ -7,7 +7,8 @@ import { legacyOpen } from './legacy.js'
 import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
 import { REFS_CHARS } from '@studio/catalog/text'
-import { isNarrated, scriptBrief } from '@studio/catalog/episodes'
+import { assumedBrief, isNarrated, scriptBrief } from '@studio/catalog/episodes'
+import { isStills } from '@studio/catalog/stills'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
 import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, cleanExisting, cleanOutput, enhanceInput, fitBrief, parseRefs, parseShots, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today } from './enhance.js'
@@ -546,6 +547,26 @@ const ownProduction = async (c, db) => {
   return PRODUCTION_ID.test(id) ? getProduction(db, accountId(c), id) : null
 }
 const EP_ID = /^[\w-]{1,40}$/
+/**
+ * Demandes dont viennent les scripts d'une production racontée. Un script d'avant ces empreintes est tenu pour tiré de la demande telle
+ * qu'elle est à cette première lecture (durée et modèle de sa dernière génération, s'il y en a une), et c'est gardé : une demande changée
+ * ensuite, puis rouverte plus tard, appelle bien un nouveau script.
+ */
+async function scriptBriefs(c, production, view) {
+  const kept = await readAccount(c, `/write/briefs?production=${production.id}`)
+  const { kind, data } = production
+  const assumed = {}
+  for (const e of view.episodes) {
+    const ep = data.season.find((x) => x.id === e.id)
+    if (!ep || kept[e.id] || !String(e.script ?? '').trim()) continue
+    const ran = isStills(e.run?.model) ? view.defaultModel : e.run?.model
+    const modelId = view.models.some((m) => m.id === ran) ? ran : view.defaultModel
+    const at = e.run?.seconds ? { ...data, format: { ...data.format, minutes: Math.round(e.run.seconds / 60) } } : data
+    assumed[e.id] = assumedBrief(scriptBrief({ kind, data: at, ep, modelId }), e.script)
+  }
+  if (!Object.keys(assumed).length) return kept
+  return call(c, '/write/briefs', { production: production.id, assumed })
+}
 // L'état de chaque épisode (les exécutions en cours avancent au passage), les modèles proposés et leur devis pour cette production,
 // plus `writes` : ses écritures par l'IA en cours, ou terminées et pas encore vues (saison comprise), pour que le site reprenne leur
 // suivi en rouvrant le projet, sans autre requête. Une lecture du Durable Object, faite AVANT celle de D1 : une écriture de script
@@ -559,7 +580,7 @@ app.get('/productions/:id/episodes', withDb(async (c, db) => {
   const writes = await listed().catch((e) => { console.error('écritures IA (liste)', e.message); return listed() })
   const view = await listEpisodesView(jobCtx(c), db, production)
   // Vidéo faceless, animation : la demande dont vient chaque script (`briefs`), pour savoir s'il sert encore ou s'il faut en écrire un autre.
-  const briefs = isNarrated(production.kind) ? { briefs: await readAccount(c, `/write/briefs?production=${production.id}`).catch(() => ({})) } : {}
+  const briefs = isNarrated(production.kind) && view.status === 200 ? { briefs: await scriptBriefs(c, production, view.body).catch(() => ({})) } : {}
   return reply(c, view.status === 200 ? { ...view, body: { ...view.body, writes, ...briefs } } : view)
 }))
 // Le script d'un épisode, écrit ou modifié par l'utilisateur (vide : effacé) : gratuit, scriptMax(kind) caractères au plus.

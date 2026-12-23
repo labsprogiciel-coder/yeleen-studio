@@ -235,12 +235,25 @@ export function scriptBrief({ kind, data, ep, modelId }) {
 }
 
 /**
- * Ce qui se garde avec un script écrit par l'IA : l'empreinte de sa demande et celle du texte rendu (« demande.texte »). `readBrief` la
- * relit : { brief, edited } (`edited` : le script a été modifié à la main depuis) ; null sans empreinte gardée.
+ * Ce qui se garde avec un script : l'empreinte de sa demande et celle du texte (« demande.texte »), suivies de celles des scripts qu'il a
+ * remplacés (BRIEFS_KEPT en tout, le plus récent d'abord, séparées par une espace) : l'ancien script remis en place retrouve sa demande.
+ * « demande.texte.? » : script dont on ne sait pas s'il a été écrit ou retouché à la main (d'avant ces empreintes, ou modifié depuis).
+ * `past` : ce qui était gardé, `before` : le script remplacé. `readBrief` relit : { brief, edited } (`edited` : le script porte, ou peut
+ * porter, des modifications à la main) ; null sans empreinte gardée.
  */
-export const keptBrief = (brief, script) => `${brief}.${shortHash(String(script ?? ''))}`
+const BRIEFS_KEPT = 4
+const textHash = (script) => shortHash(String(script ?? ''))
+export function keptBrief(brief, script, { past = null, before = null } = {}) {
+  const was = String(before ?? '').trim() ? readBrief(past, before) : null
+  const entries = [`${brief}.${textHash(script)}`, ...(was ? [`${was.brief}.${textHash(before)}${was.edited ? '.?' : ''}`] : []), ...(typeof past === 'string' && past ? past.split(' ') : [])]
+  const text = (x) => x.split('.')[1]
+  return entries.filter((x, i) => entries.findIndex((y) => text(y) === text(x)) === i).slice(0, BRIEFS_KEPT).join(' ')
+}
+/** Empreinte d'un script d'avant ces empreintes : on le tient pour tiré de la demande `brief`. */
+export const assumedBrief = (brief, script) => `${brief}.${textHash(script)}.?`
 export function readBrief(kept, script) {
   if (typeof kept !== 'string' || !kept) return null
-  const [brief, text] = kept.split('.')
-  return { brief, edited: text !== shortHash(String(script ?? '')) }
+  const entries = kept.split(' ').map((x) => x.split('.'))
+  const own = entries.find(([, text]) => text === textHash(script))
+  return { brief: (own ?? entries[0])[0], edited: !own || own[2] === '?' }
 }

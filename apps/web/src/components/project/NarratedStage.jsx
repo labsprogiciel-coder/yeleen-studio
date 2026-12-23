@@ -1,5 +1,6 @@
 import { minutesLabel, shortTitle } from '../../lib/facelessData.js'
-import { chaptersWithin, isReady, progressText, stageMeta, videoRatio } from '../../lib/episodeRun.js'
+import { chaptersWithin, isReady, progressText, runModelId, stageMeta, videoRatio } from '../../lib/episodeRun.js'
+import { withRun, withRunRecit } from '../../lib/narratedPanel.js'
 import { fill } from '../../lib/projectKit.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import { currentTale, hasVideo, readyLabel, stageTales, statusPill, taleList, taleName, taleWords, tileTale } from '../../lib/tales.js'
@@ -60,7 +61,9 @@ export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPI
   const todo = running(cur) ? 'En création' : cur.script.trim() ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta
   const ready = isReady(e)
   // Chapitres : seulement une vidéo prête, et ceux qui commencent avant sa fin (le déroulé peut être plus long que la vidéo).
-  const chapters = ready ? chaptersWithin(data.chapters(d.outline), e.run?.seconds) : []
+  // Le récit d'une animation est commun à la série : une vidéo prête garde les chapitres du sien.
+  const made = ready ? withRunRecit({ kind, data: withRun(kind, d, e.run), recits: kit.recits, withRecit: data.recit, known: episodes.view?.briefs?.[cur.id], script: cur.script, summary: cur.summary, modelId: runModelId(e.run?.model) }) : d
+  const chapters = ready ? chaptersWithin(data.chapters(made.outline), e.run?.seconds) : []
   return (
     <Tag className={`pk-stage pk-narrated pk-${kind}${className ? ` ${className}` : ''}`} {...rest}>
       <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={style.stage} ready={ready} noun={kit.player.noun} badge={kit.player.badge}
