@@ -445,7 +445,7 @@ export function MakeButton({ making, disabled, onMake, label, cost, title, class
  * « @asset » pour le prix, la limite de texte et les fichiers envoyés. Sans lui, les mentions sont lues dans `pool` (Ma bibliothèque
  * et les éléments adoptés de la Bibliothèque Qreativ).
  */
-export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText = true, secs = s.total, brand = false, live = null, resolved = null, onDone }) {
+export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText = true, secs = s.total, brand = false, live = null, resolved = null, draft, onDone }) {
   const { submit } = useJobs()
   const { brand: kit, style } = useBrand()
   const styled = brand && kit.apply && Boolean(style) // style visuel de la marque, ajouté à la description
@@ -496,7 +496,7 @@ export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText 
       task: live?.task,
       inputSecs: inputSecs || undefined,
     }
-    const r = submit({ kind: 'video', title, prompt, cost: price, secs, brandStyle: styled ? style : undefined, live: liveSpec, meta: styled ? `${base} · style de la marque` : base })
+    const r = submit({ kind: 'video', title, prompt, cost: price, secs, brandStyle: styled ? style : undefined, live: liveSpec, draft, meta: styled ? `${base} · style de la marque` : base })
     setError(r.ok ? '' : `Solde insuffisant : il manque ${jetons(r.missing)} cauris.`)
     if (r.ok) onDone?.()
     return r.ok

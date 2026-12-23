@@ -104,7 +104,7 @@ export function demandLine(job, price = String) {
 export function redoSpec(job, unit) {
   const spec = job.spec
   if (spec.live?.kind !== 'image' || !((spec.count ?? 1) > 1) || unit == null) return spec
-  return { ...spec, count: 1, cost: unit, meta: spec.meta?.replace(/^\d+ × /, '1 × '), live: { ...spec.live, count: 1 } }
+  return { ...spec, count: 1, cost: unit, meta: spec.meta?.replace(/^\d+ × /, '1 × '), live: { ...spec.live, count: 1 }, ...(spec.draft && { draft: { ...spec.draft, count: 1 } }) }
 }
 
 /** Taille écrite sur une photo agrandie (« HD », « 2K », « 4K ») ; `options` : celles du champ « Taille » de l'outil. */

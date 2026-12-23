@@ -206,6 +206,14 @@ export default function Cinema() {
     toast(`« ${tpl.name} » est prêt. ${todoText(tpl)}`)
     setTpl(null)
   }, [tpl, vmodel.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Demande passée à reprendre (« Ta demande ») : appliquée de la même façon, une fois son modèle en place.
+  const [redraft, setRedraft] = useState(null)
+  useEffect(() => {
+    if (!redraft || vmodel.id !== redraft.modelId) return
+    s.restore(redraft); setTask(redraft.task); setStyleId(redraft.styleId)
+    clearAtt(); attach(redraft.assets)
+    setRedraft(null)
+  }, [redraft, vmodel.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // Image
   const [imageId, setImageId] = useState(IMAGE_MODELS[0].id)
   const imodel = findModel(IMAGE_MODELS, imageId)
@@ -433,7 +441,8 @@ export default function Cinema() {
     setError('')
     if (!video) {
       const live = { kind: 'image', modelId: imodel.id, prompt: text.trim(), resolution: iRes2, ratio: iRatio2, count: iN, style: look?.id, brandStyle: styled ? style : undefined }
-      const r = submit({ kind: 'image', title: imodel.name, prompt: text.trim(), count: iN, cost, live, brandStyle: styled ? style : undefined, meta: `${iN} × ${iRes2}${iRatio2 === 'Auto' ? '' : ` · ${iRatio2}`}${look ? ` · ${look.label}` : ''}${styled ? ' · style de la marque' : ''}` })
+      const draft = { tool, text, modelId: imodel.id, res: iRes2, ratio: iRatio2, count: iN, styleId }
+      const r = submit({ kind: 'image', title: imodel.name, prompt: text.trim(), count: iN, cost, live, draft, brandStyle: styled ? style : undefined, meta: `${iN} × ${iRes2}${iRatio2 === 'Auto' ? '' : ` · ${iRatio2}`}${look ? ` · ${look.label}` : ''}${styled ? ' · style de la marque' : ''}` })
       if (r.ok) launched()
       setError(r.ok ? '' : `Solde insuffisant : il manque ${jetons(r.missing)} cauris.`)
       return r.ok // « vrai » : la génération est partie, le bouton reste éteint un instant (voir GenerateButton)
@@ -463,7 +472,8 @@ export default function Cinema() {
       inputSecs: clipSecs || undefined,
     }
     const base = `${vmodel.name}${activeTask === 'next' ? ' · suite' : activeTask === 'edit' ? ' · modification' : ''} · ${String(total).replace('.', ',')} s${s.resolutions ? ` · ${s.res}` : ''}${look ? ` · ${look.label}` : ''}`
-    const r = submit({ kind: 'video', title: vmodel.name, prompt: s.plans.map((p) => p.text.trim()).join(' / '), cost, secs: total, live, brandStyle: styled ? style : undefined, meta: styled ? `${base} · style de la marque` : base })
+    const draft = { tool: 'video-refs', modelId: vmodel.id, ...s.settings, task, styleId, assets: attached.map((x) => x.asset) }
+    const r = submit({ kind: 'video', title: vmodel.name, prompt: s.plans.map((p) => p.text.trim()).join(' / '), cost, secs: total, live, draft, brandStyle: styled ? style : undefined, meta: styled ? `${base} · style de la marque` : base })
     if (r.ok) launched()
     setError(r.ok ? '' : `Solde insuffisant : il manque ${jetons(r.missing)} cauris.`)
     return r.ok
@@ -488,7 +498,7 @@ export default function Cinema() {
       inputSecs: clipSecs || undefined,
     }
     const base = `${startTpl.name} · ${vmodel.name} · ${String(total).replace('.', ',')} s${s.resolutions ? ` · ${s.res}` : ''}${look ? ` · ${look.label}` : ''}`
-    const r = submit({ kind: 'video', title: startTpl.name, prompt: s.plans.map((p) => p.text.trim()).join(' / '), cost, secs: total, live, brandStyle: styled ? style : undefined, meta: styled ? `${base} · style de la marque` : base })
+    const r = submit({ kind: 'video', title: startTpl.name, prompt: s.plans.map((p) => p.text.trim()).join(' / '), cost, secs: total, live, draft: { tool: 'video-refs', modelId: vmodel.id, tpl: startTpl, plans: s.plans }, brandStyle: styled ? style : undefined, meta: styled ? `${base} · style de la marque` : base })
     if (r.ok) launched()
     setError(r.ok ? '' : `Solde insuffisant : il manque ${jetons(r.missing)} cauris.`)
     return r.ok
@@ -722,14 +732,21 @@ export default function Cinema() {
   const screen = Boolean(family) && !(inResult && view === 'templates')
   const cta = screen ? ctaLabel(tool, { count: iN, task: activeTask }) : 'Générer'
   // « Ta demande » d'une génération (`job`) : le formulaire la reprend s'il est vide (outil quitté puis rouvert), sans jamais effacer ce
-  // qui y est écrit.
+  // qui y est écrit. Elle s'ouvre dans l'outil qui l'a faite.
   const refill = (job) => {
-    const live = job.spec?.live
+    const { live, draft: d } = job.spec ?? {}
     if (live?.kind === 'tool') return setAgain({ ...live })
-    if (tool === 'image' && live?.kind === 'image' && !itext.trim()) {
-      setItext(live.prompt); setImageId(live.modelId); setIRes(live.resolution); setIRatio(live.ratio)
-    }
-    if (tool === 'video-refs' && live?.kind === 'video' && !startTpl && !attached.length && !s.plans.some((p) => p.text.trim())) s.patch(0, { text: job.prompt })
+    if (!d) return
+    if (d.tool !== tool) openTool(d.tool)
+    if (d.tool === 'image') {
+      if (itext.trim()) return
+      setItext(d.text); setImageId(d.modelId); setIRes(d.res); setIRatio(d.ratio); setICount(d.count); setStyleId(d.styleId)
+    } else if (d.tool === 'video-refs') {
+      if (startTpl || attached.length || s.plans.some((p) => p.text.trim())) return
+      setVideoId(d.modelId)
+      if (d.tpl) setTpl({ ...d.tpl, plans: d.plans })
+      else setRedraft(d)
+    } else setAgain({ ...d })
   }
   const toDemand = (job) => {
     if (job?.spec) refill(job)
@@ -815,8 +832,8 @@ export default function Cinema() {
       ) : (<>
       <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates} onFormat={pickFormat} head={screen ? toolHead : undefined}>
       <GenerateLabel.Provider value={cta}>
-      {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" onDone={launched} />}
-      {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} onDone={launched} />}
+      {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" again={again} onDone={launched} />}
+      {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} again={again} onDone={launched} />}
       {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} onTool={openTool} onDone={launched} />}
       {tool && genTpl?.genjutsu.tool === tool
         ? <GenjutsuForm key={genTpl.id} template={genTpl} onClose={() => setGenTpl(null)} onDone={() => { setView('creations'); launched() }} />
