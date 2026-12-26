@@ -129,6 +129,7 @@ const STUDIOS = {
   maquis: 'un maquis le soir : terrasse, guirlandes, chaises en plastique',
   bureau: 'un bureau moderne : bois clair, plantes, grande fenêtre',
   tv: 'un plateau TV : fond LED, bureau en arc, deux caméras',
+  scene: 'une scène de conférence : tapis rond rouge, grand écran, deux fauteuils, projecteurs',
 }
 /** Une ligne : caractères de contrôle et invisibles retirés, espaces resserrés, sans « @ » (aucune référence citée). */
 export const one = (v) => (typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').replace(/@/g, ' ').replace(/\s+/g, ' ').trim() : '')
