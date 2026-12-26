@@ -11,6 +11,7 @@ const BADGE_ICON = { wave: 'wave', music: 'music', rec: null }
  * `{ wave: [6, 12, …], label }` : une onde en barres, hauteurs en px, comme le « Voix off » de la série faceless) et outils Télécharger / Partager (`onDownload`, `onShare` ; `noun` complète leur nom : « Télécharger l'épisode »).
  * En bas, la légende : surtitre, titre, méta. Pas prête (`ready={false}`) : `emptyText` au centre, sans outils
  * (sur une `image` : en haut à gauche, sur fond sombre, pour rester lisible et laisser voir l'image).
+ * `percent` : l'avancement (« 64 % »), en grand au-dessus de `emptyText`.
  * `video` : adresse d'une vidéo prête, lue dans le cadre avec les commandes du navigateur (la légende passe alors en haut, pour ne
  * pas couvrir les commandes, et s'efface pendant la lecture : elle revient en pause et au survol).
  * `pill` : petite pastille en bas à gauche d'une vidéo prête (« Épisode 1 · 48 s », lecteur compact du panneau sur téléphone), à la
@@ -19,7 +20,7 @@ const BADGE_ICON = { wave: 'wave', music: 'music', rec: null }
  *
  * <PlayerFrame background={style.stage} eyebrow="Le Grin · Épisode 1 sur 12" title="Mobile Money" meta="5 min 12 · prêt · 2 voix" noun="l’épisode" onDownload={dl} onShare={share} />
  */
-export default function PlayerFrame({ aspect = '16:9', frame, width, background, image, imageAlt = '', ready = true, emptyText, eyebrow, title, meta, badge, noun = 'la vidéo', onDownload, onShare, onPlay, subtitle, toolsColumn = false, label, video, pill, children }) {
+export default function PlayerFrame({ aspect = '16:9', frame, width, background, image, imageAlt = '', ready = true, emptyText, percent, eyebrow, title, meta, badge, noun = 'la vidéo', onDownload, onShare, onPlay, subtitle, toolsColumn = false, label, video, pill, children }) {
   const tall = aspect === '9:16'
   const style = { background: background || undefined, width: tall ? width ?? 338 : undefined }
   const playing = ready && Boolean(video)
@@ -35,7 +36,7 @@ export default function PlayerFrame({ aspect = '16:9', frame, width, background,
           onPlay={() => setRunning(true)} onPause={() => setRunning(false)} onEnded={() => setRunning(false)} />
       )}
       {ready && children && <div className="pk-pl-layer">{children}</div>}
-      {!ready && emptyText && <p className="pk-pl-empty">{emptyText}</p>}
+      {!ready && emptyText && <p className="pk-pl-empty"><span>{percent && <b className="pk-pl-pct">{percent}</b>}{emptyText}</span></p>}
       {badged && (
         // Onde « Voix off » : décorative (aria-hidden, comme la maquette).
         <span className={`pk-pl-badge${badge.wave ? ' wave' : ''}`} aria-hidden={badge.wave ? 'true' : undefined}>

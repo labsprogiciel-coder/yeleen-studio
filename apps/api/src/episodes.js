@@ -809,6 +809,8 @@ export function stateOf(row, job, now) {
   return job.status === 'IN_PROGRESS' ? 'running' : 'queued'
 }
 export const failureOf = (job) => (job?.status === 'CANCELED' ? 'canceled' : job?.failure === 'timeout' ? 'provider' : job?.failure ?? null)
+/** Âge (ms) d'une tentative en cours, pour l'avancement affiché par le site : une durée, car l'horloge du navigateur peut différer. */
+export const ageOf = (x, now = Date.now()) => (['pending', 'queued', 'running'].includes(x.status) && x.row?.created_at ? { age: Math.max(0, now - x.row.created_at) } : {})
 const sameInputs = (row, inputs) => row.inputs === JSON.stringify(inputs)
 /** Fichier d'une sortie encore présent dans R2 ? (Sans clé : adresse du fournisseur, rien à vérifier ; sans bucket : rien à vérifier.) */
 export const present = async (env, o) => !o?.key || !env.FILES?.head || Boolean(await env.FILES.head(o.key))
@@ -919,7 +921,7 @@ function viewOf(row, { st = null, ep = null, hash = null, extra = null } = {}) {
   }
   if (isStills(row.model)) return stillsViewOf(v, row, st, extra)
   if (st) {
-    const item = (x) => ({ index: x.index, status: x.status, jobId: x.job?.id ?? x.row?.job_id ?? null, failure: x.status === 'failed' ? failureOf(x.job) : null, ...(x.secs ? { secs: x.secs } : {}) })
+    const item = (x) => ({ index: x.index, status: x.status, jobId: x.job?.id ?? x.row?.job_id ?? null, failure: x.status === 'failed' ? failureOf(x.job) : null, ...(x.secs ? { secs: x.secs } : {}), ...ageOf(x) })
     v.parts = st.clips.map(item)
     v.merges = st.merges.map(item)
     v.paid = st.paid

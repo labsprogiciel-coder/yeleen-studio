@@ -49,7 +49,8 @@ test('lien de l’en-tête', () => {
   assert.equal(screenBadge([]), '')
   assert.equal(screenBadge([{ state: 'ok' }]), '1 prête')
   assert.equal(screenBadge([{ state: 'ok' }, { state: 'ok' }, { state: 'fail' }]), '2 prêtes')
-  assert.equal(screenBadge([{ state: 'ok' }, { state: 'run' }]), 'En création')
+  assert.equal(screenBadge([{ state: 'ok' }, { state: 'run', job: { progress: 20 } }, { state: 'run', job: { progress: 64.8 } }]), '64\u00a0%') // la dernière lancée
+  assert.equal(screenBadge([{ state: 'run', job: { progress: 0 } }]), '0\u00a0%')
   assert.equal(screenBadge([{ state: 'fail' }]), 'Voir')
 })
 

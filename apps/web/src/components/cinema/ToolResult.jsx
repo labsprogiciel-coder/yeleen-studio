@@ -7,6 +7,7 @@ import { useAssets } from '../../lib/assets.jsx'
 import { jetonLabel, jetons, useJobs } from '../../lib/jobs.jsx'
 import { useShare } from '../../lib/shareDialog.jsx'
 import { useToast } from '../../lib/toasts.jsx'
+import { percentText } from '../../lib/progress.js'
 import { WORDS, demandLine, redoSpec, shownAgain, sizeBadge } from '../../lib/toolScreen.js'
 import { busyProps, useLaunch } from '../../lib/useLaunch.js'
 import AssetThumb, { useAssetUrl } from '../AssetThumb.jsx'
@@ -143,6 +144,7 @@ export default function ToolResult({ family, items, phone, visible = true, onNew
           <>
             <span className="pk-ep-run" aria-hidden="true" />
             <div className="ot-wait">
+              <strong className="ot-pct" role="progressbar" aria-label={words.busy} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(job.progress)}>{percentText(job.progress)}</strong>
               <b>{mine.length > 1 ? words.many : words.busy}</b>
               <span>{notice ?? (job.live && !job.remoteId ? 'Garde la page ouverte : ta demande part.' : 'Tu peux quitter la page.')}</span>
             </div>
@@ -178,7 +180,7 @@ export default function ToolResult({ family, items, phone, visible = true, onNew
             <button key={x.key} type="button" className={`ot-th is-${x.state}`} aria-pressed={i === at} onClick={() => setPicked(x.key)}
               aria-label={`${words.one} ${i + 1}${x.state === 'run' ? ', en création' : x.state === 'fail' ? ', pas créée' : ', prête'}`}>
               {x.asset ? <AssetThumb asset={x.asset} /> : x.state === 'ok' ? <span className="ot-art" style={{ background: artOf(x) }} /> : null}
-              {x.state === 'run' && <span className="pk-ep-run" aria-hidden="true" />}
+              {x.state === 'run' && <><span className="ot-th-pct">{percentText(x.job.progress)}</span><span className="pk-ep-run" aria-hidden="true" /></>}
               {x.state === 'ok' && <span className="pk-thumb-ok" aria-hidden="true"><Icon name="check" size={11} /></span>}
               {x.state === 'fail' && <Icon name="alert" size={18} />}
             </button>

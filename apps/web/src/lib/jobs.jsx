@@ -6,7 +6,7 @@ import { createLaunchGuard, launchKey } from './launchGuard.js'
 import { useAuthState } from './auth.jsx'
 import { api, apiEnabled } from './api.js'
 import { track } from './posthog.js'
-import { VIDEO_MODELS } from '@studio/catalog'
+import { liveProgress, reportedPercent, typicalMs } from './progress.js'
 
 /**
  * Moteur de générations simulé, calqué sur la file d'un fournisseur (fal : IN_QUEUE → IN_PROGRESS → COMPLETED).
@@ -23,12 +23,8 @@ export const MAX_PARALLEL = 2
 const START_BALANCE = 240
 const cancelPatch = (r) => cancelReply(r, FAILURES)
 const BASE_MS = { image: 6000, video: 18000, audio: 5000, montage: 3000 }
-const LIVE_MS = { image: 16000, video: 90000, audio: 8000 } // durée typique chez le fournisseur : sert à estimer la progression, fal n'en donne pas
-/** Durée typique d'une génération réelle : celle que le modèle vidéo annonce (`renderMins`, Happy Wan : 5 à 15 min), sinon celle du type. */
-const liveMs = (spec) => {
-  const mins = spec.kind === 'video' ? VIDEO_MODELS.find((m) => m.id === spec.live?.modelId)?.renderMins : null
-  return mins ? ((mins[0] + mins[1]) / 2) * 60_000 : LIVE_MS[spec.kind]
-}
+/** Durée habituelle d'une génération réelle : fal ne donne pas de pourcentage, elle sert à estimer l'avancement (lib/progress.js). */
+const liveMs = (spec) => typicalMs(spec.kind, spec.live?.modelId)
 
 export const jetons = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 // En français, « 1 cauri » mais « 2 cauris » (le singulier couvre aussi 1,5).
@@ -117,7 +113,7 @@ function tick(state, now) {
   const notes = []
 
   let jobs = state.jobs.map((j) => {
-    if (j.live) return j.status === 'IN_PROGRESS' ? { ...j, progress: Math.min(92, ((now - j.startedAt) / j.duration) * 100) } : j // estimation : fal ne donne pas de pourcentage
+    if (j.live) return j.status === 'IN_PROGRESS' ? liveProgress(j, now) : j
     if (j.status !== 'IN_PROGRESS') return j
     const progress = Math.min(100, ((now - j.startedAt) / j.duration) * 100)
     const fresh = j.steps.filter(([p, msg]) => p <= progress && !j.logs.some((l) => l.msg === msg)).map(([, msg]) => ({ msg }))
@@ -437,7 +433,7 @@ export function JobsProvider({ children }) {
         let message
         if (r.status === 'COMPLETED') { patch = { status: 'COMPLETED', progress: 100, finishedAt: now, outputs: r.outputs, logs: logs.concat({ msg: 'Terminé' }) }; message = `Terminée : ${j.title}.`; track('generation_completed', { kind: j.kind, ...analytics.current.get(j.id), seconds: Math.round((now - j.createdAt) / 1000) }) }
         else if (r.status === 'FAILED') { const failure = knownFailure(r.failure, FAILURES); track('generation_failed', { kind: j.kind, ...analytics.current.get(j.id), failure, stage: 'provider', refund: r.refund ?? 0 }); patch = { status: 'FAILED', failure, refund: r.refund ?? 0, finishedAt: now, logs: logs.concat({ msg: `Erreur : ${FAILURES[failure].message}`, error: true }) }; message = `Échec : ${j.title}. ${jetons(r.refund ?? 0)} cauris remboursés.` }
-        else if (r.status === 'IN_PROGRESS') patch = { status: 'IN_PROGRESS', startedAt: j.startedAt ?? now, queuePosition: 0, logs: logs.length || j.logs.some((l) => l.msg === 'Génération en cours') ? logs : [{ msg: 'Génération en cours' }] } // fal ne détaille pas toujours ses étapes
+        else if (r.status === 'IN_PROGRESS') patch = { status: 'IN_PROGRESS', startedAt: j.startedAt ?? now, reported: reportedPercent(r.logs) ?? j.reported, queuePosition: 0, logs: logs.length || j.logs.some((l) => l.msg === 'Génération en cours') ? logs : [{ msg: 'Génération en cours' }] } // fal ne détaille pas toujours ses étapes
         // Annulée côté serveur (par le support) : remboursement affiché ; `failure` (« admin_cancel ») n'est pas repris, ce n'est pas un échec.
         else if (r.status === 'CANCELED') { patch = { status: 'CANCELED', refund: r.refund ?? 0, finishedAt: now, logs: logs.concat({ msg: 'Annulée par le support' }) }; message = `Annulée par le support : ${j.title}.${r.refund ? ` ${jetons(r.refund)} cauris remboursés.` : ''}` }
         else patch = { status: 'IN_QUEUE', queuePosition: r.queuePosition ?? 0, logs }
