@@ -1,6 +1,6 @@
 import { keptBrief, readBrief, scriptMax } from '@studio/catalog/episodes'
 import { ENHANCE_ENDPOINT } from './enhance.js'
-import { episodeOf, getEpisode, parseScript, savedScript, scriptTitleMax } from './episodes.js'
+import { askedTitle, episodeOf, getEpisode, parseScript, savedScript, scriptTitleMax } from './episodes.js'
 import { falClient } from './fal.js'
 import { isBlocked } from './moderation.js'
 import { getProduction } from './productions.js'
@@ -30,6 +30,7 @@ import { SEASON_WRITERS, parseSeason } from './season.js'
  * - succès : l'échec compté d'avance est rendu, l'écriture du jour reste comptée ;
  * - échec après l'appel à fal (panne, délai, réponse illisible, refus, modération de la sortie, échéance dépassée) : l'écriture du jour
  *   est rendue, l'échec reste compté (fal facture l'appel même quand la réponse est inutilisable) ;
+ * - texte déjà là (`task.direct`, la demande d'une vidéo en un seul clip) : rien n'est appelé, rien n'est compté (`free`) ;
  * - échec avant l'appel (production ou épisode disparu, pas de clé fal, D1 en panne) : les deux sont rendus, sauf à la reprise d'une
  *   fiche dont le réveil est mort en route : la première tentative a pu atteindre fal, l'échec reste compté (comme à l'échéance, où
  *   l'appel est tenu pour fait dès qu'une tentative a commencé).
@@ -86,7 +87,9 @@ export function writeView(rec) {
   }
 }
 
-const validTask = (t) => Boolean(t) && typeof t === 'object' && Boolean(t.input) && typeof t.input === 'object' && Number.isFinite(t.timeout) && t.timeout > 0
+// `direct` : le texte est déjà là (la demande d'une vidéo en un seul clip), aucune IA n'est appelée ; ni quota du jour, ni échec compté.
+const isDirect = (t) => typeof t?.direct === 'string' && Boolean(t.direct.trim())
+const validTask = (t) => Boolean(t) && typeof t === 'object' && (isDirect(t) || (Boolean(t.input) && typeof t.input === 'object')) && Number.isFinite(t.timeout) && t.timeout > 0
 const validStart = (b) => Boolean(b) && NAMES.includes(b.name) && typeof b.production === 'string' && Boolean(b.production) && (b.ep == null || typeof b.ep === 'string')
   && typeof b.day === 'string' && Number.isFinite(b.max) && Number.isFinite(b.failures) && validTask(b.task)
 
@@ -134,7 +137,7 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
     const next = outcome.ok
       ? { ...base, status: 'done', result: outcome.result, remaining: Math.max(0, rec.max - used) }
       : { ...base, status: 'failed', error: outcome.error }
-    const counters = outcome.ok
+    const counters = rec.free ? {} : outcome.ok
       ? { [keys.fail]: Math.max(0, fails - 1) }
       : { [keys.day]: Math.max(0, used - 1), ...(outcome.called ? {} : { [keys.fail]: Math.max(0, fails - 1) }) }
     await storage.put({ ...counters, [keyOf(rec.id)]: next })
@@ -222,7 +225,7 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
     let client
     try {
       uid = await account()
-      client = falClient({ key: env.FAL_KEY })
+      if (!isDirect(task)) client = falClient({ key: env.FAL_KEY })
       if (!uid || !db) throw new Error('compte ou D1 absent')
       // La production (ou l'épisode) a pu disparaître depuis la demande : rien n'est appelé, tout est rendu.
       const production = await getProduction(db, uid, rec.production)
@@ -239,7 +242,7 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
       return failure('provider', 502, { called: false })
     }
     try {
-      const r = await client.run(ENHANCE_ENDPOINT, task.input, { timeout: task.timeout })
+      const r = isDirect(task) ? { output: '' } : await client.run(ENHANCE_ENDPOINT, task.input, { timeout: task.timeout })
       if (r.error) throw new Error(String(r.error))
       if (rec.name === 'season') {
         const writer = Object.hasOwn(SEASON_WRITERS, task.kind) ? SEASON_WRITERS[task.kind] : {}
@@ -249,7 +252,7 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
         return { ok: true, result: { season } }
       }
       const writer = Object.hasOwn(SEASON_WRITERS, task.kind) ? SEASON_WRITERS[task.kind] : {}
-      const out = parseScript(r.output, { n: task.n, partial: r.partial === true, max: scriptMax(task.kind), numbered: writer.numbered, titleMax: scriptTitleMax(task.kind) })
+      const out = isDirect(task) ? { script: task.direct, title: askedTitle(task.direct, Object.hasOwn(SEASON_WRITERS, task.kind) ? SEASON_WRITERS[task.kind].numbered : undefined) } : parseScript(r.output, { n: task.n, partial: r.partial === true, max: scriptMax(task.kind), numbered: writer.numbered, titleMax: scriptTitleMax(task.kind) })
       if (!out) return failure('provider', 502, { called: true })
       if (out.refused) return failure('refused', 422, { called: true, reason: out.refused })
       if (isBlocked(out.script)) return failure('moderation', 422, { called: true })
@@ -383,17 +386,17 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
         if (same) return { ok: true, write: writeView(same), attached: true }
         const rec = {
           id: crypto.randomUUID(), name, production, ep, status: 'queued', day, max, failures, task, createdAt: now, startedAt: null, deadline: null,
-          attempts: 0, settled: false, result: null, remaining: null, error: null, endedAt: null, seenAt: null,
+          ...(isDirect(task) ? { free: true } : {}), attempts: 0, settled: false, result: null, remaining: null, error: null, endedAt: null, seenAt: null,
         }
         const keys = quotaKeys(rec)
-        const others = open.filter((r) => r.name === name).length
+        const others = open.filter((r) => r.name === name && !r.free).length
         const fails = (await storage.get(keys.fail)) ?? 0
-        if (fails >= failures) return others > 0 ? { ok: false, status: 429, error: 'busy' } : { ok: false, status: 429, error: 'daily_failures', max: failures }
+        if (!rec.free && fails >= failures) return others > 0 ? { ok: false, status: 429, error: 'busy' } : { ok: false, status: 429, error: 'daily_failures', max: failures }
         const used = (await storage.get(keys.day)) ?? 0
-        if (used >= max) return { ok: false, status: 429, error: 'daily_limit', max }
+        if (!rec.free && used >= max) return { ok: false, status: 429, error: 'daily_limit', max }
         const { keep, dropped } = capped([rec, ...recs])
         await remove(dropped.map((r) => keyOf(r.id)))
-        await storage.put({ [keys.fail]: fails + 1, [keys.day]: used + 1, [keyOf(rec.id)]: rec, writes: keep.map((r) => r.id) })
+        await storage.put({ ...(rec.free ? {} : { [keys.fail]: fails + 1, [keys.day]: used + 1 }), [keyOf(rec.id)]: rec, writes: keep.map((r) => r.id) })
         return { ok: true, write: writeView(rec) }
       })
       if (!out.ok) return out

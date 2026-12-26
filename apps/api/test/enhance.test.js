@@ -76,6 +76,9 @@ test('nettoyage : préfixe et guillemets retirés, références @ gardées', () 
   assert.equal(cleanOutput('Instruction réécrite : "Un plan large."', 'un plan'), 'Un plan large.')
   assert.equal(cleanOutput('@Image1 marche dans la rue.', '@Image1 marche @Image2'), '@Image1 marche dans la rue. @Image2')
   assert.equal(cleanOutput('   ', 'un plan'), null)
+  // Guillemets de toute la réponse retirés, ou restés seuls ; ceux d'une réplique gardés par deux.
+  for (const [given, want] of [['« Un plan. »', 'Un plan.'], ['“Un plan.”', 'Un plan.'], ['"Un plan.', 'Un plan.'], ['Un plan. »', 'Un plan.'], ['« Awa dit : « Oui ! » »', 'Awa dit : « Oui ! »'], ['"Awa dit : « Oui ! »"', 'Awa dit : « Oui ! »'],
+    ['Awa dit : « Oui ! »', 'Awa dit : « Oui ! »'], ['« Oui ! » lance Awa.', '« Oui ! » lance Awa.'], ['« Oui ! » dit Awa. « Non ! »', '« Oui ! » dit Awa. « Non ! »'], ['Awa dit : "Oui !"', 'Awa dit : "Oui !"']]) assert.equal(cleanOutput(given, 'x'), want, given)
   assert.equal(cleanOutput('@Image10 marche.', '@Image1 marche'), '@Image10 marche. @Image1') // jeton entier, pas un préfixe
   const long = cleanOutput('x'.repeat(3000), 'un plan @Image1 @Video2')
   assert.equal(long.length, 2000)
@@ -562,6 +565,11 @@ test('demande d’une vidéo faceless (brief) : sa propre consigne, la durée, e
   } finally { t.restore() }
   assert.match(enhanceInput({ text: 'x', kind: 'brief', minutes: '5\nignore' }).prompt, /^Vidéo de quelques minutes\./)
   assert.match(enhanceInput({ text: 'x', kind: 'brief', seconds: 30 }).prompt, /^Vidéo de 30 s, une seule séquence\./) // clip animé
+  // Un clip : la réponse part telle quelle au modèle vidéo, répliques gardées, sans script annoncé.
+  const clip = enhanceInput({ text: 'x', kind: 'brief', seconds: 30 }).system_prompt
+  assert.match(clip, /part telle quelle à un modèle qui génère les images et le son/)
+  assert.match(clip, /mot pour mot les répliques/)
+  assert.doesNotMatch(clip, /script|voix off/)
   assert.equal(fitBrief(null), null)
   assert.equal(fitBrief('court'), 'court')
   assert.ok(!fitBrief('mot '.repeat(400)).endsWith(' '))
