@@ -2,7 +2,7 @@
  * Catalogue des formats de l'onglet Vidéo de Cinéma (panneau gauche) : ce que la personne veut faire (une série, un podcast…), dans
  * l'ordre de la maquette ; la liste les range par groupe (`formatGroups`). Un format « vivant » porte `project`, l'identifiant de son panneau à étapes (PROJECT_VIEWS de
  * pages/Cinema.jsx, PROJECTS de lib/cinemaTools.js), qui s'ouvre au clic comme un outil des onglets Image et Audio ; les autres
- * sont résumés en bas de liste, sous « Bientôt disponible ».
+ * sont résumés en bas de liste, en simples étiquettes.
  * JS pur, sans React ni asset : testé par `node --test` (test/videoFormats.test.js).
  */
 

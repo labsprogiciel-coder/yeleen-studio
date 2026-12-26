@@ -52,7 +52,7 @@ export default function GenjutsuForm({ template: t, onClose, onDone }) {
         <div className={`ep-tiles${roles.length === 1 ? ' one' : ''}`}>
           {roles.map((role, i) => <DropTile key={role} icon="img" label={role} accept="image/*" file={photos[i]} onFile={setPhoto(i)} required />)}
         </div>
-        <p className="tf-hint">{swap ? 'Une photo nette du produit, de face, sur fond simple.' : 'Une photo nette du visage et du corps, de face : la personne refait chaque geste de la vidéo.'}</p>
+        {swap && <p className="tf-hint">Une photo nette du produit, de face, sur fond simple.</p>}
       </Section>
 
       <Section id="gj-res" title="Résolution">
