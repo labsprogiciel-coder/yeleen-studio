@@ -70,7 +70,7 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
   const { caps } = model
   const [files, setFiles] = useState({})
   const [styleId, setStyleId] = useState(null) // style choisi dans l'onglet Styles : l'API ajoute sa consigne au texte
-  const setFile = (key) => (f) => setFiles((o) => ({ ...o, [key]: f }))
+  const setFile = (key) => (f) => { if (kept()) setFiles((o) => ({ ...o, [key]: f })) }
 
   const lib = useAssets()
   const toast = useToast()
@@ -133,13 +133,13 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
       setModelId(wanted)
       toast(`Modèle changé pour ${findModel(VIDEO_MODELS, wanted).name} : il accepte cette entrée.`)
     }
-    lib.getFile(asset, { frame: h.frame }).then((f) => setFiles((o) => ({ ...o, [h.slot]: f }))).catch(() => toast('Fichier introuvable : réimportez-le dans la bibliothèque.'))
+    lib.getFile(asset, { frame: h.frame }).then(setFile(h.slot)).catch(() => toast('Fichier introuvable : réimportez-le dans la bibliothèque.'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending])
 
   // Reprise en deux temps, comme une vidéo à refaire (pages/Cinema.jsx) : le modèle, puis, une fois en place, ses réglages et ses fichiers.
   const [redraft, setRedraft] = useState(null)
-  useFresh(fresh, () => { s.reset(); setFiles({}); setStyleId(null); refs.clear(); setRedraft(null) })
+  const kept = useFresh(fresh, () => { s.reset(); setFiles({}); setStyleId(null); refs.clear(); ai.close(); setRedraft(null) })
   useEffect(() => {
     if (!again || refs.att.length || Object.values(files).some(Boolean) || s.plans.some((p) => p.text.trim())) return
     setModelId(again.modelId); setRedraft(again)

@@ -111,9 +111,9 @@ export default function ToolForm({ tool: uiTool, sent = null, again = null, fres
   const secs = Object.fromEntries(Object.entries(media).map(([k, m]) => [k, m?.secs]))
   const [error, setError] = useState('')
   const set = (key) => (v) => { setValues((o) => ({ ...o, [key]: v })); setError('') }
-  const setFile = (key) => (f, a = null) => { setFiles((o) => ({ ...o, [key]: f })); setFrom((o) => ({ ...o, [key]: a })); setError('') }
   // « Nouvelle vidéo », « Nouvelle photo » : tout à zéro sauf le modèle et la version de l'outil.
-  useFresh(fresh, () => { setValues(({ model }) => (model ? { model } : {})); setFiles({}); setFrom({}); setMedia({}); setError('') })
+  const kept = useFresh(fresh, () => { setValues(({ model }) => (model ? { model } : {})); setFiles({}); setFrom({}); setMedia({}); setError('') })
+  const setFile = (key) => (f, a = null) => { if (!kept()) return; setFiles((o) => ({ ...o, [key]: f })); setFrom((o) => ({ ...o, [key]: a })); setError('') }
   // Dès l'envoi, la vidéo d'avant quitte sa case : pendant la lecture de la nouvelle, Générer ne doit pas partir avec l'ancienne.
   useEffect(() => {
     if (!sent) return
@@ -121,10 +121,10 @@ export default function ToolForm({ tool: uiTool, sent = null, again = null, fres
     if (!sent.file) setMedia((o) => ({ ...o, video: sent.asset.secs > 0 ? { secs: sent.asset.secs } : null })) // le prix de sa durée connue
   }, [sent]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // « Ta demande » (`again` : le `live` d'une génération passée) : son formulaire est repris s'il est vide.
+  // « Ta demande » (`again` : le `live` d'une génération passée) : son formulaire est repris s'il est vide (un modèle choisi ne compte pas).
   useEffect(() => {
     if (!again || !variants.some((v) => v.id === again.modelId)) return
-    const filled = Object.values(files).some((f) => (Array.isArray(f) ? f.some(Boolean) : f)) || Object.values(values).some((v) => (typeof v === 'string' ? v.trim() : typeof v === 'number'))
+    const filled = Object.values(files).some((f) => (Array.isArray(f) ? f.some(Boolean) : f)) || Object.entries(values).some(([k, v]) => k !== 'model' && (typeof v === 'string' ? v.trim() : typeof v === 'number'))
     if (filled) return
     if (again.template) return onTemplate?.(again)
     setVariant(again.modelId); setValues({ ...again.inputs }); setFiles({ ...again.inputFiles }); setFrom({})
