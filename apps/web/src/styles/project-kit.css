@@ -680,3 +680,15 @@ dialog.pk-show[open]{display:flex;flex-direction:column;gap:14px}
 dialog.pk-show{padding-top:0;max-height:min(90vh,868px);max-height:min(90dvh,868px)}
 .pk-show .pk-msheet-grip{flex:none;margin:8px auto -14px}
 .pk-show .pk-msheet-head{flex:none;margin:0 0 -6px;padding-top:10px}
+
+/* Projet qui se charge (ProjectSkeleton.jsx) : les blocs gris prennent la taille du vrai contenu ; l'arrivée du contenu en fondu. */
+.pk-fp-ask>b{padding:0 4px;font-size:15px;font-weight:700}
+.pk-sk-box{height:136px}
+.pk-compact .pk-sk-model .pk-fp-modelh{min-height:28px} /* la roue des réglages */
+.pk-sk-season .pk-sec-head{min-height:32px} /* « Écrire la saison » */
+.pk-sk-player{width:100%;aspect-ratio:16/9;border-radius:16px}
+.pk-sk-player.tall{width:300px;aspect-ratio:9/16;border-radius:22px;margin-inline:auto}
+.pk-sk-thumb{aspect-ratio:16/9;border-radius:7px}
+.pk-eps .pk-sk-ep{border-color:transparent;background:none;cursor:default}
+.pk-sk-ep .pk-ep-cap{padding-top:5px}
+.pk-arrive .pk-body>*,.pk-arrive .pk-foot>*,.pk-stage.pk-arrive>*{animation:skin .28s ease-out}

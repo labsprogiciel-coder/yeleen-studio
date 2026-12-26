@@ -3,6 +3,7 @@ import Icon from '../../lib/icons.jsx'
 import { Amount } from '../Cauri.jsx'
 import { categoryLabel, templateCost } from '../../lib/templates.js'
 import { needsShort, todoText } from '../../lib/templateRun.js'
+import { Sk, useSkVideo } from '../Skeleton.jsx'
 
 const PAGE = 12 // cartes montrées avant « Voir plus »
 /** Proportions de la vidéo (« 9:16 » → [9, 16]) ; 16:9 si le format est « auto » ou inconnu. */
@@ -49,6 +50,7 @@ export function TemplatesBanner() {
  */
 export function TemplateTile({ t, onPick, selected = false, natural = false, onRatio }) {
   const v = useRef(null)
+  const [sk, onVideo] = useSkVideo()
   const [real, setReal] = useState(null) // proportions lues sur la vidéo (format « auto » ou mal renseigné)
   const meta = (e) => { const { videoWidth: w, videoHeight: h } = e.currentTarget; if (natural && w && h) { setReal(`${w} / ${h}`); onRatio?.(t.id, h / w) } }
   const play = () => { const el = v.current; if (el && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) el.play().catch(() => {}) }
@@ -60,7 +62,8 @@ export function TemplateTile({ t, onPick, selected = false, natural = false, onR
     <li className={`cx-tt${selected ? ' on' : ''}`}>
       <button type="button" className="cx-tt-v" style={natural ? { aspectRatio: real ?? aspect(t.ratio) } : undefined} onClick={() => onPick(t)} onMouseEnter={play} onMouseLeave={stop} onFocus={play} onBlur={stop}
         aria-pressed={selected} aria-describedby={id} aria-label={`${selected ? 'Sélectionnée' : 'Utiliser ce modèle'} : ${t.name}`}>
-        <video ref={v} src={`${t.video}#t=0.1`} muted loop playsInline preload="metadata" aria-hidden="true" tabIndex={-1} onLoadedMetadata={meta} />
+        {sk}
+        <video ref={v} src={`${t.video}#t=0.1`} muted loop playsInline preload="metadata" aria-hidden="true" tabIndex={-1} onLoadedMetadata={meta} {...onVideo} />
         <span className="cx-tt-price"><Amount n={templateCost(t)} /></span>
         <span className="cx-tt-over" aria-hidden="true">
           <span>Il vous faut : <b>{needText}</b></span>
@@ -69,6 +72,16 @@ export function TemplateTile({ t, onPick, selected = false, natural = false, onR
       </button>
       <span id={id} className="sr-only">{needText}</span>
     </li>
+  )
+}
+
+/** Quatre tuiles grises, à la place des vidéos à refaire pas encore lues. */
+export function TemplatesSkeleton() {
+  return (
+    <ul className="cx-tts">
+      <li className="sr-only" role="status">Chargement des vidéos à refaire…</li>
+      {[0, 1, 2, 3].map((i) => <li key={i} className="cx-tt" aria-hidden="true"><Sk className="cx-tt-v" /></li>)}
+    </ul>
   )
 }
 

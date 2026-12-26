@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
 import Crash from './components/Crash.jsx'
+import { BootEnd } from './components/RouteFallback.jsx'
 import { AuthProvider } from './lib/auth.jsx'
 import './styles/global.css'
 import { captureTouch } from './lib/share.js'
@@ -22,5 +23,6 @@ createRoot(document.getElementById('root')).render(
         </AuthProvider>
       </BrowserRouter>
     </Crash>
+    <BootEnd />
   </React.StrictMode>,
 )

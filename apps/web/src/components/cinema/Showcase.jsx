@@ -9,7 +9,8 @@ import useTabKeys from '../../lib/useTabKeys.js'
 import { inProject, useProjects } from '../../lib/projects.js'
 import { RECIPES, recipeById, recipeCost } from '@studio/catalog/recipes'
 import { THUMBS, TOURS, toolById } from './tools.js'
-import VideoTemplates, { PickedTemplate, TemplateTile, TemplatesBanner } from './VideoTemplates.jsx'
+import VideoTemplates, { PickedTemplate, TemplatesSkeleton, TemplateTile, TemplatesBanner } from './VideoTemplates.jsx'
+import { SkImg } from '../Skeleton.jsx'
 
 const VIEWS = [{ id: 'creations', icon: 'sparkle', label: 'Créations' }, { id: 'templates', icon: 'layers', label: 'Modèles' }]
 const KINDS = ['video', 'image', 'audio'] // ordre d'affichage des créations en cours
@@ -21,7 +22,7 @@ function TemplateCard({ r, onPick }) {
       <button type="button" className="cx-card" onClick={() => onPick(r.id)}>
         <span className="cx-card-t"><b>{r.name}</b><small><Amount n={recipeCost(r.id)} word /></small></span>
         <span className="cx-card-img">
-          <img src={THUMBS[r.id]} alt="" loading="lazy" />
+          <SkImg src={THUMBS[r.id]} loading="lazy" />
           <span className="cx-by"><img src={icon} alt="" width="18" height="18" />Par Qreativ</span>
         </span>
       </button>
@@ -72,11 +73,11 @@ function Tour({ tool }) {
 /**
  * Zone principale : Créations (les générations en cours et terminées, ou la visite guidée de l'outil tant qu'il n'y en a pas)
  * et Modèles (les vidéos à refaire, puis les workflows en cartes). `top` : bandeau au-dessus des créations (avancement d'un modèle
- * lancé). `templates` : les vidéos à refaire ; `onRecreate` en ouvre une dans le générateur. `picked` : la vidéo à refaire choisie,
+ * lancé). `templates` : les vidéos à refaire (`templatesLoading` : pas encore lues) ; `onRecreate` en ouvre une dans le générateur. `picked` : la vidéo à refaire choisie,
  * lue en tête de Créations ; tant qu'il y en a une, les cartes « Commencer à créer » et « Modèles en vedette » s'effacent.
  * `hideModels` (téléphone, génération en file ou en cours) : la section « Modèles » de Créations laisse la place aux générations.
  */
-export default function Showcase({ view, onView, tool, hideModels = false, onPickTemplate, templates = [], onRecreate, picked = null, onUnpick, top = null, head = null, result = null }) {
+export default function Showcase({ view, onView, tool, hideModels = false, onPickTemplate, templates = [], templatesLoading = false, onRecreate, picked = null, onUnpick, top = null, head = null, result = null }) {
   const { jobs } = useJobs()
   const { openLibrary } = useLibrary()
   const onTabKeys = useTabKeys()
@@ -124,18 +125,19 @@ export default function Showcase({ view, onView, tool, hideModels = false, onPic
               {!kinds.length && <p className="cx-sub">Des modèles prêts à l’emploi : une photo ou quelques mots, et le reste se fait seul.</p>}
               <ul className="cx-cards">{RECIPES.slice(0, 3).map((r) => <TemplateCard key={r.id} r={r} onPick={onPickTemplate} />)}</ul>
             </section>}
-            {templates.length > 0 && (
+            {(templates.length > 0 || templatesLoading) && (
               <section className="cx-sec" aria-labelledby="cx-vt-new-h">
                 <div className="cx-sec-h">
                   <h2 id="cx-vt-new-h">Vidéos à refaire</h2>
                   <button type="button" className="cx-all" onClick={() => onView('templates')}>Tout voir<Icon name="chevR" size={14} /></button>
                 </div>
-                <ul className="cx-tts">{templates.slice(0, 4).map((t) => <TemplateTile key={t.id} t={t} onPick={onRecreate} selected={t.id === picked?.id} />)}</ul>
+                {templatesLoading ? <TemplatesSkeleton /> : <ul className="cx-tts">{templates.slice(0, 4).map((t) => <TemplateTile key={t.id} t={t} onPick={onRecreate} selected={t.id === picked?.id} />)}</ul>}
               </section>
             )}
           </>
         ) : (
           <>
+            {templatesLoading && <TemplatesSkeleton />}
             {templates.length > 0 && <VideoTemplates templates={templates} onPick={onRecreate} selectedId={picked?.id ?? null} />}
             {!picked && <section className="cx-sec" aria-labelledby="cx-tpl-h">
               <div className="cx-sec-h"><h2 id="cx-tpl-h">Modèles en vedette</h2></div>

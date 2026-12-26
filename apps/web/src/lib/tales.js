@@ -197,6 +197,9 @@ export function keptText(e) {
   return p.length > 1 && done > 0 ? `Gardé\u00a0: ${done} clip${done > 1 ? 's' : ''} sur ${p.length}.` : ''
 }
 
+/** Vidéo en création : générée, ou dont le script s'écrit ou le lancement part. Sans identifiant (projet pas encore chargé), jamais. */
+export const taleRunning = (t, { writing, launching } = {}) => t.status === 'busy' || (t.id != null && t.id !== '' && (writing === t.id || launching === t.id))
+
 /**
  * Textes du parcours selon le format (« épisode » d’une animation, « vidéo » d’une chaîne faceless), accordés et élidés (`episodeWords`). Une ligne chacun.
  * `n` : le numéro de l'épisode, dit par l'action d'un podcast ou d'une série (« Générer l’épisode 2 »).

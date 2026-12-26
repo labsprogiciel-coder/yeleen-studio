@@ -7,6 +7,8 @@
  * Les modèles sont donnés par identifiant ; le logo s'obtient avec `logoFor(id)` (lib/modelLogos.js).
  */
 
+import { PROJECT_HEADS } from '../../lib/projectHeads.js'
+
 /** Étapes : quatre clés communes à tous les outils, libellés propres à chacun. */
 export const STEP_KEYS = ['concept', 'cast', 'units', 'edit']
 const steps = (labels) => STEP_KEYS.map((key, i) => ({ key, label: labels[i] }))
@@ -25,14 +27,14 @@ const MUSIC = [
 
 export const PODCAST = {
   id: 'podcast',
-  title: 'Podcast YouTube',
-  panelTitle: 'Podcast',
+  title: PROJECT_HEADS.podcast.title,
+  panelTitle: PROJECT_HEADS.podcast.panelTitle,
   ui: {
-    loading: 'Chargement de ton émission…',
+    loading: PROJECT_HEADS.podcast.loading,
     loadFailed: 'Ton émission n’a pas pu être chargée.',
     failedTitle: 'Émission',
     failedText: 'Ton émission n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
-    gridTitle: 'Épisodes',
+    gridTitle: PROJECT_HEADS.podcast.grid,
     file: '{name} · Épisode {n}.mp4',
     playerLabel: '{name}, épisode {n}',
     eyebrow: '{name} · Épisode {n}',
@@ -41,7 +43,7 @@ export const PODCAST = {
     busyTitle: 'Ton épisode {n} se prépare. Tu peux quitter la page.',
   },
   crumb: 'Podcast', // le format dans le fil d'Ariane de la barre du haut (« Projet personnel / Le Grin · Podcast »)
-  icon: { brand: 'youtube' },
+  icon: PROJECT_HEADS.podcast.icon,
   project: 'Le Grin',
   steps: steps(['Émission', 'Animateurs', 'Épisodes', 'Montage']),
   stepsLabel: 'Étapes du podcast',
@@ -132,15 +134,15 @@ const WIDE_EXPORTS = [
 
 export const DRAMA = {
   id: 'drama',
-  title: 'Série et short drama',
-  panelTitle: 'Série',
-  icon: { brand: 'youtube' },
+  title: PROJECT_HEADS.drama.title,
+  panelTitle: PROJECT_HEADS.drama.panelTitle,
+  icon: PROJECT_HEADS.drama.icon,
   ui: {
-    loading: 'Chargement de ta série…',
+    loading: PROJECT_HEADS.drama.loading,
     loadFailed: 'Ta série n’a pas pu être chargée.',
     failedTitle: 'Série',
     failedText: 'Ta série n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
-    gridTitle: 'Épisodes',
+    gridTitle: PROJECT_HEADS.drama.grid,
     file: '{name} · Épisode {n}.mp4',
     playerLabel: '{name}, épisode {n}',
     eyebrow: '{name} · Épisode {n}',
@@ -251,10 +253,10 @@ export const DRAMA = {
 // `crumb` : le format dans le fil d'Ariane de la barre du haut (« Projet personnel / Empires d’Afrique · Faceless »).
 export const FACELESS = {
   id: 'faceless',
-  title: 'Vidéo faceless',
-  panelTitle: 'Faceless',
+  title: PROJECT_HEADS.faceless.title,
+  panelTitle: PROJECT_HEADS.faceless.panelTitle,
   crumb: 'Faceless',
-  icon: { brand: 'youtube' },
+  icon: PROJECT_HEADS.faceless.icon,
   project: 'Empires d’Afrique',
   unit: { noun: 'vidéo', feminine: true, plural: 'Vidéos', todo: 'À écrire' },
   concept: {
@@ -317,7 +319,7 @@ export const FACELESS = {
   player: { aspect: '16:9', noun: 'la vidéo', badge: { label: 'Voix off', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '8 min 04 · prête', subtitle: 'En 1324, Mansa Musa quitte Niani avec 60 000 hommes… et 12 tonnes d’or.' },
   // Libellés de l'écran (NarratedPanel.jsx, NarratedStage.jsx, NarratedSettings.jsx) ; les phrases du parcours sont dans lib/tales.js (`taleWords`).
   ui: {
-    loading: 'Chargement de ta chaîne…',
+    loading: PROJECT_HEADS.faceless.loading,
     loadFailed: 'Ta chaîne n’a pas pu être chargée.',
     failedTitle: 'Chaîne',
     failedText: 'Ta chaîne n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
@@ -335,7 +337,7 @@ export const FACELESS = {
     styleTitle: 'Style',
     musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',
-    gridTitle: 'Vidéos',
+    gridTitle: PROJECT_HEADS.faceless.grid,
     file: '{name} · Vidéo {n}.mp4',
     playerLabel: '{name}, vidéo {n}',
     eyebrow: '{name} · Vidéo {n}',
@@ -356,10 +358,10 @@ export const FACELESS = {
 // récit (`recits`, enregistré dans `data.recit`) : « Conte » (un conteur, « Il était une fois », une morale ; par défaut) ou « Libre ».
 export const CONTE = {
   id: 'conte',
-  title: 'Animation',
-  panelTitle: 'Animation',
+  title: PROJECT_HEADS.conte.title,
+  panelTitle: PROJECT_HEADS.conte.panelTitle,
   crumb: 'Animation',
-  icon: { name: 'book', bg: '#ff5a1f', ink: '#ffffff' },
+  icon: PROJECT_HEADS.conte.icon,
   project: 'Contes de la savane',
   unit: { noun: 'épisode', feminine: false, plural: 'Épisodes', todo: 'À écrire' },
   concept: {
@@ -434,7 +436,7 @@ export const CONTE = {
   player: { aspect: '16:9', noun: 'l’épisode', badge: { label: 'Voix du narrateur', wave: [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 18, 9, 14, 7] }, meta: '5 min 02 · prêt', subtitle: 'Il était une fois, au bord de la grande savane, un petit lièvre que tout le monde appelait Leuk…' },
   // Mêmes clés que FACELESS.ui (test) ; les phrases du parcours sont dans lib/tales.js (`taleWords`).
   ui: {
-    loading: 'Chargement de ta série…',
+    loading: PROJECT_HEADS.conte.loading,
     loadFailed: 'Ta série n’a pas pu être chargée.',
     failedTitle: 'Série',
     failedText: 'Ta série n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
@@ -452,7 +454,7 @@ export const CONTE = {
     styleTitle: 'Style',
     musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',
-    gridTitle: 'Épisodes',
+    gridTitle: PROJECT_HEADS.conte.grid,
     file: '{name} · Épisode {n}.mp4',
     playerLabel: '{name}, épisode {n}',
     eyebrow: '{name} · Épisode {n}',

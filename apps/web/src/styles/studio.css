@@ -427,6 +427,7 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
 .cx-tt-v:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .cx-tt-price{position:absolute;top:10px;left:10px;z-index:2;padding:3px 9px;border-radius:999px;background:rgba(36,12,54,.72);color:#fff;font-size:12.5px;font-weight:700;line-height:1.4;pointer-events:none}
 @media (max-width:640px){.cx-tt-v{height:220px}}
+.cx-tt .sk.cx-tt-v{background:var(--fill)}
 @media (hover:none){.cx-tt-over{opacity:1;background:linear-gradient(180deg,rgba(36,12,54,0) 55%,rgba(36,12,54,.8))}.cx-tt-over>span:first-child{display:none}.cx-tt-cta{min-height:36px}}
 @media (prefers-reduced-motion:reduce){.cx-tt-over{transition:none}}
 /* Mosaïque de l'onglet Modèles : des colonnes (réparties par VideoTemplates), chaque tuile au format de sa vidéo (aspect-ratio posé par TemplateTile). */

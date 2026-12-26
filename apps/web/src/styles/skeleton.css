@@ -1,0 +1,88 @@
+/* Chargement (components/Skeleton.jsx et l'ouverture du studio dans index.html) : blocs gris qui respirent, sans balayage. Le fondu
+   d'arrivée du contenu est court. En mouvement réduit, ils respirent plus lentement (global.css) : ils signalent un travail en cours. */
+.sk{display:block;box-sizing:border-box;flex:none;max-width:100%;border-radius:8px;background:var(--fill);animation:skpulse 1.5s ease-in-out infinite}
+.sk-fill{position:absolute;inset:0;width:auto;height:auto;border-radius:0}
+.sk-off{opacity:0}
+.sk-in{animation:skin .28s ease-out}
+@keyframes skpulse{0%,100%{opacity:1}50%{opacity:.5}}
+@keyframes skin{from{opacity:0}}
+
+/* Ouverture du studio (#boot, index.html ; montrée et retirée par lib/boot.js) : la forme de Cinéma dès que cette feuille est là, avant le
+   JavaScript, la connexion et l'écran lui-même. Mesures de studio.css (.cx, .cx-rail, .cx-top, .cx-panel, .cx-main). */
+#boot{display:none}
+:root[data-boot] #boot{display:block;position:fixed;inset:0;z-index:var(--z-sticky);overflow:hidden;background:var(--page);pointer-events:none}
+:root[data-boot='out'] #boot{opacity:0;transition:opacity .28s ease-out}
+.bt-say{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.bt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;height:100%;padding:10px}
+.bt i{flex:none}
+.bt-rail{display:flex;flex-direction:column;gap:2px;width:232px;padding:12px 14px;border-radius:20px;background:var(--panel-bg)}
+.bt-logo{width:138px;height:26px;margin:9px 0 17px;background:url(../assets/brand/qreativ-lockup-horizontal-reversed.svg?no-inline) left/contain no-repeat}
+:root[data-theme='light'] .bt-logo{background-image:url(../assets/brand/qreativ-lockup-horizontal-primary.svg?no-inline)}
+.bt-rail .bt-new{height:38px;margin-bottom:10px;border-radius:10px}
+.bt-rail .bt-it{width:60%;height:20px;margin:12px;border-radius:6px}
+.bt-rail .bt-sep{margin-top:27px}
+.bt-rail .bt-end{margin-top:auto}
+.bt-rail .bt-who{width:28px;height:28px;margin:12px;border-radius:50%}
+:root[data-rail='collapsed'] .bt-rail{width:72px;align-items:center}
+:root[data-rail='collapsed'] .bt-logo{width:32px;height:32px;margin:0 0 20px;background-image:url(../assets/brand/qreativ-mark-reversed.svg)}
+:root[data-rail='collapsed'][data-theme='light'] .bt-logo{background-image:url(../assets/brand/qreativ-mark.svg)}
+:root[data-rail='collapsed'] .bt-new{width:38px}
+:root[data-rail='collapsed'] .bt-rail .bt-it{width:20px}
+.bt-shell{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--edge);border-radius:22px;background:var(--shell);overflow:hidden}
+.bt-top{flex:none;display:flex;align-items:center;gap:16px;height:60px;margin-bottom:10px;padding:0 20px;border-bottom:1px solid var(--edge)}
+.bt-top i{width:20px;height:20px;border-radius:6px}
+.bt-top i+i{width:134px;height:16px}
+.bt-top .bt-bal,.bt-seg{display:none}
+.bt-body{flex:1;display:grid;grid-template-columns:380px minmax(0,1fr);gap:10px;min-height:0;padding:0 10px 10px}
+.bt-panel,.bt-main{display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid var(--edge);border-radius:18px;background:var(--panel-bg)}
+.bt-panel{padding:12px 12px 0}
+.bt-panel>*,.bt-main>*{flex:none}
+.bt-tabs{display:flex;gap:4px;height:40px;margin-bottom:14px}
+.bt-tabs i{width:46px;height:14px;margin:13px 12px;border-radius:6px}
+.bt-tabs i:nth-child(2){width:70px;height:40px;margin:0;border-radius:999px}
+.bt-h{width:110px;height:12px;margin:3px 10px 7px}
+.bt-row{display:flex;align-items:center;gap:14px;height:68px;margin-bottom:4px;padding:10px}
+.bt-row>i{width:48px;height:48px;border-radius:12px}
+.bt-row span{flex:1}
+.bt-row span i{width:52%;height:14px}
+.bt-row span i+i{width:78%;height:11px;margin-top:9px}
+.bt-row+.bt-h{margin-top:17px}
+.bt-main{padding:14px 20px 0}
+.bt-bar{display:flex;gap:18px;height:42px;margin-bottom:18px}
+.bt-bar i{width:121px;height:40px;border-radius:12px}
+.bt-bar i+i{width:84px;height:14px;margin:13px 0}
+.bt-bar i+i+i{width:42px;height:42px;margin:0 -10px 0 auto;border-radius:12px}
+.bt-bar i+i+i+i{margin:0 -4px 0 0}
+.bt-main .bt-t{width:210px;height:20px;margin:8px 0}
+.bt-main .bt-s{width:62%;height:13px;margin:12px 0}
+.bt-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px}
+.bt-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:19px;border-radius:18px;background:var(--card-bg)}
+.bt-card>i{aspect-ratio:5/4;border-radius:14px}
+.bt-card span{align-self:end}
+.bt-card span i{width:82%;height:18px}
+.bt-card span i+i{width:46%;height:12px;margin-top:12px}
+.bt-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.bt-tiles i{height:240px;border-radius:16px}
+.bt-cards+.bt-t{margin-top:36px;margin-bottom:22px}
+@media (max-width:900px){
+  .bt{grid-template-columns:minmax(0,1fr);padding:8px}
+  .bt-rail,.bt-main{display:none}
+  .bt{height:auto}
+  .bt-panel{height:546px}
+  .bt-shell{overflow:visible}
+  .bt-top{margin-bottom:10px;padding:0 8px 0 20px}
+  .bt-top .bt-bal{display:block;width:80px;height:44px;margin-left:auto;border-radius:12px}
+  .bt-seg{display:block;height:54px;margin:0 10px 10px;border-radius:14px}
+  .bt-body{grid-template-columns:minmax(0,1fr)}
+  .bt-tabs{height:44px;justify-content:space-between}
+  .bt-tabs i{margin:15px 16px}
+  .bt-tabs i:nth-child(2){width:87px;height:44px}
+}
+@media (max-width:600px){
+  :root[data-boot] #boot{background:var(--shell)}
+  .bt{padding:0}
+  .bt-shell{border:0;border-radius:0}
+  .bt-top{margin-bottom:8px}
+  .bt-body{padding:0 8px 8px}
+  .bt-seg{margin:0 8px 8px}
+}

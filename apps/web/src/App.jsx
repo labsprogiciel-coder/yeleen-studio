@@ -16,6 +16,7 @@ import { features } from './lib/features.js'
 import { AdminOnly } from './lib/useIsAdmin.jsx'
 import { PanelCrash } from './components/Crash.jsx'
 import AdsConsent from './components/AdsConsent.jsx' // mesure publicitaire (Meta) : bandeau d'accord et pages vues, sans effet sans pixel
+import RouteFallback from './components/RouteFallback.jsx'
 // Écrans éteints par drapeau (lib/features.js) : on revient au studio Cinéma. Les écrans d'outils sont chargés à la demande : l'accueil n'embarque pas leur code.
 const Video = lazy(() => import('./pages/Video.jsx'))
 const ImageGen = lazy(() => import('./pages/ImageGen.jsx'))
@@ -54,7 +55,7 @@ export default function App() {
     <RechargeDialogProvider>
     <ShareDialogProvider>
     <LibraryDialogProvider>
-    <Suspense fallback={<div className="route-fallback" />}>
+    <Suspense fallback={<RouteFallback />}>
     <Routes>
       <Route path="/" element={start} />
       <Route path="/video" element={features.video ? <Protected><PanelCrash><Video /></PanelCrash></Protected> : <Navigate to="/cinema" replace />} />

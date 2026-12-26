@@ -4,6 +4,7 @@ import useMedia from '../../lib/useMedia.js'
 import Icon from '../../lib/icons.jsx'
 import Menu from '../Menu.jsx'
 import AssetThumb from '../AssetThumb.jsx'
+import { Sk } from '../Skeleton.jsx'
 import { downloadAsset } from '../SendToMenu.jsx'
 import { KINDS, useAssets } from '../../lib/assets.jsx'
 import { CATEGORIES, useCatalog } from '../../lib/catalog.jsx'
@@ -60,6 +61,7 @@ function acceptRule(accept) {
 export default function AssetModal({ open, onClose, onAdd, taken = [], initialSub = 'recent', view = null, accept = null, single = false, max = Infinity, style = null, onStyle = null }) {
   const ref = useRef(null)
   const assetsCtx = useAssets()
+  const { synced } = assetsCtx
   const { assets, addUpload, update, remove, restore, purge } = assetsCtx
   const browse = !onAdd
   const catalog = useCatalog()
@@ -169,9 +171,12 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
   }
   const actions = (a) => [...(a.source === 'yeleen' ? [] : [{ id: 'share', title: 'Partager', icon: 'share' }]), { id: 'dl', title: 'Télécharger', icon: 'download' }, ...(a.source === 'yeleen' ? [] : [{ id: 'rm', title: 'Supprimer', icon: 'trash' }])]
 
+  // Bibliothèque pas encore lue et rien à montrer : des tuiles grises à la place des fichiers (importer reste possible).
+  const waiting = tab !== 'styles' && list.length === 0 && (tab === 'yeleen' ? catalog.status === 'loading' : synced === 'loading')
+  const counting = { library: synced === 'loading', favs: synced === 'loading', yeleen: catalog.status === 'loading' }
   const empty = tab === 'yeleen'
     ? (catalog.status === 'loading' ? 'Chargement de la bibliothèque Qreativ…' : catalog.status === 'error' ? null : 'Rien dans cette catégorie pour l’instant.')
-    : tab === 'favs' ? 'Touchez l’étoile d’un élément pour le retrouver ici.' : 'Rien ici pour l’instant. Importez un fichier ou générez-en un.'
+    : waiting ? 'Chargement de la bibliothèque…' : tab === 'favs' ? 'Touchez l’étoile d’un élément pour le retrouver ici.' : 'Rien ici pour l’instant. Importez un fichier ou générez-en un.'
 
   return (
     <dialog ref={ref} className="am-dlg" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()} aria-label={tab === 'styles' ? 'Choisir un style' : browse ? 'Bibliothèque' : 'Ajouter des références'}>
@@ -181,7 +186,7 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
             <button key={t.id} type="button" role="tab" id={`am-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="am-main" title={t.label} tabIndex={tab === t.id ? 0 : -1} className={tab === t.id ? 'on' : undefined} onClick={() => setTab(t.id)}>
               <Icon name={t.icon} size={18} />
               <span className="am-lb">{t.label}</span>
-              <small aria-label={`${counts[t.id]} élément${counts[t.id] > 1 ? 's' : ''}`}>{counts[t.id]}</small>
+              {(counts[t.id] > 0 || !counting[t.id]) && <small aria-label={`${counts[t.id]} élément${counts[t.id] > 1 ? 's' : ''}`}>{counts[t.id]}</small>}
             </button>
           ))}
         </div>
@@ -209,7 +214,7 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
           </div>
         </div>
 
-        <div className="am-grid">
+        <div className="am-grid" aria-busy={waiting || undefined}>
           {tab === 'library' && (
             <label className="am-up">
               <input type="file" multiple={!single} accept={accept ?? 'image/*,video/*,audio/*'} onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
@@ -261,8 +266,9 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
               </div>
             )
           })}
+          {waiting && Array.from({ length: tab === 'library' ? 7 : 8 }, (_, i) => <div key={i} className="am-cell" aria-hidden="true"><Sk className="am-sk" /></div>)}
         </div>
-        {tab !== 'styles' && list.length === 0 && empty && <p className="am-empty">{empty}</p>}
+        {tab !== 'styles' && list.length === 0 && empty && <p className={waiting ? 'sr-only' : 'am-empty'} role={waiting ? 'status' : undefined}>{empty}</p>}
         {tab === 'yeleen' && catalog.status === 'error' && (
           <p className="am-empty">La bibliothèque Qreativ est indisponible pour l’instant. <button type="button" className="am-retry" onClick={catalog.reload}>Réessayer</button></p>
         )}

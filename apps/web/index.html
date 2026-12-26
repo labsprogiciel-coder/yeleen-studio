@@ -4,6 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Qreativ</title>
+    <!-- Avant le premier affichage : le thème et la barre latérale choisis, et la forme du studio (#boot) à sa réouverture par une personne
+         déjà connectée ici. Mêmes clés que lib/theme.jsx, lib/railPrefs.js et lib/boot.js (test/skeletons.test.js le vérifie). -->
+    <script>
+      (function (d) {
+        var get = function (k) { try { return localStorage.getItem(k) } catch (e) { return null } }
+        var theme = get('yeelen.theme.v1') || get('theme')
+        d.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light')
+        var rail = get('studio.cinema.rail')
+        if (rail === 'collapsed' || (rail !== 'expanded' && !(window.innerWidth >= 1280))) d.setAttribute('data-rail', 'collapsed')
+        if (get('studio.boot') === '1' && /^\/(cinema|recharge)(\/|$)/.test(location.pathname)) d.setAttribute('data-boot', 'on')
+      })(document.documentElement)
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -28,6 +40,36 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- La forme du studio pendant qu'il s'ouvre (styles/skeleton.css) ; retirée par lib/boot.js quand l'écran est prêt. -->
+    <div id="boot">
+      <p class="bt-say" role="status">Chargement du studio…</p>
+      <div class="bt" aria-hidden="true">
+        <div class="bt-rail">
+          <i class="bt-logo"></i><i class="sk bt-new"></i>
+          <i class="sk bt-it"></i><i class="sk bt-it"></i><i class="sk bt-it"></i><i class="sk bt-it"></i><i class="sk bt-it"></i>
+          <i class="sk bt-it bt-sep"></i><i class="sk bt-it"></i><i class="sk bt-it"></i><i class="sk bt-it"></i>
+          <i class="sk bt-it bt-end"></i><i class="sk bt-who"></i>
+        </div>
+        <div class="bt-shell">
+          <div class="bt-top"><i class="sk"></i><i class="sk"></i><i class="sk bt-bal"></i></div>
+          <i class="sk bt-seg"></i>
+          <div class="bt-body">
+            <div class="bt-panel">
+              <div class="bt-tabs"><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>
+              <i class="sk bt-h"></i><div class="bt-row"><i class="sk"></i><span><i class="sk"></i><i class="sk"></i></span></div><div class="bt-row"><i class="sk"></i><span><i class="sk"></i><i class="sk"></i></span></div>
+              <i class="sk bt-h"></i><div class="bt-row"><i class="sk"></i><span><i class="sk"></i><i class="sk"></i></span></div><div class="bt-row"><i class="sk"></i><span><i class="sk"></i><i class="sk"></i></span></div>
+            </div>
+            <div class="bt-main">
+              <div class="bt-bar"><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>
+              <i class="sk bt-t"></i><i class="sk bt-s"></i>
+              <div class="bt-cards"><div class="bt-card"><span><i class="sk"></i><i class="sk"></i></span><i class="sk"></i></div><div class="bt-card"><span><i class="sk"></i><i class="sk"></i></span><i class="sk"></i></div><div class="bt-card"><span><i class="sk"></i><i class="sk"></i></span><i class="sk"></i></div></div>
+              <i class="sk bt-t"></i>
+              <div class="bt-tiles"><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

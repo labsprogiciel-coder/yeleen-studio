@@ -23,6 +23,7 @@ import { readRail, saveRail } from '../lib/railPrefs.js'
 import ToolPanel from '../components/cinema/ToolPanel.jsx'
 import Showcase from '../components/cinema/Showcase.jsx'
 import { formatById, isLive } from '../lib/videoFormats.js'
+import { PROJECT_HEADS } from '../lib/projectHeads.js'
 import { TAB_LABEL, TOOLS, tabOf, toolById } from '../components/cinema/tools.js'
 import ProjectPicker from '../components/cinema/ProjectPicker.jsx'
 import { CreateLeft } from './video/CreateTab.jsx'
@@ -34,6 +35,8 @@ import PickMenu from '../components/cinema/PickMenu.jsx'
 import ToolHead from '../components/cinema/ToolHead.jsx'
 import ToolResult from '../components/cinema/ToolResult.jsx'
 import PanelChoice from '../components/project/PanelChoice.jsx'
+import { ToolIcon } from '../components/project/ProjectPanel.jsx'
+import ProjectSkeleton from '../components/project/ProjectSkeleton.jsx'
 import { Amount } from '../components/Cauri.jsx'
 import { inProject, useProjects } from '../lib/projects.js'
 import { askText, ctaLabel, screenBadge, screenFamily, screenItems, screenJobs } from '../lib/toolScreen.js'
@@ -161,7 +164,9 @@ export default function Cinema() {
   // ligne de « Créer / Créations » (`onHead`), qui reste visible dans les deux vues ; gardés avec l'outil qui les a donnés, comme le fil.
   const [phead, setPhead] = useState({ tool: null })
   const onHead = useCallback((h) => setPhead(h ? { tool, ...h } : { tool: null }), [tool])
-  const head = phone && ProjectView && phead.tool === tool && phead.title ? phead : null
+  // Le projet arrive encore : son titre et son icône sont déjà connus (lib/projectHeads.js), la ligne ne change pas ensuite.
+  const early = ProjectView ? PROJECT_HEADS[tool] : null
+  const head = !phone || !ProjectView ? null : phead.tool === tool && phead.title ? phead : { title: early.panelTitle, icon: <ToolIcon icon={early.icon} />, onBack: () => backFromProject() }
   // Les modèles se montrent dans la zone principale : un projet ouvert la cache, il se ferme d'abord (volet « Modèles » sur téléphone).
   const showTemplates = () => { if (ProjectView) setTool(null); setView('templates'); setPview('creations') }
   // La barre latérale : « Modèles » ouvre l'onglet Modèles de la zone principale (on y choisit) ; les autres, leur onglet d'outils.
@@ -181,7 +186,7 @@ export default function Cinema() {
   const s = useGenSettings(vmodel)
   // Vidéos à refaire : un clic ouvre « Références et montage » avec le modèle et les réglages de l'exemple. Ils sont appliqués une
   // fois le modèle en place (`tpl`), après que useGenSettings a ramené ses valeurs à celles du modèle (son effet passe avant).
-  const templates = useTemplates(VIDEO_LIST)
+  const { list: templates, loading: templatesLoading } = useTemplates(VIDEO_LIST)
   const [tpl, setTpl] = useState(null)
   // La vidéo à refaire ouverte (tant que « Références et montage » l'est) et ses entrées (voir lib/templateRun.js) : `tin` les fichiers
   // remplis { [idx]: asset } ; les images `generated` se font en deux temps, comme chez Krea : Krea 3 les crée (consigne `tprompts`,
@@ -830,7 +835,7 @@ export default function Cinema() {
           téléphone, « Créer » et « Créations »), mêmes identifiants pour le lien d'évitement et le focus des vues.
           Son état (étape, épisode…) vit tant qu'il est ouvert ; « Vidéo » ramène à la liste des formats. */}
       {ProjectView ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ProjectSkeleton kind={tool} compact={phone} onBack={backFromProject} />}>
           <ProjectView key={tool} onBack={backFromProject} onCrumb={onCrumb} onHead={onHead} onPanel={() => setPview('creer')}
             panel={{ id: 'cx-outils', tabIndex: -1, className: 'cx-project', backName: 'Retour aux projets vidéo' }}
             stage={{ as: 'main', id: 'main', tabIndex: -1, className: 'cx-main' }} />
@@ -858,6 +863,7 @@ export default function Cinema() {
         hideModels={phone && busy > 0}
         onPickTemplate={(id) => { openTool(id); setView('creations') }}
         templates={templates}
+        templatesLoading={templatesLoading}
         onRecreate={recreate}
         picked={screen && screenList.length && phone ? null : genTpl ?? startTpl}
         head={phone && screen ? toolHead : null}

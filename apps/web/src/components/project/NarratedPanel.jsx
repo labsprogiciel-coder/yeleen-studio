@@ -23,8 +23,10 @@ import Menu from '../Menu.jsx'
 import EnhanceButton from '../EnhanceButton.jsx'
 import ModelLogo from '../ModelLogo.jsx'
 import AssetThumb from '../AssetThumb.jsx'
+import { useArrival } from '../Skeleton.jsx'
 import AssetModal from '../cinema/AssetModal.jsx'
 import SaveState from './SaveState.jsx'
+import { FootSkeleton, PanelSkeleton } from './ProjectSkeleton.jsx'
 import SettingsBar from './SettingsBar.jsx'
 import Field from './Field.jsx'
 import ProjectPanel, { ToolIcon } from './ProjectPanel.jsx'
@@ -132,6 +134,8 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const show = data.show ?? null
   const max = talesMax(kind)
   const ready = load === 'ready' && ep != null
+  const loading = !ready && load !== 'failed'
+  const arrive = useArrival(loading)
   const setData = (fn) => update((x) => ({ ...x, data: fn(x.data) }))
   const phone = useMedia(PHONE)
   const compact = phone && Boolean(onHead)
@@ -380,7 +384,8 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const downloadCta = <button type="button" className="pk-cta" onClick={video?.download}><span>Télécharger</span><Icon name="download" size={20} /></button>
   const anotherBtn = <button type="button" className="pk-fp-second" disabled={!fresh || seasonal} onClick={another}>{fresh ? tw.another : tw.full}</button>
   let footer
-  if (!ready) footer = <PriceButton label={tw.make} disabled />
+  if (loading) footer = <FootSkeleton />
+  else if (!ready) footer = <PriceButton label={tw.make} disabled />
   else if (view === 'running') {
     footer = <button type="button" className="pk-cta pk-cta-run" aria-disabled="true" aria-busy="true"><span>{mine?.sending ? (show ? 'Envoi de tes images…' : 'Envoi de tes fichiers…') : tw.making}</span></button>
   } else if (view === 'failed') {
@@ -438,7 +443,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   ] : []
   const stage = data.stage ? data.stage(d) : data.style(d.style).stage
   return (
-    <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-narrated pk-${kind} pk-fp${compact ? ' pk-compact' : ''}${className ? ` ${className}` : ''}`} title={kit.panelTitle} label={kit.title} icon={kit.icon}
+    <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-narrated pk-${kind} pk-fp${compact ? ' pk-compact' : ''}${arrive ? ' pk-arrive' : ''}${className ? ` ${className}` : ''}`} title={kit.panelTitle} label={kit.title} icon={kit.icon}
       onBack={onBack} backLabel={backLabel} backName={backName} compactHead={compact} status={told ? '' : notice} footer={footer}
       aside={<><SaveState load={load} save={prod.save} error={prod.error} outcome={prod.outcome} loadFailed={ui.loadFailed} />{!compact && settings}</>}>
       <span ref={anchor} tabIndex={-1} className="pk-fp-anchor" />
@@ -448,7 +453,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
           <DashedButton onClick={prod.retry}>Réessayer</DashedButton>
         </Section>
       )}
-      {load !== 'failed' && !ready && <p className="pk-box muted">{ui.loading}</p>}
+      {loading && <PanelSkeleton kind={kind} />}
 
       {ready && view === 'input' && model && (
         <>

@@ -1,4 +1,5 @@
 @import './tokens.css';
+@import './skeleton.css';
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg)}
 a{color:inherit;text-decoration:none}
@@ -12,6 +13,7 @@ button{font:inherit;color:inherit}
   .gx-spin{animation:gxspin 1.6s linear infinite!important}
   .busy-spin{animation:busyspin 1.6s linear infinite!important}
   .bal-sk{animation:balsk 2.8s ease-in-out infinite!important}
+  .sk{animation:skpulse 3s ease-in-out infinite!important}
 }
 @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 /* Bouton qui envoie une génération (lib/useLaunch.js) : une roue et « Envoi… » à la place du libellé, le prix reste à droite. */
