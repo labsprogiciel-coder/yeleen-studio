@@ -663,10 +663,19 @@ test('série muette : clips sans son ; une reprise garde le son des clips déjà
     assert.equal(t.clips().length, 3)
     assert.equal(last.audio, false)
     assert.match(last.prompt, /sans aucun son/)
+    // Aucun clip gardé : la relance suit le réglage du moment.
+    await t.acct('/credit', { paymentId: 'pay-son', amount: 5000 })
+    const solo = await t.drama({ format: { episodes: 6, seconds: 45 } })
+    await t.setScript(solo, SCRIPT)
+    const one = (await t.generate(solo, { ...GO, requestId: 'go-solo-001', expectedCost: 80.9 })).body.episode
+    await t.finish(one.parts[0].jobId, 'FAILED')
+    const row = await getProduction(t.db, 'demo', solo)
+    await updateProduction(t.db, 'demo', solo, { rev: row.rev, data: { ...row.data, format: { ...row.data.format, sound: false } } })
+    assert.equal((await t.generate(solo, { ...GO, requestId: 'go-solo-002', expectedCost: 80.9 })).body.mode, 'resume')
+    assert.equal(t.clips().at(-1).input.audio, false)
     const kling = await t.drama({ format: { episodes: 6, seconds: 60, sound: false } })
     await t.setScript(kling, SCRIPT)
     const plan = episodePlan({ modelId: 'kling-4', resolution: findEpisodeModel('kling-4').caps.resolutions?.[0], seconds: 60 })
-    await t.acct('/credit', { paymentId: 'pay-son', amount: 5000 })
     const before = t.fal.reqs.size
     const k = await t.generate(kling, { requestId: 'go-kling-01', model: 'kling-4', resolution: findEpisodeModel('kling-4').caps.resolutions?.[0], expectedCost: plan.cost })
     assert.equal(k.status, 202, JSON.stringify(k.body))

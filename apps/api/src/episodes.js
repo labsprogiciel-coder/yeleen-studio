@@ -1195,10 +1195,11 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // Clip refusé par le modèle pour son contenu : la même partie du script serait refusée de nouveau. Rien n'est débité tant qu'elle
   // n'a pas été modifiée (le site pointe la partie).
   if (st?.refused.length) return out(422, { error: 'part_refused', part: st.refused[0], parts: st.refused })
-  // Reprise : le son des clips déjà lancés, même si le réglage, commun à la série, a changé depuis ; jamais une vidéo à moitié muette.
-  const was = st ? soundOf(st.clips.find((c) => !['todo', 'lost'].includes(c.status))?.job) : null
-  if (was != null && !native && was !== sound) { sound = was; prompts = write() }
   const left = st ? leftToDo(st) : { clips: plan.parts.map((_, i) => i), holdSlots: plan.merges.map((_, k) => k) }
+  // Reprise : le son des clips gardés, même si le réglage, commun à la série, a changé depuis ; jamais une vidéo à moitié muette. Tous les
+  // clips à refaire : le réglage du moment.
+  const was = st ? soundOf(st.clips.find((c) => !left.clips.includes(c.index))?.job) : null
+  if (was != null && !native && was !== sound) { sound = was; prompts = write() }
   // Clips à lancer, préparés comme une génération ordinaire (prix serveur, contrôles), sans effet tant qu'ils ne sont pas réservés.
   const runId = mode === 'fresh' ? crypto.randomUUID() : row.run_id
   const todo = []

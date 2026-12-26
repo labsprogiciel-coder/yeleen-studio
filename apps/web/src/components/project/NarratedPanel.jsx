@@ -355,10 +355,10 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const wait = seasonal ? 'La saison s’écrit\u00a0: attends un instant.' : going || (rewrite && eps.writing) ? tw.waitOther : undefined
   // Fichiers joints pas encore lus sur le compte : lancer maintenant se ferait sans eux.
   const unread = files.some((f) => !f.asset) && synced !== 'ready'
-    ? synced === 'failed' ? 'Tes fichiers n’ont pas pu être chargés\u00a0: vérifie ta connexion, ou retire-les.' : 'Chargement de tes fichiers…' : undefined
+    ? synced === 'failed' ? `${show ? 'Tes images' : 'Tes fichiers'} n’ont pas pu être chargé${show ? 'e' : ''}s\u00a0: vérifie ta connexion, ou retire-les.` : `Chargement de tes ${show ? 'images' : 'fichiers'}…` : undefined
   // L'avis, juste au-dessus du bouton : fichiers qui ne serviront pas ; script modifié à la main qui sera remplacé.
   const advice = ready
-    ? [view === 'input' && !unread ? filesNotice({ kind, files, model, models, view: eps.view, data: d }) : '', rewrite && handWritten({ script: cur.script, known }) ? 'Ta demande a changé\u00a0: un nouveau script remplacera l’actuel.' : ''].filter(Boolean).join(' ')
+    ? [!unread ? filesNotice({ kind, files, model, models, view: eps.view, data: d }) : '', rewrite && handWritten({ script: cur.script, known }) ? 'Ta demande a changé\u00a0: un nouveau script remplacera l’actuel.' : ''].filter(Boolean).join(' ')
     : ''
   const adviceLine = advice && <p className="pk-fp-advice" role="status">{advice}</p>
   const makeFoot = (label) => {
@@ -390,10 +390,14 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     // `price` seul ne suffit pas : après un échec complet, reprendre coûte autant que refaire, et le serveur refuserait une reprise d'autres réglages.
     const same = d.format.ratio === e.run?.ratio && seconds === e.run?.seconds && model?.id === runModelId(e.run?.model) && resolution === e.run?.resolution
     const resumes = !rewrite && same && Number.isFinite(e.resume?.cost)
+    // La relance renvoie les fichiers joints (sauf « Images + voix off », qui les garde) : pas avant de les avoir retrouvés, ni sans dire ce qui manque.
+    const hold = wait ?? (voice ? undefined : unread)
+    const lacking = resumes && !voice && !unread ? filesNotice({ kind, files, model, models, view: eps.view, data: d }) : ''
     footer = (
       <>
+        {lacking && <p className="pk-fp-advice" role="status">{lacking}</p>}
         {!resumes ? makeFoot(tw.remake) : cta.short ? shortFoot(cta.short)
-          : <PriceButton label={tw.relaunch} price={cta.price} disabled={cta.disabled || Boolean(wait)} why={cta.why ?? wait} onClick={() => launch({ cost: cta.price, resume: true })} />}
+          : <PriceButton label={tw.relaunch} price={cta.price} disabled={cta.disabled || Boolean(hold)} why={cta.why ?? hold} onClick={() => launch({ cost: cta.price, resume: true })} />}
         {anotherBtn}
       </>
     )
