@@ -1,4 +1,4 @@
-import { PODCAST_FORMAT, PODCAST_LIMITS, hostTiles, podcastStudio, showName } from '../../lib/podcastData.js'
+import { PODCAST_FORMAT, PODCAST_LIMITS, hostTiles, podcastStudio, showName, studioThumb } from '../../lib/podcastData.js'
 import Icon from '../../lib/icons.jsx'
 import useListbox from '../../lib/useListbox.js'
 import { PODCAST } from './examples.js'
@@ -26,20 +26,20 @@ const HOST_FIELDS = [
   { key: 'name', label: 'Nom', placeholder: 'Ex. Aminata', max: L.hostName }, { key: 'voice', label: 'Voix', placeholder: 'Ex. posée, rire facile', max: L.hostVoice },
 ]
 
-/** Le plateau : une ligne, dont la liste s'ouvre vers le haut (le bloc est en bas du panneau). */
+/** Le plateau : une ligne (sa photo, son nom), dont la liste s'ouvre vers le haut (le bloc est en bas du panneau). */
 function Studio({ value, onChange, locked }) {
   const lb = useListbox()
   const cur = podcastStudio(value)
-  const swatch = (s) => <i style={{ background: s.swatch }} aria-hidden="true" />
+  const photo = (s) => <img src={s.mini} alt="" width="320" height="180" decoding="async" style={{ background: s.swatch }} />
   return (
     <div className="pk-fp-studio">
       <button ref={lb.btn} type="button" aria-haspopup="listbox" aria-expanded={lb.open} aria-label={`Plateau\u00a0: ${cur.name}`} disabled={locked} onClick={lb.toggle} onKeyDown={lb.onButtonKey}>
-        <b>Plateau</b>{swatch(cur)}<span>{cur.name}</span><Icon name="chevD" size={14} />
+        <b>Plateau</b>{photo(cur)}<span>{cur.name}</span><Icon name="chevD" size={14} />
       </button>
       {lb.open && (
         <div ref={lb.list} className="pk-fp-studios" role="listbox" aria-label="Plateau" onKeyDown={lb.onListKey}>
           {PODCAST.studios.map((s) => (
-            <button key={s.id} type="button" role="option" aria-selected={s.id === cur.id} title={s.desc} onClick={() => { onChange(s.id); lb.close(true) }}>{swatch(s)}{s.name}</button>
+            <button key={s.id} type="button" role="option" aria-selected={s.id === cur.id} title={s.desc} onClick={() => { onChange(s.id); lb.close(true) }}>{photo(s)}{s.name}</button>
           ))}
         </div>
       )}
@@ -83,6 +83,7 @@ function Sheets({ prod, d, setData, open, onOpen, season }) {
 
 const DATA = {
   format: PODCAST_FORMAT, limits: L, name: showName, stage: (d) => podcastStudio(d.studio).stage,
+  picture: (d) => podcastStudio(d.studio).image, thumb: (d) => studioThumb(d.studio),
   show: { label: TEXT.title, Blocks: Hosts, Sheets },
 }
 

@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PODCAST } from '../src/components/project/examples.js'
 import {
   MAX_DATA_BYTES, PODCAST_FORMAT, PODCAST_HOSTS, PODCAST_LIMITS, PODCAST_OUTLINE, PODCAST_STUDIOS, PODCAST_SUBTITLES, dataBytes, normalizePodcast, normalizeTitle, text,
-  hostTiles, podcastStudio, showName,
+  hostTiles, podcastStudio, showName, studioThumb,
 } from '../src/lib/podcastData.js'
 
 const EMPTY = {
@@ -158,4 +158,12 @@ test('animateurs et émission : cartes sans nom ni voix, plateau inconnu, nom af
   assert.deepEqual([b.name, b.voice, b.initials], ['Animateur 2', 'à décrire', '2'])
   assert.equal(podcastStudio('inconnu').id, PODCAST.studios[0].id)
   assert.deepEqual([showName(''), showName(' Le Grin ')], ['Ton émission', 'Le Grin'])
+})
+
+test('chaque plateau a sa photo et sa miniature dans public/, et la vignette prend celle du plateau choisi', () => {
+  for (const s of PODCAST.studios) {
+    for (const src of [s.image, s.mini]) assert.ok(existsSync(new URL(`../public${src}`, import.meta.url)), src)
+    assert.ok(studioThumb(s.id).includes(s.mini))
+  }
+  assert.equal(studioThumb('inconnu'), studioThumb(PODCAST.studios[0].id))
 })
