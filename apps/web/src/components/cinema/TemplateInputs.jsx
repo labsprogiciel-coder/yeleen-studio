@@ -84,11 +84,6 @@ export default function TemplateInputs({ inputs, given, onGiven, prompts, onProm
         return (
           <div key={i.idx} className="ti-krea">
             <h3 id={`ti-k-${i.idx}`}>{title} · Krea 3</h3>
-            <p className="tf-hint">
-              {src
-                ? `Krea 3 crée ${what} à partir de ${given[src.idx] ? 'votre photo' : `${inputTitle(src, inputs).charAt(0).toLowerCase()}${inputTitle(src, inputs).slice(1)} (à ajouter ci-dessus)`} ; la vidéo l’utilise ensuite.`
-                : `Krea 3 crée ${what} ; la vidéo l’utilise ensuite.`}
-            </p>
             <PromptBox canClear={Boolean(text)} onClear={() => onPrompt(i.idx, '')} clearLabel={`Effacer la consigne de ${what}`}
               enhance={{ value: text, onChange: (v) => onPrompt(i.idx, v), kind: src ? 'edit' : 'image', modelId: 'krea-3' }}>
               <MentionTextarea mentions={false} value={text} onChange={(v) => onPrompt(i.idx, v)} aria-labelledby={`ti-k-${i.idx}`} rows={3} />
