@@ -13,7 +13,7 @@ import { DRAMA_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
  * Les références « @mot » de l'utilisateur doivent survivre telles quelles : sans elles, la génération perdrait ses images.
  */
 export const ENHANCE_ENDPOINT = 'openrouter/router'
-export const ENHANCE_MODEL = 'google/gemini-2.5-flash'
+export const ENHANCE_MODEL = 'google/gemini-3.5-flash-lite'
 export const MIN_CHARS = ENHANCE_CHARS.min // partagés avec l'application, qui éteint l'étincelle hors de ces limites
 export const MAX_CHARS = ENHANCE_CHARS.max
 
