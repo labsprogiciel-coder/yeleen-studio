@@ -76,7 +76,7 @@ import '../styles/tool-screen.css'
 const VIDEO_LIST = VIDEO_MODELS.filter((m) => m.input !== 'audio')
 const NO_ASSET = {}
 const STYLES_VIEW = { tab: 'styles' } // la fenêtre des références ouverte sur ses styles (objet fixe : la fenêtre ne se réinitialise pas à chaque rendu)
-const CINEMA = ['seedance-2-5', 'kling-3-pro', 'h3-max', 'happy-wan'] // modèles pensés pour le récit : références, personnages, plans fidèles au texte (le premier est le modèle par défaut)
+const CINEMA = ['seedance-2-5', 'kling-4-5', 'kling-3-pro', 'h3-max', 'happy-wan'] // modèles pensés pour le récit : références, personnages, plans fidèles au texte (le premier est le modèle par défaut)
 const rank = (id) => (CINEMA.includes(id) ? CINEMA.indexOf(id) : CINEMA.length)
 const VIDEO_ITEMS = [...VIDEO_LIST]
   .sort((a, b) => rank(a.id) - rank(b.id))

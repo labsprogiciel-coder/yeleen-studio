@@ -222,6 +222,37 @@ test('Kling 4.0 et Wan 3.0 (fal) : point d’accès texte ou image, entrée, pri
   assert.ok(videoCost(w, 10, '480p') < videoCost(m('veo-3-1-lite'), 8, '720p') * 2) // le moins cher au catalogue
 })
 
+test('Kling 4.5 (fal) : texte, images clés ou références, chacun son point d’accès et son entrée', async () => {
+  const { endpointFor } = await import('../src/inputs.js')
+  const k = m('kling-4-5')
+  const at = (n) => `https://v3b.fal.media/files/${n}.png`
+  const img = (n) => ({ kind: 'image', url: at(n) })
+  const base = { plans: [{ text: 'une vendeuse rit au marché', dur: 45 }], secs: 45, resolution: '1080p', ratio: '9:16', sound: false }
+  const go = (extra) => { const r = { ...base, ...extra }; return [endpointFor(k, r).split('/').at(-1), buildInput('video', k, r)] }
+  const common = { prompt: 'une vendeuse rit au marché', duration: 45, resolution: '1080p' }
+  assert.deepEqual(go({}), ['text-to-video', { ...common, aspect_ratio: '9:16' }])
+  // Image de départ, de fin, ou les deux : le format suit l'image
+  assert.deepEqual(go({ startImageUrl: at('a') }), ['image-to-video', { ...common, start_image_url: at('a') }])
+  assert.deepEqual(go({ endImageUrl: at('z') }), ['image-to-video', { ...common, end_image_url: at('z') }])
+  assert.deepEqual(go({ startImageUrl: at('a'), endImageUrl: at('z') }), ['image-to-video', { ...common, start_image_url: at('a'), end_image_url: at('z') }])
+  // Références : citées telles quelles ; les images de départ et de fin passent après elles
+  const plans = [{ text: '@Image1 salue @Image2', dur: 45 }]
+  assert.deepEqual(go({ plans, references: [img(1), img(2)] }), ['reference-to-video', { ...common, prompt: '@Image1 salue @Image2', image_urls: [at(1), at(2)], aspect_ratio: '9:16' }])
+  assert.deepEqual(go({ references: [img(1)], startImageUrl: at('a'), endImageUrl: at('z') })[1].image_urls, [at(1), at('a'), at('z')])
+  // Prix et refus avant tout débit
+  const price = (extra) => priceJob({ kind: 'video', modelId: 'kling-4-5', ...base, ...extra })
+  const nine = Array.from({ length: 9 }, (_, i) => img(i))
+  assert.equal(price({}).cost, videoCost(k, 45, '1080p')) // son toujours compris, même « muet »
+  assert.ok(price({ endImageUrl: at('z') }).ok)
+  assert.ok(price({ references: nine }).ok)
+  assert.equal(price({ references: [...nine, img(9)] }).error, 'too_many_references')
+  assert.equal(price({ references: nine, startImageUrl: at('a') }).error, 'too_many_references') // elle compte comme une référence
+  assert.equal(price({ references: [{ kind: 'audio', url: at('s') }] }).error, 'too_many_references')
+  assert.equal(price({ resolution: '720p' }).error, 'unsupported_resolution')
+  assert.equal(price({ secs: 46 }).error, 'invalid_duration')
+  assert.equal(price({ plans: [{ text: 'é'.repeat(22001), dur: 45 }] }).error, 'prompt_too_long')
+})
+
 test('Flux 3 Max (fal) : point d’accès texte ou image, entrée, prix au tarif normal', async () => {
   const { endpointFor } = await import('../src/inputs.js')
   const F = 'https://v3b.fal.media/files/a.png'

@@ -14,7 +14,7 @@ const m = (id) => findModel(VIDEO_MODELS, id)
 
 test('modèles d’épisode : texte → vidéo, son natif, durée en plage, 9:16 et 16:9, vérifiés ; Happy Wan d’abord', () => {
   assert.equal(EPISODE_MODELS[0].id, EPISODE_DEFAULT_MODEL)
-  assert.deepEqual(EPISODE_MODELS.map((x) => x.id).sort(), ['flux-3-max', 'happy-wan', 'kling-4', 'seedance-2-5', 'wan-3'])
+  assert.deepEqual(EPISODE_MODELS.map((x) => x.id).sort(), ['flux-3-max', 'happy-wan', 'kling-4', 'kling-4-5', 'seedance-2-5', 'wan-3'])
   for (const x of EPISODE_MODELS) {
     assert.ok(['toggle', 'always'].includes(x.caps.audio), x.id)
     assert.ok(x.caps.startFrame !== 'required' && ['text', 'both'].includes(x.input), x.id)
@@ -44,7 +44,7 @@ test('vue d’un modèle, limite de texte, résolution par défaut', () => {
 
 test('un clip animé : chaque modèle propose ce qu’il fait en un seul clip, jamais plus', () => {
   assert.deepEqual(CLIP_SECONDS, [10, 15, 20, 30, 45])
-  assert.deepEqual(clipSecondsFor('happy-wan'), [10, 15, 20, 30, 45])
+  for (const id of ['happy-wan', 'kling-4-5']) assert.deepEqual(clipSecondsFor(id), [10, 15, 20, 30, 45], id)
   for (const id of ['wan-3', 'kling-4', 'seedance-2-5']) assert.deepEqual(clipSecondsFor(id), [10, 15, 20, 30], id)
   assert.deepEqual(clipSecondsFor('flux-3-max'), [10, 15, 20])
   for (const x of EPISODE_MODELS) {
