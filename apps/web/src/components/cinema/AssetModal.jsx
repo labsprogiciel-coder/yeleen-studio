@@ -271,7 +271,7 @@ export default function AssetModal({ open, onClose, onAdd, taken = [], initialSu
           <div className="am-bar" role="region" aria-label={undo ? 'Suppression' : 'Sélection'} aria-live="polite">
             {undo && <div className="am-undo"><span><span className="am-un">« {undo.name} »</span> supprimé</span><button type="button" onClick={cancelDelete}>Annuler</button></div>}
             {full && picked.size > 0 && <span className="am-max">{max === 1 ? 'Un seul de plus' : `${max} au maximum`}</span>}
-            {picked.size > 0 && <button type="button" className="am-add" onClick={add}>Ajouter {picked.size} fichier{picked.size > 1 ? 's' : ''}</button>}
+            {picked.size > 0 && <button type="button" className="am-add" onClick={add}>Ajouter {picked.size} {accept === 'image/*' ? 'image' : 'fichier'}{picked.size > 1 ? 's' : ''}</button>}
           </div>
         )}
       </div>

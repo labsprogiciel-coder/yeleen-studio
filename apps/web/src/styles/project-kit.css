@@ -539,7 +539,18 @@ dialog.pk-msheet{scroll-padding-top:64px}
 .pk-fp-list .mn-opt{align-items:center;min-height:60px;padding:8px}
 .pk-fp-list .mn-ic{display:flex;align-items:center;justify-content:center;width:40px;height:40px;margin:0;border-radius:10px;background:var(--fill);color:var(--ink)}
 .pk-fp-list .mn-tx{flex:1}
-.pk-fp-sets{padding:0 4px 0 12px;border-radius:12px;background:var(--surface)}
+/* Barre de réglages (SettingsBar.jsx) : des cases égales, icône et valeur, sur une ligne ; la liste s'ouvre sous sa case. */
+.pk-fp-sets{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.pk-fp .mn-btn.pk-fp-set1{justify-content:center;gap:5px;min-width:0;padding:0 4px;border-color:var(--line);border-radius:10px;font-size:13px;white-space:nowrap}
+.pk-fp .mn-btn.pk-fp-set1:hover:not(:disabled,.open){border-color:var(--line-strong)}
+.pk-fp .mn-btn.pk-fp-set1.open{border-color:var(--focus)}
+.pk-fp-set1 svg{flex:none;color:var(--ink-3)}
+.pk-fp-set1 span+svg{display:none}
+.pk-fp-set1 span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pk-fp .mn-btn.pk-fp-set1[aria-disabled]{color:var(--ink-3)}
+@media (max-width:340px){.pk-fp .mn-btn.pk-fp-set1{gap:3px;padding:0 2px;font-size:12.5px}}
+.pk-fp-setl .mn-head{padding:6px 10px 4px;font-size:12.5px;letter-spacing:0;text-transform:none}
+.pk-fp-setl .mn-opt{align-items:center;min-height:44px;padding:4px 10px;font-size:14.5px}
 .pk-fp-set{display:flex;align-items:center;gap:8px;min-height:50px}
 .pk-fp-set+.pk-fp-set{border-top:1px solid var(--line-soft)}
 .pk-fp-set>b{flex:1;font-size:14px;font-weight:600}
@@ -613,17 +624,24 @@ dialog.pk-msheet{scroll-padding-top:64px}
 .pk-fp-card>svg{flex:none;color:var(--ink-3)}
 .pk-fp-script textarea.pk-input{box-sizing:border-box;width:100%;margin-top:8px;min-height:240px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink);font:inherit;font-size:16px;line-height:1.5;resize:vertical}
 /* ── Podcast et série (DramaEditor.jsx, PodcastEditor.jsx, ShowSheets.jsx) ──────────
-   Sous la description : personnages et décors (cinq tuiles par ligne), ou animateurs et plateau. */
+   Sous la description : personnages et décors, ou animateurs et plateau. */
 .pk-fp-cast,.pk-fp-hosts{display:flex;flex-direction:column;gap:6px}
 .pk-fp-filesh small{font-size:13px;color:var(--ink-3)}
-.pk-fp-cast ul,.pk-fp-hosts ul{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0;padding:0;list-style:none}
-.pk-fp .pk-fp-cast button{display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;padding:2px 0;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;cursor:pointer}
-.pk-fp-cast i{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;font-size:18px;font-style:normal;font-weight:700;transition:filter .15s}
-.pk-fp-cast i.sets,.pk-fp-cast .is-add i{border-radius:12px}
-.pk-fp-cast span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;line-height:16px}
-.pk-fp-cast .is-add i,.pk-fp-cast .is-add span{background:var(--line);color:var(--ink)}
-.pk-fp-cast .is-add span{width:34px;height:9px;margin-top:3px;border-radius:5px}
-.pk-fp-cast button:hover:not(:disabled) i{filter:brightness(.94)}
+/* Personnages et décors : une image par élément, son nom en bas, sa croix en haut ; puis les deux cases qui ouvrent la bibliothèque. */
+.pk-fp-cast ul,.pk-fp-hosts ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.pk-fp-cast ul.is-empty{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pk-fp-cast li{position:relative;height:88px;min-width:0;overflow:hidden;border-radius:12px}
+.pk-fp-cast .pk-fp-tile{border-radius:0}
+.pk-fp-cast i{padding-bottom:14px;font-size:24px;font-style:normal;font-weight:700}
+.pk-fp-cast li>b{position:absolute;inset:auto 0 0;padding:14px 8px 5px;overflow:hidden;background:linear-gradient(transparent,rgba(0,0,0,.72));color:#fff;font-size:12.5px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+.pk-fp-cast .off .pk-fp-tile{opacity:.5;filter:grayscale(1)}
+.pk-fp .pk-fp-cast button{position:absolute;top:0;right:0;display:flex;align-items:flex-start;justify-content:flex-end;width:44px;height:44px;padding:5px;border:0;border-radius:12px;background:none;color:#fff;font:inherit;cursor:pointer}
+.pk-fp-cast button span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.66)}
+.pk-fp-cast button:hover span{background:#000}
+.pk-fp .pk-fp-cast .is-add{position:static;align-items:center;justify-content:center;width:100%;height:100%;padding:0 4px;border:1.5px dashed var(--line-strong);background:var(--field);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap}
+.pk-fp .pk-fp-cast .is-add:hover:not(:disabled){border-color:var(--ink-3)}
+.pk-fp .pk-fp-cast button:focus-visible{outline-offset:-2px}
+@media (max-width:340px){.pk-fp .pk-fp-cast .is-add{padding:0;font-size:12px}}
 .pk-fp-hosts ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .pk-fp .pk-fp-hosts button{box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-height:56px;padding:0 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .pk-fp .pk-fp-hosts button:hover:not(:disabled){border-color:var(--line-strong)}
@@ -661,12 +679,6 @@ dialog.pk-show[open]{display:flex;flex-direction:column;gap:14px}
 .pk-show-note{margin:0;font-size:13.5px;line-height:1.45;color:var(--ink-2)}
 .pk-show-note.is-warn{padding:10px 12px;border-radius:10px;background:#fff1d6;color:#3a1456}
 .pk-show .pk-cta{flex:none;width:100%}
-.pk-show .pk-show-del{flex:none;min-height:44px;border:0;background:none;color:var(--danger-ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
-.pk-show-form{display:flex;flex-direction:column;gap:14px;margin:0}
-.pk-show-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--fill)}
-.pk-show .pk-show-tabs button{min-height:44px;border:0;border-radius:11px;background:none;color:var(--ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
-.pk-show .pk-show-tabs button[aria-pressed="true"]{background:var(--surface)}
-.pk-show .pk-show-tabs button:disabled{color:var(--ink-4);cursor:not-allowed}
 /* L'en-tête collé porte la marge haute de la feuille : rien ne défile au-dessus de lui. */
 dialog.pk-show{padding-top:0;max-height:min(90vh,868px);max-height:min(90dvh,868px)}
 .pk-show .pk-msheet-grip{flex:none;margin:8px auto -14px}

@@ -8,7 +8,7 @@ import { normalizeFaceless } from '../src/lib/facelessData.js'
 import { placement } from '../src/lib/launchFiles.js'
 import {
   briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualitiesAt,
-  qualityRows, quoteAt, requestLine, resolveFiles, shortText, splitFiles, subjectOf, taskRows, unknownOutcome, withRun, withRunRecit,
+  qualityRows, quoteAt, requestLine, resolveFiles, resolveImages, shortText, splitFiles, subjectOf, taskRows, unknownOutcome, withRun, withRunRecit,
   durationOf, withDuration, doable,
 } from '../src/lib/narratedPanel.js'
 
@@ -81,6 +81,18 @@ test('avis : ce que le modèle ne prend pas, et vers quels modèles aller', () =
   assert.equal(say([photo('a'), { ...photo('v'), kind: 'video', name: 'danse.mp4' }], wan), 'Happy Wan ne prend pas de vidéos : danse.mp4 ne servira pas.')
   assert.equal(say(Array.from({ length: 20 }, (_, i) => photo(`p${i}`)), stills), 'Images + voix off prend 18 photos au plus pour 3 min : 2 fichiers ne serviront pas.')
   assert.equal(say([{ id: 'x', asset: null, kind: null, name: 'Fichier introuvable' }], stills), 'Un fichier est introuvable : il ne servira pas.')
+})
+
+test('images d’une série : une par personnage ou décor, même si la photo est la même ; avis selon le modèle', () => {
+  const pool = [{ id: 'l1', remoteId: 'r1', kind: 'image', name: 'IMG' }]
+  const files = resolveImages([{ image: 'l1', name: 'Karim', ref: 'cast:a' }, { image: 'r1', name: 'La cour', ref: 'sets:b' }, { image: 'zz', name: 'Awa', ref: 'cast:c' }], pool)
+  assert.deepEqual(files.map((f) => [f.name, f.ref, f.kind]), [['Karim', 'cast:a', 'image'], ['La cour', 'sets:b', 'image'], ['Awa', 'cast:c', null]])
+  assert.deepEqual(splitFiles(files, 'happy-wan', 60).used.map((f) => f.ref), ['cast:a', 'sets:b'])
+  const drama = episodeModels(null, 'drama')
+  const say = (list, id) => plain(filesNotice({ kind: 'drama', files: list, model: drama.find((m) => m.id === id), models: drama, view, data: { format: { ratio: '9:16', episodes: 30, seconds: 60 } } }))
+  assert.equal(say(files.slice(0, 2), 'happy-wan'), '')
+  assert.equal(say(files, 'happy-wan'), 'L’image « Awa » est introuvable : elle ne servira pas.')
+  assert.match(say(files.slice(0, 2), 'wan-3'), /^Wan 3\.0 ne prend pas d’images\. Pour t’en servir, choisis .*Happy Wan/)
 })
 
 test('demande : retours à la ligne gardés, 1 000 caractères ; script à réécrire seulement si la demande a changé', () => {

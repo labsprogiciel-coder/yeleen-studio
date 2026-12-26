@@ -158,9 +158,11 @@ const frame = (ratio) => (ratio === '9:16' ? 'au format vertical (9:16), pour le
  * personnages et décors, ou style, voix off et musique d'une vidéo faceless ou d'un conte animé), redit à chaque clip pour que les
  * visages, les lieux et la voix restent les mêmes, puis la partie du script. Le nom de la série ouvre le texte ; une vidéo faceless
  * ou un conte animé sans nom s'ouvre par son unité et son titre (« Conte 2 « Leuk et le puits » »). `files` : les fichiers de
- * l'utilisateur envoyés avec le clip ([{ kind }]), cités dans leur ordre (« @Image1 », « @Audio1 », traduits par modèle, voir inputs.js).
+ * l'utilisateur envoyés avec le clip ([{ kind, ref? }]), cités dans leur ordre (« @Image1 », « @Audio1 », traduits par modèle, voir inputs.js) ;
+ * ceux d'une série sont les images de ses personnages et décors (`ref` : « cast:<id> », « sets:<id> »), citées avec leur nom. `sound` : faux
+ * pour une série muette.
  */
-export function clipPrompt({ production, ep, epNumber, index, count, secs, text, files = [] }) {
+export function clipPrompt({ production, ep, epNumber, index, count, secs, text, files = [], sound = true }) {
   const d = production.data
   const name = one(production.title)
   const title = one(ep.title)
@@ -198,18 +200,25 @@ export function clipPrompt({ production, ep, epNumber, index, count, secs, text,
     lines.push(hosts.length ? `Deux animateurs face à la caméra : ${hosts.join(' et ')}.` : 'Deux animateurs face à la caméra.')
     lines.push('Ils parlent en français, voix naturelles synchronisées aux lèvres. Mêmes visages, mêmes tenues et même plateau dans toutes les parties.')
   } else {
-    const cast = listed(d.cast, (c) => c.role)
-    const sets = listed(d.sets, (s) => s.desc)
-    lines.push(`Série courte ${frame(d.format.ratio)}, une scène de ${secs} secondes, dialogues en français synchronisés aux lèvres.`)
+    // « Karim (@Image1, le chef) » : l'image de chacun est la référence de son visage et de sa tenue, ou du lieu.
+    const shot = (list, it) => files.findIndex((f) => f.ref === `${list}:${it.id}`) + 1
+    const cited = (list, detail) => (d[list] ?? []).map((it) => {
+      const more = [shot(list, it) ? `@Image${shot(list, it)}` : '', one(detail(it))].filter(Boolean).join(', ')
+      return one(it.name) && (more ? `${one(it.name)} (${more})` : one(it.name))
+    }).filter(Boolean)
+    const cast = cited('cast', (c) => c.role)
+    const sets = cited('sets', (s) => s.desc)
+    lines.push(`Série courte ${frame(d.format.ratio)}, une scène de ${secs} secondes, ${sound ? 'dialogues en français synchronisés aux lèvres' : 'sans aucun son'}.`)
     if (cast.length) lines.push(`Personnages : ${cast.join(' ; ')}.`)
     if (sets.length) lines.push(`Décors : ${sets.join(' ; ')}.`)
+    if (files.length) lines.push('Visages, tenues et lieux fidèles à leur image de référence.')
     lines.push('Mêmes visages, mêmes costumes et mêmes décors dans toutes les parties.')
   }
   if (index > 0) lines.push('Suite directe de la partie précédente, sans générique.')
   const cite = (kind, name) => files.filter((f) => f.kind === kind).map((_, i) => `@${name}${i + 1}`).join(', ')
   const images = cite('image', 'Image')
   const audios = cite('audio', 'Audio')
-  if (images) lines.push(`Images fournies (photos, logo, produit), à montrer fidèlement quand la scène s'y prête : ${images}.`)
+  if (images && production.kind !== 'drama') lines.push(`Images fournies (photos, logo, produit), à montrer fidèlement quand la scène s'y prête : ${images}.`)
   if (audios) lines.push(`Son fourni, à utiliser pour l'ambiance ou la musique : ${audios}.`)
   lines.push('Script :', body(text))
   return lines.join('\n')
@@ -1068,14 +1077,21 @@ export async function savedScript(ctx, db, production, epId, script, title = '')
 
 /**
  * Fichiers envoyés avec un lancement (`files` : [{ kind: 'image'|'audio', url }], déposés chez fal par le site, comme les références
- * d'une génération ordinaire) : { files } ou { error }. Vidéo faceless et animation seulement ; au plus ce que le modèle prend (fileCaps).
+ * d'une génération ordinaire) : { files } ou { error }. Au plus ce que le modèle prend (fileCaps). Vidéo faceless et animation : photos et
+ * sons joints. Série courte : les images de ses personnages et décors, chacune avec `ref` (« cast:<id> » ou « sets:<id> », un élément de la
+ * production, une seule fois). Podcast : aucun.
  */
 export function launchFiles(production, modelId, given) {
   if (given == null || (Array.isArray(given) && !given.length)) return { files: [] }
-  if (!isNarrated(production.kind)) return { error: out(400, { error: 'references_unsupported' }) }
+  const show = production.kind === 'drama'
+  if (!show && !isNarrated(production.kind)) return { error: out(400, { error: 'references_unsupported' }) }
   if (!Array.isArray(given) || given.length > EPISODE_FILES_MAX) return { error: out(400, { error: 'too_many_references', max: EPISODE_FILES_MAX }) }
   if (given.some((f) => !['image', 'audio'].includes(f?.kind) || typeof f.url !== 'string' || f.url.length > 500 || !FAL_FILE.test(f.url))) return { error: out(400, { error: 'invalid_references' }) }
-  const files = given.map(({ kind, url }) => ({ kind, url }))
+  if (show) {
+    const known = new Set(['cast', 'sets'].flatMap((list) => production.data[list].map((it) => `${list}:${it.id}`)))
+    if (given.some((f) => f.kind !== 'image' || !known.delete(f.ref))) return { error: out(400, { error: 'invalid_references' }) }
+  }
+  const files = given.map(({ kind, url, ref }) => (show ? { kind, url, ref } : { kind, url }))
   const caps = fileCaps(modelId, episodeSeconds(production.kind, production.data))
   const count = (kind) => files.filter((f) => f.kind === kind).length
   if (count('image') > caps.images || count('audio') > caps.audios) return { error: out(400, { error: caps.images + caps.audios ? 'too_many_references' : 'references_unsupported' }) }
@@ -1099,6 +1115,15 @@ export async function launchWritten(ctx, db, production, epId, { asked = null, .
     : { ...e, ...(asked ? { summary: asked.summary } : {}), ...(title && !e.title.trim() ? { title } : {}) }))
   const { status, body: { episode, ...rest } } = await generateEpisode(ctx, db, { ...production, data: { ...production.data, ...asked?.data, season } }, epId, body)
   return status < 300 ? { ok: true, cost: rest.cost ?? null, mode: rest.mode ?? 'fresh', balance: rest.balance ?? null } : { ...rest, ok: false, status, error: rest.error ?? 'provider' }
+}
+/** Le son demandé pour un clip déjà lancé, lu dans les réglages gardés avec sa génération ; null si on ne le sait pas. */
+function soundOf(job) {
+  try {
+    const { sound } = JSON.parse(job?.params ?? 'null') ?? {}
+    return typeof sound === 'boolean' ? sound : null
+  } catch {
+    return null
+  }
 }
 /** Une exécution de cet épisode est-elle en cours ? */
 export const isRunningRow = (row) => Boolean(row) && ACTIVE.includes(row.status)
@@ -1147,7 +1172,11 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   const { files, error: badFiles } = launchFiles(production, model.id, body.files)
   if (badFiles) return badFiles
   const n = epNumber(production, epId)
-  const prompts = texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text, files }))
+  // Le son : celui choisi pour la série (`format.sound`) ; toujours là pour un modèle qui ne sait pas s'en passer.
+  const native = model.caps.audio === 'always'
+  let sound = native || production.data.format.sound !== false
+  const write = () => texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text, files, sound }))
+  let prompts = write()
   const over = prompts.findIndex((p) => p.length > promptLimit(model))
   if (over >= 0) return out(400, { error: 'script_too_long', part: over, max: promptLimit(model) })
   if (isBlocked(prompts.join('\n'))) return out(422, { error: 'moderation' })
@@ -1167,6 +1196,10 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // n'a pas été modifiée (le site pointe la partie).
   if (st?.refused.length) return out(422, { error: 'part_refused', part: st.refused[0], parts: st.refused })
   const left = st ? leftToDo(st) : { clips: plan.parts.map((_, i) => i), holdSlots: plan.merges.map((_, k) => k) }
+  // Reprise : le son des clips gardés, même si le réglage, commun à la série, a changé depuis ; jamais une vidéo à moitié muette. Tous les
+  // clips à refaire : le réglage du moment.
+  const was = st ? soundOf(st.clips.find((c) => !left.clips.includes(c.index))?.job) : null
+  if (was != null && !native && was !== sound) { sound = was; prompts = write() }
   // Clips à lancer, préparés comme une génération ordinaire (prix serveur, contrôles), sans effet tant qu'ils ne sont pas réservés.
   const runId = mode === 'fresh' ? crypto.randomUUID() : row.run_id
   const todo = []
@@ -1175,7 +1208,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
     const key = `ep.${runId}.p${i}.a${attempt}`
     if (!REQUEST_KEY.test(key)) throw new Error(`clé de demande interne non conforme : ${key}`)
     const secs = plan.parts[i].secs
-    const req = { kind: 'video', modelId: model.id, plans: [{ text: prompts[i], dur: secs }], secs, resolution, ratio, sound: true, ...(files.length ? { references: files } : {}), requestId: key, production: { id: production.id, ep: epId, part: i } }
+    const req = { kind: 'video', modelId: model.id, plans: [{ text: prompts[i], dur: secs }], secs, resolution, ratio, sound, ...(files.length ? { references: files.map(({ kind, url }) => ({ kind, url })) } : {}), requestId: key, production: { id: production.id, ep: epId, part: i } }
     const prepared = await prepareJob(ctx, req)
     if (prepared.error) return prepared.error.body.error === 'too_expensive' ? out(400, { error: 'clip_too_expensive', max: prepared.error.body.max }) : prepared.error
     todo.push({ i, attempt, key, secs, prepared })

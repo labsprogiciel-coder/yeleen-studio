@@ -149,7 +149,7 @@ test('série courte : casting, décors et cases bornés, identifiants uniques, c
       { name: 42, role: { x: 1 } },
       ...Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, name: `P${i}` })),
     ],
-    sets: [{ id: 'tente', name: 'La tente', desc: 'D'.repeat(80), image: 'x' }, { id: 'tente' }, ...Array.from({ length: 10 }, (_, i) => ({ name: `S${i}` }))],
+    sets: [{ id: 'tente', name: 'La tente', desc: 'D'.repeat(80), image: 'a-1', photo: 'x' }, { id: 'tente', image: 'pas valide' }, ...Array.from({ length: 10 }, (_, i) => ({ name: `S${i}` }))],
     options: { title: true, recap: 'oui', 'clé invalide': true, ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`o${i}`, true])) },
     exports: { tiktok: true, ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`e${i}`, true])) },
     outline: [{ id: 'x' }], hosts: [], secret: 1,
@@ -163,7 +163,7 @@ test('série courte : casting, décors et cases bornés, identifiants uniques, c
   assert.deepEqual(d.cast[2], { id: 'perso-3', name: '42', role: '' })
   assert.equal(new Set(d.cast.map((c) => c.id)).size, 12)
   assert.equal(d.sets.length, 6)
-  assert.deepEqual(d.sets[0], { id: 'tente', name: 'La tente', desc: 'D'.repeat(60) })
+  assert.deepEqual(d.sets[0], { id: 'tente', name: 'La tente', desc: 'D'.repeat(60), image: 'a-1' })
   assert.deepEqual(d.sets[1], { id: 'decor-2', name: '', desc: '' })
   assert.equal(new Set(d.sets.map((x) => x.id)).size, 6)
   assert.equal(Object.keys(d.options).length, 20)

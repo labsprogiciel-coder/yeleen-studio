@@ -118,6 +118,12 @@ export function resolveFiles(ids, pool) {
   }).filter((f) => { const k = f.asset?.id ?? f.id; if (seen.has(k)) return false; seen.add(k); return true })
 }
 
+/** Les images d'une série (lib/dramaData.js `dramaImages`), comme des fichiers joints : nommées comme leur personnage, gardées même en double. */
+export const resolveImages = (images, pool) => images.map(({ image, name, ref }) => {
+  const asset = pool.find((a) => a.id === image || (a.remoteId != null && a.remoteId === image)) ?? null
+  return { id: image, asset, kind: asset?.kind ?? null, name, ref }
+})
+
 /** Fichiers au plus avec ce modèle et cette durée : quatre rangées de cinq vignettes, moins si le modèle en prend moins. */
 export function filesMax(modelId, seconds) {
   const c = fileCaps(modelId, seconds)
@@ -148,11 +154,12 @@ const NAMES = { image: ['photo', 'photos'], video: ['vidéo', 'vidéos'], audio:
  */
 export function filesNotice({ kind, files, model, models, view, data }) {
   if (!files.length || !model) return ''
-  const seconds = data.format.minutes * 60
+  const seconds = secondsOf(kind, data)
+  const thing = isNarrated(kind) ? 'de fichiers' : 'd’images' // série : seulement les images de ses personnages et décors
   const caps = fileCaps(model.id, seconds)
   if (!caps.images && !caps.audios) {
     const others = models.filter((m) => filesMax(m.id, seconds) > 0 && qualitiesAt({ kind, view, data, model: m }).length).map((m) => m.name)
-    return `${model.name} ne prend pas de fichiers.${others.length ? ` Pour t’en servir, choisis ${orList(others)}.` : ''}`
+    return `${model.name} ne prend pas ${thing}.${others.length ? ` Pour t’en servir, choisis ${orList(others)}.` : ''}`
   }
   const { unused } = splitFiles(files, model.id, seconds)
   const out = []
@@ -161,10 +168,11 @@ export function filesNotice({ kind, files, model, models, view, data }) {
     if (!left.length) continue
     const cap = { image: caps.images, audio: caps.audios, video: 0 }[type]
     const lost = left.length === 1 ? `${left[0].name} ne servira pas` : `${left.length} fichiers ne serviront pas`
-    out.push(cap ? `${model.name} prend ${plural(cap, ...NAMES[type])} au plus pour ${data.format.minutes} min\u00a0: ${lost}.` : `${model.name} ne prend pas de ${NAMES[type][1]}\u00a0: ${lost}.`)
+    out.push(cap ? `${model.name} prend ${plural(cap, ...NAMES[type])} au plus pour ${durationText(kind, durationOf(kind, data)).replace('\u00a0', ' ')}\u00a0: ${lost}.` : `${model.name} ne prend pas de ${NAMES[type][1]}\u00a0: ${lost}.`)
   }
   const gone = unused.filter((f) => !f.asset).length
-  if (gone) out.push(gone === 1 ? 'Un fichier est introuvable\u00a0: il ne servira pas.' : `${gone} fichiers sont introuvables\u00a0: ils ne serviront pas.`)
+  if (gone && !isNarrated(kind)) out.push(gone === 1 ? `L’image «\u00a0${unused.find((f) => !f.asset).name}\u00a0» est introuvable\u00a0: elle ne servira pas.` : `${gone} images sont introuvables\u00a0: elles ne serviront pas.`)
+  else if (gone) out.push(gone === 1 ? 'Un fichier est introuvable\u00a0: il ne servira pas.' : `${gone} fichiers sont introuvables\u00a0: ils ne serviront pas.`)
   return out.join(' ')
 }
 

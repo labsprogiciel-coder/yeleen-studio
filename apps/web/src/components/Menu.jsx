@@ -14,7 +14,7 @@ import '../styles/menu.css'
  *   contenu du bouton
  * </Menu>
  */
-export default function Menu({ items, value, onChange, label, heading, menuWidth = 280, className = '', listClass = '', search = null, children }) {
+export default function Menu({ items, value, onChange, label, heading, menuWidth = 280, className = '', listClass = '', search = null, disabled = false, children }) {
   const [pos, setPos] = useState(null)
   const [q, setQ] = useState('')
   const btn = useRef(null)
@@ -97,7 +97,7 @@ export default function Menu({ items, value, onChange, label, heading, menuWidth
 
   return (
     <>
-      <button ref={btn} type="button" className={`mn-btn${open ? ' open' : ''} ${className}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={toggle}>
+      <button ref={btn} type="button" className={`mn-btn${open ? ' open' : ''} ${className}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} disabled={disabled || undefined} onClick={toggle}>
         {children}
         <Icon name="chevD" size={16} />
       </button>

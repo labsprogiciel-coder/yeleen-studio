@@ -6,7 +6,7 @@ import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
 import { createJob } from '../src/createJob.js'
 import { sealWebhook } from '../src/jobs.js'
-import { createProduction, getProduction } from '../src/productions.js'
+import { createProduction, getProduction, updateProduction } from '../src/productions.js'
 import {
   MIXED, SCRIPT_MAX, SCRIPT_TITLE_MAX, scriptTitleMax, SYSTEM_CONTE_SCRIPT, SYSTEM_CONTE_STILLS_SCRIPT, SYSTEM_DRAMA_SCRIPT, SYSTEM_FACELESS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT,
   SYSTEM_LIBRE_SCRIPT, SYSTEM_LIBRE_STILLS_SCRIPT,
@@ -65,6 +65,14 @@ test('clipPrompt : contexte commun redit à chaque clip, partie i sur n, suite d
   assert.match(d, /Personnages : Awa \(la mariée\)\./)
   assert.match(d, /Décors : Mairie \(salle des mariages\)\./)
   assert.ok(!d.includes('Suite directe'))
+  assert.ok(!d.includes('@') && !d.includes('image de référence'))
+  // Images des personnages et décors : citées avec leur nom, dans l'ordre des fichiers envoyés ; série muette : pas de dialogues demandés.
+  const cast = { ...drama, data: normalizeDrama({ cast: [{ id: 'a', name: 'Awa', role: 'la mariée', image: 'x-1' }, { id: 'b', name: 'Karim' }, { id: 'c', name: 'Binta', image: 'x-2' }], sets: [{ id: 'a', name: 'Mairie', image: 'x-3' }] }) }
+  const files = ['cast:a', 'cast:c', 'sets:a'].map((ref) => ({ kind: 'image', url: `https://v3.fal.media/files/${ref}.jpg`, ref }))
+  const im = clipPrompt({ production: cast, ep: { title: '' }, epNumber: 1, index: 0, count: 1, secs: 30, text: 'Awa : Non !', files, sound: false })
+  assert.match(im, /Personnages : Awa \(@Image1, la mariée\) ; Karim ; Binta \(@Image2\)\.\nDécors : Mairie \(@Image3\)\.\nVisages, tenues et lieux fidèles/)
+  assert.match(im, /une scène de 30 secondes, sans aucun son\./)
+  assert.ok(!im.includes('dialogues') && !im.includes('Images fournies'))
 })
 
 test('scriptInput et parseScript : parties et longueurs demandées, refus, JSON entouré, réponse coupée, borne de 6 000', () => {
@@ -614,6 +622,65 @@ test('série : reprise après un script modifié → stale si un clip gardé vie
       assert.deepEqual([now.status, now.stale], ['ready', stale])
     } finally { t.restore() }
   }
+})
+
+test('série : images des personnages et décors envoyées à chaque clip, chacune à son nom ; refusées sans élément connu, en double, ou en son', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama({ cast: [{ id: 'awa', name: 'Awa', image: 'a-1' }], sets: [{ id: 'cour', name: 'La cour', image: 'a-2' }] })
+    await t.setScript(id, SCRIPT)
+    const file = (ref, kind = 'image') => ({ kind, url: `https://v3.fal.media/files/${ref.replace(':', '-')}.jpg`, ref })
+    const bad = [[file('cast:autre')], [file('sets:awa')], [file('cast:awa'), file('cast:awa')], [file('cast:awa', 'audio')], [{ kind: 'image', url: 'https://v3.fal.media/files/x.jpg' }]]
+    for (const files of bad) assert.deepEqual((await t.generate(id, { ...GO, files })).body, { error: 'invalid_references' }, JSON.stringify(files))
+    const files = [file('cast:awa'), file('sets:cour')]
+    assert.equal((await t.generate(id, { ...GO, model: 'wan-3', files })).body.error, 'references_unsupported')
+    const r = await t.generate(id, { ...GO, files })
+    assert.equal(r.status, 202, JSON.stringify(r.body)) // même prix qu'à vide
+    assert.equal(t.clips().length, 2)
+    for (const x of t.clips()) {
+      assert.deepEqual(x.input.reference_image_urls, files.map((f) => f.url))
+      assert.match(x.input.prompt, /Personnages : Awa \(Image 1\)\.\nDécors : La cour \(Image 2\)\./)
+    }
+  } finally { t.restore() }
+})
+
+test('série muette : clips sans son ; une reprise garde le son des clips déjà faits ; un modèle toujours sonore l’ignore', async () => {
+  const t = setup()
+  try {
+    const id = await t.drama({ format: { episodes: 6, seconds: 60, sound: false } })
+    await t.setScript(id, SCRIPT)
+    const ep = (await t.generate(id, GO)).body.episode
+    assert.deepEqual(t.clips().map((x) => x.input.audio), [false, false])
+    assert.ok(t.clips().every((x) => /sans aucun son/.test(x.input.prompt)))
+    await t.finish(ep.parts[0].jobId)
+    await t.finish(ep.parts[1].jobId, 'FAILED')
+    // Le son est remis pour la suite de la série : la partie refaite reste muette, comme l'autre.
+    const now = await getProduction(t.db, 'demo', id)
+    await updateProduction(t.db, 'demo', id, { rev: now.rev, data: { ...now.data, format: { ...now.data.format, sound: true } } })
+    const r = await t.generate(id, { ...GO, requestId: 'go-reprise-1', expectedCost: 54.4 })
+    assert.deepEqual([r.status, r.body.mode], [202, 'resume'], JSON.stringify(r.body))
+    const last = t.clips().at(-1).input
+    assert.equal(t.clips().length, 3)
+    assert.equal(last.audio, false)
+    assert.match(last.prompt, /sans aucun son/)
+    // Aucun clip gardé : la relance suit le réglage du moment.
+    await t.acct('/credit', { paymentId: 'pay-son', amount: 5000 })
+    const solo = await t.drama({ format: { episodes: 6, seconds: 45 } })
+    await t.setScript(solo, SCRIPT)
+    const one = (await t.generate(solo, { ...GO, requestId: 'go-solo-001', expectedCost: 80.9 })).body.episode
+    await t.finish(one.parts[0].jobId, 'FAILED')
+    const row = await getProduction(t.db, 'demo', solo)
+    await updateProduction(t.db, 'demo', solo, { rev: row.rev, data: { ...row.data, format: { ...row.data.format, sound: false } } })
+    assert.equal((await t.generate(solo, { ...GO, requestId: 'go-solo-002', expectedCost: 80.9 })).body.mode, 'resume')
+    assert.equal(t.clips().at(-1).input.audio, false)
+    const kling = await t.drama({ format: { episodes: 6, seconds: 60, sound: false } })
+    await t.setScript(kling, SCRIPT)
+    const plan = episodePlan({ modelId: 'kling-4', resolution: findEpisodeModel('kling-4').caps.resolutions?.[0], seconds: 60 })
+    const before = t.fal.reqs.size
+    const k = await t.generate(kling, { requestId: 'go-kling-01', model: 'kling-4', resolution: findEpisodeModel('kling-4').caps.resolutions?.[0], expectedCost: plan.cost })
+    assert.equal(k.status, 202, JSON.stringify(k.body))
+    assert.ok([...t.fal.reqs.values()].slice(before).every((x) => /dialogues en français/.test(x.input.prompt)))
+  } finally { t.restore() }
 })
 
 test('demandes supposées : vidéo de série déjà à régénérer → aucune ; podcast réglé sur 10 min → la durée que montre le panneau', async () => {

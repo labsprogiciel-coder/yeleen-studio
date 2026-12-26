@@ -1,7 +1,7 @@
 import { radioKeys } from '../../lib/radioKeys.js'
 import '../../styles/project-kit.css'
 
-/** Une ligne de réglage (bloc Modèle du panneau, feuilles « Ta série » et « Ton émission ») : l'intitulé à gauche, les choix à droite (radiogroup : ← → changent le choix). */
+/** Une ligne de réglage (feuilles « Ta série » et « Ton émission », outils) : l'intitulé à gauche, les choix à droite (radiogroup : ← → changent le choix). */
 export default function PanelChoice({ label, items, value, onChange, disabled }) {
   const free = items.filter((x) => !x.off)
   const at = free.some((x) => x.id === value) ? value : free[0]?.id
