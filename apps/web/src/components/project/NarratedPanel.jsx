@@ -14,7 +14,7 @@ import {
 } from '../../lib/episodeRun.js'
 import { applyTitle, counterText, currentTale, isFullDraft, keptText, newTale, nextTale, noticeShown, taleList, taleName, taleWords, talesMax, upsertTale } from '../../lib/tales.js'
 import {
-  briefOf, cleanRequest, doable, durationOf, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualityRows, quoteAt,
+  briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualityRows, quoteAt,
   requestLine, resolveFiles, resolveImages, secondsOf, shortText, splitFiles, taskRows, unknownOutcome, withDuration, withRun, withRunRecit,
 } from '../../lib/narratedPanel.js'
 import { FileError, fileErrorText, sendFiles } from '../../lib/launchFiles.js'
@@ -164,18 +164,17 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   // ceux choisis pour une autre ne changent ni sa relance ni son prix.
   const ran = e?.run && !edit ? e.run : null
   const known = eps.view?.briefs?.[cur.id]
-  const base = doable(kind, all)
-  const d = ran ? withRunRecit({ kind, data: withRun(kind, base, ran), recits: kit.recits, withRecit: data.recit, known, script: cur.script, summary: cur.summary, modelId: runModelId(ran.model) }) : base
+  const d = ran ? withRunRecit({ kind, data: withRun(kind, all, ran), recits: kit.recits, withRecit: data.recit, known, script: cur.script, summary: cur.summary, modelId: runModelId(ran.model) }) : all
   // Pose dans la série le format et le récit donnés (ceux de cette vidéo, que le serveur lit dans la production).
   const adopt = (x, from) => ({ ...(kit.recits && x.recit !== from.recit ? data.recit(x, from.recit) : x), format: from.format })
   const models = episodeModels(eps.view, kind)
   const choice = panelChoice({ kind, view: eps.view, data: d, models, picked: ran ? null : eps.picked, run: e?.run, defaultModel: episodeDefaultModel(eps.view, kind) })
   const { model, resolution } = choice
   const at = { kind, view: eps.view, data: d, model }
-  const seconds = secondsOf(kind, d)
+  const seconds = secondsOf(kind, d, model)
   const { pool, synced, getFile, addUpload } = useAssets()
   const files = show ? resolveImages(show.images?.(d) ?? [], pool) : resolveFiles(cur.files, pool)
-  const photosFor = (m) => (engineOf(m) === STILLS ? splitFiles(files, m.id, seconds).used.length : 0)
+  const photosFor = (m) => (engineOf(m) === STILLS ? splitFiles(files, m.id, secondsOf(kind, d, m)).used.length : 0)
   const { used } = splitFiles(files, model?.id, seconds)
   const quote = quoteAt({ ...at, resolution, photos: photosFor(model) })
   const voice = engineOf(model) === STILLS ? (ran && runVoice(ran)) || narratorVoiceId(d, model) : null
@@ -416,11 +415,11 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     <button type="button" className="pk-fp-gear" aria-haspopup="dialog" aria-label={gear} title={gear} onClick={() => onOpen?.('settings')}><Icon name="settings" size={20} /></button>
   )
   // Ce qui a été lancé (réglages de la génération) tant que la demande n'est pas rouverte ; sinon les choix du panneau.
-  const shown = e?.run?.id && !scripting && !mine ? { model: models.find((m) => m.id === runModelId(e.run.model))?.name, duration: durationOf(kind, d), cost: done ? e.cost : null } : { model: model?.name, duration: durationOf(kind, d), cost: quote.cost }
-  const requestCard = <Card title="Ta demande" text={requestLine({ kind, text: cur.summary || cur.title, files: show ? 0 : files.length, ...shown })} icon="pencil" disabled={view === 'running'} onClick={startEdit} />
+  const shown = e?.run?.id && !scripting && !mine ? { model: models.find((m) => m.id === runModelId(e.run.model))?.name, seconds: e.run.seconds, cost: done ? e.cost : null } : { model: model?.name, seconds, cost: quote.cost }
+  const requestCard = <Card title="Ta demande" text={requestLine({ text: cur.summary || cur.title, files: show ? 0 : files.length, ...shown })} icon="pencil" disabled={view === 'running'} onClick={startEdit} />
   const scriptCard = cur.script.trim() && <Card title="Le script" text={show ? taleName(kind, cur.title, cur.n) : 'Écrit par l’IA, à relire si tu veux'} icon="chevR" aria-haspopup="dialog" onClick={() => onOpen?.('script')} />
   const items = modelRows({ kind, view: eps.view, data: d, models, choice, photosFor }).map((r) => ({
-    id: r.id, title: r.name, desc: r.text, logo: modelLogo(models.find((m) => m.id === r.id)), cauris: r.cost, disabled: r.off,
+    id: r.id, title: r.name, desc: r.text, logo: modelLogo(models.find((m) => m.id === r.id)), cauris: r.cost, per: r.length, disabled: r.off,
   }))
   const locked = !ready || full || seasonal
   // Barre de réglages. Le son (série) : `format.sound: false` quand il est coupé, sans effet sur le prix.
@@ -432,7 +431,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   }
   const sets = ready && view === 'input' && model ? [
     { label: 'Qualité', icon: 'display', items: qualityRows(at), value: resolution, onChange: (v) => eps.setPicked({ model: model.id, resolution: v }) },
-    { label: 'Durée', icon: 'clock', items: durationRows(at), value: durationOf(kind, d), onChange: (v) => setData((x) => withDuration(kind, x, v)) },
+    { label: 'Durée', icon: 'clock', items: durationRows(model), value: seconds, onChange: (v) => setData((x) => withDuration(x, v, model)) },
     ...(show?.ratios ? [{ label: 'Cadre', icon: d.format.ratio === '9:16' ? 'frame916' : 'frame169', items: show.ratios, value: d.format.ratio, onChange: (v) => setData((x) => ({ ...x, format: { ...x.format, ratio: v } })) }] : []),
     ...(show?.sound ? [{ label: 'Son', icon: sound ? 'sound' : 'mute', text: sound ? 'Son' : 'Muet', on: sound, fixed: fixedSound, onToggle: setSound }] : []),
     ...(kit.recits ? [{ label: kit.recitTitle, icon: 'book', items: kit.recits, value: d.recit, onChange: (v) => setData((x) => data.recit(x, v)) }] : []),
@@ -466,7 +465,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
             <div className="pk-fp-box">
               <textarea ref={field} id={`${id ?? kind}-texte`} rows={4} value={cur.summary} maxLength={data.limits.episodeSummary} readOnly={full || seasonal || undefined}
                 placeholder={tw.askPlaceholder} onChange={(ev) => setRequest(cur.id, ev.target.value)} />
-              {!full && !seasonal && <div className="pk-fp-boxf"><EnhanceButton key={cur.id} kind="brief" {...(show ? { show: kind, seconds } : { minutes: d.format.minutes })} text="Améliorer" tu value={cur.summary} onChange={(text) => setRequest(cur.id, text)} /></div>}
+              {!full && !seasonal && <div className="pk-fp-boxf"><EnhanceButton key={cur.id} kind="brief" {...(show ? { show: kind, seconds } : voice ? { minutes: d.format.minutes } : { seconds })} text="Améliorer" tu value={cur.summary} onChange={(text) => setRequest(cur.id, text)} /></div>}
             </div>
           </div>
           {show ? <show.Blocks d={all} setData={setData} onOpen={onOpen} locked={!ready} files={files} used={used} ownFiles={ownFiles} say={say} /> : files.length ? <Files files={files} used={used} onRemove={removeFile} onAdd={() => setLibrary(true)} canAdd={Boolean(accept) && room > 0} addRef={addBtn} /> : (

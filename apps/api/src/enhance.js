@@ -345,11 +345,12 @@ export function enhanceInput({ text, kind, modelId, language, workflowId, field,
     }
   }
   if (kind === 'brief') {
+    const secs = Number.isInteger(seconds) && seconds > 0 && seconds < 60 ? seconds : null // clip animé
     const n = Number.isInteger(minutes) && minutes > 0 && minutes <= 60 ? minutes : null
     return {
       model,
       system_prompt: SYSTEM_BRIEF,
-      prompt: `${n ? `Vidéo d'environ ${n} min.` : 'Vidéo de quelques minutes.'}\nDemande à préciser :\n${text}`,
+      prompt: `${secs ? `Vidéo de ${secs} s, une seule séquence.` : n ? `Vidéo d'environ ${n} min.` : 'Vidéo de quelques minutes.'}\nDemande à préciser :\n${text}`,
       temperature: 0.7,
       max_tokens: 500,
     }

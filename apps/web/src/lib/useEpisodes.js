@@ -312,7 +312,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
 
   // Ouverture (production chargée et enregistrée), puis relecture quand ce qui fait le devis ou le « périmé » change, une fois enregistré.
   const d = prod.doc?.data
-  const fmtKey = d ? `${episodeSeconds(kind, d)}|${d.format?.ratio}|${(d.season ?? []).map((e) => `${e.id}:${e.title}:${e.summary}:${(e.files ?? []).join(',')}`).join('|')}` : ''
+  const fmtKey = d ? `${d.format?.minutes}|${d.format?.seconds}|${d.format?.ratio}|${(d.season ?? []).map((e) => `${e.id}:${e.title}:${e.summary}:${(e.files ?? []).join(',')}`).join('|')}` : ''
   const fetched = useRef(null)
   useEffect(() => {
     if (!available || prod.load !== 'ready' || prod.id == null) return

@@ -7,7 +7,7 @@ import '../styles/menu.css'
 /**
  * Liste déroulante accessible (listbox). Le menu est en `position: fixed` pour ne pas
  * être rogné par un panneau défilant. Clavier : flèches, Début/Fin, Entrée, Échap.
- * Un élément `disabled` reste lisible (son `desc` dit pourquoi) mais ne se choisit pas ; `cauris` : son prix, avec le cauri ;
+ * Un élément `disabled` reste lisible (son `desc` dit pourquoi) mais ne se choisit pas ; `cauris` : son prix, avec le cauri, `per` : ce qu'il paie (« 30 s »), dessous ;
  * `line` : un trait le sépare de ceux d'avant.
  *
  * <Menu items={[{ id, title, desc, icon, badge }]} value={id} onChange={setId} label="Outil" heading="Modes">
@@ -128,7 +128,7 @@ export default function Menu({ items, value, onChange, label, heading, menuWidth
                   {it.price.unit && <small>/ {it.price.unit}</small>}
                 </span>
               )}
-              {it.cauris != null && <span className="mn-price"><b><Amount n={it.cauris} size={15} /></b></span>}
+              {it.cauris != null && <span className="mn-price"><b><Amount n={it.cauris} size={15} /></b>{it.per && <small>{it.per}</small>}</span>}
               {it.aside && <span className="mn-aside">{it.aside}</span>}
             </button>
             </Fragment>

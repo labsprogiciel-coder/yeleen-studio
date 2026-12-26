@@ -10,7 +10,7 @@ import NarratedStage from './NarratedStage.jsx'
  * faceless) ; ce fichier n'y branche que l'animation. La série d'exemple « Contes de la savane » (examples.js, CONTE) fournit les
  * libellés (`ui`), les styles des illustrations, les musiques et les styles de récit (`recits` : « Conte » ou « Libre »).
  * Les épisodes se génèrent comme les vidéos faceless (EpisodeStep.jsx) : en « Images + voix off » par défaut (illustrations fixes et
- * voix ElevenLabs du narrateur, George par défaut), ou en clips animés ; 3 ou 5 min. L'unité s'appelle « l’épisode » à l'écran
+ * voix ElevenLabs du narrateur, George par défaut), de 3 ou 5 min, ou un clip animé de 45 s au plus. L'unité s'appelle « l’épisode » à l'écran
  * (`season` dans les données).
  */
 

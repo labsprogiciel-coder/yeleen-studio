@@ -49,9 +49,9 @@ function setup(fal, vars = {}) {
   const realTimeout = AbortSignal.timeout
   AbortSignal.timeout = (ms) => { timeouts.push(ms); return realTimeout.call(AbortSignal, ms) }
   const create = async (data = {}, { title = 'Le Grin', owner = 'demo' } = {}) =>
-    (await createProduction(db, owner, { kind: 'podcast', title, data: { concept: CONCEPT, format: { episodes: 6, minutes: 5 }, ...data } })).production.id
+    (await createProduction(db, owner, { kind: 'podcast', title, data: { concept: CONCEPT, format: { episodes: 6, seconds: 45 }, ...data } })).production.id
   const createDrama = async (data = {}, { title = 'Feu Ami', owner = 'demo' } = {}) =>
-    (await createProduction(db, owner, { kind: 'drama', title, data: { concept: PITCH, format: { episodes: 6, seconds: 60 }, ...data } })).production.id
+    (await createProduction(db, owner, { kind: 'drama', title, data: { concept: PITCH, format: { episodes: 6, seconds: 30 }, ...data } })).production.id
   const createFaceless = async (data = {}, { title = 'Empires d’Afrique', owner = 'demo' } = {}) =>
     (await createProduction(db, owner, { kind: 'faceless', title, data: { concept: EMPIRES, format: { episodes: 6, minutes: 8 }, ...data } })).production.id
   const write = async (id) => {
@@ -65,9 +65,9 @@ function setup(fal, vars = {}) {
 
 /* Entrée du modèle de texte ------------------------------------------------------------------------------------------------- */
 
-test('seasonInput : nom, concept, nombre d’épisodes, minutes, déroulé « titre (durée) », prénoms des animateurs', () => {
+test('seasonInput : nom, concept, nombre d’épisodes, durée d’un clip, déroulé « titre (durée) », prénoms des animateurs', () => {
   const data = normalizePodcast({
-    concept: `  ${CONCEPT}\n`, format: { episodes: 8, minutes: 10 },
+    concept: `  ${CONCEPT}\n`, format: { episodes: 8, seconds: 45 },
     outline: [{ title: 'Le thé', duration: '0:40' }, { title: '  ', duration: '1 min' }, { title: 'Le sujet', duration: '' }],
     hosts: [{ name: ' Awa ' }, { name: 'Koffi' }],
   })
@@ -78,7 +78,7 @@ test('seasonInput : nom, concept, nombre d’épisodes, minutes, déroulé « ti
   assert.ok(i.max_tokens >= 3500 && i.max_tokens <= 4500)
   assert.equal(i.prompt, [
     'Émission : Le Grin.',
-    '8 épisodes d\'environ 10 minutes chacun.',
+    '8 épisodes très courts, 45 secondes au plus chacun : une seule question ou une seule idée par épisode.',
     'Deux animateurs : Awa et Koffi.',
     'Déroulé de chaque épisode : Le thé (0:40) ; Le sujet.',
     `Concept :\n${CONCEPT}`,
@@ -89,7 +89,7 @@ test('seasonInput : nom, concept, nombre d’épisodes, minutes, déroulé « ti
   assert.match(bare, /^Émission : sans nom pour l’instant\./)
   assert.match(bare, /\nDeux animateurs\.\n/)
   assert.match(bare, /Déroulé de chaque épisode : libre\./)
-  assert.match(bare, /12 épisodes d'environ 5 minutes/)
+  assert.match(bare, /12 épisodes très courts, 45 secondes au plus/)
   assert.match(seasonInput({ title: 'X', data: normalizePodcast({ hosts: [{ name: '' }, { name: 'Koffi' }] }) }, 'm').prompt, /Deux animateurs, dont Koffi\./)
   // Le prompt système : public, JSON seul, pas de chiffres inventés ni de personnes réelles, pas d'emoji.
   for (const re of [/Afrique de l'Ouest francophone/, /uniquement par un objet JSON/, /personnes réelles/, /emoji/, /diffamatoire/, /"episodes"/]) assert.match(SYSTEM_SEASON, re)
@@ -183,7 +183,7 @@ test('route : succès, appel fal vérifié (point d’accès, modèle, délai de
     assert.equal(t.calls[0].url, 'https://fal.run/openrouter/router')
     assert.equal(t.calls[0].body.model, ENHANCE_MODEL)
     assert.equal(t.calls[0].body.system_prompt, SYSTEM_SEASON)
-    assert.match(t.calls[0].body.prompt, /^Émission : Le Grin\.\n6 épisodes d'environ 5 minutes/)
+    assert.match(t.calls[0].body.prompt, /^Émission : Le Grin\.\n6 épisodes très courts, 45 secondes au plus/)
     assert.match(t.calls[0].body.prompt, /Deux animateurs : Awa et Koffi\./)
     assert.deepEqual(t.timeouts, [SEASON_TIMEOUT])
     assert.equal(SEASON_TIMEOUT, 90_000)
@@ -355,7 +355,7 @@ test('dramaSeasonInput : nom, épisodes, secondes et cadre, personnages « nom (
   ].join('\n'))
   const bare = dramaSeasonInput({ title: '', data: normalizeDrama({ concept: PITCH, format: { ratio: '16:9' } }) }, 'm').prompt
   assert.match(bare, /^Série : sans nom pour l’instant\./)
-  assert.match(bare, /\n30 épisodes d'environ 60 secondes chacun, en 16:9\.\n/)
+  assert.match(bare, /\n30 épisodes d'environ 30 secondes chacun, en 16:9\.\n/)
   assert.match(bare, /Personnages : à inventer\./)
   assert.match(bare, /Décors : libres\./)
   for (const re of [/Afrique de l'Ouest francophone/, /uniquement par un objet JSON/, /personnes réelles/, /emoji/, /diffamatoire/, /"episodes"/, /60 caractères/, /200 caractères/, /fin en suspens/]) assert.match(SYSTEM_DRAMA_SEASON, re)
@@ -394,7 +394,7 @@ test('route : série courte écrite avec son propre prompt (personnages et déco
     assert.equal(t.calls[0].url, 'https://fal.run/openrouter/router')
     assert.equal(t.calls[0].body.model, ENHANCE_MODEL)
     assert.equal(t.calls[0].body.system_prompt, SYSTEM_DRAMA_SEASON)
-    assert.match(t.calls[0].body.prompt, /^Série : Feu Ami\.\n6 épisodes d'environ 60 secondes chacun, en vertical 9:16/)
+    assert.match(t.calls[0].body.prompt, /^Série : Feu Ami\.\n6 épisodes d'environ 30 secondes chacun, en vertical 9:16/)
     assert.match(t.calls[0].body.prompt, /Personnages : Awa \(la mariée\)\./)
     assert.deepEqual(t.timeouts, [SEASON_TIMEOUT])
     const stored = await getProduction(t.db, 'demo', id)
@@ -451,7 +451,7 @@ test('facelessSeasonInput : nom, vidéos, minutes et cadre, narrateur, style vis
   assert.equal(i.max_tokens, 4000) // 20 vidéos de ≈ 290 caractères tiennent
   assert.equal(i.prompt, [
     'Série : Empires d’Afrique.',
-    '20 vidéos d\'environ 8 minutes chacune, en 16:9, pour YouTube.',
+    '20 vidéos d\'environ 3 minutes chacune, en 16:9, pour YouTube.',
     'Voix off : une voix grave de conteur, accent d’Afrique de l’Ouest.',
     'Style visuel : Gravure ancienne (encre et papier jauni, traits fins).',
     'Déroulé de chaque vidéo : L’accroche (30 s) ; Le contexte (1 min 30) ; Le récit (≈ 5 min) ; La leçon et la suite (1 min).',
@@ -536,7 +536,7 @@ test('conteSeasonInput : nom du recueil, contes, minutes et cadre, conteur, styl
   assert.equal(i.max_tokens, 4000)
   assert.equal(i.prompt, [
     'Recueil : Contes de la savane.',
-    '10 contes d\'environ 5 minutes chacun, en 16:9, pour YouTube.',
+    '10 contes d\'environ 3 minutes chacun, en 16:9, pour YouTube.',
     'Conteur : une voix chaleureuse de conteur.',
     'Style des illustrations : Théâtre d’ombres (silhouettes devant un ciel orangé).',
     'Déroulé de chaque conte : Il était une fois (20 s) ; Les personnages (1 min) ; L’épreuve (≈ 2 min) ; Le dénouement (1 min) ; La morale (20 s).',
@@ -631,7 +631,7 @@ test('ideaInput : une seule idée, durée, voix, style et unités déjà faites 
   assert.equal(tale.system_prompt, SYSTEM_CONTE_IDEA)
   assert.ok(tale.max_tokens <= 500 && tale.temperature > 0)
   assert.equal(tale.prompt, [
-    'Un conte d\'environ 5 minutes, en 16:9, pour YouTube.',
+    'Un conte d\'environ 3 minutes, en 16:9, pour YouTube.',
     'Conteur : une voix de conteur.',
     'Style des illustrations : Aquarelle (livre d’images, couleurs chaudes et douces).',
     'Contes déjà faits (ne reprends aucune de ces histoires) :',
@@ -677,7 +677,7 @@ test('ideaInput, animation au récit « Libre » : son prompt (narrateur, épiso
   assert.deepEqual([libre.temperature, libre.max_tokens], [conte.temperature, conte.max_tokens])
   assert.equal(libre.prompt, [
     'Série : Les gens du fleuve.',
-    'Un épisode d\'environ 5 minutes, en 16:9, pour YouTube.',
+    'Un épisode d\'environ 3 minutes, en 16:9, pour YouTube.',
     'Narrateur : une voix de narrateur.',
     'Style des illustrations : Aquarelle (livre d’images, couleurs chaudes et douces).',
     'Concept :\nLa vie d’un village au bord du fleuve.',
@@ -687,7 +687,7 @@ test('ideaInput, animation au récit « Libre » : son prompt (narrateur, épiso
     'Propose l\'idée d\'un nouvel épisode.',
   ].join('\n'))
   const voiced = ideaInput({ kind: 'conte', title: '', data: normalizeConte({ recit: 'libre', narrator: { voice: 'grave et posée' } }) }, 'm')
-  assert.match(voiced.prompt, /^Un épisode d'environ 5 minutes[^\n]*\nNarrateur : une voix grave et posée\.\n/)
+  assert.match(voiced.prompt, /^Un épisode d'environ 3 minutes[^\n]*\nNarrateur : une voix grave et posée\.\n/)
   // Même contrat de réponse que les autres idées ; rien du conte pour enfants.
   for (const re of [/Une seule idée/, /70 caractères au plus/, /220 caractères au plus/, /"episodes"/, /déjà fait/, /narrateur/, /sans numéro d'épisode/, /personne réelle/]) assert.match(SYSTEM_LIBRE_IDEA, re)
   for (const re of [/\b[Cc]ontes?\b/, /morale/, /enfant/, /veillée/, /Leuk|Bouki|Ananzè/, /aucun visage|documentaire/]) assert.doesNotMatch(SYSTEM_LIBRE_IDEA, re)
@@ -705,7 +705,7 @@ test('route idée : succès pour un conte et une vidéo faceless, appel fal vér
     assert.equal(t.calls[0].url, 'https://fal.run/openrouter/router')
     assert.equal(t.calls[0].body.model, ENHANCE_MODEL)
     assert.equal(t.calls[0].body.system_prompt, SYSTEM_CONTE_IDEA)
-    assert.match(t.calls[0].body.prompt, /^Un conte d'environ 5 minutes/)
+    assert.match(t.calls[0].body.prompt, /^Un conte d'environ 3 minutes/)
     assert.match(t.calls[0].body.prompt, /\n- Leuk et le puits : Leuk apprend à partager l’eau\.\n- Bouki a trop faim\.\nPropose l'idée d'un nouveau conte\.$/)
     assert.deepEqual(t.timeouts, [IDEA_TIMEOUT])
     assert.equal(IDEA_TIMEOUT, 30_000)
@@ -717,12 +717,12 @@ test('route idée : succès pour un conte et une vidéo faceless, appel fal vér
     const f = await express(t, 'faceless', { title: 'Empires d’Afrique', data: { season: [] } })
     assert.equal((await propose(t, f)).body.remaining, 28)
     assert.deepEqual([t.calls[1].body.model, t.calls[1].body.system_prompt], ['autre/modele', SYSTEM_FACELESS_IDEA])
-    assert.match(t.calls[1].body.prompt, /^Série : Empires d’Afrique\.\nUne vidéo d'environ 8 minutes/)
+    assert.match(t.calls[1].body.prompt, /^Série : Empires d’Afrique\.\nUne vidéo d'environ 3 minutes/)
     // Animation au récit « Libre » : l'idée suit le récit enregistré.
     const l = await express(t, 'conte', { data: { recit: 'libre' } })
     assert.equal((await propose(t, l)).status, 200)
     assert.equal(t.calls[2].body.system_prompt, SYSTEM_LIBRE_IDEA)
-    assert.match(t.calls[2].body.prompt, /^Un épisode d'environ 5 minutes[\s\S]*\nPropose l'idée d'un nouvel épisode\.$/)
+    assert.match(t.calls[2].body.prompt, /^Un épisode d'environ 3 minutes[\s\S]*\nPropose l'idée d'un nouvel épisode\.$/)
   } finally { t.restore() }
 })
 

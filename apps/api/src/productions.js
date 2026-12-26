@@ -14,7 +14,7 @@
  *   pas la limite.
  * Toutes les lectures et écritures sont bornées au compte : la production d'un autre compte est « introuvable », jamais « interdite ».
  */
-import { EPISODE_FILES_MAX } from '@studio/catalog/episodes'
+import { CLIP_SECONDS, EPISODE_FILES_MAX, clipSeconds } from '@studio/catalog/episodes'
 import { VOICES } from '@studio/catalog/voices'
 
 export const MAX_PRODUCTIONS = 50
@@ -55,20 +55,22 @@ export const PODCAST_STUDIOS = ['salon', 'radio', 'maquis', 'bureau', 'tv']
 // Sous-titres incrustés : les identifiants de PODCAST.subtitles (examples.js), « Aucun » par défaut comme la maquette.
 export const PODCAST_SUBTITLES = ['outline', 'bold', 'none']
 export const PODCAST_SUBTITLES_DEFAULT = 'none'
-export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], minutes: [3, 5, 10, 15, 20], ratio: ['16:9', '9:16'] }
+export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], seconds: CLIP_SECONDS, ratio: ['16:9', '9:16'] }
 // Déroulé par défaut : celui de PODCAST.concept.outline (examples.js).
 export const PODCAST_OUTLINE = [
-  { id: 'the', title: 'Le thé', duration: '0:40' },
-  { id: 'sujet', title: 'Le sujet', duration: '≈ 3 min' },
-  { id: 'question', title: 'La question des auditeurs', duration: '1 min' },
-  { id: 'fin', title: 'Le mot de la fin', duration: '30 s' },
+  { id: 'the', title: 'Le thé', duration: '5 s' },
+  { id: 'sujet', title: 'Le sujet', duration: '25 s' },
+  { id: 'question', title: 'La question des auditeurs', duration: '10 s' },
+  { id: 'fin', title: 'Le mot de la fin', duration: '5 s' },
 ]
+// Le même du temps des épisodes de plusieurs minutes : jamais retouché, il devient celui d'aujourd'hui.
+const LONG_OUTLINE = ['0:40', '≈ 3 min', '1 min', '30 s'].map((duration, i) => ({ ...PODCAST_OUTLINE[i], duration }))
 export const PODCAST_HOSTS = [{ id: 'host-1', name: '', voice: '' }, { id: 'host-2', name: '', voice: '' }]
 // Saison écrite (`season`, voir season.js) : 24 épisodes au plus, titre de 70 caractères et résumé de 220 au plus, chacun sur une ligne.
 export const SEASON_LIMITS = { episodes: 24, title: 70, summary: 220 }
 
 /**
- * { concept, format: { episodes, minutes, ratio }, outline: [{ id, title, duration }] (8 au plus), hosts: [{ id, name, voice }] (exactement 2),
+ * { concept, format: { episodes, seconds (voir clipSeconds), ratio }, outline: [{ id, title, duration }] (8 au plus), hosts: [{ id, name, voice }] (exactement 2),
  * studio, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }]
  * (24 au plus) }. Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide (l'utilisateur a tout retiré).
  * Les animateurs manquants sont complétés, ceux en trop retirés. Une saison absente (pas une liste) est vide : pas encore écrite.
@@ -76,17 +78,18 @@ export const SEASON_LIMITS = { episodes: 24, title: 70, summary: 220 }
 export function normalizePodcast(v) {
   const d = isObject(v) ? v : {}
   const f = isObject(d.format) ? d.format : {}
-  const outline = Array.isArray(d.outline)
+  const given = Array.isArray(d.outline)
     ? ids(d.outline.filter(isObject).slice(0, 8).map((o) => ({ id: o.id, title: text(o.title, 60), duration: text(o.duration, 12) })), 24, (i) => `o${i + 1}`)
-    : PODCAST_OUTLINE.map((o) => ({ ...o }))
-  const given = Array.isArray(d.hosts) ? d.hosts.filter(isObject).slice(0, 2) : []
-  const hosts = ids(PODCAST_HOSTS.map((def, i) => (given[i] ? { id: given[i].id, name: text(given[i].name, 40), voice: text(given[i].voice, 40) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
+    : null
+  const outline = given && !sameOutline(given, LONG_OUTLINE) ? given : PODCAST_OUTLINE.map((o) => ({ ...o }))
+  const duo = Array.isArray(d.hosts) ? d.hosts.filter(isObject).slice(0, 2) : []
+  const hosts = ids(PODCAST_HOSTS.map((def, i) => (duo[i] ? { id: duo[i].id, name: text(duo[i].name, 40), voice: text(duo[i].voice, 40) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
   const season = Array.isArray(d.season)
     ? ids(d.season.filter(isObject).slice(0, 24).map((e) => ({ id: e.id, title: text(e.title, 70), summary: text(e.summary, 220) })), 24, (i) => `ep${i + 1}`)
     : []
   return {
     concept: text(d.concept, 600, { lines: true }),
-    format: { episodes: oneOf(f.episodes, PODCAST_FORMAT.episodes, 12), minutes: oneOf(f.minutes, PODCAST_FORMAT.minutes, 5), ratio: oneOf(f.ratio, PODCAST_FORMAT.ratio, '16:9') },
+    format: { episodes: oneOf(f.episodes, PODCAST_FORMAT.episodes, 12), seconds: clipSeconds(f.seconds, 'podcast'), ratio: oneOf(f.ratio, PODCAST_FORMAT.ratio, '16:9') },
     outline,
     hosts,
     studio: oneOf(d.studio, PODCAST_STUDIOS, PODCAST_STUDIOS[0]),
@@ -105,7 +108,7 @@ const imageOf = (it) => (typeof it.image === 'string' && FILE_ID.test(it.image) 
 /* Série courte (drama) ------------------------------------------------------------------------------------------------------ */
 
 // Format : cadre (9:16, le short drama, par défaut ; 16:9, la série en épisodes), nombre d'épisodes, durée d'un épisode (secondes).
-export const DRAMA_FORMAT = { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: [30, 45, 60, 90] }
+export const DRAMA_FORMAT = { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: CLIP_SECONDS }
 // Sous-titres incrustés (identifiants de DRAMA.subtitles, examples.js) ; '' : le défaut du cadre (« Blanc contour » en 9:16, « Aucun » en 16:9).
 export const DRAMA_SUBTITLES = ['outline', 'bold', 'none']
 // Personnages (12 au plus : nom 40, rôle 50) et décors (6 au plus : nom 40, description 60). Chacun vient d'une image de la bibliothèque
@@ -131,7 +134,7 @@ export function normalizeDrama(v) {
   return {
     concept: text(d.concept, 600, { lines: true }),
     format: {
-      ratio: oneOf(f.ratio, DRAMA_FORMAT.ratio, '9:16'), episodes: oneOf(f.episodes, DRAMA_FORMAT.episodes, 30), seconds: oneOf(f.seconds, DRAMA_FORMAT.seconds, 60),
+      ratio: oneOf(f.ratio, DRAMA_FORMAT.ratio, '9:16'), episodes: oneOf(f.episodes, DRAMA_FORMAT.episodes, 30), seconds: clipSeconds(f.seconds, 'drama'),
       ...(f.sound === false ? { sound: false } : {}),
     },
     cast: ids(list(d.cast, L.cast).map((c) => ({ id: c.id, name: text(c.name, L.name), role: text(c.role, L.role), ...imageOf(c) })), 24, (i) => `perso-${i + 1}`),
@@ -145,8 +148,9 @@ export function normalizeDrama(v) {
 
 /* Série faceless ------------------------------------------------------------------------------------------------------------ */
 
-// Format : nombre de vidéos, durée d'une vidéo (minutes), cadre (16:9, YouTube, par défaut ; 9:16, Shorts).
-export const FACELESS_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], ratio: ['16:9', '9:16'] }
+// Format : nombre de vidéos, durée d'une vidéo « Images + voix off » (`minutes`) et d'un clip animé (`seconds`), chacune gardée quand on
+// passe de l'un à l'autre, cadre (16:9, YouTube, par défaut ; 9:16, Shorts).
+export const FACELESS_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], seconds: CLIP_SECONDS, ratio: ['16:9', '9:16'] }
 // Styles visuels et musiques : identifiants de FACELESS.styles et FACELESS.music (apps/web/src/components/project/examples.js), le
 // premier par défaut. Sous-titres incrustés : ceux de FACELESS.subtitles (« Jaune gras » par défaut, comme la maquette, quel que soit le
 // cadre ; une série enregistrée garde le sien).
@@ -154,7 +158,7 @@ export const FACELESS_STYLES = ['peinture', 'gravure', 'cinema', 'anim2d', 'papi
 export const FACELESS_MUSIC = ['kora', 'orchestre', 'balafon', 'none']
 export const FACELESS_SUBTITLES = ['outline', 'bold', 'none']
 export const FACELESS_SUBTITLES_DEFAULT = 'bold'
-// Déroulé par défaut : celui de FACELESS.concept.outline (examples.js), 8 min en tout.
+// Déroulé par défaut : celui de FACELESS.concept.outline (examples.js). Durées indicatives, ramenées à celle de la vidéo dans les prompts.
 export const FACELESS_OUTLINE = [
   { id: 'accroche', title: 'L’accroche', duration: '30 s' },
   { id: 'contexte', title: 'Le contexte', duration: '1 min 30' },
@@ -175,8 +179,8 @@ const fileIds = (v, max) => [...new Set(Array.isArray(v) ? v.filter((x) => typeo
 
 /**
  * Forme d'une série racontée par une voix off sur des images (faceless, conte animé) : une seule normalisation, ses choix et ses
- * défauts donnés par `cfg` ({ format, formatDefault, styles, music, subtitles, subtitlesDefault, outline, narrator, voices, season }).
- * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
+ * défauts donnés par `cfg` ({ kind, format, formatDefault, styles, music, subtitles, subtitlesDefault, outline, narrator, voices, season }).
+ * { concept ≤ 600, format: { episodes, minutes, seconds, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
  * narrator: { name ≤ 40 (ancien prénom : gardé, plus saisi ni repris), voice ≤ 60, voiceId (`voices` ou '') }, style, music, subtitles, options: { id: booléen } (20 au plus),
  * exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 1 000 (sur plusieurs lignes), files? }]
  * (20 au plus) }. Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide. Un narrateur absent est vide. Une saison absente est vide : pas encore écrite. Mêmes noms de champs que
@@ -203,7 +207,7 @@ function narratedShape(cfg) {
     const n = isObject(d.narrator) ? d.narrator : {}
     const shape = {
       concept: text(d.concept, 600, { lines: true }),
-      format: { episodes: oneOf(f.episodes, cfg.format.episodes, F.episodes), minutes: oneOf(f.minutes, cfg.format.minutes, F.minutes), ratio: oneOf(f.ratio, cfg.format.ratio, F.ratio) },
+      format: { episodes: oneOf(f.episodes, cfg.format.episodes, F.episodes), minutes: oneOf(f.minutes, cfg.format.minutes, F.minutes), seconds: clipSeconds(f.seconds, cfg.kind), ratio: oneOf(f.ratio, cfg.format.ratio, F.ratio) },
       outline,
       narrator: { name: text(n.name, N.name), voice: text(n.voice, N.voice), voiceId: oneOf(n.voiceId, cfg.voices, '') },
       style: oneOf(d.style, cfg.styles, cfg.styles[0]),
@@ -222,9 +226,9 @@ function narratedShape(cfg) {
 // Deux déroulés identiques : mêmes lignes, dans le même ordre (identifiant, titre et durée).
 const sameOutline = (a, b) => a.length === b.length && a.every((o, i) => o.id === b[i].id && o.title === b[i].title && o.duration === b[i].duration)
 
-/** Série faceless : voir narratedShape (20 vidéos de 8 min en 16:9 par défaut). */
+/** Série faceless : voir narratedShape (20 vidéos de 3 min, ou 30 s en clip animé, en 16:9 par défaut). */
 export const normalizeFaceless = narratedShape({
-  format: FACELESS_FORMAT, formatDefault: { episodes: 20, minutes: 8, ratio: '16:9' }, styles: FACELESS_STYLES, music: FACELESS_MUSIC,
+  kind: 'faceless', format: FACELESS_FORMAT, formatDefault: { episodes: 20, minutes: 3, seconds: 30, ratio: '16:9' }, styles: FACELESS_STYLES, music: FACELESS_MUSIC,
   subtitles: FACELESS_SUBTITLES, subtitlesDefault: FACELESS_SUBTITLES_DEFAULT, outline: FACELESS_OUTLINE, narrator: FACELESS_NARRATOR,
   voices: FACELESS_VOICES, season: FACELESS_SEASON_LIMITS,
 })
@@ -233,9 +237,9 @@ export const normalizeFaceless = narratedShape({
 
 // Une série d'épisodes animés racontés en voix off sur des illustrations (« Animation » à l'écran ; l'identifiant `conte` reste celui
 // des données) : la forme de la série faceless (narratedShape), ses propres choix. Format : nombre d'épisodes, durée d'un épisode (3 ou
-// 5 min), cadre (16:9 par défaut).
-export const CONTE_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5], ratio: ['16:9', '9:16'] }
-export const CONTE_FORMAT_DEFAULT = { episodes: 10, minutes: 5, ratio: '16:9' }
+// 5 min ; un clip animé : voir FACELESS_FORMAT), cadre (16:9 par défaut).
+export const CONTE_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5], seconds: CLIP_SECONDS, ratio: ['16:9', '9:16'] }
+export const CONTE_FORMAT_DEFAULT = { episodes: 10, minutes: 3, seconds: 30, ratio: '16:9' }
 // Styles d'illustration et musiques : identifiants de CONTE.styles et CONTE.music (apps/web/src/components/project/examples.js), le
 // premier par défaut. Sous-titres incrustés : ceux de la série faceless (« Jaune gras » par défaut).
 export const CONTE_STYLES = ['aquarelle', 'album', 'decoupage', 'pastel', 'ombres']
@@ -269,9 +273,9 @@ export const CONTE_VOICES = FACELESS_VOICES
 // Saison : les bornes de la série faceless (demande de 1 000 caractères sur plusieurs lignes, fichiers joints).
 export const CONTE_SEASON_LIMITS = FACELESS_SEASON_LIMITS
 
-/** Animation : voir narratedShape (10 épisodes de 5 min en 16:9 par défaut, récit « conte »), plus `recit`. */
+/** Animation : voir narratedShape (10 épisodes de 3 min, ou 30 s en clip animé, en 16:9 par défaut, récit « conte »), plus `recit`. */
 export const normalizeConte = narratedShape({
-  format: CONTE_FORMAT, formatDefault: CONTE_FORMAT_DEFAULT, styles: CONTE_STYLES, music: CONTE_MUSIC,
+  kind: 'conte', format: CONTE_FORMAT, formatDefault: CONTE_FORMAT_DEFAULT, styles: CONTE_STYLES, music: CONTE_MUSIC,
   subtitles: CONTE_SUBTITLES, subtitlesDefault: CONTE_SUBTITLES_DEFAULT, outline: CONTE_OUTLINE, narrator: CONTE_NARRATOR,
   voices: CONTE_VOICES, season: CONTE_SEASON_LIMITS, recits: NARRATED_RECITS,
 })

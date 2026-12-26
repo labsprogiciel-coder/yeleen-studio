@@ -292,9 +292,9 @@ export function stillsQuotesFor(env, kind, seconds) {
   const allowed = allowedSeconds(kind, seconds, STILLS_ENGINE.id)
   return Object.fromEntries(STILLS_RESOLUTIONS.map((res) => {
     const q = stillsQuote({ seconds, resolution: res })
-    if (!q.ok) return [res, { cost: null, parts: 0, images: 0, voices: 0, merges: 0, ok: false, error: allowed ? q.error : 'duration_not_allowed' }]
+    if (!q.ok) return [res, { cost: null, parts: 0, images: 0, voices: 0, merges: 0, ok: false, error: allowed ? q.error : 'duration_not_allowed', seconds }]
     const error = !allowed ? 'duration_not_allowed' : !ready(env) ? 'provider_unavailable' : q.items > limits.stills ? 'too_many_parts' : q.cost > limits.cost ? 'too_expensive' : null
-    return [res, { cost: q.cost, parts: q.parts, images: q.images, voices: q.voices, merges: 1, ok: !error, ...(error ? { error } : {}) }]
+    return [res, { cost: q.cost, parts: q.parts, images: q.images, voices: q.voices, merges: 1, seconds, ok: !error, ...(error ? { error } : {}) }]
   }))
 }
 
@@ -454,7 +454,7 @@ export async function generateStills(ctx, db, production, ep, row, body, { reque
   if (!STILLS_RESOLUTIONS.includes(resolution)) return out(400, { error: 'unsupported_resolution', resolutions: STILLS_RESOLUTIONS })
   const ratio = production.data.format.ratio
   if (!IMAGE_MODEL.caps.ratios.includes(ratio)) return out(400, { error: 'unsupported_ratio' })
-  const seconds = episodeSeconds(production.kind, production.data)
+  const seconds = episodeSeconds(production.kind, production.data, STILLS_ENGINE.id)
   if (!allowedSeconds(production.kind, seconds, STILLS_ENGINE.id)) return out(400, { error: 'duration_not_allowed', allowed: stillsSecondsFor(production.kind) })
   // Les images, les voix et la vidéo sont lues dans R2 (mesure, assemblage) : sans bucket, rien n'est lancé.
   if (!env.FILES) return out(503, { error: 'storage_unavailable' })

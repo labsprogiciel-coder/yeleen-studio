@@ -204,10 +204,11 @@ test('GET épisodes faceless : « Images + voix off » d’abord et par défaut,
     assert.deepEqual(b.models[0].perPart, { images: 6, secs: 60 })
     assert.equal(b.models[0].voiceDefault, 'Brian')
     assert.ok(b.models.some((m) => m.id === 'happy-wan' && m.engine === 'clips'))
-    assert.deepEqual(b.allowedStills, [180, 300, 480, 600])
-    assert.equal(b.durationAllowedStills, true)
-    assert.deepEqual(b.quotes.stills['1K'], { cost: 173.2, parts: 8, images: 48, voices: 8, merges: 1, ok: true })
-    assert.deepEqual(b.quotes.stills['2K'], { cost: 240.4, parts: 8, images: 48, voices: 8, merges: 1, ok: true })
+    assert.deepEqual(b.models[0].seconds, [180, 300, 480, 600])
+    assert.deepEqual(b.models.find((m) => m.id === 'happy-wan').seconds, [10, 15, 20, 30, 45])
+    assert.deepEqual([b.quotes['happy-wan']['480p'].seconds, b.quotes['happy-wan']['480p'].parts], [30, 1])
+    assert.deepEqual(b.quotes.stills['1K'], { seconds: 480, cost: 173.2, parts: 8, images: 48, voices: 8, merges: 1, ok: true })
+    assert.deepEqual(b.quotes.stills['2K'], { seconds: 480, cost: 240.4, parts: 8, images: 48, voices: 8, merges: 1, ok: true })
     assert.ok(b.quotes['happy-wan']) // devis des clips inchangés
     assert.deepEqual(b.limits, { cost: 2000, parts: 30, clip: 600, script: 15000, stills: 80 })
     // Plafond de générations abaissé : devis refusé.
@@ -597,16 +598,15 @@ test('stillsTexts conte : « Conteur : » retiré de la voix, images d’un cont
   }
 })
 
-test('conte « Images + voix off » : GET (3 ou 5 min, George), lancement avec la voix du conteur, vidéo prête ; 8 min relue en 5', async () => {
+test('conte « Images + voix off » : GET (3 ou 5 min, George), lancement avec la voix du conteur, vidéo prête ; 8 min relue en 3', async () => {
   const t = setup()
   try {
     const id = await t.conte(3)
     const b = (await t.episodes(id)).body
     assert.equal(b.defaultModel, 'stills')
     assert.deepEqual([b.models[0].id, b.models[0].seconds, b.models[0].voiceDefault], ['stills', [180, 300], 'George'])
-    assert.deepEqual([b.allowedStills, b.durationAllowedStills], [[180, 300], true])
     const plan = stillsPlan({ seconds: 180, resolution: '1K' })
-    assert.deepEqual(b.quotes.stills['1K'], { cost: plan.cost, parts: 3, images: 18, voices: 3, merges: 1, ok: true })
+    assert.deepEqual(b.quotes.stills['1K'], { seconds: 180, cost: plan.cost, parts: 3, images: 18, voices: 3, merges: 1, ok: true })
     assert.equal(b.limits.script, 15000)
 
     await t.setScript(id, taleOf(3))
@@ -628,14 +628,13 @@ test('conte « Images + voix off » : GET (3 ou 5 min, George), lancement avec l
     assert.equal(e.cost, plan.cost)
     assert.equal(await t.balance(), Math.round((240 - plan.cost) * 10) / 10)
   } finally { t.restore() }
-  // Un conte enregistré avec une durée hors bornes (écrite à la main dans D1) : relu à travers la normalisation, 5 min par défaut.
+  // Un conte enregistré avec une durée hors bornes (écrite à la main dans D1) : relu à travers la normalisation, 3 min par défaut.
   const u = setup()
   try {
     const id = await u.conte(5)
     u.db.raw.prepare('UPDATE productions SET data = json_set(data, \'$.format.minutes\', 8) WHERE id = ?').run(id)
     const b = (await u.episodes(id)).body
-    assert.equal(b.seconds, 300)
-    assert.equal(b.durationAllowedStills, true)
+    assert.deepEqual([b.quotes.stills['1K'].seconds, b.quotes.stills['1K'].ok], [180, true])
   } finally { u.restore() }
 })
 
@@ -957,11 +956,11 @@ const write = (t, id, launch, extra = {}) => t.req(`/productions/${id}/episodes/
 const IDEA = [...SEASON, { id: 'ep3', title: '', summary: 'Le sel de Taoudeni.\nMontre les caravanes.', files: ['a-1', 'a-2'] }]
 const LAUNCH = { requestId: 'panneau-00001', resolution: '1K', expectedCost: PLAN3.cost, files: PHOTOS }
 
-for (const [kind, seconds, ratio] of [['podcast', 180, '16:9'], ['drama', 60, '9:16']]) test(`un clic (${kind}) : script écrit, titré, puis épisode lancé par le compte ; empreinte rendue`, async () => {
+for (const [kind, seconds, ratio] of [['podcast', 45, '16:9'], ['drama', 30, '9:16']]) test(`un clic (${kind}) : script écrit, titré, puis épisode lancé par le compte ; empreinte rendue`, async () => {
   const t = setup({}, { writer: 'launch' })
   try {
     const { cost, parts } = episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds })
-    const data = { format: { episodes: 6, ratio, ...(kind === 'drama' ? { seconds } : { minutes: seconds / 60 }) }, season: [{ id: 'ep1', title: '', summary: 'Karim ouvre la valise.' }] }
+    const data = { format: { episodes: 6, ratio, seconds }, season: [{ id: 'ep1', title: '', summary: 'Karim ouvre la valise.' }] }
     const { production: { id } } = await createProduction(t.db, 'demo', { kind, title: '', data })
     t.fal.script = () => ({ output: JSON.stringify({ refus: '', titre: 'Épisode 1 : La valise', parties: Array.from({ length: parts.length }, () => 'Karim : Ouvre.') }) })
     const go = (launch) => t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', { model: 'happy-wan', async: true, launch: { requestId: `saison-${kind}-1`, resolution: '480p', expectedCost: cost, ...launch } }))

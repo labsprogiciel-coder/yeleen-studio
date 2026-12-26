@@ -4,7 +4,7 @@ import { VIDEO_MODELS, findModel, toJetons, videoCost } from '../src/models.js'
 import { findTool, toolCost } from '../src/tools.js'
 import {
   scriptBrief,
-  EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_PROMPT_MAX, EPISODE_SECONDS, MERGE_MAX, MERGE_TOOL, allowedSeconds, clipCost,
+  EPISODE_DEFAULT_MODEL, CLIP_SECONDS, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_PROMPT_MAX, MERGE_MAX, MERGE_TOOL, allowedSeconds, clipCost, clipSeconds, clipSecondsFor,
   defaultResolution, episodeModelView, episodePlan, episodeQuotes, episodeSeconds, findEpisodeModel, isEpisodeModel, mergeCost, mergeStages,
   NARRATED_KINDS, promptLimit, SCRIPT_MAX_BY_KIND, STILLS_SECONDS, isNarrated, scriptMax, splitSecs, stillsSecondsFor, fileCaps, sortFiles,
 } from '../src/episodes.js'
@@ -32,7 +32,7 @@ test('modèles d’épisode : texte → vidéo, son natif, durée en plage, 9:16
 })
 
 test('vue d’un modèle, limite de texte, résolution par défaut', () => {
-  assert.deepEqual(episodeModelView(m('happy-wan')), { id: 'happy-wan', name: 'Happy Wan', provider: 'fal', resolutions: ['480p', '720p'], clip: { min: 2, max: 45 }, promptMax: 25000, files: { images: 50, audios: 10 } })
+  assert.deepEqual(episodeModelView(m('happy-wan')), { id: 'happy-wan', name: 'Happy Wan', provider: 'fal', resolutions: ['480p', '720p'], clip: { min: 2, max: 45 }, seconds: [10, 15, 20, 30, 45], promptMax: 25000, files: { images: 50, audios: 10 } })
   assert.equal(episodeModelView(m('seedance-2-5')).provider, 'runware')
   assert.equal(promptLimit(m('wan-3')), EPISODE_PROMPT_MAX)
   assert.equal(defaultResolution('drama', m('happy-wan')), '720p')
@@ -42,50 +42,57 @@ test('vue d’un modèle, limite de texte, résolution par défaut', () => {
   assert.equal(defaultResolution('faceless', m('kling-4')), '720p')
 })
 
-test('durée d’un épisode et durées autorisées par le serveur', () => {
-  assert.equal(episodeSeconds('drama', { format: { seconds: 60 } }), 60)
-  assert.equal(episodeSeconds('podcast', { format: { minutes: 5 } }), 300)
-  assert.equal(episodeSeconds('pub', { format: { seconds: 60 } }), null)
-  assert.equal(episodeSeconds('podcast', {}), null)
-  assert.equal(episodeSeconds('faceless', { format: { minutes: 8 } }), 480)
-  assert.equal(episodeSeconds('faceless', { format: { minutes: '3' } }), 180)
-  assert.deepEqual(EPISODE_SECONDS, { drama: [30, 45, 60, 90], podcast: [180, 300], faceless: [180, 300, 480], conte: [180, 300] })
-  for (const s of [180, 300, 480]) assert.ok(allowedSeconds('faceless', s), s)
-  assert.equal(allowedSeconds('faceless', 600), false) // 10 min : le script dépasserait EPISODE_LIMITS.script
-  assert.ok(allowedSeconds('podcast', 300))
-  for (const s of [600, 900, 1200]) assert.equal(allowedSeconds('podcast', s), false, s) // 10 à 20 min : refusées
-  assert.equal(allowedSeconds('drama', 75), false)
-  assert.equal(allowedSeconds('constructor', 60), false)
+test('un clip animé : chaque modèle propose ce qu’il fait en un seul clip, jamais plus', () => {
+  assert.deepEqual(CLIP_SECONDS, [10, 15, 20, 30, 45])
+  assert.deepEqual(clipSecondsFor('happy-wan'), [10, 15, 20, 30, 45])
+  for (const id of ['wan-3', 'kling-4', 'seedance-2-5']) assert.deepEqual(clipSecondsFor(id), [10, 15, 20, 30], id)
+  assert.deepEqual(clipSecondsFor('flux-3-max'), [10, 15, 20])
+  for (const x of EPISODE_MODELS) {
+    assert.deepEqual(episodeModelView(x).seconds, clipSecondsFor(x.id), x.id)
+    for (const seconds of clipSecondsFor(x.id)) for (const resolution of x.caps.resolutions) {
+      const p = episodePlan({ modelId: x.id, resolution, seconds })
+      assert.deepEqual([p.ok, p.parts.length, p.merges.length], [true, 1, 0], `${x.id} ${resolution} ${seconds} s`)
+    }
+  }
+})
+
+test('durée choisie : ramenée à la plus longue que le modèle fait, et retrouvée avec un autre', () => {
+  const data = { format: { seconds: 45 } }
+  assert.deepEqual(['happy-wan', 'kling-4', 'flux-3-max', 'happy-wan'].map((id) => episodeSeconds('drama', data, id)), [45, 30, 20, 45])
+  assert.equal(data.format.seconds, 45)
+  // Projet d'avant : une durée trop longue devient 45 s ; sans durée, celle par défaut du genre.
+  assert.deepEqual([60, 90, 45, 30, '30', 12].map((v) => clipSeconds(v, 'drama')), [45, 45, 45, 30, 30, 10])
+  assert.deepEqual(['drama', 'podcast', 'faceless', 'conte'].map((k) => clipSeconds(undefined, k)), [30, 45, 30, 30])
+  for (const v of [null, true, ['30'], {}, 'x', 4]) assert.equal(clipSeconds(v, 'podcast'), 45, String(v))
+  assert.equal(episodeSeconds('podcast', { format: { minutes: 5 } }, 'happy-wan'), 45)
+  assert.equal(episodeSeconds('faceless', { format: { minutes: 8 } }, 'happy-wan'), 30)
+  assert.equal(episodeSeconds('faceless', { format: { minutes: 8, seconds: 45 } }, 'stills'), 480)
+  assert.equal(episodeSeconds('faceless', { format: { minutes: '3' } }, 'stills'), 180)
+  assert.equal(episodeSeconds('conte', { format: { minutes: 5 } }, 'stills'), 300)
+  assert.equal(episodeSeconds('pub', data, 'happy-wan'), null)
   assert.deepEqual(EPISODE_LIMITS, { cost: 2000, parts: 30, script: 6000, stills: 80 })
 })
 
-test('moteur « Images + voix off » : durées jusqu’à 10 min pour la vidéo faceless seulement ; clips inchangés', () => {
+test('durées acceptées : celles du modèle en clip, 3 à 10 min en « Images + voix off » (5 au plus pour un conte)', () => {
   assert.deepEqual(STILLS_SECONDS, [180, 300, 480, 600])
   for (const s of STILLS_SECONDS) assert.ok(allowedSeconds('faceless', s, 'stills'), s)
-  assert.equal(allowedSeconds('faceless', 600), false) // clips : toujours 8 min au plus
-  assert.equal(allowedSeconds('faceless', 600, 'clips'), false)
-  assert.equal(allowedSeconds('faceless', 480, 'clips'), true)
-  assert.equal(allowedSeconds('faceless', 120, 'stills'), false)
-  assert.equal(allowedSeconds('faceless', 900, 'stills'), false)
-  for (const kind of ['podcast', 'drama']) assert.equal(allowedSeconds(kind, 180, 'stills'), false, kind) // faceless seulement
-  assert.equal(allowedSeconds('podcast', 300, undefined), true) // moteur absent : clips
+  for (const s of [30, 45, 120, 900]) assert.equal(allowedSeconds('faceless', s, 'stills'), false, s)
+  for (const kind of ['podcast', 'drama']) assert.equal(allowedSeconds(kind, 180, 'stills'), false, kind)
+  for (const kind of ['drama', 'podcast', 'faceless', 'conte']) {
+    assert.equal(allowedSeconds(kind, 45, 'happy-wan'), true, kind)
+    assert.equal(allowedSeconds(kind, 45, 'kling-4'), false, kind)
+    for (const s of [60, 180, 300]) assert.equal(allowedSeconds(kind, s, 'happy-wan'), false, `${kind} ${s}`)
+  }
+  assert.equal(allowedSeconds('constructor', 30, 'happy-wan'), false)
 })
 
-test('conte animé : 3 et 5 min, en clips comme en « Images + voix off »', () => {
+test('vidéos avec narrateur : faceless et conte', () => {
   assert.deepEqual(NARRATED_KINDS, ['faceless', 'conte'])
   for (const kind of NARRATED_KINDS) assert.equal(isNarrated(kind), true, kind)
   for (const kind of ['podcast', 'drama', 'constructor', 'hasOwnProperty', '', undefined, null, 42]) assert.equal(isNarrated(kind), false, String(kind))
   assert.deepEqual(stillsSecondsFor('faceless'), STILLS_SECONDS)
   assert.deepEqual(stillsSecondsFor('conte'), [180, 300])
   for (const kind of ['podcast', 'drama', 'constructor', undefined]) assert.deepEqual(stillsSecondsFor(kind), [], String(kind))
-  assert.equal(episodeSeconds('conte', { format: { minutes: 5 } }), 300)
-  assert.equal(episodeSeconds('conte', { format: { minutes: '3' } }), 180)
-  assert.equal(episodeSeconds('conte', {}), null)
-  for (const engine of ['clips', 'stills']) {
-    for (const s of [180, 300]) assert.equal(allowedSeconds('conte', s, engine), true, `${engine} ${s}`)
-    for (const s of [120, 480, 600]) assert.equal(allowedSeconds('conte', s, engine), false, `${engine} ${s}`)
-  }
-  assert.equal(allowedSeconds('conte', 300), true) // moteur absent : clips
   assert.equal(defaultResolution('conte', m('happy-wan')), '480p')
 })
 
@@ -177,23 +184,14 @@ test('episodeQuotes : chaque modèle et chaque résolution, même prix que episo
   for (const x of EPISODE_MODELS) for (const r of x.caps.resolutions) assert.equal(q[x.id][r], episodePlan({ modelId: x.id, resolution: r, seconds: 60 }).cost)
 })
 
-test('vidéo faceless : devis figés à 8 min, et chaque durée autorisée tient sous les plafonds à la résolution par défaut', () => {
+test('devis figés : ceux d’une vidéo d’avant (8 min, plusieurs clips), et chaque durée d’un clip sous les plafonds à la résolution par défaut', () => {
   const hw = episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds: 480 })
-  assert.equal(hw.cost, 863.7)
-  assert.equal(hw.parts.length, 11)
-  assert.equal(hw.merges.length, 2)
-  const hw720 = episodePlan({ modelId: 'happy-wan', resolution: '720p', seconds: 480 })
-  assert.equal(hw720.cost, 1727.7)
-  assert.ok(hw720.cost <= EPISODE_LIMITS.cost) // 720p tient sous le plafond de 2 000
-  const kling = episodePlan({ modelId: 'kling-4', resolution: '720p', seconds: 480 })
-  assert.equal(kling.cost, 2711.6)
-  assert.ok(kling.cost > EPISODE_LIMITS.cost) // trop cher : refusé (too_expensive)
+  assert.deepEqual([hw.cost, hw.parts.length, hw.merges.length], [863.7, 11, 2])
   const wan = episodePlan({ modelId: 'wan-3', resolution: '480p', seconds: 480 })
-  assert.equal(wan.cost, 865.2)
-  assert.equal(wan.parts.length, 16)
-  for (const secs of EPISODE_SECONDS.faceless) {
-    const p = episodePlan({ modelId: 'happy-wan', resolution: defaultResolution('faceless', m('happy-wan')), seconds: secs })
-    assert.ok(p.ok && p.cost <= EPISODE_LIMITS.cost && p.parts.length <= EPISODE_LIMITS.parts, String(secs))
+  assert.deepEqual([wan.cost, wan.parts.length], [865.2, 16])
+  for (const x of EPISODE_MODELS) for (const secs of clipSecondsFor(x.id)) {
+    const p = episodePlan({ modelId: x.id, resolution: defaultResolution('faceless', x), seconds: secs })
+    assert.ok(p.ok && p.cost <= EPISODE_LIMITS.cost, `${x.id} ${secs}`)
   }
 })
 

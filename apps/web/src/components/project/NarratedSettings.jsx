@@ -120,7 +120,7 @@ export default function NarratedSettings({ open, onClose, kit, data, prod, engin
           <NarratorVoice ui={ui} data={data} narrator={d.narrator} onChange={(v) => setNarrator('voiceId', v)} open={pop === 'voice'} onOpenChange={(v) => setPop(v ? 'voice' : '')} />
         </Row>
         <Row label={ui.outlineTitle} value={`${parts} partie${parts > 1 ? 's' : ''}`} open={at === 'outline'} onToggle={toggle('outline')}>
-          <OutlineEditor items={d.outline} limits={{ title: L.segmentTitle, duration: L.segmentDuration }}
+          <OutlineEditor items={d.outline} timed={!clips} limits={{ title: L.segmentTitle, duration: L.segmentDuration }}
             onChange={(oid, patch) => setData((x) => ({ ...x, outline: x.outline.map((o) => (o.id === oid ? { ...o, ...patch } : o)) }))} />
         </Row>
         {clips && (
