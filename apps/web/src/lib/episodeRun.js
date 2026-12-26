@@ -15,7 +15,7 @@
  */
 import {
   EPISODE_DEFAULT_MODEL, CLIP_SECONDS, EPISODE_LIMITS, EPISODE_MODELS, allowedSeconds, defaultResolution, episodeModelView, episodePlan,
-  episodeSeconds, findEpisodeModel, isToldScript, scriptMax,
+  episodeSeconds, findEpisodeModel, isOwnRequest, isToldScript, scriptMax,
 } from '@studio/catalog/episodes'
 import {
   STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_RESOLUTION_LABELS, isNarrated, isStills, parseStillsModel, stillsModelId,
@@ -298,8 +298,11 @@ export function partsWord(parts) {
 export const refusedText = (parts, one = false) => one ? 'Modifie le script\u00a0: le modèle l’a refusé pour son contenu, et la relance renverrait le même texte.' : `Modifie ${partsWord(parts)} du script : le modèle ${parts.length > 1 ? 'les a refusées' : 'l’a refusée'} pour son contenu, et la relance renverrait le même texte.`
 /** Le même refus quand le texte du clip est la demande elle-même (vidéo faceless ou animation sans script, voir `isAsked`). */
 export const REFUSED_ASK_TEXT = 'Modifie ta demande\u00a0: le modèle l’a refusée pour son contenu, et la relance renverrait le même texte.'
-/** Vidéo faceless ou animation dont le texte est la demande de l'utilisateur, partie sans script. `stills` : « Images + voix off », toujours un script. */
-export const isAsked = ({ kind, script, stills = false }) => isNarrated(kind) && !stills && !isToldScript(script)
+/**
+ * Vidéo faceless ou animation dont le texte est la demande de l'utilisateur, partie sans script : son `summary` (ou son titre) du moment, ou un
+ * texte gardé sans ligne de narrateur que personne n'a retouché (`edited`, voir handWritten). `stills` : « Images + voix off », toujours un script.
+ */
+export const isAsked = ({ kind, script, ep = null, edited = true, stills = false }) => isNarrated(kind) && !stills && (isOwnRequest(script, ep) || (!edited && !isToldScript(script)))
 /** Vidéo faite d'un seul clip : ni numéro de clip, ni partie du script. */
 const oneClip = (e) => !isStillsRun(e) && e?.parts?.length === 1 && !e.parts[0].index
 const refusedOf = (e) => (Array.isArray(e?.resume?.refused) ? e.resume.refused.filter(Number.isInteger) : [])
@@ -396,7 +399,7 @@ export function replacedText(e) {
  * pour que le message d'un devis refusé cite les bonnes durées et le bon plafond, et l'unité des libellés (« Générer la vidéo N »
  * d'une série faceless). Une durée qui ne se génère pas encore n'affiche pas de prix.
  */
-export function episodeCta({ n, kind = 'drama', limits = null, available = true, episode = null, quote = null, choice = null, ratio = null, script = '', balance = null, confirming = false, writing = false, voice = null, loaded = true, loadFailed = false }) {
+export function episodeCta({ n, kind = 'drama', limits = null, available = true, episode = null, quote = null, choice = null, ratio = null, script = '', balance = null, confirming = false, writing = false, voice = null, loaded = true, loadFailed = false, asked = false }) {
   const w = episodeWords(kind)
   const gen = `Générer ${w.the} ${n}`
   if (!available) return { action: 'none', label: gen, price: null, note: SOON, disabled: true, why: noApiText(kind) }
@@ -432,7 +435,7 @@ export function episodeCta({ n, kind = 'drama', limits = null, available = true,
   if (!String(script ?? '').trim()) return off(EMPTY_SCRIPT_TEXT)
   // Relance après un clip refusé pour son contenu : éteinte tant que le script est celui que le serveur a relu (le serveur refuserait).
   const refused = action === 'resume' ? refusedOf(episode) : []
-  if (refused.length && String(script ?? '') === String(episode.script ?? '')) return off(oneClip(episode) && isAsked({ kind, script }) ? REFUSED_ASK_TEXT : refusedText(refused, oneClip(episode)))
+  if (refused.length && String(script ?? '') === String(episode.script ?? '')) return off(asked ? REFUSED_ASK_TEXT : refusedText(refused, oneClip(episode)))
   const short = shortfall(balance, price)
   if (short) return off(`Solde insuffisant\u00a0: il manque ${caurisWord(short.missing)}.`, { short })
   if (fresh && confirming) label = action === 'regenerate' ? `Confirmer\u00a0: régénérer ${w.the} ${n}` : `Confirmer\u00a0: refaire ${w.the} ${n}`
@@ -536,7 +539,7 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
     case 'script_too_long': return Number.isFinite(b.part)
       ? `${b.count === 1 ? 'Le script est trop long' : `La partie ${b.part + 1} du script est trop longue`} pour ce modèle${Number.isFinite(b.max) ? ` (${b.max} caractères au plus, contexte compris)` : ''}\u00a0: raccourcis-${b.count === 1 ? 'le' : 'la'} ou choisis un autre modèle.`
       : `Le script dépasse ${Number.isFinite(b.max) ? `${b.max} caractères` : 'la longueur permise'}\u00a0: raccourcis-le.`
-    case 'moderation': return `Le script a été refusé par la modération. Reformule-le, puis réessaie.${none}`
+    case 'moderation': return `Le ${isNarrated(kind) ? 'texte' : 'script'} a été refusé par la modération. Reformule-le, puis réessaie.${none}`
     case 'part_refused': {
       const parts = Array.isArray(b.parts) && b.parts.every(Number.isInteger) && b.parts.length ? b.parts : Number.isInteger(b.part) ? [b.part] : null
       return parts ? `${refusedText(parts, b.count === 1)}${none}` : `Une partie du script a été refusée par le modèle pour son contenu\u00a0: modifie-la, puis relance.${none}`
@@ -570,6 +573,8 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
  * enregistrement (PUT …/script).
  */
 export function scriptErrorText(err, { kind = 'drama' } = {}) {
+  // Formats racontés : la vidéo est demandée, jamais un script (et un seul clip n'en a pas).
+  const failed = `${isNarrated(kind) ? 'La préparation' : 'L’écriture du script'} n’a pas abouti. Réessaie dans un instant.`
   const code = codeOf(err)
   const b = bodyOf(err)
   const w = episodeWords(kind)
@@ -592,10 +597,10 @@ export function scriptErrorText(err, { kind = 'drama' } = {}) {
     case 'script_too_long': return `Le script dépasse ${Number.isFinite(b.max) ? `${b.max} caractères` : 'la longueur permise'}\u00a0: raccourcis-le.`
     case 'unavailable': return 'L’écriture et l’enregistrement du script demandent d’être connecté au studio.'
     case 'not_loaded': return 'Le script enregistré n’est pas encore chargé. Attends un instant, puis réessaie.'
-    case 'provider': return 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
+    case 'provider': return failed
     // La page a cessé d'attendre une écriture qui continue côté serveur (lib/aiWrites.js) : le script enregistré arrivera par la lecture des épisodes.
     case 'write_pending': return isNarrated(kind) ? `La préparation prend plus de temps que prévu. Elle continue\u00a0: ${kind === 'faceless' ? 'ta vidéo' : 'ton épisode'} apparaîtra ici.` : 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
-    default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? 'L’écriture du script n’a pas abouti. Réessaie dans un instant.'
+    default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? failed
   }
 }
 

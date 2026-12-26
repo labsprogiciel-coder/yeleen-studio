@@ -157,11 +157,16 @@ test('étapes : script, images et voix comptées, montage ; clips animés', () =
 
 test('un seul clip : la demande n’est pas un script, et ses refus parlent d’elle', () => {
   const told = '(Leuk.)\nConteur : Il était une fois.'
-  assert.equal(isAsked({ kind: 'conte', script: 'Leuk partage l’eau.' }), true)
-  assert.equal(isAsked({ kind: 'conte', script: told }), false)
-  assert.equal(isAsked({ kind: 'faceless', script: 'Narrateur\u00a0: Bonjour.' }), false)
-  assert.equal(isAsked({ kind: 'faceless', script: 'Sans étiquette.', stills: true }), false)
-  assert.equal(isAsked({ kind: 'podcast', script: 'Awa : Bonjour.' }), false)
+  const ep = { title: 'T', summary: 'Un marché.\nVoix off : Bienvenue.' }
+  assert.equal(isAsked({ kind: 'conte', script: 'Leuk partage l’eau.', edited: false }), true)
+  assert.equal(isAsked({ kind: 'conte', script: ep.summary, ep }), true)
+  assert.equal(isAsked({ kind: 'faceless', script: 'Leuk', ep: { title: 'Leuk', summary: ' ' } }), true)
+  // Un script retouché à la main, ses « Narrateur : » retirés, reste un script à montrer : c'est lui qui part.
+  assert.equal(isAsked({ kind: 'faceless', script: 'Le jour se lève sur Sandaga.', ep }), false)
+  assert.equal(isAsked({ kind: 'conte', script: told, edited: false }), false)
+  assert.equal(isAsked({ kind: 'faceless', script: 'Narrateur\u00a0: Bonjour.', edited: false }), false)
+  assert.equal(isAsked({ kind: 'faceless', script: 'Sans étiquette.', edited: false, stills: true }), false)
+  assert.equal(isAsked({ kind: 'podcast', script: 'Awa : Bonjour.', edited: false }), false)
   const err = (error, o = {}) => plain(launchErrorText(new ApiError(400, { error, ...o }), { kind, scripting: true, asked: true }))
   for (const [c, o] of [['provider'], ['moderation'], ['script_too_long', { max: 2500, part: 0, count: 1 }], ['part_refused', { parts: [0], count: 1 }], ['episode_empty'], ['write_pending'], ['running'], ['price_changed', { cost: 7 }]]) {
     assert.doesNotMatch(err(c, o), /script/i, c)

@@ -259,7 +259,7 @@ const SCRIPT_CODES = ['episode_empty', 'daily_limit', 'daily_failures', 'busy', 
 export const unknownOutcome = (err) => isPending(err) || err?.body?.error === 'unreachable'
 // La demande envoyée telle quelle (un seul clip) : ces refus parlent d'elle, jamais d'un script que l'utilisateur n'a pas.
 const ASKED = {
-  moderation: 'Ta demande a été refusée par la modération. Reformule-la, puis réessaie. Rien n’a été facturé.',
+  moderation: 'La modération a refusé ta demande ou les réglages de la série (concept, voix décrite). Reformule, puis réessaie. Rien n’a été facturé.',
   part_refused: `${REFUSED_ASK_TEXT} Rien n’a été facturé.`,
   provider: 'La vidéo n’a pas pu partir. Réessaie dans un instant.',
 }

@@ -385,6 +385,25 @@ export function fitBrief(text, max = BRIEF_CHARS) {
   return (space > 0 ? head.slice(0, space) : head).trim()
 }
 
+const QUOTES = [['"', '"'], ['«', '»'], ['“', '”']]
+/** Sans les guillemets qui entourent toute la réponse, ni un guillemet resté seul au bord ; ceux d'une réplique (« dit : « Bonjour ! » ») restent. */
+function unquoted(t) {
+  const count = (q) => t.split(q).length - 1
+  for (const [open, close] of QUOTES) {
+    if (open === close ? count(open) === 2 : count(open) === count(close)) {
+      if (!t.startsWith(open) || !t.endsWith(close)) continue
+      // Le premier guillemet se referme-t-il seulement à la fin ? Sinon ce sont deux répliques, au début et à la fin.
+      let depth = 0
+      const closed = [...t].findIndex((ch, i) => { if (i > 0 && ch === close) depth -= 1; else if (ch === open) depth += 1; return depth === 0 })
+      if (closed === [...t].length - 1) return t.slice(1, -1)
+    } else if (open === close ? count(open) % 2 : count(open) > count(close)) {
+      if (t.startsWith(open)) return t.slice(1)
+      if (open === close && t.endsWith(close)) return t.slice(0, -1)
+    } else if (open !== close && t.endsWith(close)) return t.slice(0, -1)
+  }
+  return t
+}
+
 /**
  * Texte final : sans guillemets ni préfixe ajoutés par le modèle ; les références « @mot » oubliées sont rajoutées à la fin.
  * Rend null si la réponse est vide.
@@ -392,8 +411,7 @@ export function fitBrief(text, max = BRIEF_CHARS) {
 export function cleanOutput(output, original) {
   let t = String(output ?? '').trim()
     .replace(/^(instruction( réécrite)?|prompt|script|texte|voix off|voici[^:]*)\s*:\s*/i, '')
-    .replace(/^["«“]\s*|\s*["»”]$/g, '')
-    .trim()
+  t = unquoted(t).trim()
   if (!t) return null
   const wanted = tokensOf(original)
   let body = t.slice(0, MAX_CHARS)

@@ -1931,6 +1931,24 @@ test('demande sans script : envoyée telle quelle d’abord, puis les réglages 
   assert.equal(own, 'Style photoréaliste, musique de balafon, un panneau « Ouvert ».')
   assert.match(of(prod('faceless', { concept: 'Les métiers du marché.' }), 'Un forgeron.'), /\nContexte de la série : Les métiers du marché\.\n/)
   assert.match(of(prod('faceless'), 'Un forgeron.', { files: [{ kind: 'image' }] }), /@Image1\.$/)
+  // Mots entiers, accents compris : « crédit », « animée », « son père » ou « décrite » ne disent rien des réglages.
+  const music = { music: 'balafon' }
+  for (const text of ['Comment obtenir un crédit au marché ?', 'Une boulangère réalise un pain dans une rue animée.', 'Un enfant marche seul sans son père.', 'La statue décrite par les anciens.', 'Une vidéo qui parle du cacao.', 'On dit que Mansa Musa distribuait son or.']) {
+    const p = of(prod('faceless', music), text)
+    for (const re of [/\nStyle visuel : /, /\nVoix off en français : /, /Aucun visage/, /\nMusique de fond/, /\nAucun texte/]) assert.match(p, re, text)
+  }
+  // Quelqu'un parle ou se montre, sans guillemets.
+  assert.doesNotMatch(of(prod('faceless'), 'Une femme parle face caméra et présente son salon.'), /Voix off|Aucun visage/)
+  assert.doesNotMatch(of(prod('faceless'), 'Le visage d’un vieux pêcheur, au lever du jour.'), /Aucun visage/)
+  // Une adresse reste entière ; « @Image 1 » ne cite qu'un fichier joint.
+  assert.match(of(prod('faceless'), 'Écris contact@salon.ci. @Image 1 puis @Image2.', { files: [{ kind: 'image' }] }), /^Écris contact@salon\.ci\. @Image1 puis Image 2\.\n/)
+  // La demande elle-même, même avec une ligne « Voix off : » ou « Narrateur : ».
+  for (const label of ['Voix off', 'Narrateur']) {
+    const ask = `Un marché de Dakar.\n${label} : Bienvenue à Sandaga.`
+    const p = clipPrompt({ production: prod('faceless'), ep: { title: 'T', summary: ask }, epNumber: 1, index: 0, count: 1, secs: 10, text: ask })
+    assert.ok(p.startsWith(`${ask}\n\n`), p)
+    assert.doesNotMatch(p, /Voix off en français|Script :/)
+  }
   // Un vrai script garde son contexte d'avant ; une partie d'une vidéo en plusieurs clips aussi.
   assert.match(of(prod('conte'), '(Leuk.)\nConteur : Il était une fois.'), /^« Ma série », conte 1 [^]*\nScript :\n/)
   assert.match(of(prod('faceless'), 'Un forgeron.', { count: 2 }), /partie 1 sur 2/)
@@ -1942,6 +1960,9 @@ test('titre tiré de la demande : sa première phrase, coupée entre deux mots',
   const long = askedTitle('Un reporter de télévision interroge une vendeuse de riz au grand marché de Bouaké sous un soleil de plomb')
   assert.ok([...long].length <= 70 && /\S…$/.test(long), long)
   assert.ok([...askedTitle('a'.repeat(300))].length <= 70)
+  // Jamais d'espace au bord : le site la retirerait, et la vidéo paraîtrait à refaire.
+  assert.equal(askedTitle('Une pirogue sur le fleuve . Le soleil se lève.'), 'Une pirogue sur le fleuve')
+  assert.equal(askedTitle('Un vieux roi attend la pluie ... Le ciel gronde.'), 'Un vieux roi attend la pluie')
 })
 
 test('« Images + voix off » réservé à la vidéo faceless : série courte inchangée (modèles, devis, `stills` refusé)', async () => {

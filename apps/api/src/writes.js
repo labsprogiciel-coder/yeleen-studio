@@ -252,7 +252,7 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
         return { ok: true, result: { season } }
       }
       const writer = Object.hasOwn(SEASON_WRITERS, task.kind) ? SEASON_WRITERS[task.kind] : {}
-      const out = isDirect(task) ? { script: task.direct, title: askedTitle(task.direct) } : parseScript(r.output, { n: task.n, partial: r.partial === true, max: scriptMax(task.kind), numbered: writer.numbered, titleMax: scriptTitleMax(task.kind) })
+      const out = isDirect(task) ? { script: task.direct, title: askedTitle(task.direct, Object.hasOwn(SEASON_WRITERS, task.kind) ? SEASON_WRITERS[task.kind].numbered : undefined) } : parseScript(r.output, { n: task.n, partial: r.partial === true, max: scriptMax(task.kind), numbered: writer.numbered, titleMax: scriptTitleMax(task.kind) })
       if (!out) return failure('provider', 502, { called: true })
       if (out.refused) return failure('refused', 422, { called: true, reason: out.refused })
       if (isBlocked(out.script)) return failure('moderation', 422, { called: true })

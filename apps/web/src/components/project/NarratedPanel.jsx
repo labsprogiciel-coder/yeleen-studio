@@ -197,7 +197,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
 
   // Un seul clip : la demande part telle quelle au modèle vidéo. Un vrai script (d'avant, ou « Images + voix off ») reste à lire ; pas la demande, déjà sur sa carte.
   const direct = !show && engineOf(model) !== STILLS
-  const scripted = Boolean(cur.script.trim()) && !isAsked({ kind, script: cur.script, stills: ran ? isStillsRun(e) : !direct })
+  const scripted = Boolean(cur.script.trim()) && !isAsked({ kind, script: cur.script, ep: cur, edited: handWritten({ script: cur.script, known }), stills: ran ? isStillsRun(e) : !direct })
   const asIs = direct && (rewrite || !scripted)
 
   const editing = Boolean(edit)
@@ -397,7 +397,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     footer = <button type="button" className="pk-cta pk-cta-run" aria-disabled="true" aria-busy="true"><span>{mine?.sending ? (show ? 'Envoi de tes images…' : 'Envoi de tes fichiers…') : tw.making}</span></button>
   } else if (view === 'failed') {
     // Mêmes réglages et même texte : la relance ne paie que ce qui manque. Sinon la vidéo est refaite.
-    const cta = episodeCta({ n: cur.n, kind, limits: eps.view?.limits, episode: e, quote, choice, ratio: d.format.ratio, script: cur.script, balance, voice, loaded: eps.loaded })
+    const cta = episodeCta({ n: cur.n, kind, limits: eps.view?.limits, episode: e, quote, choice, ratio: d.format.ratio, script: cur.script, balance, voice, loaded: eps.loaded, asked: asIs })
     // `price` seul ne suffit pas : après un échec complet, reprendre coûte autant que refaire, et le serveur refuserait une reprise d'autres réglages.
     const same = d.format.ratio === e.run?.ratio && seconds === e.run?.seconds && model?.id === runModelId(e.run?.model) && resolution === e.run?.resolution
     const resumes = !rewrite && same && Number.isFinite(e.resume?.cost)
