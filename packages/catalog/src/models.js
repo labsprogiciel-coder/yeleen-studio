@@ -169,6 +169,39 @@ export const VIDEO_MODELS = [
     },
   },
   {
+    id: 'kling-4-5',
+    input: 'both',
+    endpoint: 'kling/v4.5-preview/image-to-video', // avec une image de départ, de fin, ou les deux
+    textEndpoint: 'kling/v4.5-preview/text-to-video', // sans image (voir endpointFor dans apps/api/src/inputs.js)
+    refEndpoint: 'kling/v4.5-preview/reference-to-video', // avec des images de référence
+    name: 'Kling 4.5',
+    tagline: 'Jusqu’à 45 s en 1080p, son natif, 9 images de référence',
+    badge: 'NOUVEAU',
+    tags: ['Jusqu’à 45 s', 'Références', 'Son natif', 'Images clés'],
+    // fal (https://fal.ai/models/kling/v4.5-preview/text-to-video/llms.txt), version « Preview » du 14/12/2026 : 0,066 $/s en 480p,
+    // 0,246 $/s en 1080p, son compris, même tarif pour les trois points d'accès. Le 480p est le « Draft Mode » de Kling : fal sait le
+    // convertir en 1080p sous 14 jours (draft-to-video, `draft_id`), pas proposé ici. Schémas lus en entier ; aucun appel réel encore.
+    price: { per: 's', byRes: { '480p': 0.066, '1080p': 0.246 } },
+    verified: true,
+    caps: {
+      duration: { min: 3, max: 45, integer: true },
+      resolutions: ['480p', '1080p'], // pas de 720p
+      ratios: ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'], // avec une image de départ ou de fin, le format suit l'image
+      audio: 'always', // son toujours généré (dialogues, effets, ambiance) : aucun réglage chez fal
+      startFrame: 'optional',
+      endFrame: true, // aussi sans image de départ
+      audioRef: false,
+      elements: false,
+      multiShot: false, // pas de multi_prompt : les plans s'écrivent dans le texte
+      cameraMotion: false,
+      // « @Image1 » dans le prompt, lu tel quel. Références et images de départ ou de fin ne se combinent pas : elles passent alors
+      // après les références, comme images de référence (voir inputs.js), et comptent dans les 9.
+      references: { images: 9, videos: 0, audios: 0 },
+      promptRequired: true,
+      promptMax: 22000, // fal : caractères anglais / 52 000 + autres caractères / 22 000 ≤ 1 ; 22 000 passe toujours
+    },
+  },
+  {
     id: 'kling-4',
     input: 'both',
     endpoint: 'kling/v4/image-to-video', // avec une image de départ

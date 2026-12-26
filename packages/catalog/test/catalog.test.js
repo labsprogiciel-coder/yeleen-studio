@@ -225,13 +225,28 @@ test('Happy Wan (fal) : texte ou références, 2 à 45 s, 480p et 720p, prix fal
   assert.ok(videoCost(m, 10, '720p') * 2 < videoCost(findModel(VIDEO_MODELS, 'seedance-2-5'), 10, '720p'))
   assert.deepEqual(lowestRate(m), { usd: 0.05, from: true })
   assert.equal(priceLabel(m), 'dès ≈ 1,8 cauri / s')
-  // 35 à 45 s n'apparaissent pour aucun autre modèle (aucun ne dépasse 30 s).
-  for (const x of VIDEO_MODELS.filter((v) => v.id !== 'happy-wan')) {
+  // 35 à 45 s : Happy Wan et Kling 4.5 seulement (aucun autre ne dépasse 30 s).
+  for (const x of VIDEO_MODELS.filter((v) => !['happy-wan', 'kling-4-5'].includes(v.id))) {
     for (const res of x.caps.resolutions ?? [undefined]) assert.ok(durationOptions(x.caps, res, 25).every((d) => d <= 30), x.id)
   }
   // Chaînes (fal) : présent, en texte seul (pas d'image de départ).
   const e = ENTRIES.find((x) => x.id === 'vid:happy-wan')
   assert.deepEqual([e.kind, e.takes], ['video', ['text']])
+})
+
+test('Kling 4.5 (fal, Preview) : texte, images clés ou 9 références, 3 à 45 s, 480p et 1080p, sous le plafond d’une génération', async () => {
+  const { slotRules } = await import('../src/templateSlots.js')
+  const { durationOptions } = await import('../src/models.js')
+  const m = findModel(VIDEO_MODELS, 'kling-4-5')
+  assert.deepEqual(['textEndpoint', 'endpoint', 'refEndpoint'].map((k) => m[k]), ['text-to-video', 'image-to-video', 'reference-to-video'].map((x) => `kling/v4.5-preview/${x}`))
+  assert.deepEqual(m.caps.resolutions, ['480p', '1080p'])
+  const d = durationOptions(m.caps, '1080p')
+  assert.deepEqual([d[0], d.at(-1)], [3, 45])
+  assert.deepEqual(slotRules(m), { start: 'optional', end: true, elements: 0, references: { image: 9, video: 0, audio: 0 }, audio: null, multiShot: false })
+  // 0,066 $/s en 480p, 0,246 $/s en 1080p
+  assert.deepEqual([videoCost(m, 10, '480p'), videoCost(m, 10, '1080p'), videoCost(m, 45, '1080p')], [23.7, 88.5, 398.2])
+  for (const res of m.caps.resolutions) for (const s of durationOptions(m.caps, res)) assert.ok(videoCost(m, s, res) <= 600, `${s} s ${res}`)
+  assert.ok(findModel(VIDEO_MODELS, 'kling-4')) // Kling 4.0 reste au catalogue
 })
 
 test('Genjutsu Light : deux outils Higgsfield, 4 à 15 s, trois résolutions, facturés à la seconde de la source', async () => {

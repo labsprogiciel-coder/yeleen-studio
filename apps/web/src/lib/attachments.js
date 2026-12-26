@@ -1,5 +1,5 @@
 /**
- * Pièces jointes numérotées (« @Image 1 », « @Audio 1 ») des modèles vidéo à références (Happy Wan, Seedance 2.5, Cinema Studio 4.0),
+ * Pièces jointes numérotées (« @Image 1 », « @Audio 1 ») des modèles vidéo à références (Happy Wan, Seedance 2.5, Kling 4.5, Cinema Studio 4.0),
  * partagées par « Références et montage » (écran Cinéma) et « Générateur de vidéos ». Module pur, sans React ni DOM : la numérotation
  * et les rôles viennent de lib/mentions.js (`labelAttachments`, `resolveAttachments`) ; ici, ce que l'on peut joindre, les plafonds
  * du modèle et les textes qui les annoncent.
@@ -12,6 +12,7 @@ import { ATTACH_PATTERN, attachmentTokens } from './mentions.js'
 const KINDS = ['image', 'video', 'audio']
 const PLURAL = { image: 'images', video: 'vidéos', audio: 'audio' } // « 1 / 10 audio » : le mot reste invariable, comme à l'écran
 const ONE = { image: 'image', video: 'vidéo', audio: 'audio' }
+const NONE = { image: 'd’image', video: 'de vidéo', audio: 'd’audio' } // « ne prend pas d’audio »
 const ACCEPT = { image: 'image/*', video: 'video/*', audio: 'audio/*' }
 const KIND_WORD = { image: 'Image', video: 'Vidéo', audio: 'Audio' } // comme les vignettes (lib/mentions.js)
 
@@ -93,7 +94,7 @@ export function refusalText(refused, caps, modelName, files = {}) {
   const filled = filledSlots(caps, files)
   return KINDS.filter((k) => refused[k] > 0).map((k) => {
     const total = caps.references[`${k}s`]
-    if (!total) return `${modelName} ne prend pas de ${ONE[k]} en référence.`
+    if (!total) return `${modelName} ne prend pas ${NONE[k]} en référence.`
     const slots = filled.filter((f) => f.kind === k).map((f) => f.slot)
     const dont = total > limits[`${k}s`] && slots.length ? `, dont ${slotsName(slots)}` : ''
     return `${modelName} prend ${total} ${total > 1 ? PLURAL[k] : ONE[k]} au plus${dont} : ${refused[k]} ${refused[k] > 1 ? PLURAL[k] : ONE[k]} non ${k === 'audio' ? 'ajouté' : 'ajoutée'}${refused[k] > 1 ? 's' : ''}.`
@@ -128,7 +129,7 @@ export function overText(over, modelName) {
   return over.map(({ kind, max, extra, total = max, slots = [] }) => {
     const fem = kind !== 'audio'
     const rest = extra > 1 ? `les ${extra} ${fem ? 'dernières' : 'derniers'} ne seront pas envoyé${fem ? 'es' : 's'}` : `${fem ? 'la dernière' : 'le dernier'} ne sera pas envoyé${fem ? 'e' : ''}`
-    if (!total) return `${modelName} ne prend pas de ${ONE[kind]} en référence : ${extra > 1 ? `ces ${PLURAL[kind]} ne seront pas envoyé${fem ? 'es' : 's'}` : `${fem ? 'elle' : 'il'} ne sera pas envoyé${fem ? 'e' : ''}`}.`
+    if (!total) return `${modelName} ne prend pas ${NONE[kind]} en référence : ${extra > 1 ? `ces ${PLURAL[kind]} ne seront pas envoyé${fem ? 'es' : 's'}` : `${fem ? 'elle' : 'il'} ne sera pas envoyé${fem ? 'e' : ''}`}.`
     const dont = total > max && slots.length ? `, dont ${slotsName(slots)}` : ''
     return `${modelName} prend ${total} ${total > 1 ? PLURAL[kind] : ONE[kind]} au plus${dont} : ${rest}.`
   }).join(' ')

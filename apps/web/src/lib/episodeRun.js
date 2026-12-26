@@ -186,7 +186,7 @@ function stillsEpisodeQuote({ view, kind, model, resolution, seconds }) {
  */
 export const nativeSound = (m) => Boolean(m) && engineOf(m) !== STILLS && ['toggle', 'always'].includes(findEpisodeModel(m.id)?.caps?.audio)
 
-/** Ce modèle génère toujours le son : « Muet » n'y change rien (Kling 4.0). */
+/** Ce modèle génère toujours le son : « Muet » n'y change rien (Kling 4.0, Kling 4.5). */
 export const soundFixed = (m) => Boolean(m) && findEpisodeModel(m.id)?.caps?.audio === 'always'
 
 /** Les durées générées pour ce `kind` et ce moteur, en toutes lettres : « 3 ou 5 min », « 10, 15, 20, 30 ou 45 s ». */

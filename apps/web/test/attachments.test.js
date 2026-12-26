@@ -23,6 +23,21 @@ test('Happy Wan : 52 images ajoutées, 50 jointes, 2 refusées', () => {
   assert.equal(refusalText(refused, hw.caps, hw.name), 'Happy Wan prend 50 images au plus : 2 images non ajoutées.')
 })
 
+test('Kling 4.5 : 9 images, image de départ comprise ; elle prend le numéro qui suit', () => {
+  const k45 = findModel(VIDEO_MODELS, 'kling-4-5')
+  const f = { id: 'f' }
+  assert.equal(refLimits(k45.caps, {}).images, 9)
+  assert.equal(refLimits(k45.caps, { start: f }).images, 8)
+  const attached = many('image', 2).map((asset, i) => ({ id: `x${i}`, asset, token: `Image ${i + 1}` }))
+  assert.deepEqual(slotRefs(k45.caps, { start: f }, attached).map((x) => x.token), ['Image 3'])
+  assert.equal(acceptFor(k45.caps), 'image/*')
+  // Premier modèle à références sans audio : la phrase s'élide.
+  const { refused } = addAttachments([], many('audio', 1), k45.caps, ids())
+  assert.equal(refusalText(refused, k45.caps, k45.name), 'Kling 4.5 ne prend pas d’audio en référence.')
+  const sound = many('audio', 1).map((asset) => ({ id: 's', asset, token: 'Audio 1' }))
+  assert.equal(overText(overLimit(k45.caps, sound), k45.name), 'Kling 4.5 ne prend pas d’audio en référence : il ne sera pas envoyé.')
+})
+
 test('Happy Wan : une vidéo est refusée (videos: 0)', () => {
   const { att, refused } = addAttachments([], [...many('image', 2), ...many('video', 1)], hw.caps, ids())
   assert.deepEqual(att.map((x) => x.kind), ['image', 'image'])

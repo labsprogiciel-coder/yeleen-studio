@@ -131,11 +131,17 @@ const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 
 /**
  * Le point d'accès d'un modèle : chez fal et Higgsfield, son endpoint ; chez Runware, son identifiant (AIR). Un modèle à deux points d'accès
- * passe par `textEndpoint` quand la demande n'a ni image de départ (Kling 4.0, Wan 3.0, Flux 3 Max) ni référence (Happy Wan). Les
+ * passe par `textEndpoint` quand la demande n'a ni image de départ (Kling 4.0, Wan 3.0, Flux 3 Max) ni référence (Happy Wan). Kling 4.5
+ * en a un troisième, `refEndpoint`, pour les références, et prend une image de fin seule (`endFrame: true`). Les
  * modèles sans `caps.references` n'en reçoivent jamais : pricing.js les refuse avant l'envoi.
  */
-export const endpointFor = (model, req = {}) => (model.provider === 'runware' ? model.air
-  : model.textEndpoint && !req.startImageUrl && !req.references?.length ? model.textEndpoint : model.endpoint)
+export function endpointFor(model, req = {}) {
+  if (model.provider === 'runware') return model.air
+  const refs = Boolean(req.references?.length)
+  if (refs && model.refEndpoint) return model.refEndpoint
+  const frame = req.startImageUrl || (model.caps?.endFrame === true && req.endImageUrl)
+  return model.textEndpoint && !frame && !refs ? model.textEndpoint : model.endpoint
+}
 
 function videoInput(model, req) {
   const text = videoText(req)
@@ -187,6 +193,21 @@ function videoInput(model, req) {
       target_audio_url: req.audioUrl,
       resolution: res?.toUpperCase(), // « 768p » → « 768P »
       duration: secs,
+    })
+  }
+  if (model.id === 'kling-4-5') {
+    // Trois schémas (voir endpointFor). Avec des références : `image_urls`, citées « @Image1 » (lu tel quel par fal), puis les images de
+    // départ et de fin, dans l'ordre des numéros que montre l'application. Sinon : images clés, dont le format suit l'image.
+    const refs = (req.references ?? []).filter((r) => r.kind === 'image').map((r) => r.url)
+    const framed = !refs.length && Boolean(req.startImageUrl || req.endImageUrl)
+    return clean({
+      prompt: text,
+      image_urls: refs.length ? [...refs, req.startImageUrl, req.endImageUrl].filter(Boolean) : undefined,
+      start_image_url: framed ? req.startImageUrl : undefined,
+      end_image_url: framed ? req.endImageUrl : undefined,
+      duration: Math.round(secs),
+      resolution: res, // toujours envoyé : 1080p par défaut chez fal
+      aspect_ratio: framed ? undefined : req.ratio || 'auto',
     })
   }
   if (model.id === 'kling-4') {

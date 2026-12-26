@@ -102,7 +102,9 @@ function priceVideo(req, model, isFile, sourceSecs) {
   if (refs.length && !c.references) return { ok: false, error: 'references_unsupported' }
   const count = (k) => refs.filter((r) => r.kind === k).length
   if (refs.some((r) => !['image', 'video', 'audio'].includes(r.kind) || !isFile(r.url))) return { ok: false, error: 'invalid_references' }
-  if (c.references && (count('image') > c.references.images || count('video') > c.references.videos || count('audio') > c.references.audios)) return { ok: false, error: 'too_many_references' }
+  // Avec des références, les images de départ et de fin partent aussi comme références (Seedance 2.5, Kling 4.5) : elles comptent.
+  const frames = refs.length && c.startFrame !== 'none' ? [req.startImageUrl, c.endFrame && req.endImageUrl].filter(Boolean).length : 0
+  if (c.references && (count('image') + frames > c.references.images || count('video') > c.references.videos || count('audio') > c.references.audios)) return { ok: false, error: 'too_many_references' }
   const task = req.task ?? 'reference'
   if (task !== 'reference' && (!c.tasks?.includes(task) || !count('video'))) return { ok: false, error: 'task_needs_video' }
 
