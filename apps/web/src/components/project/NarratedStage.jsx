@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { minutesLabel, shortTitle } from '../../lib/facelessData.js'
+import { shortTitle } from '../../lib/facelessData.js'
 import { isReady, progressText, stageMeta, videoRatio } from '../../lib/episodeRun.js'
 import { fill } from '../../lib/projectKit.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
@@ -71,7 +71,7 @@ export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPI
   const video = useEpisodeVideo(e, fill(ui.file, at))
   const progress = progressText(e)
   // Script en cours d'écriture : pas encore de génération à décrire, mais la vidéo est bien en création.
-  const todo = running(cur) ? 'En création' : show ? ui.todoMeta : cur.script.trim() ? `${minutesLabel(d.format.minutes)} · ${ui.writtenMeta}` : ui.todoMeta
+  const todo = running(cur) ? 'En création' : show ? ui.todoMeta : cur.script.trim() ? ui.writtenMeta : ui.todoMeta
   const ready = isReady(e)
   return (
     <Tag ref={root} className={`pk-stage pk-narrated pk-${kind}${className ? ` ${className}` : ''}`} {...rest}>

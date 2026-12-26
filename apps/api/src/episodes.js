@@ -18,8 +18,8 @@
  * paie que les clips échoués, annulés ou absents de R2, et les fusions à refaire ; les clips réussis restent payés et visibles.
  */
 import {
-  EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_SECONDS, MERGE_TOOL, allowedSeconds, defaultResolution, episodeModelView,
-  EPISODE_FILES_MAX, episodePlan, episodeSeconds, fileCaps, findEpisodeModel, isNarrated, mergeCost, promptLimit, scriptMax, splitSecs, stillsSecondsFor,
+  EPISODE_DEFAULT_MODEL, EPISODE_KINDS, EPISODE_LIMITS, EPISODE_MODELS, MERGE_TOOL, allowedSeconds, defaultResolution, episodeModelView,
+  EPISODE_FILES_MAX, episodePlan, episodeSeconds, fileCaps, findEpisodeModel, isNarrated, mergeCost, promptLimit, scriptMax, stillsSecondsFor,
 } from '@studio/catalog/episodes'
 import {
   STILLS_CHARS_PER_SEC, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_NARRATION_MAX, STILLS_NARRATION_TARGET, STILLS_PART_SECS, clipStyleText,
@@ -56,7 +56,7 @@ export const episodeLimits = (env) => ({
   cost: num(env.MAX_EPISODE_COST, EPISODE_LIMITS.cost), parts: num(env.MAX_EPISODE_PARTS, EPISODE_LIMITS.parts), job: num(env.MAX_JOB_COST, 600), script: SCRIPT_MAX,
   stills: num(env.MAX_EPISODE_SLOTS, EPISODE_LIMITS.stills),
 })
-export const generable = (kind) => Object.hasOwn(EPISODE_SECONDS, kind)
+export const generable = (kind) => EPISODE_KINDS.includes(kind)
 export const out = (status, body) => ({ status, body })
 
 /* Script ------------------------------------------------------------------------------------------------------------------- */
@@ -67,6 +67,9 @@ export const scriptLength = (s) => [...s].length
 
 // « [Partie 2] », « Partie 2 : », « ## Partie 2 » seuls sur leur ligne : les marqueurs que l'IA écrit, et que l'utilisateur peut écrire.
 const MARKER = /^[ \t]*(?:#{1,6}[ \t]*)?\[?[ \t]*partie[ \t]+(\d{1,2})[ \t]*\]?[ \t]*[:.–—-]?[ \t]*$/iu
+
+/** Un script écrit pour plusieurs clips : il porte au moins deux marqueurs. */
+export const isMultiPart = (script) => String(script ?? '').split('\n').filter((l) => MARKER.test(l)).length > 1
 
 /** `units` répartis en `weights.length` groupes contigus, non vides, au prorata des caractères (poids : durées des clips). */
 function group(units, weights, sep) {
@@ -385,8 +388,13 @@ const SCRIPT_SYSTEMS = { podcast: SYSTEM_PODCAST_SCRIPT, drama: SYSTEM_DRAMA_SCR
 /** Jetons de sortie pour écrire un script : 4 000 (6 000 caractères au plus) ; « Images + voix off », jusqu'à 12 000 caractères en JSON. */
 const SCRIPT_TOKENS = 4000
 export const SCRIPT_TOKENS_STILLS = 12000
-// Déroulé « titre (durée) » joint par « ; » (lignes sans titre omises).
-const outlineOf = (outline) => outline.map((o) => ({ t: one(o.title), du: one(o.duration) })).filter((o) => o.t).map((o) => (o.du ? `${o.t} (${o.du})` : o.t))
+// Déroulé « titre (durée) » joint par « ; » (lignes sans titre omises), ramené à la durée totale ; `timed` faux : l'ordre seul (un clip
+// raconté fait 45 s au plus, les durées du déroulé d'une série sont en minutes).
+function outlineOf(outline, total, timed = true) {
+  const items = outline.map((o) => ({ t: one(o.title), du: timed ? one(o.duration) : '' })).filter((o) => o.t)
+  if (!items.length) return 'libre'
+  return `${items.map((o) => (o.du ? `${o.t} (${o.du})` : o.t)).join(' ; ')}${items.some((o) => o.du) ? ` (durées indicatives, à ramener à ${total} secondes en tout)` : ''}`
+}
 
 /** Textes relus par la modération avant d'écrire le script : tout ce que l'utilisateur a écrit et qui part dans le prompt. */
 export function scriptScreened({ kind, title, data: d }, ep) {
@@ -424,17 +432,15 @@ export function scriptInput(production, ep, epNumber, parts, model, { engine = '
   }
   lines.push(`Durée : ${total} secondes, ${frame(d.format.ratio)}, en ${parts.length} partie${parts.length > 1 ? 's' : ''} (${lengths.join(' ; ')}).`)
   if (told) {
-    const outline = outlineOf(d.outline)
     lines.push(`${told.voice} : ${narrator(d.narrator) ?? told.voiceDefault}.`)
     lines.push(`Style visuel${stills ? ' des images fixes' : ''} : ${(stills ? stillsStyleText : clipStyleText)(kind, d.style)}.`)
-    lines.push(`${told.outline} : ${outline.length ? outline.join(' ; ') : 'libre'}.`)
+    lines.push(`${told.outline} : ${outlineOf(d.outline, total, stills)}.`)
     if (concept) lines.push(`Concept :\n${concept}`)
   } else if (kind === 'podcast') {
     const hosts = listed(d.hosts, (h) => h.voice)
-    const outline = outlineOf(d.outline)
     lines.push(hosts.length ? `Animateurs : ${hosts.join(' et ')}.` : 'Deux animateurs (donne-leur des prénoms).')
     lines.push(`Plateau : ${STUDIOS[d.studio] ?? STUDIOS.salon}.`)
-    lines.push(`Déroulé de l'émission : ${outline.length ? outline.join(' ; ') : 'libre'}.`)
+    lines.push(`Déroulé de l'émission : ${outlineOf(d.outline, total)}.`)
     if (concept) lines.push(`Concept :\n${concept}`)
   } else {
     const cast = listed(d.cast, (c) => c.role)
@@ -443,7 +449,8 @@ export function scriptInput(production, ep, epNumber, parts, model, { engine = '
     lines.push(`Décors : ${sets.length ? sets.join(' ; ') : 'libres'}.`)
     if (concept) lines.push(`Pitch :\n${concept}`)
   }
-  lines.push(`Écris les ${parts.length} partie${parts.length > 1 ? 's' : ''} ${told?.of ?? 'de l\'épisode'}.`)
+  if (!stills && parts.length === 1) lines.push('Très court, filmé d\'un seul tenant : une seule idée, une accroche immédiate, une vraie fin. Garde du déroulé ce qui tient dans la durée.')
+  lines.push(`Écris ${parts.length > 1 ? `les ${parts.length} parties` : 'la seule partie'} ${told?.of ?? 'de l\'épisode'}.`)
   const system = (stills ? told.stills : told?.clips) ?? SCRIPT_SYSTEMS[kind] ?? SYSTEM_DRAMA_SCRIPT
   return { model, system_prompt: system, prompt: lines.join('\n'), temperature: 0.8, max_tokens: stills ? SCRIPT_TOKENS_STILLS : SCRIPT_TOKENS }
 }
@@ -476,7 +483,7 @@ function fitParts(parts, max) {
 
 /**
  * Script tiré de la réponse : l'objet JSON (même entouré de texte), {"refus", "parties"}. Rend { refused: raison } si le modèle
- * refuse ; { script } sinon, avec un marqueur « [Partie k] » devant chaque partie quand il y en a exactement `n` (chaque partie
+ * refuse ; { script } sinon, avec un marqueur « [Partie k] » devant chaque partie quand il y en a plusieurs, exactement `n` (chaque partie
  * raccourcie au besoin pour que tous les marqueurs tiennent), sans « @ » ni caractère de contrôle, `max` caractères au plus
  * (scriptMax du `kind` de la production ; SCRIPT_MAX par défaut) ; null si la réponse est coupée, illisible ou vide.
  * Avec une clé "titre" utilisable : { script, title }, le titre
@@ -496,7 +503,7 @@ export function parseScript(output, { n, partial = false, max = SCRIPT_MAX, numb
   if (refus) return { refused: [...refus].slice(0, 200).join('') }
   const parts = (Array.isArray(data.parties) ? data.parties : []).filter((p) => typeof p === 'string').map(body).filter(Boolean)
   if (!parts.length) return null
-  const script = parts.length === n ? fitParts(parts, max).map((p, i) => `[Partie ${i + 1}]\n${p}`).join('\n\n') : parts.join('\n\n')
+  const script = n > 1 && parts.length === n ? fitParts(parts, max).map((p, i) => `[Partie ${i + 1}]\n${p}`).join('\n\n') : parts.join('\n\n')
   const title = cleanTitle(data.titre, titleMax, numbered)
   return { script: cutLines(script, max), ...(title ? { title } : {}) }
 }
@@ -974,22 +981,29 @@ export async function episodeHook(ctx, db, job) {
 
 /* Routes (appelées par index.js, qui a vérifié la production) -------------------------------------------------------------- */
 
-/** Devis de chaque modèle et résolution pour la durée de la production, avec ce qui l'empêcherait (plafonds, fournisseur, durée). */
-function quotes(env, kind, seconds) {
+/**
+ * Durée d'une vidéo faite avec ce modèle, un seul clip (voir episodeSeconds). `CLIP_SECONDS_OF` : une fonction que seuls les tests donnent, pour
+ * lancer une vidéo d'avant, en plusieurs clips : celles déjà lancées se terminent encore ici (fusions, reprises, remboursements).
+ */
+const secondsOf = (env, ...run) => env.CLIP_SECONDS_OF?.(...run) ?? episodeSeconds(...run)
+
+/** Devis de chaque modèle et résolution, chacun pour la durée qu'il ferait (`seconds`, voir episodeSeconds), avec ce qui l'empêcherait (plafonds, fournisseur). */
+function quotes(env, kind, data) {
   const limits = episodeLimits(env)
   return Object.fromEntries(EPISODE_MODELS.map((m) => [m.id, Object.fromEntries(m.caps.resolutions.map((res) => {
+    const seconds = secondsOf(env, kind, data, m.id)
     const p = episodePlan({ modelId: m.id, resolution: res, seconds })
-    if (!p.ok) return [res, { cost: null, parts: 0, merges: 0, ok: false, error: allowedSeconds(kind, seconds) ? p.error : 'duration_not_allowed' }]
-    const error = !allowedSeconds(kind, seconds) ? 'duration_not_allowed' : !providerReady(env, m) ? 'provider_unavailable'
+    if (!p.ok) return [res, { seconds, cost: null, parts: 0, merges: 0, ok: false, error: p.error }]
+    const error = !providerReady(env, m) ? 'provider_unavailable'
       : p.parts.length > limits.parts ? 'too_many_parts' : p.parts.some((x) => x.cost > limits.job) ? 'clip_too_expensive' : p.cost > limits.cost ? 'too_expensive' : null
-    return [res, { cost: p.cost, parts: p.parts.length, merges: p.merges.length, ok: !error, ...(error ? { error } : {}) }]
+    return [res, { seconds, cost: p.cost, parts: p.parts.length, merges: p.merges.length, ok: !error, ...(error ? { error } : {}) }]
   }))]))
 }
 
 /**
  * GET /productions/:id/episodes : l'état de chaque épisode qui a un script ou une exécution (les exécutions en cours avancent au passage :
  * fusions lancées, échec ou vidéo prête ; relues chez le fournisseur au plus une fois par minute), les modèles proposés et le devis de
- * chacun pour la durée de la production.
+ * chacun pour la durée qu'il ferait.
  */
 export async function listEpisodesView(ctx, db, production) {
   const rows = await listEpisodes(db, ctx.uid, production.id)
@@ -1011,7 +1025,6 @@ export async function listEpisodesView(ctx, db, production) {
     episodes.push(viewOf(row, { st, ep, hash: await currentHash(row, ep), extra }))
   }
   const kind = production.kind
-  const seconds = episodeSeconds(kind, production.data)
   const limits = episodeLimits(ctx.env)
   const narrated = isNarrated(kind)
   const clips = EPISODE_MODELS.map((m) => ({ ...episodeModelView(m), engine: 'clips', available: providerReady(ctx.env, m), defaultResolution: defaultResolution(kind, m) }))
@@ -1019,11 +1032,9 @@ export async function listEpisodesView(ctx, db, production) {
   // clips animés.
   return out(200, {
     episodes,
-    seconds, allowed: EPISODE_SECONDS[kind], durationAllowed: allowedSeconds(kind, seconds),
-    ...(narrated ? { allowedStills: stillsSecondsFor(kind), durationAllowedStills: allowedSeconds(kind, seconds, STILLS_ENGINE.id) } : {}),
     defaultModel: narrated ? STILLS_ENGINE.id : EPISODE_DEFAULT_MODEL,
     models: narrated ? [...stillsModels(ctx.env, kind), ...clips] : clips,
-    quotes: { ...(narrated ? { [STILLS_ENGINE.id]: stillsQuotesFor(ctx.env, kind, seconds) } : {}), ...quotes(ctx.env, kind, seconds) },
+    quotes: { ...(narrated ? { [STILLS_ENGINE.id]: stillsQuotesFor(ctx.env, kind, episodeSeconds(kind, production.data, STILLS_ENGINE.id)) } : {}), ...quotes(ctx.env, kind, production.data) },
     limits: { cost: limits.cost, parts: limits.parts, clip: limits.job, script: scriptMax(kind), ...(narrated ? { stills: limits.stills } : {}) },
     storage: Boolean(ctx.env.FILES),
   })
@@ -1051,18 +1062,16 @@ export async function putScript(ctx, db, production, epId, body) {
 }
 
 /**
- * Durées des clips pour lesquelles l'IA écrit (modèle demandé, ou celui par défaut) et le moteur : { parts, engine } ; { error } si
+ * Durée du clip pour lequel l'IA écrit (modèle demandé, ou celui par défaut) et le moteur : { parts, engine } ; { error } si
  * la durée n'est pas autorisée. Vidéo faceless ou conte animé « Images + voix off » (`stills`, seul ou `stills:<voix>`) : une partie par minute.
  */
 export function scriptParts(production, modelId) {
-  const seconds = episodeSeconds(production.kind, production.data)
+  const seconds = episodeSeconds(production.kind, production.data, modelId)
   if (isNarrated(production.kind) && isStills(modelId)) {
     if (!allowedSeconds(production.kind, seconds, STILLS_ENGINE.id)) return { error: out(400, { error: 'duration_not_allowed', allowed: stillsSecondsFor(production.kind) }) }
     return { parts: Array.from({ length: seconds / STILLS_PART_SECS }, () => STILLS_PART_SECS), engine: STILLS_ENGINE.id }
   }
-  if (!allowedSeconds(production.kind, seconds)) return { error: out(400, { error: 'duration_not_allowed', allowed: EPISODE_SECONDS[production.kind] }) }
-  const m = findEpisodeModel(modelId ?? EPISODE_DEFAULT_MODEL) ?? findEpisodeModel(EPISODE_DEFAULT_MODEL)
-  return { parts: splitSecs(seconds, m.caps.duration), engine: 'clips' }
+  return { parts: [seconds], engine: 'clips' }
 }
 
 /**
@@ -1092,7 +1101,7 @@ export function launchFiles(production, modelId, given) {
     if (given.some((f) => f.kind !== 'image' || !known.delete(f.ref))) return { error: out(400, { error: 'invalid_references' }) }
   }
   const files = given.map(({ kind, url, ref }) => (show ? { kind, url, ref } : { kind, url }))
-  const caps = fileCaps(modelId, episodeSeconds(production.kind, production.data))
+  const caps = fileCaps(modelId, episodeSeconds(production.kind, production.data, modelId))
   const count = (kind) => files.filter((f) => f.kind === kind).length
   if (count('image') > caps.images || count('audio') > caps.audios) return { error: out(400, { error: caps.images + caps.audios ? 'too_many_references' : 'references_unsupported' }) }
   return { files }
@@ -1155,8 +1164,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   if (!model.caps.resolutions.includes(resolution)) return out(400, { error: 'unsupported_resolution', resolutions: model.caps.resolutions })
   const ratio = production.data.format.ratio
   if (!model.caps.ratios.includes(ratio)) return out(400, { error: 'unsupported_ratio' })
-  const seconds = episodeSeconds(production.kind, production.data)
-  if (!allowedSeconds(production.kind, seconds)) return out(400, { error: 'duration_not_allowed', allowed: EPISODE_SECONDS[production.kind] })
+  const seconds = secondsOf(env, production.kind, production.data, model.id)
   // La vidéo finale n'est prête qu'une fois copiée dans R2, et les fusions lisent les clips dans R2 : sans bucket, rien n'est lancé.
   if (!env.FILES) return out(503, { error: 'storage_unavailable' })
   const plan = episodePlan({ modelId: model.id, resolution, seconds })
@@ -1178,7 +1186,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   const write = () => texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text, files, sound }))
   let prompts = write()
   const over = prompts.findIndex((p) => p.length > promptLimit(model))
-  if (over >= 0) return out(400, { error: 'script_too_long', part: over, max: promptLimit(model) })
+  if (over >= 0) return out(400, { error: 'script_too_long', part: over, count: texts.length, max: promptLimit(model) })
   if (isBlocked(prompts.join('\n'))) return out(422, { error: 'moderation' })
 
   // Reprise (après un échec, mêmes réglages) ou nouvelle exécution (`fresh`, ou première fois).
@@ -1194,7 +1202,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   const st = mode === 'resume' ? await runState(ctx, db, row, { files: true }) : null
   // Clip refusé par le modèle pour son contenu : la même partie du script serait refusée de nouveau. Rien n'est débité tant qu'elle
   // n'a pas été modifiée (le site pointe la partie).
-  if (st?.refused.length) return out(422, { error: 'part_refused', part: st.refused[0], parts: st.refused })
+  if (st?.refused.length) return out(422, { error: 'part_refused', part: st.refused[0], parts: st.refused, count: plan.parts.length })
   const left = st ? leftToDo(st) : { clips: plan.parts.map((_, i) => i), holdSlots: plan.merges.map((_, k) => k) }
   // Reprise : le son des clips gardés, même si le réglage, commun à la série, a changé depuis ; jamais une vidéo à moitié muette. Tous les
   // clips à refaire : le réglage du moment.

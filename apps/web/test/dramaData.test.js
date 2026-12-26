@@ -10,25 +10,26 @@ import {
 } from '../src/lib/dramaData.js'
 import { PRODUCTION_KINDS, normalizeProductionData } from '../src/lib/productions.js'
 
-const EMPTY = { concept: '', format: { ratio: '9:16', episodes: 30, seconds: 60 }, cast: [], sets: [], subtitles: '', options: {}, exports: {}, season: [] }
+const EMPTY = { concept: '', format: { ratio: '9:16', episodes: 30, seconds: 30 }, cast: [], sets: [], subtitles: '', options: {}, exports: {}, season: [] }
 
 /* Normalisation ------------------------------------------------------------------------------------------------------------- */
 
-test('série vide : défauts (9:16, 30 épisodes d’une minute), rien d’inventé', () => {
+test('série vide : défauts (9:16, 30 épisodes de 30 s), rien d’inventé', () => {
   for (const v of [undefined, null, 'x', [1], 3]) assert.deepEqual(normalizeDrama(v), EMPTY, String(v))
   assert.deepEqual(DRAMA_FORMAT_DEFAULT, EMPTY.format)
   assert.deepEqual(normalizeProductionData('drama', { concept: 'Awa', hosts: [] }), { ...EMPTY, concept: 'Awa' })
   assert.equal(normalizeProductionData('clip', {}), null)
   assert.deepEqual(PRODUCTION_KINDS, ['podcast', 'drama', 'faceless', 'conte'])
   // Les choix de format sont ceux de la maquette ; les sous-titres, ceux de la série d'exemple.
-  assert.deepEqual(DRAMA_FORMAT, { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: [30, 45, 60, 90] })
+  assert.deepEqual(DRAMA_FORMAT, { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: [10, 15, 20, 30, 45] })
   assert.deepEqual(DRAMA_SUBTITLES, ['outline', 'bold', 'none'])
   assert.deepEqual(DRAMA.formats.map((f) => f.id).sort(), [...DRAMA_FORMAT.ratio].sort())
 })
 
 test('format : choix connus seulement, nombres en texte acceptés', () => {
-  assert.deepEqual(normalizeDrama({ format: { ratio: '16:9', episodes: '6', seconds: '90' } }).format, { ratio: '16:9', episodes: 6, seconds: 90 })
-  assert.deepEqual(normalizeDrama({ format: { ratio: '1:1', episodes: 12, seconds: 61, extra: 1 } }).format, EMPTY.format)
+  assert.deepEqual(normalizeDrama({ format: { ratio: '16:9', episodes: '6', seconds: '20' } }).format, { ratio: '16:9', episodes: 6, seconds: 20 })
+  assert.equal(normalizeDrama({ format: { seconds: 90 } }).format.seconds, 45) // projet d'avant : la plus longue
+  assert.deepEqual(normalizeDrama({ format: { ratio: '1:1', episodes: 12, seconds: 4, extra: 1 } }).format, EMPTY.format)
   assert.deepEqual(normalizeDrama({ format: [] }).format, EMPTY.format)
   assert.equal(normalizeDrama({ subtitles: 'bold' }).subtitles, 'bold')
   assert.equal(normalizeDrama({ subtitles: 'rose' }).subtitles, '')
@@ -121,6 +122,7 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
     undefined, {}, EMPTY, 'x', [1],
     { concept: 'a\u0000b\nc\td', format: { ratio: '16:9', episodes: '10', seconds: 45 }, subtitles: 'none', title: 'ignoré' },
     { format: { ratio: ['9:16'], episodes: [6], seconds: true } },
+    { format: { seconds: 60 } },
     { cast: [{ id: 'é t', name: 1, role: null }, { id: 'é t' }, 'x', ...Array.from({ length: 15 }, () => ({ id: 'x', name: '😀'.repeat(50), role: '😀'.repeat(60) }))] },
     { sets: [{ id: '', name: 'Tente', desc: 'é'.repeat(80), image: 'x' }, ...Array.from({ length: 8 }, () => ({}))] },
     { options: { a: true, b: 'oui', ['c'.repeat(41)]: true }, exports: { tiktok: false, reels: true }, extra: { x: 1 } },

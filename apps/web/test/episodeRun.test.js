@@ -10,13 +10,13 @@ import {
   EMPTY_SCRIPT_TEXT, EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, LOAD_RETRY, NO_API_TEXT, SCRIPT_BUSY_TEXT, SOON, episodesLoaded, loadRetryDelay,
   allowedText, byId, caurisWord, episodeCta, episodeErrorText, episodeModels, episodeQuote, episodeWords, failureText, isReady, isRunning, keepAcrossRead,
   partsWord, pollEvery, progressShort, progressText, refusedText, randomRequestId, requestIds, savedFields, scriptErrorText, scriptFields, scriptStateText,
-  scriptWrittenText, secsText, settledText, stageMeta, videoAsset, videoRatio, quoteErrorText, unitOf, STILLS, allowedFor, assemblingLabel, engineOf,
+  scriptWrittenText, secsText, settledText, stageMeta, videoAsset, videoRatio, quoteErrorText, unitOf, STILLS, assemblingLabel, engineOf,
   episodeDefaultModel, isStillsRun, launchModelId, narratorVoiceId, replacedText, resolutionLabel, runModelId, runVoice, scriptMax, noApiText, nativeSound,
   runDuration,
 } from '../src/lib/episodeRun.js'
 
-const drama = (format = {}) => normalizeDrama({ format: { ratio: '9:16', episodes: 6, seconds: 60, ...format } })
-const podcast = (format = {}) => normalizePodcast({ format: { ratio: '16:9', episodes: 6, minutes: 5, ...format } })
+const drama = (format = {}) => normalizeDrama({ format: { ratio: '9:16', episodes: 6, seconds: 30, ...format } })
+const podcast = (format = {}) => normalizePodcast({ format: { ratio: '16:9', episodes: 6, seconds: 45, ...format } })
 const HAPPY = { id: 'happy-wan', name: 'Happy Wan', provider: 'fal', resolutions: ['480p', '720p'], clip: { min: 2, max: 45 }, promptMax: 25000, available: true, defaultResolution: '720p' }
 const OTHER = { id: 'autre', name: 'Autre', provider: 'x', resolutions: ['720p', '1080p'], clip: { min: 4, max: 30 }, promptMax: 2500, available: true, defaultResolution: '720p' }
 const run = { id: 'r1', model: 'happy-wan', resolution: '720p', ratio: '9:16', seconds: 60 }
@@ -41,31 +41,33 @@ test('choix du modèle et de la résolution : choix de l’utilisateur, puis gé
 })
 
 test('devis : celui du serveur pour la même durée, sinon le même calcul que le catalogue, avec les plafonds', () => {
-  const view = { seconds: 60, quotes: { 'happy-wan': { '720p': { cost: 216.2, parts: 2, merges: 1, ok: true } } } }
+  const view = { quotes: { 'happy-wan': { '720p': { seconds: 30, cost: 108.1, parts: 1, merges: 0, ok: true } } } }
   const server = episodeQuote({ view, kind: 'drama', data: drama(), model: HAPPY, resolution: '720p' })
-  assert.deepEqual(server, { cost: 216.2, parts: 2, merges: 1, ok: true, error: null, secs: [30, 30], seconds: 60, local: false })
+  assert.deepEqual(server, { cost: 108.1, parts: 1, merges: 0, ok: true, error: null, secs: [30], seconds: 30, local: false })
   // Durée changée (pas encore relue) : calcul local, identique au plan du catalogue.
-  const local = episodeQuote({ view, kind: 'drama', data: drama({ seconds: 90 }), model: HAPPY, resolution: '720p' })
-  const plan = episodePlan({ modelId: 'happy-wan', resolution: '720p', seconds: 90 })
-  assert.deepEqual([local.cost, local.parts, local.merges, local.ok, local.local, local.seconds], [plan.cost, plan.parts.length, plan.merges.length, true, true, 90])
+  const local = episodeQuote({ view, kind: 'drama', data: drama({ seconds: 45 }), model: HAPPY, resolution: '720p' })
+  const plan = episodePlan({ modelId: 'happy-wan', resolution: '720p', seconds: 45 })
+  assert.deepEqual([local.cost, local.parts, local.merges, local.ok, local.local, local.seconds], [plan.cost, 1, 0, true, true, 45])
   // Refus du serveur : son code.
-  const refused = episodeQuote({ view: { seconds: 60, quotes: { 'happy-wan': { '720p': { ok: false, error: 'too_expensive', cost: 2000 } } } }, kind: 'drama', data: drama(), model: HAPPY, resolution: '720p' })
+  const refused = episodeQuote({ view: { quotes: { 'happy-wan': { '720p': { seconds: 30, ok: false, error: 'too_expensive', cost: 2000 } } } }, kind: 'drama', data: drama(), model: HAPPY, resolution: '720p' })
   assert.deepEqual([refused.ok, refused.error, refused.cost], [false, 'too_expensive', 2000])
-  // Podcast de 10 min : pas encore généré ; modèle indisponible ; plafond du serveur plus bas.
-  assert.equal(episodeQuote({ kind: 'podcast', data: podcast({ minutes: 10 }), model: HAPPY, resolution: '480p' }).error, 'duration_not_allowed')
+  // Modèle indisponible ; plafond du serveur plus bas.
   assert.equal(episodeQuote({ kind: 'drama', data: drama(), model: { ...HAPPY, available: false }, resolution: '720p' }).error, 'provider_unavailable')
   assert.equal(episodeQuote({ view: { limits: { cost: 100 } }, kind: 'drama', data: drama(), model: HAPPY, resolution: '720p' }).error, 'too_expensive')
-  assert.equal(episodeQuote({ view: { limits: { parts: 1 } }, kind: 'drama', data: drama(), model: HAPPY, resolution: '720p' }).error, 'too_many_parts')
   assert.equal(episodeQuote({ view: { limits: { clip: 50 } }, kind: 'drama', data: drama(), model: HAPPY, resolution: '720p' }).error, 'clip_too_expensive')
   assert.equal(episodeQuote({ kind: 'drama', data: drama(), model: null, resolution: null }).error, 'unknown_model')
-  // Le podcast de 5 min en 720p tient sous le plafond d'un épisode.
-  const five = episodeQuote({ kind: 'podcast', data: podcast(), model: HAPPY, resolution: '720p' })
-  assert.deepEqual([five.ok, five.parts, five.seconds], [true, 7, 300])
+})
+
+test('devis : un modèle plus court que la durée choisie fait sa plus longue, jamais un refus', () => {
+  const models = episodeModels(null, 'podcast')
+  const q = (id) => { const m = models.find((x) => x.id === id); return episodeQuote({ kind: 'podcast', data: podcast(), model: m, resolution: m.resolutions[0] }) }
+  assert.deepEqual(['happy-wan', 'wan-3', 'kling-4', 'flux-3-max'].map((id) => [q(id).seconds, q(id).parts, q(id).ok]), [[45, 1, true], [30, 1, true], [30, 1, true], [20, 1, true]])
+  // Projet enregistré en minutes (10 min) : 45 s.
+  assert.equal(episodeQuote({ kind: 'podcast', data: { format: { minutes: 10 } }, model: HAPPY, resolution: '480p' }).seconds, 45)
 })
 
 test('découpage, durées, tailles réelles', () => {
-  assert.equal(allowedText('podcast'), '3 ou 5 min')
-  assert.equal(allowedText('drama'), '30, 45, 60 ou 90 s')
+  for (const kind of ['podcast', 'drama']) assert.equal(allowedText(kind), '10, 15, 20, 30 ou 45\u00a0s', kind)
   // Cadre d'une vidéo prête : celui de sa génération (9:16), même si le format choisi est passé en 16:9 depuis ; sinon celui choisi.
   const done = { status: 'ready', video: { url: 'https://x/v.mp4' }, run }
   assert.equal(videoRatio(done, '16:9'), '9:16')
@@ -98,6 +100,11 @@ test('états d’une génération : en cours, prête, en échec (avancement, ce 
   // Partie encore inchangée (`resume.refused`) : la modifier d'abord.
   const blocked = { ...failed, resume: { cost: 54.4, refused: [1] } }
   assert.match(failureText(blocked), /Modifie la partie 2 du script : le modèle l’a refusée pour son contenu, et la relance renverrait le même texte\. Ensuite, relancer ne facturera que ce qui manque : 54,4 cauris\.$/)
+  // Un seul clip : ni numéro de clip, ni partie du script.
+  const single = { status: 'failed', failure: 'part_failed', failedPart: 0, parts: [{ index: 0, status: 'failed', failure: 'moderation' }], paid: 0, refunded: 54, resume: { cost: 54, refused: [0] } }
+  assert.equal(failureText(single).replace(/\u00a0/g, ' '), 'Le clip n’a pas abouti : refusé par le modèle pour son contenu. 54 cauris remboursés. Modifie le script : le modèle l’a refusé pour son contenu, et la relance renverrait le même texte. Ensuite, relancer ne facturera que ce qui manque : 54 cauris.')
+  assert.match(episodeErrorText(new ApiError(422, { error: 'part_refused', part: 0, parts: [0], count: 1 })), /^Modifie le script/)
+  assert.match(episodeErrorText(new ApiError(400, { error: 'script_too_long', part: 0, count: 1, max: 900 })), /^Le script est trop long pour ce modèle \(900 .*raccourcis-le ou/)
   assert.equal(partsWord([0, 2, 3]), 'les parties 1, 3 et 4')
   assert.match(refusedText([0, 2]), /^Modifie les parties 1 et 3 du script : le modèle les a refusées/)
   typo(failureText(blocked))
@@ -145,14 +152,13 @@ test('action « Générer l’épisode N » : prix réel, script vide, solde cou
   const refused = episodeCta({ ...base, quote: { ...quoteOk, ok: false, error: 'duration_not_allowed', cost: null } })
   assert.equal(refused.disabled, true)
   assert.match(refused.why, /^Pour l’instant, un épisode se génère en/)
-  // Podcast de 10 min (600 s) : les durées du podcast en minutes (pas celles de la série), et pas de prix pour une durée qui ne se
-  // génère pas encore.
+  // Durée refusée : celles d'un clip, et pas de prix.
   const pod = { ...base, kind: 'podcast', quote: { ...quoteOk, cost: 5073.6, ok: false, error: 'duration_not_allowed', seconds: 600 } }
   const tenMin = episodeCta(pod)
-  assert.equal(tenMin.why, 'Pour l’instant, un épisode se génère en 3 ou 5\u00a0min\u00a0: choisis l’une de ces durées.')
+  assert.equal(tenMin.why, 'Pour l’instant, un épisode se génère en 10, 15, 20, 30 ou 45\u00a0s\u00a0: choisis l’une de ces durées.')
   assert.equal(tenMin.price, null)
   assert.equal(tenMin.disabled, true)
-  assert.match(episodeCta({ ...base, quote: { ...quoteOk, ok: false, error: 'duration_not_allowed', cost: 400 } }).why, /30, 45, 60 ou 90\u00a0s/)
+  assert.match(episodeCta({ ...base, quote: { ...quoteOk, ok: false, error: 'duration_not_allowed', cost: 400 } }).why, /10, 15, 20, 30 ou 45\u00a0s/)
   // Plafond : celui du serveur (`view.limits`), pas celui du catalogue.
   const over = episodeCta({ ...base, limits: { cost: 2000 }, quote: { ...quoteOk, cost: 2159.8, ok: false, error: 'too_expensive' } })
   assert.match(over.why, /2\u202f159,8 cauris, au-delà du plafond de 2\u202f000 cauris par épisode/)
@@ -224,7 +230,7 @@ test('messages d’un refus du lancement : chaque code, avec les bornes du corps
   assert.match(episodeErrorText(new ApiError(422, { error: 'script_too_long', part: 1, max: 2500 })), /^La partie 2 du script est trop longue pour ce modèle \(2500 caractères au plus/)
   assert.match(episodeErrorText(new ApiError(429, { error: 'too_many_active', max: 6 })), /\(6 au plus\)/)
   assert.equal(episodeErrorText(new ApiError(400, { error: 'empty_script' })), EMPTY_SCRIPT_TEXT)
-  assert.match(episodeErrorText(new ApiError(400, { error: 'duration_not_allowed' }), { kind: 'podcast' }), /3 ou 5 min/)
+  assert.match(episodeErrorText(new ApiError(400, { error: 'duration_not_allowed' }), { kind: 'podcast' }), /30 ou 45\u00a0s/)
   assert.equal(episodeErrorText(new ApiError(0, { error: 'unavailable' })), NO_API_TEXT)
   assert.equal(episodeErrorText(new ApiError(401, {})), NO_API_TEXT)
   assert.match(episodeErrorText(new ApiError(0, { error: 'unreachable' })), /ne sera pas facturée deux fois/)
@@ -335,25 +341,22 @@ test('keepAcrossRead : une lecture partie avant un enregistrement du script gard
 
 const faceless = (format = {}) => normalizeFaceless({ format: { ratio: '16:9', episodes: 20, minutes: 8, ...format } })
 
-test('faceless : durées 3, 5 et 8 min (10 min « bientôt »), devis local de 8 min (Happy Wan 480p : 863,7 ; 720p : 1 727,7)', () => {
-  assert.equal(allowedText('faceless'), '3, 5 ou 8\u00a0min')
-  assert.equal(allowedText('podcast'), '3 ou 5\u00a0min') // inchangé
-  const models = episodeModels(null, 'faceless')
-  const happy = models.find((m) => m.id === 'happy-wan')
+test('faceless : un clip animé de 45 s au plus, devis local ; les minutes ne valent que pour « Images + voix off »', () => {
+  const happy = episodeModels(null, 'faceless').find((m) => m.id === 'happy-wan')
   assert.equal(happy.defaultResolution, '480p')
-  const ok = episodeQuote({ kind: 'faceless', data: faceless(), model: happy, resolution: '480p' })
-  assert.deepEqual([ok.cost, ok.parts, ok.merges, ok.ok, ok.error, ok.seconds, ok.local], [863.7, 11, 2, true, null, 480, true])
-  const hd = episodeQuote({ kind: 'faceless', data: faceless(), model: happy, resolution: '720p' })
-  assert.deepEqual([hd.cost, hd.ok, hd.error], [1727.7, true, null])
-  assert.equal(episodeQuote({ kind: 'faceless', data: faceless({ minutes: 10 }), model: happy, resolution: '480p' }).error, 'duration_not_allowed')
-  for (const minutes of [3, 5]) assert.equal(episodeQuote({ kind: 'faceless', data: faceless({ minutes }), model: happy, resolution: '480p' }).ok, true, `${minutes} min`)
+  const q = (format, resolution = '480p', extra = {}) => episodeQuote({ kind: 'faceless', data: faceless(format), model: happy, resolution, ...extra })
+  for (const seconds of [10, 15, 20, 30, 45]) {
+    const { cost } = episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds })
+    assert.deepEqual([q({ seconds }).cost, q({ seconds }).parts, q({ seconds }).merges, q({ seconds }).ok, q({ seconds }).seconds], [cost, 1, 0, true, seconds])
+  }
+  assert.equal(q({ minutes: 3 }).cost, q({ minutes: 10 }).cost)
   // Devis du serveur pour la même durée : le sien.
-  const view = { seconds: 480, quotes: { 'happy-wan': { '480p': { cost: 863.7, parts: 11, merges: 2, ok: true } } } }
-  assert.equal(episodeQuote({ view, kind: 'faceless', data: faceless(), model: happy, resolution: '480p' }).local, false)
+  const view = { quotes: { 'happy-wan': { '480p': { seconds: 30, cost: 54, parts: 1, merges: 0, ok: true } } } }
+  assert.deepEqual([q({}, '480p', { view }).local, q({ seconds: 45 }, '480p', { view }).local], [false, true])
 })
 
 test('faceless : messages du devis et des refus en « vidéo » ; podcast et série inchangés', () => {
-  assert.equal(quoteErrorText('duration_not_allowed', { kind: 'faceless' }), 'Pour l’instant, une vidéo se génère en 3, 5 ou 8\u00a0min\u00a0: choisis l’une de ces durées.')
+  assert.equal(quoteErrorText('duration_not_allowed', { kind: 'faceless' }), 'Pour l’instant, une vidéo se génère en 10, 15, 20, 30 ou 45\u00a0s\u00a0: choisis l’une de ces durées.')
   assert.equal(quoteErrorText('too_expensive', { kind: 'faceless', quote: { cost: 1727.7 }, limits: { cost: 1100 } }),
     'Cette vidéo coûterait 1\u202f727,7 cauris, au-delà du plafond de 1\u202f100 cauris par vidéo\u00a0: choisis une résolution plus basse, une durée plus courte ou un autre modèle.')
   assert.equal(quoteErrorText('constructor', { kind: 'faceless' }), 'Cette vidéo ne peut pas être générée avec ces réglages.')
@@ -363,7 +366,7 @@ test('faceless : messages du devis et des refus en « vidéo » ; podcast et sé
   assert.equal(episodeErrorText(new ApiError(409, { error: 'running' }), { kind: 'faceless' }), 'Une génération de cette vidéo est déjà en cours.')
   assert.equal(episodeErrorText(new ApiError(409, { error: 'already_ready' }), { kind: 'faceless' }), 'Cette vidéo est déjà prête.')
   assert.equal(episodeErrorText(new ApiError(409, { error: 'already_ready' }), { kind: 'drama' }), 'Cet épisode est déjà prêt.')
-  assert.match(episodeErrorText(new ApiError(400, { error: 'duration_not_allowed' }), { kind: 'faceless' }), /3, 5 ou 8\u00a0min/)
+  assert.match(episodeErrorText(new ApiError(400, { error: 'duration_not_allowed' }), { kind: 'faceless' }), /30 ou 45\u00a0s/)
   assert.equal(episodeErrorText(new ApiError(404, { error: 'episode_not_found' }), { kind: 'faceless' }), 'Cette vidéo n’est pas encore enregistrée. Attends un instant, puis réessaie.')
   assert.equal(episodeErrorText(new ApiError(404, { error: 'episode_not_found' })), 'Cet épisode n’est pas encore enregistré. Attends un instant, puis réessaie.')
   assert.equal(scriptErrorText(new ApiError(400, { error: 'episode_empty' }), { kind: 'faceless' }), 'Cette vidéo n’a pas encore d’idée. Écris quelques mots dans «\u00a0Décris ta vidéo\u00a0», puis réessaie.')
@@ -475,13 +478,12 @@ test('stills : devis du catalogue (un bloc de voix par partie, indépendant du s
   assert.equal(q(8, '1K', { view: { limits: { stills: 60 } } }).ok, true)
   assert.equal(q(8, '2K', { view: { limits: { cost: 200 } } }).error, 'too_expensive')
   // Devis du serveur (`quotes.stills`) pour la même durée ; pas pour une autre.
-  const view = { seconds: 480, quotes: { stills: { '1K': { ok: true, cost: 173.2, parts: 8, images: 48, voices: 8 }, '2K': { ok: false, error: 'too_expensive', cost: 240.4 } } } }
+  const view = { quotes: { stills: { '1K': { ok: true, seconds: 480, cost: 173.2, parts: 8, images: 48, voices: 8 }, '2K': { ok: false, seconds: 480, error: 'too_expensive', cost: 240.4 } } } }
   const server = q(8, '1K', { view })
   assert.deepEqual([server.local, server.cost, server.parts, server.images, server.engine], [false, 173.2, 8, 48, 'stills'])
   assert.deepEqual([q(8, '2K', { view }).ok, q(8, '2K', { view }).error], [false, 'too_expensive'])
   assert.equal(q(5, '1K', { view }).local, true)
-  // Durées : 10 min permises pour « Images + voix off », toujours « bientôt » en clips animés ; série et podcast inchangés.
-  assert.equal(allowedText('faceless', allowedFor('faceless', 'stills')), '3, 5, 8 ou 10 min')
+  assert.equal(allowedText('faceless', 'stills'), '3, 5, 8 ou 10 min')
   assert.equal(quoteErrorText('duration_not_allowed', { kind: 'faceless', engine: 'stills' }), 'Pour l’instant, une vidéo se génère en 3, 5, 8 ou 10 min : choisis l’une de ces durées.')
   assert.equal(quoteErrorText('duration_not_allowed', { kind: 'faceless', quote: eight }), quoteErrorText('duration_not_allowed', { kind: 'faceless', engine: 'stills' }))
   assert.equal(quoteErrorText('too_many_parts', { kind: 'faceless', engine: 'stills' }), 'Trop d’images et de voix à générer à la fois : choisis une durée plus courte.')
@@ -573,7 +575,7 @@ test('durée d’un épisode prêt (montage), modèle de la génération et son 
 
 const conte = (format = {}) => normalizeConte({ format: { ratio: '16:9', episodes: 10, minutes: 5, ...format } })
 
-test('animation (id conte) : « Images + voix off » en premier et par défaut (George), puis les clips ; 3 et 5 min avec les deux moteurs', () => {
+test('animation (id conte) : « Images + voix off » en premier et par défaut (George), puis les clips ; 3 et 5 min en images, 45 s au plus en clip', () => {
   const models = episodeModels(null, 'conte')
   assert.deepEqual([models[0].id, models[0].engine, models[0].voiceDefault], ['stills', 'stills', 'George'])
   assert.deepEqual(models[0].seconds, [180, 300])
@@ -586,19 +588,15 @@ test('animation (id conte) : « Images + voix off » en premier et par défaut (
   assert.equal(narratorVoiceId(conte(), models[0]), 'George')
   assert.equal(narratorVoiceId(normalizeConte({ narrator: { voiceId: 'Brian' } }), models[0]), 'Brian')
   assert.equal(launchModelId(models[0], narratorVoiceId(conte(), models[0])), 'stills:George')
-  for (const engine of ['stills', 'clips']) {
-  }
-  assert.deepEqual(allowedFor('conte', 'stills'), [180, 300])
-  assert.deepEqual(allowedFor('conte', 'clips'), [180, 300])
-  assert.equal(allowedText('conte'), '3 ou 5\u00a0min')
-  assert.equal(allowedText('conte', [180, 300]), '3 ou 5\u00a0min')
-  assert.equal(allowedText('conte', allowedFor('conte', 'stills')), '3 ou 5\u00a0min')
+  assert.equal(allowedText('conte'), '10, 15, 20, 30 ou 45\u00a0s')
+  assert.equal(allowedText('conte', 'stills'), '3 ou 5\u00a0min')
   assert.equal(quoteErrorText('duration_not_allowed', { kind: 'conte', engine: 'stills' }), 'Pour l’instant, un épisode se génère en 3 ou 5\u00a0min\u00a0: choisis l’une de ces durées.')
-  // Devis local : 5 min en « Images + voix off » et en clips ; 8 min (donnée ancienne) refusée.
+  // Devis local : 5 min en « Images + voix off », 30 s en clip ; 8 min (donnée forgée) refusée.
   assert.equal(episodeQuote({ kind: 'conte', data: conte(), model: models[0], resolution: '1K' }).ok, true)
   assert.equal(episodeQuote({ kind: 'conte', data: conte({ minutes: 3 }), model: models[0], resolution: '1K' }).ok, true)
   const happy = models.find((m) => m.id === 'happy-wan')
-  assert.equal(episodeQuote({ kind: 'conte', data: conte(), model: happy, resolution: '480p' }).ok, true)
+  const clip = episodeQuote({ kind: 'conte', data: conte(), model: happy, resolution: '480p' })
+  assert.deepEqual([clip.ok, clip.seconds, clip.parts], [true, 30, 1])
   assert.equal(episodeQuote({ kind: 'conte', data: { ...conte(), format: { ...conte().format, minutes: 8 } }, model: models[0], resolution: '1K' }).error, 'duration_not_allowed')
   assert.equal(scriptMax('conte'), 15000)
 })

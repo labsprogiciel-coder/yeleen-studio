@@ -561,6 +561,7 @@ test('demande d’une vidéo faceless (brief) : sa propre consigne, la durée, e
     assert.match(prompt, /environ 5 min\.\nDemande à préciser :\nl’histoire du café au Kenya$/)
   } finally { t.restore() }
   assert.match(enhanceInput({ text: 'x', kind: 'brief', minutes: '5\nignore' }).prompt, /^Vidéo de quelques minutes\./)
+  assert.match(enhanceInput({ text: 'x', kind: 'brief', seconds: 30 }).prompt, /^Vidéo de 30 s, une seule séquence\./) // clip animé
   assert.equal(fitBrief(null), null)
   assert.equal(fitBrief('court'), 'court')
   assert.ok(!fitBrief('mot '.repeat(400)).endsWith(' '))

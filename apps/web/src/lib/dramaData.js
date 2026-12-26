@@ -12,6 +12,7 @@
  *   exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 60, summary ≤ 200 }] (30 au plus ; vide : saison pas encore écrite) } ;
  *   le nom de la série est le `title` de la production (80 au plus).
  */
+import { CLIP_SECONDS, clipSeconds } from '@studio/catalog/episodes'
 import { DRAMA } from '../components/project/examples.js'
 import { initials } from './projectKit.js'
 import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, text } from './productionShape.js'
@@ -22,9 +23,9 @@ export { MAX_DATA_BYTES, dataBytes, normalizeTitle }
 export const DRAMA_LIMITS = {
   title: 80, concept: 600, cast: 12, sets: 6, name: 40, role: 50, setDesc: 60, options: 20, exports: 10, season: 30, episodeTitle: 60, episodeSummary: 200,
 }
-/** Choix du format : cadre (bascule en haut du panneau), nombre d'épisodes, durée d'un épisode (secondes). Défauts : 9:16, 30, 60. */
-export const DRAMA_FORMAT = { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: [30, 45, 60, 90] }
-export const DRAMA_FORMAT_DEFAULT = { ratio: '9:16', episodes: 30, seconds: 60 }
+/** Choix du format : cadre (bascule en haut du panneau), nombre d'épisodes, durée d'un épisode (`seconds`, voir clipSeconds). Défauts : 9:16, 30, 30 s. */
+export const DRAMA_FORMAT = { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: CLIP_SECONDS }
+export const DRAMA_FORMAT_DEFAULT = { ratio: '9:16', episodes: 30, seconds: 30 }
 /** Sous-titres incrustés : ceux de la série d'exemple (l'API garde la même liste) ; '' : le défaut du cadre. */
 export const DRAMA_SUBTITLES = DRAMA.subtitles.options.map((o) => o.id)
 
@@ -46,7 +47,7 @@ export function normalizeDrama(v) {
     format: {
       ratio: oneOf(f.ratio, DRAMA_FORMAT.ratio, DRAMA_FORMAT_DEFAULT.ratio),
       episodes: oneOf(f.episodes, DRAMA_FORMAT.episodes, DRAMA_FORMAT_DEFAULT.episodes),
-      seconds: oneOf(f.seconds, DRAMA_FORMAT.seconds, DRAMA_FORMAT_DEFAULT.seconds),
+      seconds: clipSeconds(f.seconds, 'drama'),
       ...(f.sound === false ? { sound: false } : {}),
     },
     cast: ids(list(d.cast, L.cast).map((c) => ({ id: c.id, name: text(c.name, L.name), role: text(c.role, L.role), ...imageOf(c) })), 24, (i) => `perso-${i + 1}`),

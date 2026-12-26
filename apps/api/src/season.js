@@ -57,7 +57,7 @@ export function seasonInput(production, model) {
     system_prompt: SYSTEM_SEASON,
     prompt: [
       `Émission : ${name || 'sans nom pour l’instant'}.`,
-      `${n} épisodes d'environ ${d.format.minutes} minutes chacun.`,
+      `${n} épisodes très courts, ${d.format.seconds} secondes au plus chacun : une seule question ou une seule idée par épisode.`,
       hostsLine(d.hosts),
       `Déroulé de chaque épisode : ${outline.length ? outline.join(' ; ') : 'libre'}.`,
       `Concept :\n${d.concept.trim()}`,
@@ -69,7 +69,7 @@ export function seasonInput(production, model) {
   }
 }
 
-export const SYSTEM_DRAMA_SEASON = `Tu écris la saison d'une série courte (short drama) : des épisodes d'une minute environ, qui se suivent comme un feuilleton, pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Mali, Burkina Faso).
+export const SYSTEM_DRAMA_SEASON = `Tu écris la saison d'une série courte (short drama) : des épisodes très courts, qui se suivent comme un feuilleton, pour un public d'Afrique de l'Ouest francophone (Côte d'Ivoire, Sénégal, Mali, Burkina Faso).
 Règles :
 - Écris en français naturel, vivant et simple.
 - Exactement le nombre d'épisodes demandé, qui racontent une seule histoire, en accord avec le pitch, avec les personnages et les décors donnés (pas d'autre personnage principal). La tension monte sur la saison ; le dernier épisode la conclut.

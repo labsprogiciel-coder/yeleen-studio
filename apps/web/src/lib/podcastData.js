@@ -8,15 +8,16 @@
  * Le site s'en sert pour l'état initial d'un podcast neuf, pour relire ce qui vient du serveur ou du stockage local, et dans le
  * repli simulé (sans API). Elle ne rogne ni ne met en forme le texte : l'enregistrement suit la frappe sans déplacer le curseur.
  *
- * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
+ * { concept ≤ 600, format: { episodes, seconds, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
  *   hosts: [{ id, name ≤ 40, voice ≤ 40 }] (exactement 2), studio (plateau d'examples.js), subtitles (sous-titres incrustés de
  *   PODCAST.subtitles, « Aucun » par défaut comme la maquette), options: { id: booléen } (20 au plus),
  *   exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (24 au plus ; vide : saison pas encore écrite) } ;
  *   le nom de l'émission est le `title` de la production (80 au plus).
  */
+import { CLIP_SECONDS, clipSeconds } from '@studio/catalog/episodes'
 import { PODCAST } from '../components/project/examples.js'
 import { initials } from './projectKit.js'
-import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, text } from './productionShape.js'
+import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, sameOutline, text } from './productionShape.js'
 
 export { MAX_DATA_BYTES, dataBytes, normalizeTitle, text }
 
@@ -25,9 +26,9 @@ export const PODCAST_LIMITS = {
   title: 80, concept: 600, outline: 8, segmentId: 24, segmentTitle: 60, segmentDuration: 12, hostName: 40, hostVoice: 40, options: 20, exports: 10,
   season: 24, episodeTitle: 70, episodeSummary: 220,
 }
-/** Choix du format : nombre d'épisodes, durée d'un épisode (minutes), cadre. Défauts : 12, 5, 16:9. */
-export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], minutes: [3, 5, 10, 15, 20], ratio: ['16:9', '9:16'] }
-export const PODCAST_FORMAT_DEFAULT = { episodes: 12, minutes: 5, ratio: '16:9' }
+/** Choix du format : nombre d'épisodes, durée d'un épisode (`seconds`, voir clipSeconds), cadre. Défauts : 12, 45 s, 16:9. */
+export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], seconds: CLIP_SECONDS, ratio: ['16:9', '9:16'] }
+export const PODCAST_FORMAT_DEFAULT = { episodes: 12, seconds: 45, ratio: '16:9' }
 /** Plateaux : ceux du podcast d'exemple, le premier par défaut (l'API garde la même liste). */
 export const PODCAST_STUDIOS = PODCAST.studios.map((s) => s.id)
 /** Sous-titres incrustés : ceux du podcast d'exemple, « Aucun » par défaut (l'API garde la même liste et le même défaut). */
@@ -36,6 +37,8 @@ export const PODCAST_SUBTITLES_DEFAULT = PODCAST.subtitles.value
 // Déroulé par défaut : les libellés du podcast d'exemple, sous des identifiants fixes (les mêmes que l'API).
 const OUTLINE_IDS = ['the', 'sujet', 'question', 'fin']
 export const PODCAST_OUTLINE = PODCAST.concept.outline.map((o, i) => ({ id: OUTLINE_IDS[i] ?? `o${i + 1}`, title: o.title, duration: o.meta ?? '' }))
+// Le même du temps des épisodes de plusieurs minutes : jamais retouché, il devient celui d'aujourd'hui (comme l'API).
+const LONG_OUTLINE = ['0:40', '≈ 3 min', '1 min', '30 s'].map((duration, i) => ({ ...PODCAST_OUTLINE[i], duration }))
 export const PODCAST_HOSTS = [{ id: 'host-1', name: '', voice: '' }, { id: 'host-2', name: '', voice: '' }]
 /**
  * Données d'un podcast, normalisées comme par l'API : types forcés, longueurs bornées, champs inconnus retirés, défauts remplis.
@@ -45,17 +48,18 @@ export const PODCAST_HOSTS = [{ id: 'host-1', name: '', voice: '' }, { id: 'host
 export function normalizePodcast(v) {
   const d = isObject(v) ? v : {}
   const f = isObject(d.format) ? d.format : {}
-  const outline = Array.isArray(d.outline)
+  const given = Array.isArray(d.outline)
     ? ids(d.outline.filter(isObject).slice(0, 8).map((o) => ({ id: o.id, title: text(o.title, 60), duration: text(o.duration, 12) })), 24, (i) => `o${i + 1}`)
-    : PODCAST_OUTLINE.map((o) => ({ ...o }))
-  const given = Array.isArray(d.hosts) ? d.hosts.filter(isObject).slice(0, 2) : []
-  const hosts = ids(PODCAST_HOSTS.map((def, i) => (given[i] ? { id: given[i].id, name: text(given[i].name, 40), voice: text(given[i].voice, 40) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
+    : null
+  const outline = given && !sameOutline(given, LONG_OUTLINE) ? given : PODCAST_OUTLINE.map((o) => ({ ...o }))
+  const duo = Array.isArray(d.hosts) ? d.hosts.filter(isObject).slice(0, 2) : []
+  const hosts = ids(PODCAST_HOSTS.map((def, i) => (duo[i] ? { id: duo[i].id, name: text(duo[i].name, 40), voice: text(duo[i].voice, 40) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
   const season = Array.isArray(d.season)
     ? ids(d.season.filter(isObject).slice(0, 24).map((e) => ({ id: e.id, title: text(e.title, 70), summary: text(e.summary, 220) })), 24, (i) => `ep${i + 1}`)
     : []
   return {
     concept: text(d.concept, 600, { lines: true }),
-    format: { episodes: oneOf(f.episodes, PODCAST_FORMAT.episodes, 12), minutes: oneOf(f.minutes, PODCAST_FORMAT.minutes, 5), ratio: oneOf(f.ratio, PODCAST_FORMAT.ratio, '16:9') },
+    format: { episodes: oneOf(f.episodes, PODCAST_FORMAT.episodes, 12), seconds: clipSeconds(f.seconds, 'podcast'), ratio: oneOf(f.ratio, PODCAST_FORMAT.ratio, '16:9') },
     outline,
     hosts,
     studio: oneOf(d.studio, PODCAST_STUDIOS, PODCAST_STUDIOS[0]),
@@ -68,9 +72,8 @@ export function normalizePodcast(v) {
 
 /* Affichage --------------------------------------------------------------------------------------------------------------- */
 
-/** Libellés des choix de format : « 12 épisodes », « ≈ 5 min », « 16:9 · YouTube ». */
+/** Libellés des choix de format : « 12 épisodes », « 16:9 · YouTube ». */
 export const episodesLabel = (n) => `${n} épisodes`
-export const minutesLabel = (m) => `≈ ${m} min`
 export const RATIO_LABELS = { '16:9': '16:9 · YouTube', '9:16': '9:16 · Shorts' }
 
 const HOST_COLORS = [{ color: '#ff5a1f', ink: '#3a1456' }, { color: '#2b3bff', ink: '#ffffff' }] // couleurs du contenu, fixes dans les deux thèmes

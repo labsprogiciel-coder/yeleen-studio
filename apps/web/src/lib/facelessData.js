@@ -8,20 +8,20 @@
  * frappe sans déplacer le curseur. Elle sort de la fabrique `narratedShape`, que partage l’animation (lib/conteData.js), comme
  * `narratorTile`, `narratedFinishes` et `narratedExports`.
  *
- * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
+ * { concept ≤ 600, format: { episodes, minutes, seconds, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
  *   narrator: { name ≤ 40 (ancien prénom : gardé, plus saisi ni affiché), voice ≤ 60, voiceId (FACELESS_VOICES ou '' : Brian, la voix par défaut) }, style, music, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen }
  *   (10 au plus), season: [{ id, title ≤ 70, summary ≤ 1 000, files? }] (20 au plus ; vide : série pas encore écrite) } ;
  *   le nom de la série est le `title` de la production (80 au plus). Mêmes noms de champs que le podcast : l'unité s'appelle « vidéo »
  *   à l'écran, mais `format.episodes` et `season` dans les données.
  */
-import { EPISODE_FILES_MAX } from '@studio/catalog/episodes'
+import { CLIP_SECONDS, EPISODE_FILES_MAX, clipSeconds } from '@studio/catalog/episodes'
 import { BRIEF_CHARS } from '@studio/catalog/text'
 import { FACELESS_VOICE_DEFAULT, VOICES } from '@studio/catalog/voices'
 import { FACELESS } from '../components/project/examples.js'
-import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, text } from './productionShape.js'
+import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, sameOutline, text } from './productionShape.js'
 
 export { MAX_DATA_BYTES, dataBytes, normalizeTitle }
-export { minutesLabel, RATIO_LABELS } from './podcastData.js'
+export { RATIO_LABELS } from './podcastData.js'
 
 const FILE_ID = /^[\w:.-]{1,80}$/
 /** Fichiers joints à une vidéo : identifiants valides, sans doublon, `max` au plus (comme l'API). */
@@ -32,9 +32,12 @@ export const FACELESS_LIMITS = {
   title: 80, concept: 600, outline: 8, segmentTitle: 60, segmentDuration: 12, narratorName: 40, narratorVoice: 60, options: 20, exports: 10,
   season: 20, episodeTitle: 70, episodeSummary: BRIEF_CHARS, files: EPISODE_FILES_MAX,
 }
-/** Choix du format : nombre de vidéos, durée d'une vidéo (minutes), cadre. Défauts : 20, 8, 16:9 (ceux de la maquette). */
-export const FACELESS_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], ratio: ['16:9', '9:16'] }
-export const FACELESS_FORMAT_DEFAULT = { episodes: 20, minutes: 8, ratio: '16:9' }
+/**
+ * Choix du format : nombre de vidéos, durée d'une vidéo « Images + voix off » (`minutes`) et d'un clip animé (`seconds`), chacune gardée quand on
+ * passe de l'un à l'autre, cadre. Défauts : 20, 3 min, 30 s, 16:9.
+ */
+export const FACELESS_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], seconds: CLIP_SECONDS, ratio: ['16:9', '9:16'] }
+export const FACELESS_FORMAT_DEFAULT = { episodes: 20, minutes: 3, seconds: 30, ratio: '16:9' }
 /**
  * Styles visuels, musiques et sous-titres : ceux de la série d'exemple, le premier par défaut, sauf les sous-titres : « Jaune gras »
  * (FACELESS.subtitles.value), comme la maquette (l'API garde les mêmes listes et le même défaut).
@@ -55,13 +58,13 @@ export { FACELESS_VOICE_DEFAULT }
 
 /**
  * Fabrique du normaliseur d'une production racontée en voix off (série faceless, animation : même forme, autres listes et défauts).
- * `cfg` : { limits (comme FACELESS_LIMITS), format, formatDefault, outline (déroulé par défaut), voices, styles, music, subtitles,
+ * `cfg` : { kind, limits (comme FACELESS_LIMITS), format, formatDefault, outline (déroulé par défaut), voices, styles, music, subtitles,
  * subtitlesDefault, recits? }. Style et musique : le premier de leur liste par défaut. Rend la fonction `(v) => données`, voir normalizeFaceless.
  * `recits` (animation seulement) : { récit: déroulé par défaut }, le premier par défaut ; la forme a alors une clé `recit` de plus, en
  * dernier, et le déroulé par défaut suit le récit : absent, ou resté celui par défaut d'un autre récit, il devient celui du récit
  * choisi. Sans `recits` (faceless), ni clé ni changement.
  */
-export function narratedShape({ limits: L, format: F, formatDefault: D, outline: O, voices, styles, music, subtitles, subtitlesDefault, recits: R }) {
+export function narratedShape({ kind, limits: L, format: F, formatDefault: D, outline: O, voices, styles, music, subtitles, subtitlesDefault, recits: R }) {
   const recits = R ? Object.keys(R) : null
   return (v) => {
     const d = isObject(v) ? v : {}
@@ -79,6 +82,7 @@ export function narratedShape({ limits: L, format: F, formatDefault: D, outline:
       format: {
         episodes: oneOf(f.episodes, F.episodes, D.episodes),
         minutes: oneOf(f.minutes, F.minutes, D.minutes),
+        seconds: clipSeconds(f.seconds, kind),
         ratio: oneOf(f.ratio, F.ratio, D.ratio),
       },
       outline,
@@ -96,8 +100,6 @@ export function narratedShape({ limits: L, format: F, formatDefault: D, outline:
     return recit ? { ...shape, recit } : shape
   }
 }
-/** Deux déroulés identiques : mêmes lignes, dans le même ordre (identifiant, titre et durée). */
-export const sameOutline = (a, b) => a.length === b.length && a.every((o, i) => o.id === b[i].id && o.title === b[i].title && o.duration === b[i].duration)
 
 /**
  * Données d'une série faceless, normalisées comme par l'API : types forcés, longueurs bornées, champs inconnus retirés, défauts remplis.
@@ -105,7 +107,7 @@ export const sameOutline = (a, b) => a.length === b.length && a.every((o, i) => 
  * vide, pas encore écrite. normalizeFaceless() → la série vide (état initial d'une production pas encore enregistrée).
  */
 export const normalizeFaceless = narratedShape({
-  limits: FACELESS_LIMITS, format: FACELESS_FORMAT, formatDefault: FACELESS_FORMAT_DEFAULT, outline: FACELESS_OUTLINE, voices: FACELESS_VOICES,
+  kind: 'faceless', limits: FACELESS_LIMITS, format: FACELESS_FORMAT, formatDefault: FACELESS_FORMAT_DEFAULT, outline: FACELESS_OUTLINE, voices: FACELESS_VOICES,
   styles: FACELESS_STYLES, music: FACELESS_MUSIC, subtitles: FACELESS_SUBTITLES, subtitlesDefault: FACELESS_SUBTITLES_DEFAULT,
 })
 

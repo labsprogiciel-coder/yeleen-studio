@@ -3,8 +3,8 @@
  * découpage de sa durée en clips bornés par les capacités du modèle, l'assemblage des clips par fusions enchaînées et le devis
  * (clips + fusions). Pur, sans dépendance : l'API s'en sert pour le prix facturé (apps/api/src/episodes.js), le site pour l'afficher avant le clic.
  *
- * Un épisode = N clips texte → vidéo avec son natif (dialogue synchronisé aux lèvres), chacun facturé comme une génération ordinaire,
- * puis 0 à k fusions `video-project-editor` (fal-ai/ffmpeg-api/merge-videos, 2 à 6 vidéos par appel). Chaque clip et chaque fusion
+ * Un épisode = un seul clip texte → vidéo avec son natif (dialogue synchronisé aux lèvres), facturé comme une génération ordinaire. Les
+ * exécutions d'avant cette règle (une à plusieurs minutes) ont N clips, puis 0 à k fusions `video-project-editor` (fal-ai/ffmpeg-api/merge-videos, 2 à 6 vidéos par appel). Chaque clip et chaque fusion
  * est arrondi au dixième séparément, comme la facturation : le devis est leur somme.
  */
 import { VIDEO_MODELS, videoCost } from './models.js'
@@ -17,22 +17,28 @@ export const MERGE_TOOL = 'video-project-editor'
 const merger = findTool(MERGE_TOOL)
 export const MERGE_MAX = merger.inputs[0].max // vidéos par fusion (6)
 
-/** Modèle proposé par défaut : Happy Wan, le seul qui va jusqu'à 45 s par clip (moins de clips, donc moins de raccords). */
+/** Modèle proposé par défaut : Happy Wan, le seul qui va jusqu'à 45 s. */
 export const EPISODE_DEFAULT_MODEL = 'happy-wan'
 
+/** Les productions qui se génèrent épisode par épisode. */
+export const EPISODE_KINDS = ['drama', 'podcast', 'faceless', 'conte']
+
 /**
- * Durées d'épisode autorisées par le serveur, en secondes, par `kind` : celles de la Bible de la série (DRAMA_FORMAT.seconds) ;
- * pour le podcast, 3 et 5 min (au-delà, le script dépasse EPISODE_LIMITS.script et le devis le plafond) ; pour la vidéo faceless,
- * 3, 5 et 8 min (narration plus lente : 10 min dépasserait EPISODE_LIMITS.script) ; pour le conte animé, 3 et 5 min.
- * Une autre durée : 400.
- * Ce sont les durées du moteur `clips` (clips vidéo animés) ; le moteur `stills` (images + voix off, faceless et conte seulement)
- * a les siennes, stillsSecondsFor(kind) (jusqu'à 10 min pour la vidéo faceless) : voir allowedSeconds.
+ * Durées d'une vidéo en clip animé, en secondes : une vidéo est un seul clip, chaque modèle propose celles qu'il sait faire d'une traite
+ * (clipSecondsFor). « Images + voix off » (moteur `stills`, faceless et conte seulement) a les siennes, en minutes (stillsSecondsFor).
  */
-export const EPISODE_SECONDS = { drama: [30, 45, 60, 90], podcast: [180, 300], faceless: [180, 300, 480], conte: [180, 300] }
+export const CLIP_SECONDS = [10, 15, 20, 30, 45]
+/** Durée d'un clip sans choix de l'utilisateur, par `kind`. */
+export const CLIP_SECONDS_DEFAULT = { drama: 30, podcast: 45, faceless: 30, conte: 30 }
+/** Durée d'un clip telle qu'elle s'enregistre (`format.seconds`) : une de CLIP_SECONDS, la plus proche en dessous (60 ou 90 s d'avant : 45), sinon celle du `kind`. */
+export function clipSeconds(v, kind) {
+  const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN
+  return CLIP_SECONDS.filter((s) => s <= n).at(-1) ?? CLIP_SECONDS_DEFAULT[kind]
+}
 
 /**
  * Bornes par défaut (l'API les lit dans son environnement : MAX_EPISODE_COST, MAX_EPISODE_PARTS) : `cost`, devis maximal d'un
- * épisode en cauris (le podcast de 5 min en 720p passe, celui de 10 min non ; la vidéo faceless de 8 min en 480p passe, en 720p non) ;
+ * épisode en cauris ;
  * `parts`, clips d'épisode actifs à la fois par compte (et clips d'un même épisode) ; `script`, caractères d'un script d'épisode
  * (podcast et série ; voir scriptMax) ; `stills` (MAX_EPISODE_SLOTS), générations d'épisode actives à la fois par compte pour une
  * vidéo « Images + voix off » (10 min : 60 images et 10 voix, 70 générations).
@@ -76,10 +82,16 @@ export function isEpisodeModel(m) {
 export const EPISODE_MODELS = VIDEO_MODELS.filter(isEpisodeModel).sort((a, b) => (b.id === EPISODE_DEFAULT_MODEL) - (a.id === EPISODE_DEFAULT_MODEL))
 export const findEpisodeModel = (id) => EPISODE_MODELS.find((m) => m.id === id) ?? null
 
-/** Ce que le site affiche du choix de modèle (puces de résolution, bornes d'un clip, fournisseur). */
+/** Durées que ce modèle fait en un clip (modèle inconnu ou absent : celles du modèle par défaut). */
+export function clipSecondsFor(modelId) {
+  const { min, max } = (findEpisodeModel(modelId) ?? findEpisodeModel(EPISODE_DEFAULT_MODEL)).caps.duration
+  return CLIP_SECONDS.filter((s) => s >= min && s <= max)
+}
+
+/** Ce que le site affiche du choix de modèle (puces de résolution, bornes d'un clip, durées, fournisseur). */
 export const episodeModelView = (m) => ({
   id: m.id, name: m.name, provider: m.provider ?? 'fal', resolutions: [...m.caps.resolutions],
-  clip: { min: m.caps.duration.min, max: m.caps.duration.max }, promptMax: promptLimit(m),
+  clip: { min: m.caps.duration.min, max: m.caps.duration.max }, seconds: clipSecondsFor(m.id), promptMax: promptLimit(m),
   files: { images: m.caps.references?.images ?? 0, audios: m.caps.references?.audios ?? 0 },
 })
 
@@ -87,8 +99,8 @@ export const episodeModelView = (m) => ({
 export const promptLimit = (m) => m.caps.promptMax ?? EPISODE_PROMPT_MAX
 
 /**
- * Résolution par défaut : 720p pour la série (verticale, vue sur téléphone), 480p pour le podcast, la vidéo faceless et le conte
- * (plus longs, donc plus chers) ; à défaut, la plus basse du modèle.
+ * Résolution par défaut : 720p pour la série (verticale, vue sur téléphone), 480p, moins cher, pour le podcast, la vidéo faceless et le conte
+ *  ; à défaut, la plus basse du modèle.
  */
 export function defaultResolution(kind, m) {
   const want = kind === 'drama' ? '720p' : '480p'
@@ -96,25 +108,21 @@ export function defaultResolution(kind, m) {
 }
 
 /**
- * Durée d'un épisode, en secondes : celle de la Bible pour la série, les minutes du format pour le podcast, la vidéo faceless et le
- * conte animé.
+ * Durée d'un épisode avec ce modèle, en secondes. « Images + voix off » : les minutes du format (`format.minutes`). Clip animé : la durée
+ * choisie (`format.seconds`), ramenée à la plus longue que le modèle fait en un clip ; le choix, lui, reste enregistré tel quel et
+ * revient avec un modèle qui va plus loin. null pour une production qui ne se génère pas.
  */
-export function episodeSeconds(kind, data) {
+export function episodeSeconds(kind, data, modelId) {
+  if (!EPISODE_KINDS.includes(kind)) return null
   const f = data?.format ?? {}
-  if (kind === 'drama') return Number(f.seconds) || null
-  if (kind === 'podcast' || isNarrated(kind)) return Number(f.minutes) > 0 ? Math.round(Number(f.minutes) * 60) : null
-  return null
+  if (isNarrated(kind) && isStills(modelId)) return Number(f.minutes) > 0 ? Math.round(Number(f.minutes) * 60) : null
+  const wanted = clipSeconds(f.seconds, kind)
+  return clipSecondsFor(modelId).filter((s) => s <= wanted).at(-1)
 }
 
-/**
- * Durée autorisée pour ce `kind` et ce moteur : `'clips'` (par défaut, ou toute autre valeur) suit EPISODE_SECONDS ; `'stills'`
- * (images + voix off), réservé à la vidéo faceless et au conte animé, suit stillsSecondsFor(kind) (10 min comprises pour la vidéo
- * faceless, 3 et 5 min pour le conte).
- */
-export function allowedSeconds(kind, secs, engine = 'clips') {
-  if (engine === STILLS_ENGINE.id) return stillsSecondsFor(kind).includes(secs)
-  return Object.hasOwn(EPISODE_SECONDS, kind) && EPISODE_SECONDS[kind].includes(secs)
-}
+/** Durée proposée pour ce `kind` avec ce modèle ? « Images + voix off » (faceless et conte) suit stillsSecondsFor, un clip animé clipSecondsFor. */
+export const allowedSeconds = (kind, secs, modelId) =>
+  (isStills(modelId) ? stillsSecondsFor(kind).includes(secs) : EPISODE_KINDS.includes(kind) && clipSecondsFor(modelId).includes(secs))
 
 /**
  * Découpe `total` secondes en clips entiers, aussi égaux que possible, chacun dans [min, max] : le moins de clips possible
@@ -226,7 +234,7 @@ function shortHash(s) {
  */
 export function scriptBrief({ kind, data, ep, modelId }) {
   const flat = (v) => String(v ?? '').replace(/\s+/g, ' ').trim()
-  const seconds = episodeSeconds(kind, data)
+  const seconds = episodeSeconds(kind, data, modelId)
   const stills = isStills(modelId)
   const m = stills ? null : findEpisodeModel(modelId) ?? findEpisodeModel(EPISODE_DEFAULT_MODEL)
   const parts = stills ? Math.round((seconds ?? 0) / STILLS_PART_SECS) : splitSecs(seconds, m.caps.duration)?.length ?? 0

@@ -35,3 +35,5 @@ export const dataBytes = (data) => new TextEncoder().encode(JSON.stringify(data)
 export const MAX_DATA_BYTES = 128 * 1024
 /** Nom d'une production (nom de l'émission, de la série), comme l'API : 80 caractères au plus, sur une ligne. */
 export const normalizeTitle = (v) => text(v, 80)
+/** Deux déroulés identiques : mêmes lignes, dans le même ordre (identifiant, titre et durée). */
+export const sameOutline = (a, b) => a.length === b.length && a.every((o, i) => o.id === b[i].id && o.title === b[i].title && o.duration === b[i].duration)

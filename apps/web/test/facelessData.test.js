@@ -7,7 +7,7 @@ import { VOICES } from '@studio/catalog/voices'
 import {
   FACELESS_FORMAT, FACELESS_FORMAT_DEFAULT, FACELESS_LIMITS, FACELESS_MUSIC, FACELESS_OUTLINE, FACELESS_STYLES, FACELESS_SUBTITLES, FACELESS_VOICES,
   FACELESS_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, dataBytes, facelessExports, facelessFinishes, facelessMusic,
-  facelessStyle, minutesLabel, narratorTile, narratorVoice, normalizeFaceless, normalizeTitle, seriesName, shortTitle, voiceLine,
+  facelessStyle, narratorTile, narratorVoice, normalizeFaceless, normalizeTitle, seriesName, shortTitle, voiceLine,
   FACELESS_SUBTITLES_DEFAULT,
 } from '../src/lib/facelessData.js'
 import { PRODUCTION_KINDS, normalizeProductionData } from '../src/lib/productions.js'
@@ -19,7 +19,7 @@ const OUTLINE = [
   { id: 'lecon', title: 'La leçon et la suite', duration: '1 min' },
 ]
 const EMPTY = {
-  concept: '', format: { episodes: 20, minutes: 8, ratio: '16:9' }, outline: OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'peinture', music: 'kora',
+  concept: '', format: { episodes: 20, minutes: 3, seconds: 30, ratio: '16:9' }, outline: OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'peinture', music: 'kora',
   subtitles: 'bold', options: {}, exports: {}, season: [],
 }
 
@@ -29,7 +29,7 @@ test('série faceless vide : défauts de la maquette (20 vidéos de 8 min en 16:
   for (const v of [undefined, null, 'x', [1], 3]) assert.deepEqual(normalizeFaceless(v), EMPTY, String(v))
   assert.equal(JSON.stringify(Object.keys(normalizeFaceless())), JSON.stringify(Object.keys(EMPTY))) // ordre des clés
   assert.deepEqual(FACELESS_FORMAT_DEFAULT, EMPTY.format)
-  assert.deepEqual(FACELESS_FORMAT, { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], ratio: ['16:9', '9:16'] })
+  assert.deepEqual(FACELESS_FORMAT, { episodes: [6, 10, 12, 20], minutes: [3, 5, 8, 10], seconds: [10, 15, 20, 30, 45], ratio: ['16:9', '9:16'] })
   assert.deepEqual(FACELESS_STYLES, ['peinture', 'gravure', 'cinema', 'anim2d', 'papier'])
   assert.deepEqual(FACELESS_MUSIC, ['kora', 'orchestre', 'balafon', 'none'])
   assert.deepEqual(FACELESS_SUBTITLES, ['outline', 'bold', 'none'])
@@ -43,7 +43,7 @@ test('série faceless vide : défauts de la maquette (20 vidéos de 8 min en 16:
 })
 
 test('format, style, musique, sous-titres : choix connus seulement (nombres en texte acceptés), sinon le défaut', () => {
-  assert.deepEqual(normalizeFaceless({ format: { episodes: '6', minutes: '3', ratio: '9:16' } }).format, { episodes: 6, minutes: 3, ratio: '9:16' })
+  assert.deepEqual(normalizeFaceless({ format: { episodes: '6', minutes: '8', seconds: '45', ratio: '9:16' } }).format, { episodes: 6, minutes: 8, seconds: 45, ratio: '9:16' })
   assert.deepEqual(normalizeFaceless({ format: { episodes: 24, minutes: 15, ratio: '1:1', extra: 1 } }).format, EMPTY.format)
   assert.deepEqual(normalizeFaceless({ format: [] }).format, EMPTY.format)
   const d = normalizeFaceless({ style: 'gravure', music: 'none', subtitles: 'bold' })
@@ -141,7 +141,6 @@ test('narrateur, style, musique, nom de la série', () => {
   assert.equal(facelessMusic(undefined).id, 'kora')
   assert.equal(seriesName('  '), 'Ta série')
   assert.equal(seriesName(' Empires '), 'Empires')
-  assert.equal(minutesLabel(8), '≈ 8 min')
   assert.equal(RATIO_LABELS['16:9'], '16:9 · YouTube')
   // Chaque style a sa pastille et son décor du lecteur ; chaque musique, sa pastille.
   for (const s of FACELESS.styles) assert.ok(s.name && s.desc && s.swatch && s.stage, s.id)
@@ -174,8 +173,8 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   const server = await import(pathToFileURL(API).href)
   const inputs = [
     undefined, {}, EMPTY, 'x', [1],
-    { concept: 'a\u0000b\nc\td', format: { episodes: '10', minutes: 5, ratio: '9:16' }, style: 'cinema', music: 'none', subtitles: 'none', title: 'ignoré' },
-    { format: { episodes: [6], minutes: true, ratio: ['9:16'] }, style: 'constructor', music: {}, subtitles: '' },
+    { concept: 'a\u0000b\nc\td', format: { episodes: '10', minutes: 5, seconds: 20, ratio: '9:16' }, style: 'cinema', music: 'none', subtitles: 'none', title: 'ignoré' },
+    { format: { episodes: [6], minutes: true, seconds: 90, ratio: ['9:16'] }, style: 'constructor', music: {}, subtitles: '' },
     { outline: [{ id: 'é t', title: 1, duration: null }, { id: 'é t' }, 'x', ...Array.from({ length: 12 }, () => ({ id: 'x', title: '😀'.repeat(70), duration: '😀'.repeat(20) }))] },
     { outline: [], narrator: { name: 'Ibra\nhim', voice: 'é'.repeat(80), x: 1 } },
     { narrator: 'Ibrahim' }, { narrator: [] }, { narrator: { name: 3, voice: null } },

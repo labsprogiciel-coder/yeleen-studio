@@ -7,7 +7,7 @@ import { legacyOpen } from './legacy.js'
 import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
 import { REFS_CHARS } from '@studio/catalog/text'
-import { EPISODE_SECONDS, allowedSeconds, assumedBrief, episodeSeconds, isNarrated, scriptBrief } from '@studio/catalog/episodes'
+import { allowedSeconds, assumedBrief, episodeSeconds, isNarrated, scriptBrief } from '@studio/catalog/episodes'
 import { isStills } from '@studio/catalog/stills'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
@@ -28,7 +28,7 @@ import { handleUserCreated, verifySvix } from './clerk.js'
 import { templateUploadApp } from './adminTemplates.js'
 import { REQUEST_KEY, createJob, jobView, refreshJob } from './createJob.js'
 import {
-  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isRunningRow, askedFor, launchFiles, listEpisodes, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
+  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isMultiPart, isRunningRow, askedFor, launchFiles, listEpisodes, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
   scriptParts, scriptScreened,
 } from './episodes.js'
 
@@ -554,9 +554,10 @@ const EP_ID = /^[\w-]{1,40}$/
  * Demandes dont viennent les scripts d'une production. Un script d'avant ces empreintes est tenu pour tiré de la demande telle
  * qu'elle est à cette première lecture (durée et modèle de sa dernière génération, s'il y en a une), et c'est gardé : une demande changée
  * ensuite, puis rouverte plus tard, appelle bien un nouveau script. Podcast et série : une vidéo déjà « à régénérer » à cette première
- * lecture a un script d'avant sa description actuelle ; il n'est tenu pour tiré d'aucune demande, la refaire en écrit un nouveau. Une durée
- * réglée qui ne se génère plus (podcast de 10 à 20 min) compte comme la plus proche, celle que le panneau montre.
+ * lecture a un script d'avant sa description actuelle ; il n'est tenu pour tiré d'aucune demande, la refaire en écrit un nouveau. De même
+ * un script écrit pour plusieurs clips (une à plusieurs minutes) : trop long pour le clip unique d'aujourd'hui.
  */
+const CLIP_CHARS_MAX = 20 // par seconde : un script de clip en demande 10 à 13, tout compris (scriptChars)
 async function scriptBriefs(c, production, view) {
   const kept = await readAccount(c, `/write/briefs?production=${production.id}`)
   const { kind, data } = production
@@ -567,9 +568,10 @@ async function scriptBriefs(c, production, view) {
     const ran = isStills(e.run?.model) ? view.defaultModel : e.run?.model
     const modelId = view.models.some((m) => m.id === ran) ? ran : view.defaultModel
     if (e.stale && !isNarrated(kind)) { assumed[e.id] = assumedBrief('?', e.script); continue }
-    const wanted = episodeSeconds(kind, data)
-    const secs = e.run?.seconds ?? (kind === 'podcast' && !allowedSeconds(kind, wanted) ? EPISODE_SECONDS.podcast.reduce((a, b) => (Math.abs(b - wanted) < Math.abs(a - wanted) ? b : a)) : null)
-    const at = secs ? { ...data, format: { ...data.format, ...(kind === 'drama' ? { seconds: secs } : { minutes: Math.round(secs / 60) }) } } : data
+    const secs = e.run?.seconds ?? episodeSeconds(kind, data, modelId)
+    const stills = isStills(modelId)
+    if (!stills && (!allowedSeconds(kind, secs, modelId) || isMultiPart(e.script) || e.script.length > secs * CLIP_CHARS_MAX)) { assumed[e.id] = assumedBrief('?', e.script); continue }
+    const at = { ...data, format: { ...data.format, ...(stills ? { minutes: secs / 60 } : { seconds: secs }) } }
     assumed[e.id] = assumedBrief(scriptBrief({ kind, data: at, ep, modelId }), e.script)
   }
   if (!Object.keys(assumed).length) return kept
@@ -681,7 +683,7 @@ app.get('/ledger', async (c) => {
 
 // « Améliorer » (bouton étincelle des zones de texte) : réécrit l'instruction pour le modèle choisi, écrit un script de voix off
 // (kind: 'voice', dans la langue choisie) ou précise le texte d'un modèle de la page Modèles (kind: 'template', workflowId + field).
-// La demande d'une vidéo faceless ou d'une animation (kind: 'brief', minutes), ou celle d'un épisode de podcast ou de série (`show`,
+// La demande d'une vidéo faceless ou d'une animation (kind: 'brief', minutes, ou seconds pour un clip animé), ou celle d'un épisode de podcast ou de série (`show`,
 // seconds : plus courte), est précisée pour l'IA qui en écrira le script.
 // Gratuit, MAX_ENHANCE_PER_DAY fois par jour et par compte (30 par défaut, partagé) ; un échec ne compte pas. Le texte est contrôlé
 // avant et après, comme une génération. La proposition de références (kind: 'refs') a ses bornes et ses quotas : voir proposeRefs.

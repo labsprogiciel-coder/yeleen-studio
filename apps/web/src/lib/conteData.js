@@ -7,24 +7,25 @@
  * `normalizeConte` est une copie de celle de l'API (apps/api/src/productions.js), voulue : les deux doivent rester d'accord, à l'octet
  * près (le test les compare quand l'API est dans le même dépôt).
  *
- * { concept ≤ 600, format: { episodes, minutes, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
+ * { concept ≤ 600, format: { episodes, minutes, seconds, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
  *   narrator: { name ≤ 40 (ancien prénom : gardé, plus saisi ni affiché), voice ≤ 60, voiceId (CONTE_VOICES ou '' : George, la voix par défaut) }, style, music, subtitles,
  *   options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 1 000, files? }] (20 au plus ;
  *   vide : série pas encore écrite), recit ('conte' ou 'libre', 'conte' par défaut) } ; le nom de la série est le `title` de la
  *   production (80 au plus). Mêmes noms de champs que la série faceless : l'unité s'appelle « épisode » à l'écran.
  */
+import { CLIP_SECONDS } from '@studio/catalog/episodes'
 import { CONTE_VOICE_DEFAULT, VOICES } from '@studio/catalog/voices'
 import { CONTE } from '../components/project/examples.js'
 import { FACELESS_LIMITS, narratedExports, narratedFinishes, narratedShape, narratorTile, narratorVoice } from './facelessData.js'
 
 export { MAX_DATA_BYTES, dataBytes, normalizeTitle, shortTitle, voiceLine } from './facelessData.js'
-export { minutesLabel, RATIO_LABELS } from './podcastData.js'
+export { RATIO_LABELS } from './podcastData.js'
 
 /** Longueurs maximales : les mêmes que la série faceless (et que l'API). */
 export const CONTE_LIMITS = FACELESS_LIMITS
-/** Choix du format : nombre d'épisodes, durée d'un épisode (minutes : 3 ou 5), cadre. Défauts : 10 épisodes de 5 min en 16:9. */
-export const CONTE_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5], ratio: ['16:9', '9:16'] }
-export const CONTE_FORMAT_DEFAULT = { episodes: 10, minutes: 5, ratio: '16:9' }
+/** Choix du format : nombre d'épisodes, durée d'un épisode (3 ou 5 min, un clip animé en secondes : voir FACELESS_FORMAT), cadre. Défauts : 10 épisodes de 3 min (clip : 30 s) en 16:9. */
+export const CONTE_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5], seconds: CLIP_SECONDS, ratio: ['16:9', '9:16'] }
+export const CONTE_FORMAT_DEFAULT = { episodes: 10, minutes: 3, seconds: 30, ratio: '16:9' }
 /** Styles des illustrations, musiques et sous-titres : ceux de la série d'exemple (CONTE), le premier par défaut, sauf les sous-titres (« Jaune gras »). */
 export const CONTE_STYLES = CONTE.styles.map((s) => s.id)
 export const CONTE_MUSIC = CONTE.music.map((m) => m.id)
@@ -52,7 +53,7 @@ export { CONTE_VOICE_DEFAULT }
  * pas encore enregistrée).
  */
 export const normalizeConte = narratedShape({
-  limits: CONTE_LIMITS, format: CONTE_FORMAT, formatDefault: CONTE_FORMAT_DEFAULT, outline: CONTE_OUTLINE, voices: CONTE_VOICES,
+  kind: 'conte', limits: CONTE_LIMITS, format: CONTE_FORMAT, formatDefault: CONTE_FORMAT_DEFAULT, outline: CONTE_OUTLINE, voices: CONTE_VOICES,
   styles: CONTE_STYLES, music: CONTE_MUSIC, subtitles: CONTE_SUBTITLES, subtitlesDefault: CONTE_SUBTITLES_DEFAULT, recits: NARRATED_RECITS,
 })
 /** Les données avec le récit `recit` : le déroulé par défaut de l'ancien récit, jamais retouché, devient celui du nouveau. */

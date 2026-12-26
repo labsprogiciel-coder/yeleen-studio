@@ -8,12 +8,12 @@ import { normalizeFaceless } from '../src/lib/facelessData.js'
 import { placement } from '../src/lib/launchFiles.js'
 import {
   briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualitiesAt,
-  qualityRows, quoteAt, requestLine, resolveFiles, resolveImages, shortText, splitFiles, subjectOf, taskRows, unknownOutcome, withRun, withRunRecit,
-  durationOf, withDuration, doable,
+  qualityRows, quoteAt, requestLine, resolveFiles, resolveImages, rewriteText, shortText, splitFiles, subjectOf, taskRows, unknownOutcome, withRun, withRunRecit,
+  secondsOf, withDuration, durationText,
 } from '../src/lib/narratedPanel.js'
 
 const view = null // sans API : les prix du catalogue
-const at = (minutes) => { const d = normalizeFaceless({}); return { ...d, format: { ...d.format, minutes } } }
+const at = (minutes, seconds = 30) => { const d = normalizeFaceless({}); return { ...d, format: { ...d.format, minutes, seconds } } }
 const models = episodeModels(null, 'faceless')
 const by = (id) => models.find((m) => m.id === id)
 const stills = by('stills')
@@ -30,12 +30,12 @@ test('prix : ceux du catalogue ; « Images + voix off » baisse avec chaque phot
   assert.equal(q({ data: at(3), model: wan, resolution: '480p', photos: 3 }), q({ data: at(3), model: wan, resolution: '480p' }))
 })
 
-test('choix : « Images + voix off » par défaut ; un modèle sans prix pour la durée laisse la place ; qualité la moins chère', () => {
+test('choix : « Images + voix off » par défaut ; une longue durée ne ferme aucun modèle ; qualité la moins chère', () => {
   const c = (minutes, o = {}) => { const r = panelChoice({ kind, view, data: at(minutes), models, ...o }); return [r.model?.id, r.resolution] }
   assert.deepEqual(c(3), ['stills', '1K'])
   assert.deepEqual(c(3, { picked: { model: 'happy-wan', resolution: null } }), ['happy-wan', '480p'])
   assert.deepEqual(c(3, { picked: { model: 'happy-wan', resolution: '720p' } }), ['happy-wan', '720p'])
-  assert.deepEqual(c(10, { picked: { model: 'happy-wan', resolution: '720p' } }), ['stills', '1K']) // clips : 8 min au plus
+  assert.deepEqual(c(10, { picked: { model: 'happy-wan', resolution: '720p' } }), ['happy-wan', '720p']) // le clip a sa propre durée
   // Dernière génération : ses réglages, tant que rien n'est choisi (l'identifiant porte la voix du narrateur).
   assert.deepEqual(c(3, { run: { model: 'stills:Brian', resolution: '2K' } }), ['stills', '2K'])
   // Qualité trop chère pour la durée : la moins chère des autres.
@@ -43,15 +43,21 @@ test('choix : « Images + voix off » par défaut ; un modèle sans prix pour la
   assert.deepEqual(panelChoice({ kind, view, data: at(3), models: [] }), { model: null, resolution: null })
 })
 
-test('liste des modèles : prix de chacun, « Pas disponible en 10 min » éteint', () => {
-  const data = at(10)
+test('liste des modèles : ce que chacun fait, sa durée et son prix ; aucun éteint pour une longue durée', () => {
+  const data = at(10, 45)
   const rows = modelRows({ kind, view, data, models, choice: panelChoice({ kind, view, data, models }) })
-  assert.deepEqual([rows[0].id, rows[0].text, rows[0].off, rows[0].cost], ['stills', 'Images fixes, voix ElevenLabs', false, 216.5])
-  for (const r of rows.slice(1)) assert.deepEqual([r.off, r.text, r.cost], [true, 'Pas disponible en 10 min', null], r.id)
-  const three = modelRows({ kind, view, data: at(3), models, choice: { model: wan, resolution: '720p' } })
-  assert.equal(three.find((r) => r.id === 'happy-wan').cost, 648) // la qualité choisie pour le modèle ouvert
-  assert.equal(three.find((r) => r.id === 'happy-wan').text, 'Clips animés, son inclus')
-  assert.deepEqual(durationRows({ kind, view, data, model: wan }).map((d) => [d.id, d.off]), [[3, false], [5, false], [8, false], [10, true]])
+  assert.deepEqual([rows[0].id, plain(rows[0].text), rows[0].off, plain(rows[0].length), rows[0].cost], ['stills', 'Images fixes, de 3 à 10 min', false, '10 min', 216.5])
+  const row = (id) => rows.find((r) => r.id === id)
+  assert.deepEqual(['happy-wan', 'kling-4', 'flux-3-max'].map((id) => [plain(row(id).text), plain(row(id).length), row(id).off]), [
+    ['Jusqu’à 45 s, son inclus', '45 s', false], ['Jusqu’à 30 s, son inclus', '30 s', false], ['Jusqu’à 20 s, son inclus', '20 s', false],
+  ])
+  for (const r of rows.slice(1)) assert.equal(r.cost, quoteAt({ kind, view, data, model: by(r.id), resolution: qualitiesAt({ kind, view, data, model: by(r.id) })[0] }).cost, r.id)
+  const picked = modelRows({ kind, view, data, models, choice: { model: wan, resolution: '720p' } }).find((r) => r.id === 'happy-wan')
+  assert.equal(picked.cost, quoteAt({ kind, view, data, model: wan, resolution: '720p' }).cost) // la qualité choisie pour le modèle ouvert
+  const off = modelRows({ kind, view, data, models: [{ ...wan, available: false }], choice: {} })[0]
+  assert.deepEqual([off.off, off.text, off.length, off.cost], [true, 'Indisponible pour l’instant', '', null])
+  assert.deepEqual(durationRows(wan).map((d) => [d.id, plain(d.label)]), [[10, '10 s'], [15, '15 s'], [20, '20 s'], [30, '30 s'], [45, '45 s']])
+  assert.deepEqual(durationRows(stills).map((d) => plain(d.label)), ['3 min', '5 min', '8 min', '10 min'])
   assert.deepEqual(qualityRows({ kind, view, data, model: stills }).map((r) => r.label), ['Standard', 'HD'])
 })
 
@@ -87,9 +93,9 @@ test('images d’une série : une par personnage ou décor, même si la photo es
   const pool = [{ id: 'l1', remoteId: 'r1', kind: 'image', name: 'IMG' }]
   const files = resolveImages([{ image: 'l1', name: 'Karim', ref: 'cast:a' }, { image: 'r1', name: 'La cour', ref: 'sets:b' }, { image: 'zz', name: 'Awa', ref: 'cast:c' }], pool)
   assert.deepEqual(files.map((f) => [f.name, f.ref, f.kind]), [['Karim', 'cast:a', 'image'], ['La cour', 'sets:b', 'image'], ['Awa', 'cast:c', null]])
-  assert.deepEqual(splitFiles(files, 'happy-wan', 60).used.map((f) => f.ref), ['cast:a', 'sets:b'])
+  assert.deepEqual(splitFiles(files, 'happy-wan', 30).used.map((f) => f.ref), ['cast:a', 'sets:b'])
   const drama = episodeModels(null, 'drama')
-  const say = (list, id) => plain(filesNotice({ kind: 'drama', files: list, model: drama.find((m) => m.id === id), models: drama, view, data: { format: { ratio: '9:16', episodes: 30, seconds: 60 } } }))
+  const say = (list, id) => plain(filesNotice({ kind: 'drama', files: list, model: drama.find((m) => m.id === id), models: drama, view, data: { format: { ratio: '9:16', episodes: 30, seconds: 30 } } }))
   assert.equal(say(files.slice(0, 2), 'happy-wan'), '')
   assert.equal(say(files, 'happy-wan'), 'L’image « Awa » est introuvable : elle ne servira pas.')
   assert.match(say(files.slice(0, 2), 'wan-3'), /^Wan 3\.0 ne prend pas d’images\. Pour t’en servir, choisis .*Happy Wan/)
@@ -106,7 +112,7 @@ test('demande : retours à la ligne gardés, 1 000 caractères ; script à réé
   assert.equal(needsScript({ script: 'x', brief, known: keptBrief(brief, 'x') }), false)
   assert.equal(needsScript({ script: 'x', brief, known: keptBrief('autre', 'x'), opened: brief }), true)
   // Série : un personnage ajouté ne demande un nouveau script qu'à un épisode pas encore lancé, ou rouvert.
-  const show = (cast, summary = 'Le camp') => briefOf({ kind: 'drama', data: { format: { seconds: 60 }, concept: 'Un mensonge', cast, sets: [] }, summary, modelId: 'happy-wan-1-1' })
+  const show = (cast, summary = 'Le camp') => briefOf({ kind: 'drama', data: { format: { seconds: 30 }, concept: 'Un mensonge', cast, sets: [] }, summary, modelId: 'happy-wan-1-1' })
   const alone = show([])
   const joined = show([{ name: 'Karim', role: 'chef' }])
   assert.equal(needsScript({ script: 'x', brief: joined, known: keptBrief(alone, 'x') }), true)
@@ -137,17 +143,20 @@ test('étapes : script, images et voix comptées, montage ; clips animés', () =
   assert.deepEqual(taskRows({ e: { status: 'busy', run, images: { done: 11, total: 18 }, voices: { done: 6, total: 6 } } }).map(row),
     [['Script', 'done', ''], ['Images', 'on', '11 sur 18'], ['Voix off', 'done', ''], ['Montage', 'todo', '']])
   assert.deepEqual(taskRows({ e: { status: 'assembling', run, images: { done: 18, total: 18 } } }).map((t) => t.state), ['done', 'done', 'done', 'on'])
+  // Un clip animé est toute la vidéo : ni compte ni montage ; une vidéo d'avant, faite de plusieurs clips, garde les siens.
+  const one = { status: 'busy', run: { id: 'r', model: 'happy-wan' }, parts: [{ status: 'running' }] }
+  assert.deepEqual(taskRows({ e: one }).map(row), [['Script', 'done', ''], ['Clip animé', 'on', '']])
   const clips = { status: 'busy', run: { id: 'r', model: 'happy-wan' }, parts: [{ status: 'done' }, { status: 'running' }] }
   assert.deepEqual(taskRows({ e: clips }).map(row), [['Script', 'done', ''], ['Clips animés', 'on', '1 sur 2'], ['Montage', 'todo', '']])
   // Génération lancée, pas encore relue : le moteur choisi.
-  assert.deepEqual(taskRows({ e: { status: 'busy' }, stills: false }).map((t) => t.id), ['script', 'clips', 'montage'])
+  assert.deepEqual(taskRows({ e: { status: 'busy' }, stills: false }).map((t) => t.id), ['script', 'clips'])
 })
 
 test('« Ta demande » : le sujet puis les réglages ; solde insuffisant', () => {
   assert.equal(subjectOf('L’histoire de Mansa Musa. Ambiance  chaude.'), 'L’histoire de Mansa Musa')
-  assert.equal(plain(requestLine({ kind: 'faceless', text: 'L’histoire de Mansa Musa. Ambiance chaude.', model: 'Images + voix off', duration: 3, cost: 64.9, files: 2 })),
+  assert.equal(plain(requestLine({ text: 'L’histoire de Mansa Musa. Ambiance chaude.', model: 'Images + voix off', seconds: 180, cost: 64.9, files: 2 })),
     'L’histoire de Mansa Musa. Images + voix off, 3 min, 64,9 cauris, 2 fichiers')
-  assert.equal(plain(requestLine({ kind: 'faceless', text: 'Pourquoi le ciel est bleu ?', model: 'Happy Wan', duration: 5 })), 'Pourquoi le ciel est bleu ? Happy Wan, 5 min')
+  assert.equal(plain(requestLine({ text: 'Pourquoi le ciel est bleu ?', model: 'Happy Wan', seconds: 30 })), 'Pourquoi le ciel est bleu ? Happy Wan, 30 s')
   assert.equal(plain(shortText(12.4)), 'Solde insuffisant : il manque 12,4 cauris.')
   assert.equal(plain(shortText(1)), 'Solde insuffisant : il manque 1 cauri.')
 })
@@ -172,10 +181,14 @@ test('photo au cadre : remplie si elle perd peu, entière sinon', () => {
 
 test('vidéo déjà lancée : elle garde sa durée et son cadre, quels que soient ceux choisis pour une autre', () => {
   const d = at(5)
-  const mine = withRun(kind, d, { seconds: 180, ratio: '9:16' })
+  const mine = withRun(kind, d, { model: 'stills:Brian', seconds: 180, ratio: '9:16' })
   assert.deepEqual([mine.format.minutes, mine.format.ratio, d.format.minutes], [3, '9:16', 5])
-  assert.equal(withRun(kind, d, { seconds: 300, ratio: d.format.ratio }), d)
-  assert.equal(withRun(kind, d, { seconds: 77, ratio: 'x' }), d) // réglages disparus : ceux du panneau
+  assert.equal(withRun(kind, d, { model: 'stills', seconds: 300, ratio: d.format.ratio }), d)
+  // Clip : sa durée, sans toucher aux minutes ; celle d'une longue vidéo d'avant devient la plus longue d'un clip.
+  const clip = withRun(kind, d, { model: 'happy-wan', seconds: 20, ratio: '16:9' })
+  assert.deepEqual([clip.format.seconds, clip.format.minutes], [20, 5])
+  assert.equal(withRun(kind, d, { model: 'happy-wan', seconds: 480, ratio: '16:9' }).format.seconds, 45)
+  assert.equal(withRun(kind, d, { ratio: 'x' }), d) // réglages disparus : ceux du panneau
   assert.equal(withRun(kind, d, null), d)
 })
 
@@ -194,13 +207,12 @@ test('animation : 3 ou 5 min, mêmes modèles et mêmes prix que la vidéo facel
   const o = { kind: 'conte', view, data }
   const choice = panelChoice({ ...o, models: mine })
   assert.deepEqual([choice.model.id, choice.resolution], ['stills', '1K'])
-  assert.deepEqual(durationRows({ ...o, model: choice.model }).map((d) => [d.id, d.off]), [[3, false], [5, false]])
+  assert.deepEqual(durationRows(choice.model).map((d) => [d.id, plain(d.label)]), [[180, '3 min'], [300, '5 min']])
   assert.equal(quoteAt({ ...o, model: choice.model, resolution: '1K' }).cost, 64.9)
   assert.ok(quoteAt({ ...o, model: choice.model, resolution: '1K', photos: 3 }).cost < 64.9)
   assert.equal(modelRows({ ...o, models: mine, choice }).find((r) => r.id === 'stills').cost, 64.9)
-  // Une durée de 8 min (vidéo faceless) n'existe pas ici : celle de la série reste.
-  assert.equal(withRun('conte', data, { seconds: 480, ratio: '16:9' }), data)
-  assert.equal(withRun('conte', data, { seconds: 300, ratio: '16:9' }).format.minutes, 5)
+  assert.equal(plain(modelRows({ ...o, models: mine, choice }).find((r) => r.id === 'stills').text), 'Images fixes, de 3 à 5 min')
+  assert.equal(withRun('conte', data, { model: 'stills', seconds: 300, ratio: '16:9' }).format.minutes, 5)
 })
 
 test('animation : changer le récit (Conte, Libre) demande un nouveau script ; refus dits pour un épisode', () => {
@@ -234,14 +246,19 @@ test('animation : un épisode déjà lancé garde son récit, quel que soit celu
   assert.equal(withRunRecit({ ...o, data: conte, known: redone, script: 'y' }).recit, 'libre')
 })
 
-test('durée : en secondes pour une série, en minutes sinon ; une durée qui ne se génère plus passe à la plus proche', () => {
-  const drama = { format: { ratio: '9:16', episodes: 30, seconds: 60 } }
-  const podcast = { format: { ratio: '16:9', episodes: 12, minutes: 20 } }
-  assert.equal(durationOf('drama', drama), 60)
-  assert.equal(withDuration('drama', drama, 60), drama)
-  assert.equal(withDuration('drama', drama, 90).format.seconds, 90)
-  assert.equal(doable('drama', drama), drama)
-  assert.equal(doable('podcast', podcast).format.minutes, 5)
-  assert.equal(podcast.format.minutes, 20) // les données enregistrées ne bougent pas
-  assert.equal(plain(requestLine({ kind: 'drama', text: 'Le camp est encerclé.', model: 'Happy Wan', duration: 60 })), 'Le camp est encerclé. Happy Wan, 60 s')
+test('durée : chaque modèle la sienne ; celle choisie revient quand on change de modèle, minutes et secondes à part', () => {
+  const data = at(8, 45)
+  assert.deepEqual([wan, by('kling-4'), by('flux-3-max'), wan, stills].map((m) => secondsOf(kind, data, m)), [45, 30, 20, 45, 480])
+  assert.equal(withDuration(data, 45, wan), data)
+  // Vidéo faite à la durée que son modèle donne au choix : le choix reste ; faite à une autre durée : la sienne.
+  assert.equal(withRun(kind, data, { model: 'kling-4', seconds: 30, ratio: data.format.ratio }), data)
+  assert.equal(withRun(kind, data, { model: 'kling-4', seconds: 10, ratio: data.format.ratio }).format.seconds, 10)
+  assert.deepEqual(withDuration(data, 10, wan).format, { ...data.format, seconds: 10 })
+  assert.deepEqual(withDuration(data, 180, stills).format, { ...data.format, minutes: 3 })
+  assert.deepEqual([30, 180, 90].map((s) => plain(durationText(s))), ['30 s', '3 min', '1 min 30'])
+})
+
+test('avis de réécriture : un script d’aucune demande connue n’accuse pas la demande', () => {
+  assert.equal(rewriteText({ script: 'x', known: keptBrief('?', 'x') }), 'Un nouveau script remplacera l’actuel.')
+  assert.match(rewriteText({ script: 'x', known: keptBrief('autre', 'x') }), /^Ta demande a changé/)
 })

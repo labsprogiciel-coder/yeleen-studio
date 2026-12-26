@@ -10,12 +10,12 @@ import {
 
 const EMPTY = {
   concept: '',
-  format: { episodes: 12, minutes: 5, ratio: '16:9' },
+  format: { episodes: 12, seconds: 45, ratio: '16:9' },
   outline: [
-    { id: 'the', title: 'Le thé', duration: '0:40' },
-    { id: 'sujet', title: 'Le sujet', duration: '≈ 3 min' },
-    { id: 'question', title: 'La question des auditeurs', duration: '1 min' },
-    { id: 'fin', title: 'Le mot de la fin', duration: '30 s' },
+    { id: 'the', title: 'Le thé', duration: '5 s' },
+    { id: 'sujet', title: 'Le sujet', duration: '25 s' },
+    { id: 'question', title: 'La question des auditeurs', duration: '10 s' },
+    { id: 'fin', title: 'Le mot de la fin', duration: '5 s' },
   ],
   hosts: [{ id: 'host-1', name: '', voice: '' }, { id: 'host-2', name: '', voice: '' }],
   studio: 'salon',
@@ -25,12 +25,21 @@ const EMPTY = {
   season: [],
 }
 
+// Le déroulé par défaut du temps des épisodes de plusieurs minutes.
+const LONG = ['0:40', '≈ 3 min', '1 min', '30 s'].map((duration, i) => ({ ...PODCAST_OUTLINE[i], duration }))
+
+test('podcast d’avant : un déroulé jamais retouché prend les durées d’aujourd’hui, un déroulé retouché reste', () => {
+  assert.deepEqual(normalizePodcast({ outline: LONG }).outline, PODCAST_OUTLINE)
+  const mine = [{ ...LONG[0], title: 'Bonjour' }, ...LONG.slice(1)]
+  assert.deepEqual(normalizePodcast({ outline: mine }).outline, mine)
+})
+
 test('podcast vide : défauts du contrat, libellés et plateaux du podcast d’exemple', () => {
   for (const v of [undefined, null, {}, [], 'x', 42]) assert.deepEqual(normalizePodcast(v), EMPTY)
   assert.deepEqual(PODCAST_OUTLINE.map((o) => [o.title, o.duration]), PODCAST.concept.outline.map((o) => [o.title, o.meta]))
   assert.deepEqual(PODCAST_STUDIOS, PODCAST.studios.map((s) => s.id))
   assert.deepEqual(PODCAST_SUBTITLES, PODCAST.subtitles.options.map((o) => o.id))
-  assert.deepEqual(PODCAST_FORMAT, { episodes: [6, 8, 10, 12, 20, 24], minutes: [3, 5, 10, 15, 20], ratio: ['16:9', '9:16'] })
+  assert.deepEqual(PODCAST_FORMAT, { episodes: [6, 8, 10, 12, 20, 24], seconds: [10, 15, 20, 30, 45], ratio: ['16:9', '9:16'] })
   // Les défauts ne sont pas partagés : modifier un podcast ne change pas le suivant.
   const a = normalizePodcast()
   a.outline[0].title = 'x'
@@ -40,13 +49,14 @@ test('podcast vide : défauts du contrat, libellés et plateaux du podcast d’e
 })
 
 test('format : valeurs de la liste seulement (nombre en texte accepté), sinon le défaut', () => {
-  assert.deepEqual(normalizePodcast({ format: { episodes: 24, minutes: 20, ratio: '9:16' } }).format, { episodes: 24, minutes: 20, ratio: '9:16' })
-  assert.deepEqual(normalizePodcast({ format: { episodes: '6', minutes: '3' } }).format, { episodes: 6, minutes: 3, ratio: '16:9' })
-  assert.deepEqual(normalizePodcast({ format: { episodes: 7, minutes: 4, ratio: '4:3' } }).format, EMPTY.format)
+  assert.deepEqual(normalizePodcast({ format: { episodes: 24, seconds: 20, ratio: '9:16' } }).format, { episodes: 24, seconds: 20, ratio: '9:16' })
+  assert.deepEqual(normalizePodcast({ format: { episodes: '6', seconds: '30' } }).format, { episodes: 6, seconds: 30, ratio: '16:9' })
+  assert.deepEqual(normalizePodcast({ format: { episodes: 6, minutes: 20 } }).format, { episodes: 6, seconds: 45, ratio: '16:9' }) // projet d'avant : en minutes
+  assert.deepEqual(normalizePodcast({ format: { episodes: 7, seconds: 4, ratio: '4:3' } }).format, EMPTY.format)
   assert.deepEqual(normalizePodcast({ format: [12] }).format, EMPTY.format)
   // Seuls un nombre ou un texte se convertissent : un tableau ou un booléen ne passe pas pour un nombre.
-  assert.deepEqual(normalizePodcast({ format: { episodes: [6], minutes: true } }).format, EMPTY.format)
-  assert.deepEqual(normalizePodcast({ format: { episodes: [[20]], minutes: ['3'] } }).format, EMPTY.format)
+  assert.deepEqual(normalizePodcast({ format: { episodes: [6], seconds: true } }).format, EMPTY.format)
+  assert.deepEqual(normalizePodcast({ format: { episodes: [[20]], seconds: ['30'] } }).format, EMPTY.format)
 })
 
 test('textes : longueurs bornées, types forcés, contrôles retirés, jamais rognés ni coupés au milieu d’un emoji', () => {
@@ -118,8 +128,10 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   const server = await import(pathToFileURL(API).href)
   const inputs = [
     undefined, {}, EMPTY,
-    { concept: 'a\u0000b\nc', format: { episodes: '20', minutes: 15, ratio: '9:16' }, studio: 'tv', title: 'ignoré' },
-    { format: { episodes: [6], minutes: true, ratio: ['9:16'] } },
+    { concept: 'a\u0000b\nc', format: { episodes: '20', seconds: 15, ratio: '9:16' }, studio: 'tv', title: 'ignoré' },
+    { format: { episodes: [6], seconds: true, ratio: ['9:16'] } },
+    { format: { minutes: 5 }, outline: LONG },
+    { format: { seconds: 60 }, outline: LONG.slice(1) },
     { outline: [{ id: 'é t', title: 1, duration: null }, { id: 'é t' }, 'x'], hosts: [{ id: '', name: 'Awa', voice: 'grave' }] },
     { options: { a: true, b: 'oui', ['c'.repeat(41)]: true }, exports: { youtube: false, mp3: true }, extra: { x: 1 } },
     { concept: '😀'.repeat(700), outline: Array.from({ length: 12 }, (_, i) => ({ id: 'x', title: '😀'.repeat(80), duration: i })) },

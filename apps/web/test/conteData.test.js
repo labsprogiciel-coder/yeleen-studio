@@ -7,7 +7,7 @@ import { VOICES } from '@studio/catalog/voices'
 import {
   CONTE_FORMAT, CONTE_FORMAT_DEFAULT, CONTE_LIMITS, CONTE_MUSIC, CONTE_OUTLINE, CONTE_STYLES, CONTE_SUBTITLES, CONTE_SUBTITLES_DEFAULT, CONTE_VOICES,
   CONTE_VOICE_DEFAULT, MAX_DATA_BYTES, RATIO_LABELS, collectionName, conteExports, conteFinishes, conteMusic,
-  conteNarratorTile, conteNarratorVoice, conteStyle, dataBytes, minutesLabel, normalizeConte, normalizeTitle, shortTitle, voiceLine,
+  conteNarratorTile, conteNarratorVoice, conteStyle, dataBytes, normalizeConte, normalizeTitle, shortTitle, voiceLine,
   CONTE_RECITS, LIBRE_OUTLINE, withRecit,
 } from '../src/lib/conteData.js'
 import { FACELESS_LIMITS, normalizeFaceless, narratorTile } from '../src/lib/facelessData.js'
@@ -21,18 +21,18 @@ const OUTLINE = [
   { id: 'morale', title: 'La morale', duration: '20 s' },
 ]
 const EMPTY = {
-  concept: '', format: { episodes: 10, minutes: 5, ratio: '16:9' }, outline: OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'aquarelle', music: 'kora',
+  concept: '', format: { episodes: 10, minutes: 3, seconds: 30, ratio: '16:9' }, outline: OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'aquarelle', music: 'kora',
   subtitles: 'bold', options: {}, exports: {}, season: [], recit: 'conte',
 }
 
 /* Normalisation ------------------------------------------------------------------------------------------------------------- */
 
-test('série vide : 10 épisodes de 5 min en 16:9, aquarelle, kora, déroulé « Il était une fois… la morale », rien d’inventé', () => {
+test('série vide : 10 épisodes de 3 min en 16:9, aquarelle, kora, déroulé « Il était une fois… la morale », rien d’inventé', () => {
   for (const v of [undefined, null, 'x', [1], 3]) assert.deepEqual(normalizeConte(v), EMPTY, String(v))
   assert.equal(JSON.stringify(Object.keys(normalizeConte())), JSON.stringify(Object.keys(EMPTY))) // ordre des clés
   assert.equal(JSON.stringify(Object.keys(normalizeConte())), JSON.stringify([...Object.keys(normalizeFaceless()), 'recit'])) // la forme de la faceless, plus le récit en dernier
   assert.deepEqual(CONTE_FORMAT_DEFAULT, EMPTY.format)
-  assert.deepEqual(CONTE_FORMAT, { episodes: [6, 10, 12, 20], minutes: [3, 5], ratio: ['16:9', '9:16'] })
+  assert.deepEqual(CONTE_FORMAT, { episodes: [6, 10, 12, 20], minutes: [3, 5], seconds: [10, 15, 20, 30, 45], ratio: ['16:9', '9:16'] })
   assert.deepEqual(CONTE_STYLES, ['aquarelle', 'album', 'decoupage', 'pastel', 'ombres'])
   assert.deepEqual(CONTE_MUSIC, ['kora', 'balafon', 'djembe', 'none'])
   assert.deepEqual(CONTE_SUBTITLES, ['outline', 'bold', 'none'])
@@ -48,9 +48,9 @@ test('série vide : 10 épisodes de 5 min en 16:9, aquarelle, kora, déroulé «
 })
 
 test('format, style, musique, sous-titres : choix du conte seulement (8 min, peinture, orchestre de la faceless refusés), sinon le défaut', () => {
-  assert.deepEqual(normalizeConte({ format: { episodes: '6', minutes: '3', ratio: '9:16' } }).format, { episodes: 6, minutes: 3, ratio: '9:16' })
-  assert.deepEqual(normalizeConte({ format: { episodes: 20, minutes: 5 } }).format, { episodes: 20, minutes: 5, ratio: '16:9' })
-  for (const minutes of [8, 10, '8', 1]) assert.equal(normalizeConte({ format: { minutes } }).format.minutes, 5, String(minutes))
+  assert.deepEqual(normalizeConte({ format: { episodes: '6', minutes: '3', ratio: '9:16' } }).format, { episodes: 6, minutes: 3, seconds: 30, ratio: '9:16' })
+  assert.deepEqual(normalizeConte({ format: { episodes: 20, minutes: 5, seconds: 15 } }).format, { episodes: 20, minutes: 5, seconds: 15, ratio: '16:9' })
+  for (const minutes of [8, 10, '8', 1]) assert.equal(normalizeConte({ format: { minutes } }).format.minutes, 3, String(minutes))
   assert.deepEqual(normalizeConte({ format: { episodes: 24, ratio: '1:1', extra: 1 } }).format, EMPTY.format)
   assert.deepEqual(normalizeConte({ format: [] }).format, EMPTY.format)
   const d = normalizeConte({ style: 'ombres', music: 'djembe', subtitles: 'none' })
@@ -214,7 +214,6 @@ test('style, musique, nom de la série, titre court', () => {
   assert.equal(collectionName(' Contes de la savane '), 'Contes de la savane')
   assert.equal(shortTitle('Leuk et le puits magique'), 'Leuk et le puits magique')
   assert.equal(shortTitle('Kacou Ananzè, l’araignée'), 'Kacou Ananzè')
-  assert.equal(minutesLabel(5), '≈ 5 min')
   assert.equal(RATIO_LABELS['16:9'], '16:9 · YouTube')
   for (const s of CONTE.styles) assert.ok(s.name && s.desc && s.swatch && s.stage, s.id)
   for (const m of CONTE.music) assert.ok(m.name && m.desc && m.swatch, m.id)

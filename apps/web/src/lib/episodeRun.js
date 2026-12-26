@@ -14,7 +14,7 @@
  * Textes : espace insécable (\u00a0) avant « : » et « ; ».
  */
 import {
-  EPISODE_DEFAULT_MODEL, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_SECONDS, allowedSeconds, defaultResolution, episodeModelView, episodePlan,
+  EPISODE_DEFAULT_MODEL, CLIP_SECONDS, EPISODE_LIMITS, EPISODE_MODELS, allowedSeconds, defaultResolution, episodeModelView, episodePlan,
   episodeSeconds, findEpisodeModel, scriptMax,
 } from '@studio/catalog/episodes'
 import {
@@ -22,10 +22,6 @@ import {
   stillsModelView, stillsQuote, stillsSecondsFor, stillsVoice,
 } from '@studio/catalog/stills'
 import { VOICES } from '@studio/catalog/voices'
-import { CONTE_FORMAT } from './conteData.js'
-import { DRAMA_FORMAT } from './dramaData.js'
-import { FACELESS_FORMAT } from './facelessData.js'
-import { PODCAST_FORMAT } from './podcastData.js'
 import { nounForms } from './projectKit.js'
 import { fcfa, shortfall } from './topups.js'
 
@@ -132,28 +128,32 @@ export function episodeModels(view, kind) {
 
 /**
  * Devis de l'épisode pour ces réglages : { cost, parts, merges, ok, error, secs (durée de chaque clip), seconds, local }.
- * Celui du serveur quand il a été calculé pour la même durée (`view.seconds`), sinon le même calcul avec le catalogue et les plafonds
+ * Celui du serveur quand il a été calculé pour la même durée (`seconds` du devis), sinon le même calcul avec le catalogue et les plafonds
  * connus (`local: true`). `error` : `duration_not_allowed`, `provider_unavailable`, `too_many_parts`, `clip_too_expensive`,
  * `too_expensive`, `invalid_duration`, `unknown_model` (null si le devis est bon).
  * « Images + voix off » : le devis du catalogue (`stillsQuote`, une voix d'un bloc de 1 000 caractères par partie : il ne dépend pas du
  * script), avec en plus `engine: 'stills'`, `images` et `voices` ; `secs` : une entrée de 60 s par partie, `merges` : l'assemblage.
  */
 export function episodeQuote({ view = null, kind, data, model, resolution }) {
-  const seconds = episodeSeconds(kind, data)
+  const seconds = episodeSeconds(kind, data, model?.id)
   if (model && engineOf(model) === STILLS) return stillsEpisodeQuote({ view, kind, model, resolution, seconds })
   const plan = model ? episodePlan({ modelId: model.id, resolution, seconds }) : { ok: false, error: 'unknown_model' }
   const secs = plan.ok ? plan.parts.map((p) => p.secs) : []
-  const server = view && view.seconds === seconds ? view.quotes?.[model?.id]?.[resolution] : null
+  const server = quoted(view, model, resolution, seconds)
   if (server) return { cost: server.cost ?? null, parts: server.parts ?? secs.length, merges: server.merges ?? 0, ok: Boolean(server.ok), error: server.ok ? null : server.error ?? 'unknown_model', secs, seconds, local: false }
-  const allowed = allowedSeconds(kind, seconds)
-  if (!plan.ok) return { cost: null, parts: 0, merges: 0, ok: false, error: allowed ? plan.error : 'duration_not_allowed', secs, seconds, local: true }
+  if (!plan.ok) return { cost: null, parts: 0, merges: 0, ok: false, error: plan.error, secs, seconds, local: true }
   const limits = { cost: EPISODE_LIMITS.cost, parts: EPISODE_LIMITS.parts, clip: 600, ...(view?.limits ?? {}) }
-  const error = !allowed ? 'duration_not_allowed'
-    : model.available === false ? 'provider_unavailable'
-      : plan.parts.length > limits.parts ? 'too_many_parts'
-        : plan.parts.some((p) => p.cost > limits.clip) ? 'clip_too_expensive'
-          : plan.cost > limits.cost ? 'too_expensive' : null
+  const error = model.available === false ? 'provider_unavailable'
+    : plan.parts.length > limits.parts ? 'too_many_parts'
+      : plan.parts.some((p) => p.cost > limits.clip) ? 'clip_too_expensive'
+        : plan.cost > limits.cost ? 'too_expensive' : null
   return { cost: plan.cost, parts: plan.parts.length, merges: plan.merges.length, ok: !error, error, secs, seconds, local: true }
+}
+
+// Le devis du serveur pour ce modèle et cette résolution, s'il porte sur la même durée.
+function quoted(view, model, resolution, seconds) {
+  const q = view?.quotes?.[model?.id]?.[resolution]
+  return q?.seconds === seconds ? q : null
 }
 
 // Devis « Images + voix off » (voir episodeQuote) : celui du serveur pour la même durée, sinon celui du catalogue et les plafonds
@@ -162,7 +162,7 @@ function stillsEpisodeQuote({ view, kind, model, resolution, seconds }) {
   const plan = stillsQuote({ seconds, resolution })
   const secs = Array.from({ length: plan.parts }, () => STILLS_PART_SECS)
   const base = { engine: STILLS, secs, seconds, images: plan.images, voices: plan.voices }
-  const server = view && view.seconds === seconds ? view.quotes?.[model.id]?.[resolution] : null
+  const server = quoted(view, model, resolution, seconds)
   if (server) {
     return {
       ...base, cost: server.cost ?? null, parts: server.parts ?? plan.parts, merges: 1, images: server.images ?? plan.images, voices: server.voices ?? plan.voices,
@@ -189,21 +189,11 @@ export const nativeSound = (m) => Boolean(m) && engineOf(m) !== STILLS && ['togg
 /** Ce modèle génère toujours le son : « Muet » n'y change rien (Kling 4.0). */
 export const soundFixed = (m) => Boolean(m) && findEpisodeModel(m.id)?.caps?.audio === 'always'
 
-/**
- * Durées d'un épisode proposées à l'étape Épisodes (les mêmes que dans la Bible ou l'Émission) : { id (valeur du format), seconds,
- * label, aria, allowed } ; `allowed` faux : le serveur ne génère pas encore cette durée (podcast de 10 min et plus, vidéo faceless de
- * 10 min en clips animés). `engine` : le moteur choisi pour la vidéo faceless ou le conte (« Images + voix off » va jusqu'à 10 min
- * pour la faceless ; un conte fait 3 ou 5 min avec les deux moteurs).
- */
-const NARRATED_MINUTES = { faceless: FACELESS_FORMAT.minutes, conte: CONTE_FORMAT.minutes }
-
-/** Les durées générées, en toutes lettres : « 3 ou 5 min » (podcast, conte), « 3, 5 ou 8 min » (faceless), « 30, 45, 60 ou 90 s ». */
-export function allowedText(kind, allowed = EPISODE_SECONDS[kind] ?? []) {
-  if (kind === 'podcast' || isNarrated(kind)) return `${list(allowed.map((s) => String(Math.round(s / 60))))}\u00a0min`
-  return `${list(allowed.map(String))}\u00a0s`
+/** Les durées générées pour ce `kind` et ce moteur, en toutes lettres : « 3 ou 5 min », « 10, 15, 20, 30 ou 45 s ». */
+export function allowedText(kind, engine = 'clips') {
+  if (isNarrated(kind) && engine === STILLS) return `${list(stillsSecondsFor(kind).map((s) => String(s / 60)))}\u00a0min`
+  return `${list(CLIP_SECONDS.map(String))}\u00a0s`
 }
-/** Les durées générées pour ce `kind` et ce moteur : « 3, 5, 8 ou 10 min » pour « Images + voix off » d'une faceless, « 3 ou 5 min » d'un conte. */
-export const allowedFor = (kind, engine = 'clips') => (isNarrated(kind) && engine === STILLS ? stillsSecondsFor(kind) : EPISODE_SECONDS[kind] ?? [])
 
 /** Cadre d'une vidéo : celui de la génération une fois prête (le format a pu changer depuis), sinon `ratio`, celui choisi. */
 export const videoRatio = (e, ratio) => (isReady(e) && e.run?.ratio ? e.run.ratio : ratio)
@@ -216,7 +206,7 @@ export function quoteErrorText(error, { kind = 'drama', quote = null, limits = n
   const w = episodeWords(kind)
   const stills = engine === STILLS
   switch (error) {
-    case 'duration_not_allowed': return `Pour l’instant, ${w.a} se génère en ${allowedText(kind, allowedFor(kind, engine))}\u00a0: choisis l’une de ces durées.`
+    case 'duration_not_allowed': return `Pour l’instant, ${w.a} se génère en ${allowedText(kind, engine)}\u00a0: choisis l’une de ces durées.`
     case 'provider_unavailable': return 'Ce modèle n’est pas disponible pour l’instant\u00a0: choisis-en un autre.'
     case 'too_many_parts': return stills
       ? 'Trop d’images et de voix à générer à la fois\u00a0: choisis une durée plus courte.'
@@ -304,8 +294,10 @@ export function partsWord(parts) {
   const n = parts.map((i) => i + 1)
   return n.length > 1 ? `les parties ${n.slice(0, -1).join(', ')} et ${n.at(-1)}` : `la partie ${n[0]}`
 }
-/** Parties refusées par le modèle pour leur contenu (`resume.refused`, ou le refus d'une relance) : les modifier avant de relancer. */
-export const refusedText = (parts) => `Modifie ${partsWord(parts)} du script : le modèle ${parts.length > 1 ? 'les a refusées' : 'l’a refusée'} pour son contenu, et la relance renverrait le même texte.`
+/** Parties refusées par le modèle pour leur contenu (`resume.refused`, ou le refus d'une relance) : les modifier avant de relancer. `one` : un seul clip, tout le script. */
+export const refusedText = (parts, one = false) => one ? 'Modifie le script\u00a0: le modèle l’a refusé pour son contenu, et la relance renverrait le même texte.' : `Modifie ${partsWord(parts)} du script : le modèle ${parts.length > 1 ? 'les a refusées' : 'l’a refusée'} pour son contenu, et la relance renverrait le même texte.`
+/** Vidéo faite d'un seul clip : ni numéro de clip, ni partie du script. */
+const oneClip = (e) => !isStillsRun(e) && e?.parts?.length === 1 && !e.parts[0].index
 const refusedOf = (e) => (Array.isArray(e?.resume?.refused) ? e.resume.refused.filter(Number.isInteger) : [])
 
 const PART_FAILURE = { moderation: (part) => `\u00a0: refusé par le modèle pour son contenu (partie ${part + 1} du script)`, canceled: () => '\u00a0: annulé' }
@@ -323,10 +315,11 @@ export const failureHead = (e) => (isStillsRun(e) ? stillsFailureWhat(e) : clips
 
 function clipsFailureWhat(e) {
   const part = Number.isInteger(e?.failedPart) ? e.failedPart : null
-  const clip = part != null ? `le clip ${part + 1}` : 'un clip'
+  const one = oneClip(e)
+  const clip = one ? 'le clip' : part != null ? `le clip ${part + 1}` : 'un clip'
   const why = part != null ? e.parts?.find((p) => p.index === part)?.failure : null
   const what = {
-    part_failed: `${cap(clip)} n’a pas abouti${PART_FAILURE[why]?.(part) ?? ''}.`,
+    part_failed: `${cap(clip)} n’a pas abouti${one && why === 'moderation' ? '\u00a0: refusé par le modèle pour son contenu' : PART_FAILURE[why]?.(part) ?? ''}.`,
     merge_failed: 'L’assemblage des clips n’a pas abouti.',
     missing: `${cap(clip)} n’est plus dans ta bibliothèque.`,
     lost: `${cap(clip)} n’a pas pu partir.`,
@@ -344,7 +337,7 @@ function moneyAndResume(e, what) {
   if (e?.refunded > 0) money.push(`${caurisWord(e.refunded)} remboursés`)
   const refused = refusedOf(e)
   const resume = !Number.isFinite(e?.resume?.cost) ? ''
-    : refused.length ? `${refusedText(refused)} Ensuite, relancer ne facturera que ce qui manque\u00a0: ${caurisWord(e.resume.cost)}.`
+    : refused.length ? `${refusedText(refused, oneClip(e))} Ensuite, relancer ne facturera que ce qui manque\u00a0: ${caurisWord(e.resume.cost)}.`
       : `Relancer ne facture que ce qui manque\u00a0: ${caurisWord(e.resume.cost)}.`
   return [money.length ? `${cap(money.join(', '))}.` : '', resume]
 }
@@ -435,7 +428,7 @@ export function episodeCta({ n, kind = 'drama', limits = null, available = true,
   if (!String(script ?? '').trim()) return off(EMPTY_SCRIPT_TEXT)
   // Relance après un clip refusé pour son contenu : éteinte tant que le script est celui que le serveur a relu (le serveur refuserait).
   const refused = action === 'resume' ? refusedOf(episode) : []
-  if (refused.length && String(script ?? '') === String(episode.script ?? '')) return off(refusedText(refused))
+  if (refused.length && String(script ?? '') === String(episode.script ?? '')) return off(refusedText(refused, oneClip(episode)))
   const short = shortfall(balance, price)
   if (short) return off(`Solde insuffisant\u00a0: il manque ${caurisWord(short.missing)}.`, { short })
   if (fresh && confirming) label = action === 'regenerate' ? `Confirmer\u00a0: régénérer ${w.the} ${n}` : `Confirmer\u00a0: refaire ${w.the} ${n}`
@@ -533,16 +526,16 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
     case 'too_expensive': return quoteErrorText('too_expensive', { kind, quote: { cost: b.cost }, limits: { cost: b.max } })
     case 'clip_too_expensive': return quoteErrorText('clip_too_expensive')
     case 'empty_script': return EMPTY_SCRIPT_TEXT
-    case 'script_too_short': return Number.isFinite(b.parts)
+    case 'script_too_short': return b.parts === 1 ? 'Le script est trop court\u00a0: écris au moins une phrase.' : Number.isFinite(b.parts)
       ? `Le script est trop court pour ${b.parts} clip${b.parts > 1 ? 's' : ''}\u00a0: écris au moins une phrase par partie.`
       : 'Le script est trop court pour ces clips\u00a0: écris au moins une phrase par partie.'
     case 'script_too_long': return Number.isFinite(b.part)
-      ? `La partie ${b.part + 1} du script est trop longue pour ce modèle${Number.isFinite(b.max) ? ` (${b.max} caractères au plus, contexte compris)` : ''}\u00a0: raccourcis-la ou choisis un autre modèle.`
+      ? `${b.count === 1 ? 'Le script est trop long' : `La partie ${b.part + 1} du script est trop longue`} pour ce modèle${Number.isFinite(b.max) ? ` (${b.max} caractères au plus, contexte compris)` : ''}\u00a0: raccourcis-${b.count === 1 ? 'le' : 'la'} ou choisis un autre modèle.`
       : `Le script dépasse ${Number.isFinite(b.max) ? `${b.max} caractères` : 'la longueur permise'}\u00a0: raccourcis-le.`
     case 'moderation': return `Le script a été refusé par la modération. Reformule-le, puis réessaie.${none}`
     case 'part_refused': {
       const parts = Array.isArray(b.parts) && b.parts.every(Number.isInteger) && b.parts.length ? b.parts : Number.isInteger(b.part) ? [b.part] : null
-      return parts ? `${refusedText(parts)}${none}` : `Une partie du script a été refusée par le modèle pour son contenu\u00a0: modifie-la, puis relance.${none}`
+      return parts ? `${refusedText(parts, b.count === 1)}${none}` : `Une partie du script a été refusée par le modèle pour son contenu\u00a0: modifie-la, puis relance.${none}`
     }
     case 'references_unsupported': return `Ce modèle ne prend pas ces fichiers\u00a0: retire-les ou choisis un autre modèle.${none}`
     case 'too_many_references': return `Trop de fichiers pour ce modèle${Number.isFinite(b.max) ? ` (${b.max} au plus)` : ''}\u00a0: retires-en.${none}`

@@ -18,7 +18,7 @@ const CONCEPT = 'Deux amis commentent la vie quotidienne à Abidjan autour d’u
 const SEASON = [{ id: 'ep1', title: 'Le secret', summary: 'Awa découvre le secret de son fiancé.' }, { id: 'ep2', title: 'La fuite', summary: 'Awa quitte la mairie.' }]
 const season = (n = 6) => ({ output: JSON.stringify({ episodes: Array.from({ length: n }, (_, i) => ({ title: `Sujet ${i + 1}`, summary: `Awa et Koffi parlent du sujet ${i + 1}.` })) }) })
 const script = (parts = ['Awa : Je ne peux pas.', 'Koffi : Attends !']) => ({ output: JSON.stringify({ refus: '', parties: parts }) })
-const SCRIPT = '[Partie 1]\nAwa : Je ne peux pas.\n\n[Partie 2]\nKoffi : Attends !'
+const SCRIPT = 'Awa : Je ne peux pas.\n\nKoffi : Attends !'
 const tick = (ms = 20) => new Promise((r) => { setTimeout(r, ms) })
 /** Une réponse de fal retenue jusqu'à `open()` : l'appel est en cours tant qu'elle n'est pas ouverte. */
 /**
@@ -82,9 +82,9 @@ function setup(vars = {}, { doVars = {} } = {}) {
     const res = await account.fetch(new Request(`https://account${path}`, { headers: { 'x-account': 'demo' }, ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }) }))
     return { status: res.status, body: await res.json() }
   }
-  const podcast = async (data = {}, title = 'Le Grin') => (await createProduction(db, 'demo', { kind: 'podcast', title, data: { concept: CONCEPT, format: { episodes: 6, minutes: 5 }, ...data } })).production.id
+  const podcast = async (data = {}, title = 'Le Grin') => (await createProduction(db, 'demo', { kind: 'podcast', title, data: { concept: CONCEPT, format: { episodes: 6, seconds: 45 }, ...data } })).production.id
   const drama = async (data = {}, title = 'Feu Ami') => (await createProduction(db, 'demo', {
-    kind: 'drama', title, data: { concept: 'Un mariage qui tourne mal à Abidjan, entre secrets et trahisons.', format: { episodes: 6, seconds: 60 }, cast: [{ name: 'Awa', role: 'la mariée' }], season: SEASON, ...data },
+    kind: 'drama', title, data: { concept: 'Un mariage qui tourne mal à Abidjan, entre secrets et trahisons.', format: { episodes: 6, seconds: 30 }, cast: [{ name: 'Awa', role: 'la mariée' }], season: SEASON, ...data },
   })).production.id
   const quotas = (name) => [mem.store.get(`quota:${name}:${today()}`) ?? 0, mem.store.get(`quota:${name}-fail:${today()}`) ?? 0]
   return {
@@ -1078,7 +1078,7 @@ test('stockage sans alarme : la demande fait l’appel avant de répondre (fiche
   const real = globalThis.fetch
   globalThis.fetch = async () => new Response(JSON.stringify(season()))
   try {
-    const id = (await createProduction(db, 'demo', { kind: 'podcast', title: 'Le Grin', data: { concept: CONCEPT, format: { episodes: 6, minutes: 5 } } })).production.id
+    const id = (await createProduction(db, 'demo', { kind: 'podcast', title: 'Le Grin', data: { concept: CONCEPT, format: { episodes: 6, seconds: 45 } } })).production.id
     const res = await app.fetch(new Request(`http://api/productions/${id}/season`, { method: 'POST', body: JSON.stringify({ async: true }) }), env)
     const { write } = await res.json()
     assert.deepEqual([res.status, write.status, write.season.length, write.remaining], [202, 'done', 6, 4])
