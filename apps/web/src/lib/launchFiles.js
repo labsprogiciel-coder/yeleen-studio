@@ -69,11 +69,11 @@ async function reference(file) {
 }
 
 /**
- * Dépose `files` ([{ asset, kind, name }], ceux que le modèle prend, dans l'ordre) et rend [{ kind, url }]. `getFile(asset)` : le fichier
- * réel (lib/assets.jsx) ; `stills` : photos mises au cadre `ratio`. Lève FileError au premier fichier impossible.
+ * Dépose `files` ([{ asset, kind, name }], ceux que le modèle prend, dans l'ordre) et rend [{ kind, url, ref? }]. `getFile(asset)` : le fichier
+ * réel (lib/assets.jsx) ; `ref` (série) : à qui est l'image, rendu avec elle ; `stills` : photos mises au cadre `ratio`. Lève FileError au premier fichier impossible.
  */
 export function sendFiles(files, { getFile, stills = false, ratio = '16:9' }) {
-  return Promise.all(files.map(async ({ asset, kind, name }) => {
+  return Promise.all(files.map(async ({ asset, kind, name, ref }) => {
     const key = `${asset.id}|${kind === 'image' && stills ? ratio : ''}`
     if (!SENT.has(key)) {
       const sent = (async () => {
@@ -84,7 +84,7 @@ export function sendFiles(files, { getFile, stills = false, ratio = '16:9' }) {
       sent.catch(() => SENT.delete(key))
     }
     try {
-      return { kind, url: await SENT.get(key) }
+      return { kind, url: await SENT.get(key), ...(ref ? { ref } : {}) }
     } catch (e) {
       throw new FileError(name, e)
     }

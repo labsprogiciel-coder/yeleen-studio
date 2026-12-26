@@ -97,20 +97,27 @@ export function normalizePodcast(v) {
   }
 }
 
+// Identifiant d'un fichier de la bibliothèque, gardé avec une production.
+const FILE_ID = /^[\w:.-]{1,80}$/
+/** `{ image }` d'un personnage ou d'un décor, seulement s'il est valide. */
+const imageOf = (it) => (typeof it.image === 'string' && FILE_ID.test(it.image) ? { image: it.image } : {})
+
 /* Série courte (drama) ------------------------------------------------------------------------------------------------------ */
 
 // Format : cadre (9:16, le short drama, par défaut ; 16:9, la série en épisodes), nombre d'épisodes, durée d'un épisode (secondes).
 export const DRAMA_FORMAT = { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: [30, 45, 60, 90] }
 // Sous-titres incrustés (identifiants de DRAMA.subtitles, examples.js) ; '' : le défaut du cadre (« Blanc contour » en 9:16, « Aucun » en 16:9).
 export const DRAMA_SUBTITLES = ['outline', 'bold', 'none']
-// Personnages (12 au plus : nom 40, rôle 50) et décors (6 au plus : nom 40, description 60).
+// Personnages (12 au plus : nom 40, rôle 50) et décors (6 au plus : nom 40, description 60). Chacun vient d'une image de la bibliothèque
+// (`image` : son identifiant), envoyée au modèle en référence ; ceux d'avant n'ont qu'un nom et un détail, gardés tels quels.
 export const DRAMA_CAST = { cast: 12, sets: 6, name: 40, role: 50, setDesc: 60 }
 // Saison écrite : 30 épisodes au plus (une saison de short drama), titre de 60 caractères et résumé de 200 au plus, sur une ligne.
 // Plus courts que ceux du podcast : 30 épisodes accentués tiennent dans MAX_DATA_BYTES avec le casting.
 export const DRAMA_SEASON_LIMITS = { episodes: 30, title: 60, summary: 200 }
 
 /**
- * { concept (le pitch), format: { ratio, episodes, seconds }, cast: [{ id, name, role }] (12 au plus), sets: [{ id, name, desc }] (6 au plus),
+ * { concept (le pitch), format: { ratio, episodes, seconds, sound? } (`sound: false` : épisodes muets ; absent : avec le son),
+ * cast: [{ id, name, role, image? }] (12 au plus), sets: [{ id, name, desc, image? }] (6 au plus),
  * subtitles ('' : défaut du cadre), options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus),
  * season: [{ id, title ≤ 60, summary ≤ 200 }] (30 au plus) }. Personnages et décors absents (pas une liste) : aucun ; saison absente :
  * pas encore écrite. Mêmes noms de champs que le podcast pour ce qui est commun (`concept`, `format.episodes`, `season`, `options`, `exports`).
@@ -123,9 +130,12 @@ export function normalizeDrama(v) {
   const list = (x, max) => (Array.isArray(x) ? x.filter(isObject).slice(0, max) : [])
   return {
     concept: text(d.concept, 600, { lines: true }),
-    format: { ratio: oneOf(f.ratio, DRAMA_FORMAT.ratio, '9:16'), episodes: oneOf(f.episodes, DRAMA_FORMAT.episodes, 30), seconds: oneOf(f.seconds, DRAMA_FORMAT.seconds, 60) },
-    cast: ids(list(d.cast, L.cast).map((c) => ({ id: c.id, name: text(c.name, L.name), role: text(c.role, L.role) })), 24, (i) => `perso-${i + 1}`),
-    sets: ids(list(d.sets, L.sets).map((s) => ({ id: s.id, name: text(s.name, L.name), desc: text(s.desc, L.setDesc) })), 24, (i) => `decor-${i + 1}`),
+    format: {
+      ratio: oneOf(f.ratio, DRAMA_FORMAT.ratio, '9:16'), episodes: oneOf(f.episodes, DRAMA_FORMAT.episodes, 30), seconds: oneOf(f.seconds, DRAMA_FORMAT.seconds, 60),
+      ...(f.sound === false ? { sound: false } : {}),
+    },
+    cast: ids(list(d.cast, L.cast).map((c) => ({ id: c.id, name: text(c.name, L.name), role: text(c.role, L.role), ...imageOf(c) })), 24, (i) => `perso-${i + 1}`),
+    sets: ids(list(d.sets, L.sets).map((s) => ({ id: s.id, name: text(s.name, L.name), desc: text(s.desc, L.setDesc), ...imageOf(s) })), 24, (i) => `decor-${i + 1}`),
     subtitles: oneOf(d.subtitles, DRAMA_SUBTITLES, ''),
     options: flags(d.options, 20),
     exports: flags(d.exports, 10),
@@ -160,7 +170,6 @@ export const FACELESS_VOICES = VOICES.map((v) => v.id)
 // Saison : 20 vidéos au plus, titre de 70 caractères ; `summary` est la demande de l'utilisateur (« Décris ta vidéo »), 1 000 caractères
 // au plus sur plusieurs lignes ; `files` : les fichiers joints à une vidéo (identifiants de la bibliothèque, 20 au plus).
 export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: 1000, files: EPISODE_FILES_MAX }
-const FILE_ID = /^[\w:.-]{1,80}$/
 /** Fichiers joints : identifiants valides, sans doublon, `max` au plus. */
 const fileIds = (v, max) => [...new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string' && FILE_ID.test(x)) : [])].slice(0, max)
 

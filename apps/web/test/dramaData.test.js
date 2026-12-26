@@ -6,6 +6,7 @@ import { DRAMA } from '../src/components/project/examples.js'
 import {
   DRAMA_FORMAT, DRAMA_FORMAT_DEFAULT, DRAMA_LIMITS, DRAMA_SUBTITLES, MAX_DATA_BYTES, castTiles, dataBytes, normalizeDrama, normalizeTitle, setTiles,
   freeId, seriesName,
+  dramaImages, nameFromFile, swapImages, withImages,
 } from '../src/lib/dramaData.js'
 import { PRODUCTION_KINDS, normalizeProductionData } from '../src/lib/productions.js'
 
@@ -65,8 +66,8 @@ test('saison : 30 épisodes au plus, titre 60 et résumé 200 sur une ligne ; pl
   assert.equal(new Set(d.season.map((e) => e.id)).size, 30)
   const full = normalizeDrama({
     concept: 'é'.repeat(600),
-    cast: Array.from({ length: 12 }, (_, i) => ({ id: `${i}`.padEnd(24, 'c'), name: 'é'.repeat(40), role: 'é'.repeat(50) })),
-    sets: Array.from({ length: 6 }, (_, i) => ({ id: `${i}`.padEnd(24, 's'), name: 'é'.repeat(40), desc: 'é'.repeat(60) })),
+    cast: Array.from({ length: 12 }, (_, i) => ({ id: `${i}`.padEnd(24, 'c'), name: 'é'.repeat(40), role: 'é'.repeat(50), image: `${i}`.padEnd(80, 'f') })),
+    sets: Array.from({ length: 6 }, (_, i) => ({ id: `${i}`.padEnd(24, 's'), name: 'é'.repeat(40), desc: 'é'.repeat(60), image: `${i}`.padEnd(80, 'f') })),
     options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
     exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'e'.repeat(38)}${i}`.slice(-40), true])),
     season: Array.from({ length: 30 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: 'é'.repeat(60), summary: 'é'.repeat(200) })),
@@ -126,6 +127,8 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
     { concept: '😀'.repeat(700), subtitles: 'constructor' },
     { season: [{ id: 'ep1', title: 'a\nb', summary: 'é'.repeat(300), x: 1 }, null, { id: 'ep1', title: 3 }, ...Array.from({ length: 40 }, () => ({ title: '😀'.repeat(90), summary: 's' }))] },
     { season: 'pas une liste', cast: { a: 1 }, sets: 'x' },
+    { format: { sound: false }, cast: [{ name: 'Awa', image: 'a-mjf:1.2' }, { name: 'B', image: 'non valide' }, { image: 7 }], sets: [{ image: 'l-2' }] },
+    { format: { sound: 'false' } }, { format: { sound: true } },
   ]
   for (const v of inputs) {
     assert.deepEqual(normalizeDrama(v), server.normalizeDrama(v))
@@ -148,4 +151,32 @@ test('personnage ajouté : premier identifiant libre ; nom affiché de la série
   assert.equal(freeId('perso', [{ id: 'perso-2' }]), 'perso-3')
   assert.equal(freeId('decor', [{ id: 'a' }, { id: 'decor-3' }]), 'decor-4')
   assert.deepEqual([seriesName('  '), seriesName(' Feu Ami ')], ['Ta série', 'Feu Ami'])
+})
+
+test('son : coupé seulement par `false`, absent sinon (les séries d’avant ne changent pas)', () => {
+  assert.equal(normalizeDrama({ format: { sound: false } }).format.sound, false)
+  for (const sound of [true, undefined, 0, 'false']) assert.ok(!('sound' in normalizeDrama({ format: { sound } }).format))
+})
+
+test('nom tiré du fichier : celui que la personne a donné ; rien pour un nom d’appareil ou une création', () => {
+  const names = { 'karim.jpg': 'Karim', 'karim_01.jpg': 'Karim 01', 'mama aïcha.webp': 'Mama aïcha', 'élodie.png': 'Élodie', '@Awa.png': 'Awa', 'Photo de Karim.png': 'Photo de Karim' }
+  for (const [fileName, name] of Object.entries(names)) assert.equal(nameFromFile({ fileName }), name)
+  for (const fileName of ['IMG_2034.HEIC', 'DSC0012.JPG', 'WhatsApp Image 2026-12-26 at 10.12.33.jpeg', 'Capture d’écran 2026.png', '1.jpg', '20261226_101500.jpg', '3f2a9c1e-11aa-4bcd-9f00-1234567890ab.png', '']) assert.equal(nameFromFile({ fileName }), '', fileName)
+  assert.equal(nameFromFile({ source: 'generated', name: 'Nano Banana · 2' }), '')
+  assert.equal([...nameFromFile({ fileName: `${'é'.repeat(60)}.png` })].length, 40)
+  assert.equal(nameFromFile(null), '')
+})
+
+test('images ajoutées : une par personnage ou décor, noms uniques et jamais vides, au plus la place ; même image une fois par liste', () => {
+  const d = withImages(normalizeDrama({}), 'cast', [{ image: 'a', name: 'Karim' }, { image: 'b', name: 'karim' }, { image: 'c', name: '' }, { image: 'a', name: 'X' }])
+  assert.deepEqual(d.cast, [
+    { id: 'perso-1', name: 'Karim', role: '', image: 'a' }, { id: 'perso-2', name: 'karim 2', role: '', image: 'b' }, { id: 'perso-3', name: 'Personnage 1', role: '', image: 'c' },
+  ])
+  const all = withImages(d, 'sets', Array.from({ length: 9 }, (_, i) => ({ image: i ? `s${i}` : 'a', name: '' })))
+  assert.deepEqual(all.sets.map((s) => s.name), ['Décor 1', 'Décor 2', 'Décor 3', 'Décor 4', 'Décor 5', 'Décor 6'])
+  assert.deepEqual(normalizeDrama(all), all)
+  assert.equal(withImages(d, 'cast', [{ image: 'a', name: '' }]), d) // rien de neuf : mêmes données, rien à enregistrer
+  assert.deepEqual(dramaImages({ ...all, sets: [{ id: 'vieux', name: 'Tente', desc: '' }, all.sets[0]] }).map((x) => [x.image, x.ref]), [['a', 'cast:perso-1'], ['b', 'cast:perso-2'], ['c', 'cast:perso-3'], ['a', 'sets:decor-1']])
+  const swapped = swapImages(all, [['a', 'compte-1'], ['b', 'b']])
+  assert.deepEqual([swapped.cast[0].image, swapped.cast[1].image, swapped.sets[0].image], ['compte-1', 'b', 'compte-1'])
 })

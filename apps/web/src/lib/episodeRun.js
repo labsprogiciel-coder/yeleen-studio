@@ -181,10 +181,13 @@ function stillsEpisodeQuote({ view, kind, model, resolution, seconds }) {
 
 /**
  * Le modèle `m` génère-t-il le son de l'épisode (« Son ON ») ? Vrai pour un modèle de clips du catalogue à son natif (`audio` toggle ou
- * always) : l'API lance toujours les clips d'un épisode avec le son (`sound: true`, apps/api/src/episodes.js). Faux pour « Images +
+ * always) : l'API lance les clips avec le son, sauf une série réglée sur « Muet » (`format.sound`, apps/api/src/episodes.js). Faux pour « Images +
  * voix off » (la voix vient d'ElevenLabs) et pour un modèle que le catalogue ne connaît pas : rien plutôt qu'un « Son ON » faux.
  */
 export const nativeSound = (m) => Boolean(m) && engineOf(m) !== STILLS && ['toggle', 'always'].includes(findEpisodeModel(m.id)?.caps?.audio)
+
+/** Ce modèle génère toujours le son : « Muet » n'y change rien (Kling 4.0). */
+export const soundFixed = (m) => Boolean(m) && findEpisodeModel(m.id)?.caps?.audio === 'always'
 
 /**
  * Durées d'un épisode proposées à l'étape Épisodes (les mêmes que dans la Bible ou l'Émission) : { id (valeur du format), seconds,

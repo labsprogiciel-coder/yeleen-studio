@@ -70,50 +70,13 @@ export function SeasonSheet({ open, onClose, text, rows, limits, prod, d, setDat
   )
 }
 
-/**
- * Fiche d'un personnage, d'un décor ou d'un animateur : son nom et son détail (`fields` : [{ key, label, placeholder, max }]).
- * `item` : l'élément ouvert (absent : feuille fermée) ; `remove` : { label, onClick }, absent pour un animateur.
- */
-export function ItemSheet({ item, onClose, title, fields, onChange, remove }) {
+/** Fiche d'un animateur : son nom et sa voix (`fields` : [{ key, label, placeholder, max }]). `item` : l'élément ouvert (absent : feuille fermée). */
+export function ItemSheet({ item, onClose, title, fields, onChange }) {
   return (
     <Sheet open={Boolean(item)} onClose={onClose} title={title} className="pk-show" focus=".pk-input" fallback={panelAnchor}>
       {item && fields.map((f) => (
         <Field key={`${item.id}-${f.key}`} label={f.label} value={item[f.key]} maxLength={f.max} placeholder={f.placeholder} autoComplete="off" onChange={(v) => onChange({ [f.key]: v })} />
       ))}
-      {remove && <button type="button" className="pk-show-del" onClick={remove.onClick}>{remove.label}</button>}
-    </Sheet>
-  )
-}
-
-/** « Ajouter » : un personnage ou un décor (`types` : [{ id, label, fields, full }]), créé au clic sur « Ajouter », une fois nommé. */
-export function AddSheet({ open, onClose, types, onAdd }) {
-  const [type, setType] = useState(types[0].id)
-  const [draft, setDraft] = useState({})
-  useEffect(() => {
-    if (!open) return
-    setDraft({})
-    setType((types.find((t) => !t.full) ?? types[0]).id)
-  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  const at = types.find((t) => t.id === type) ?? types[0]
-  const named = Boolean((draft.name ?? '').trim())
-  const add = (e) => {
-    e.preventDefault()
-    if (!named || at.full) return
-    onAdd(at.id, Object.fromEntries(at.fields.map((f) => [f.key, (draft[f.key] ?? '').trim()])))
-  }
-  return (
-    <Sheet open={open} onClose={onClose} title="Ajouter" className="pk-show" focus=".pk-input">
-      <form className="pk-show-form" onSubmit={add}>
-        <div className="pk-show-tabs" role="group" aria-label="Quoi ajouter">
-          {types.map((t) => (
-            <button key={t.id} type="button" aria-pressed={t.id === at.id} disabled={t.full} title={t.full || undefined} onClick={() => setType(t.id)}>{t.label}</button>
-          ))}
-        </div>
-        {at.fields.map((f) => (
-          <Field key={f.key} label={f.label} value={draft[f.key] ?? ''} maxLength={f.max} placeholder={f.placeholder} autoComplete="off" onChange={(v) => setDraft((x) => ({ ...x, [f.key]: v }))} />
-        ))}
-        <button type="submit" className="pk-cta" disabled={!named || Boolean(at.full)}><span>Ajouter</span></button>
-      </form>
     </Sheet>
   )
 }

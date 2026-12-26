@@ -6,8 +6,9 @@
  * ses briques sont dans lib/productionShape.js. Les deux doivent rester d'accord, à l'octet près : le test les compare quand l'API est
  * dans le même dépôt. Elle ne rogne ni ne met en forme le texte : l'enregistrement suit la frappe sans déplacer le curseur.
  *
- * { concept (le pitch) ≤ 600, format: { ratio, episodes, seconds }, cast: [{ id, name ≤ 40, role ≤ 50 }] (12 au plus),
- *   sets: [{ id, name ≤ 40, desc ≤ 60 }] (6 au plus), subtitles ('' : défaut du cadre), options: { id: booléen } (20 au plus),
+ * { concept (le pitch) ≤ 600, format: { ratio, episodes, seconds, sound? } (`sound: false` : épisodes muets), cast: [{ id, name ≤ 40,
+ *   role ≤ 50, image? }] (12 au plus), sets: [{ id, name ≤ 40, desc ≤ 60, image? }] (6 au plus ; `image` : identifiant dans la
+ *   bibliothèque, les éléments d'avant n'en ont pas), subtitles ('' : défaut du cadre), options: { id: booléen } (20 au plus),
  *   exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 60, summary ≤ 200 }] (30 au plus ; vide : saison pas encore écrite) } ;
  *   le nom de la série est le `title` de la production (80 au plus).
  */
@@ -27,6 +28,8 @@ export const DRAMA_FORMAT_DEFAULT = { ratio: '9:16', episodes: 30, seconds: 60 }
 /** Sous-titres incrustés : ceux de la série d'exemple (l'API garde la même liste) ; '' : le défaut du cadre. */
 export const DRAMA_SUBTITLES = DRAMA.subtitles.options.map((o) => o.id)
 
+const FILE_ID = /^[\w:.-]{1,80}$/
+const imageOf = (it) => (typeof it.image === 'string' && FILE_ID.test(it.image) ? { image: it.image } : {})
 const list = (x, max) => (Array.isArray(x) ? x.filter(isObject).slice(0, max) : [])
 
 /**
@@ -44,9 +47,10 @@ export function normalizeDrama(v) {
       ratio: oneOf(f.ratio, DRAMA_FORMAT.ratio, DRAMA_FORMAT_DEFAULT.ratio),
       episodes: oneOf(f.episodes, DRAMA_FORMAT.episodes, DRAMA_FORMAT_DEFAULT.episodes),
       seconds: oneOf(f.seconds, DRAMA_FORMAT.seconds, DRAMA_FORMAT_DEFAULT.seconds),
+      ...(f.sound === false ? { sound: false } : {}),
     },
-    cast: ids(list(d.cast, L.cast).map((c) => ({ id: c.id, name: text(c.name, L.name), role: text(c.role, L.role) })), 24, (i) => `perso-${i + 1}`),
-    sets: ids(list(d.sets, L.sets).map((s) => ({ id: s.id, name: text(s.name, L.name), desc: text(s.desc, L.setDesc) })), 24, (i) => `decor-${i + 1}`),
+    cast: ids(list(d.cast, L.cast).map((c) => ({ id: c.id, name: text(c.name, L.name), role: text(c.role, L.role), ...imageOf(c) })), 24, (i) => `perso-${i + 1}`),
+    sets: ids(list(d.sets, L.sets).map((s) => ({ id: s.id, name: text(s.name, L.name), desc: text(s.desc, L.setDesc), ...imageOf(s) })), 24, (i) => `decor-${i + 1}`),
     subtitles: oneOf(d.subtitles, DRAMA_SUBTITLES, ''),
     options: flags(d.options, L.options),
     exports: flags(d.exports, L.exports),
@@ -94,3 +98,55 @@ export const setTiles = (sets = []) => sets.map((s, i) => ({
   id: s.id, name: s.name.trim() || unnamed('Décor', i), label: s.name.trim() ? undefined : unnamed('Décor', i), initials: '',
   color: DRAMA.setSwatches[i % DRAMA.setSwatches.length], ink: '#ffffff',
 }))
+
+/* Images des personnages et des décors ------------------------------------------------------------------------------------- */
+
+const NOUNS = { cast: 'Personnage', sets: 'Décor' }
+const PREFIX = { cast: 'perso', sets: 'decor' }
+// Mots des noms que donnent un appareil ou une application (« IMG_2034 », « DSC0012 », « WhatsApp Image 2026-12-26 at 10.12 ») : ils ne nomment personne.
+const MACHINE = new Set(['', 'img', 'image', 'images', 'photo', 'photos', 'picture', 'dsc', 'dscn', 'dscf', 'pxl', 'screenshot', 'screen', 'shot', 'capture', 'decran', 'whatsapp', 'snapchat', 'fb', 'received', 'download', 'telechargement', 'untitled', 'file', 'copy', 'copie', 'at', 'wa', 'am', 'pm', 'mp'])
+const plainText = (v) => v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const fromMachine = (name) => {
+  const t = plainText(name)
+  return /^(?=.*\d)[\da-f]{16,}$/.test(t.replace(/[^a-z\d]/g, '')) || t.replace(/d['’]ecran/g, 'decran').split(/[^\p{L}]+/u).every((w) => MACHINE.has(w))
+}
+
+/** Nom tiré du fichier : « karim_01.jpg » → « Karim 01 » ; '' s'il ne nomme personne (« IMG_2034 », le titre d'une création). */
+export function nameFromFile(asset) {
+  if (!asset || asset.source === 'generated') return ''
+  const name = String(asset.fileName ?? asset.name ?? '').replace(/\.[a-z\d]{2,5}$/i, '').replace(/[_@\p{C}]+/gu, ' ').replace(/\s+/g, ' ').trim()
+  if (fromMachine(name)) return ''
+  const chars = [...name].slice(0, DRAMA_LIMITS.name)
+  return `${chars[0].toUpperCase()}${chars.slice(1).join('')}`.trim()
+}
+
+/**
+ * Les données avec un personnage (`list` : 'cast') ou un décor ('sets') de plus par image : [{ image, name }]. Une image déjà dans cette
+ * liste n'y entre pas deux fois. Le nom sert au script et au modèle, il est donc toujours rempli et unique : « Personnage 3 » si le fichier
+ * n'en donne pas, « Karim 2 » s'il est pris.
+ */
+export function withImages(d, list, images) {
+  const items = [...d[list]]
+  const taken = new Set([...d.cast, ...d.sets].map((it) => it.name.trim().toLowerCase()))
+  const free = (name) => {
+    let k = name ? 2 : 1
+    let out = name || `${NOUNS[list]} 1`
+    while (taken.has(out.toLowerCase())) out = name ? `${[...name].slice(0, DRAMA_LIMITS.name - 3).join('')} ${k++}` : `${NOUNS[list]} ${++k}`
+    taken.add(out.toLowerCase())
+    return out
+  }
+  for (const { image, name } of images) {
+    if (items.length >= DRAMA_LIMITS[list] || items.some((it) => it.image === image)) continue
+    items.push({ id: freeId(PREFIX[list], items), name: free(name), [list === 'cast' ? 'role' : 'desc']: '', image })
+  }
+  return items.length === d[list].length ? d : { ...d, [list]: items }
+}
+
+/** Les images d'une série dans l'ordre où elles partent (personnages puis décors) : [{ image, name, ref }] ; `ref` dit à l'API à qui est l'image. */
+export const dramaImages = (d) => ['cast', 'sets'].flatMap((list) => d[list].filter((it) => it.image).map((it) => ({ image: it.image, name: it.name, ref: `${list}:${it.id}` })))
+/** Les données où chaque image `from` a pris l'identifiant `to` ([[from, to]]) : celui du compte, une fois le fichier copié. */
+export function swapImages(d, pairs) {
+  const to = new Map(pairs)
+  const swap = (items) => items.map((it) => (to.has(it.image) ? { ...it, image: to.get(it.image) } : it))
+  return { ...d, cast: swap(d.cast), sets: swap(d.sets) }
+}
