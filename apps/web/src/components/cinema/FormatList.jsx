@@ -8,7 +8,7 @@ const { groups, soon } = formatGroups()
 /**
  * Liste de l'onglet Vidéo : les formats (lib/videoFormats.js) rangés par groupe, comme les outils des onglets Image et Audio. Un format
  * ouvre son panneau de projet (`onPick(id)`) ; son bouton porte `data-tool` (focus au retour d'un projet). Ceux qui n'ouvrent encore
- * rien sont de simples étiquettes sous « Bientôt disponible », en bas : ils ne se confondent pas avec ce qui s'ouvre.
+ * rien sont de simples étiquettes en bas, sans titre à l'écran (« Bientôt disponible » nomme la liste pour les lecteurs d'écran).
  */
 export default function FormatList({ onPick }) {
   return (
@@ -26,7 +26,7 @@ export default function FormatList({ onPick }) {
         </ListGroup>
       ))}
       {soon.length > 0 && (
-        <ListGroup title={SOON_TEXT} className="cx-soon">
+        <ListGroup label={SOON_TEXT} className="cx-soon">
           {soon.map((f) => <li key={f.id}><Icon name={f.icon} size={16} />{f.title}</li>)}
         </ListGroup>
       )}
