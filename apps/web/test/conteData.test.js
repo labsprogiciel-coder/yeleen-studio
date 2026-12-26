@@ -21,19 +21,19 @@ const OUTLINE = [
   { id: 'morale', title: 'La morale', duration: '20 s' },
 ]
 const EMPTY = {
-  concept: '', format: { episodes: 10, minutes: 3, seconds: 30, ratio: '16:9' }, outline: OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'aquarelle', music: 'kora',
+  concept: '', format: { episodes: 10, minutes: 3, seconds: 30, ratio: '16:9' }, outline: OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'dessin2d', music: 'kora',
   subtitles: 'bold', options: {}, exports: {}, season: [], recit: 'conte',
 }
 
 /* Normalisation ------------------------------------------------------------------------------------------------------------- */
 
-test('série vide : 10 épisodes de 3 min en 16:9, aquarelle, kora, déroulé « Il était une fois… la morale », rien d’inventé', () => {
+test('série vide : 10 épisodes de 3 min en 16:9, dessin animé 2D, kora, déroulé « Il était une fois… la morale », rien d’inventé', () => {
   for (const v of [undefined, null, 'x', [1], 3]) assert.deepEqual(normalizeConte(v), EMPTY, String(v))
   assert.equal(JSON.stringify(Object.keys(normalizeConte())), JSON.stringify(Object.keys(EMPTY))) // ordre des clés
   assert.equal(JSON.stringify(Object.keys(normalizeConte())), JSON.stringify([...Object.keys(normalizeFaceless()), 'recit'])) // la forme de la faceless, plus le récit en dernier
   assert.deepEqual(CONTE_FORMAT_DEFAULT, EMPTY.format)
   assert.deepEqual(CONTE_FORMAT, { episodes: [6, 10, 12, 20], minutes: [3, 5], seconds: [10, 15, 20, 30, 45], ratio: ['16:9', '9:16'] })
-  assert.deepEqual(CONTE_STYLES, ['aquarelle', 'album', 'decoupage', 'pastel', 'ombres'])
+  assert.deepEqual(CONTE_STYLES, ['dessin2d', 'anime', 'chibi', 'bd', 'retro', 'dessin3d', 'pate', 'aquarelle', 'album', 'decoupage', 'pastel', 'ombres'])
   assert.deepEqual(CONTE_MUSIC, ['kora', 'balafon', 'djembe', 'none'])
   assert.deepEqual(CONTE_SUBTITLES, ['outline', 'bold', 'none'])
   assert.equal(CONTE_SUBTITLES_DEFAULT, 'bold')
@@ -56,8 +56,8 @@ test('format, style, musique, sous-titres : choix du conte seulement (8 min, pei
   const d = normalizeConte({ style: 'ombres', music: 'djembe', subtitles: 'none' })
   assert.deepEqual([d.style, d.music, d.subtitles], ['ombres', 'djembe', 'none'])
   const x = normalizeConte({ style: 'peinture', music: 'orchestre', subtitles: '' })
-  assert.deepEqual([x.style, x.music, x.subtitles], ['aquarelle', 'kora', 'bold'])
-  assert.equal(normalizeConte({ style: 'constructor' }).style, 'aquarelle')
+  assert.deepEqual([x.style, x.music, x.subtitles], ['dessin2d', 'kora', 'bold'])
+  assert.equal(normalizeConte({ style: 'constructor' }).style, 'dessin2d')
 })
 
 test('bornes : celles de la faceless (concept 600, déroulé 8, conteur 40 et 60, 20 épisodes de 70 et 1 000), identifiants uniques', () => {
@@ -206,7 +206,7 @@ test('contes : plus de liste complétée jusqu’au nombre du format (un conte �
 
 test('style, musique, nom de la série, titre court', () => {
   assert.equal(conteStyle('ombres').name, 'Ombres chinoises')
-  assert.equal(conteStyle('peinture').id, 'aquarelle')
+  assert.equal(conteStyle('peinture').id, 'dessin2d')
   assert.match(conteStyle('pastel').stage, /^linear-gradient\(/)
   assert.equal(conteMusic('none').name, 'Sans musique')
   assert.equal(conteMusic('orchestre').id, 'kora')
@@ -215,8 +215,22 @@ test('style, musique, nom de la série, titre court', () => {
   assert.equal(shortTitle('Leuk et le puits magique'), 'Leuk et le puits magique')
   assert.equal(shortTitle('Kacou Ananzè, l’araignée'), 'Kacou Ananzè')
   assert.equal(RATIO_LABELS['16:9'], '16:9 · YouTube')
-  for (const s of CONTE.styles) assert.ok(s.name && s.desc && s.swatch && s.stage, s.id)
+  for (const s of CONTE.styles) assert.ok(s.name && s.desc && s.best && s.swatch && s.stage, s.id)
   for (const m of CONTE.music) assert.ok(m.name && m.desc && m.swatch, m.id)
+})
+
+test('styles : trois familles (5, 2 et 5), un aperçu par style, une série d’avant garde le sien', () => {
+  assert.deepEqual(CONTE.styleFamilies.map((f) => [f.label, CONTE.styles.filter((s) => s.family === f.id).length]), [['Dessin animé', 5], ['Volume', 2], ['Livre illustré', 5]])
+  assert.equal(new Set(CONTE.styles.map((s) => s.name)).size, 12)
+  for (const s of CONTE.styles) {
+    assert.equal(s.image, `/styles/${s.id}.webp`)
+    assert.ok(existsSync(new URL(`../public${s.image}`, import.meta.url)), s.image)
+    assert.equal(normalizeConte({ style: s.id }).style, s.id)
+    assert.match(`Idéal pour ${s.best}.`, /^Idéal pour (les|la|le|l’)/)
+  }
+  // La faceless garde ses styles dans « Style et voix », sans familles ni aperçus.
+  assert.ok(!('styleFamilies' in FACELESS))
+  assert.deepEqual([CONTE.ui.settingsTitle, FACELESS.ui.settingsTitle], ['Série et voix', 'Style et voix'])
 })
 
 test('montage : habillage coché par défaut (morale à l’écran, logo PRO décoché), exports cochés selon les choix, YouTube vertical en 9:16', () => {

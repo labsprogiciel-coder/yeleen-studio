@@ -37,6 +37,7 @@ import PlayerFrame from './PlayerFrame.jsx'
 import Sheet from './Sheet.jsx'
 import NarratedSettings from './NarratedSettings.jsx'
 import StylePicker from './StylePicker.jsx'
+import StyleSheet from './StyleSheet.jsx'
 import { modelLogo, useEpisodeVideo } from './EpisodeStep.jsx'
 import '../../styles/edit-panel.css' // .ep-msel, .ep-ell
 import '../../styles/project-kit.css'
@@ -112,11 +113,11 @@ function ScriptSheet({ open, onClose, kind, eps, ep, script, title, titleMax, on
 
 /**
  * Panneau d'un projet vidéo (vidéo faceless, épisode d'animation, de podcast ou de série), sans étapes ni onglets, dans l'ordre où l'on y pense : le modèle
- * (et la durée, la qualité : ce sont eux qui font le prix ; le récit d'une animation), « Décris ta vidéo », les fichiers, puis « Générer la vidéo ». Le script n'est jamais demandé : Qreativ l'écrit et
+ * (et la durée, la qualité : ce sont eux qui font le prix ; le récit d'une animation), le style d'une animation, « Décris ta vidéo », les fichiers, puis « Générer la vidéo ». Le script n'est jamais demandé : Qreativ l'écrit et
  * lance la vidéo dans la foulée, côté serveur (`writeScript` avec `launch`, lib/useEpisodes.js) ; il se relit une fois la vidéo prête.
  * Le même écran montre ensuite l'avancement, puis la vidéo prête (Partager, « Ta demande » à modifier, « Le script », Télécharger).
  * `kind`, `kit`, `data` : voir NarratedStage.jsx (les mots, « vidéo » ou « épisode », viennent de lib/tales.js `taleWords`) ; `prod`,
- * `episodes`, `ep`/`onEp`, `notice`/`say`, `open`/`onOpen` ('settings' : « Style et voix », 'script'), `onHead` (en-tête sur la ligne de « Créer / Créations » au téléphone). Règles et textes :
+ * `episodes`, `ep`/`onEp`, `notice`/`say`, `open`/`onOpen` ('settings' : « Style et voix » ou « Série et voix », 'script', 'styles' : tous les styles d'une animation), `onHead` (en-tête sur la ligne de « Créer / Créations » au téléphone). Règles et textes :
  * lib/narratedPanel.js ; envoi des fichiers : lib/launchFiles.js.
  * `ask` : change quand la tuile « + » de la scène ouvre une vidéo neuve, le focus va à sa description.
  * Les fichiers joints sont gardés avec la vidéo (`files` de la saison : identifiants de la bibliothèque) et envoyés au lancement. Avec
@@ -314,14 +315,14 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
 
   const startEdit = () => {
     say('')
-    setEdits((x) => ({ ...x, [cur.id]: { title: cur.title, summary: cur.summary, files: cur.files ?? [], script: cur.script, brief: rewrite ? null : brief, format: all.format, recit: all.recit, picked: eps.picked } }))
+    setEdits((x) => ({ ...x, [cur.id]: { title: cur.title, summary: cur.summary, files: cur.files ?? [], script: cur.script, brief: rewrite ? null : brief, format: all.format, recit: all.recit, style: all.style, picked: eps.picked } }))
     // Le panneau s'ouvre sur les réglages de cette vidéo.
     if (d !== all) setData((x) => adopt(x, d))
     eps.setPicked({ model: model?.id, resolution })
   }
   const keep = () => {
     say('')
-    setData((x) => ({ ...adopt(x, edit), season: upsertTale(x.season, cur.id, { title: edit.title, summary: edit.summary, ...(show ? {} : { files: edit.files }) }, max) }))
+    setData((x) => ({ ...adopt(x, edit), ...(kit.styleFamilies ? { style: edit.style } : {}), season: upsertTale(x.season, cur.id, { title: edit.title, summary: edit.summary, ...(show ? {} : { files: edit.files }) }, max) }))
     typed.current.text.delete(cur.id)
     eps.setPicked(edit.picked)
     // Script réécrit ou retouché entre-temps : celui de la vidéo revient aussi, sinon elle resterait « à régénérer ».
@@ -415,7 +416,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
 
   // Fin ou échec de cette vidéo : la carte le dit déjà.
   const told = Boolean(notice) && ready && (!noticeShown(notice, { kind, n: cur.n, e }) || (view === 'ready' && notice === settledText(e, cur.n, kind)))
-  const gear = show?.label ?? 'Style et voix'
+  const gear = show?.label ?? ui.settingsTitle
   const settings = ready && view === 'input' && (
     <button type="button" className="pk-fp-gear" aria-haspopup="dialog" aria-label={gear} title={gear} onClick={() => onOpen?.('settings')}><Icon name="settings" size={20} /></button>
   )
@@ -441,6 +442,8 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     ...(show?.sound ? [{ label: 'Son', icon: sound ? 'sound' : 'mute', text: sound ? 'Son' : 'Muet', on: sound, fixed: fixedSound, onToggle: setSound }] : []),
     ...(kit.recits ? [{ label: kit.recitTitle, icon: 'book', items: kit.recits, value: d.recit, onChange: (v) => setData((x) => data.recit(x, v)) }] : []),
   ] : []
+  // Animation : le style se choisit dans le panneau, avant la description ; « Tout voir » ouvre les familles. Faceless : dans « Style et voix ».
+  const setStyle = (v) => setData((x) => ({ ...x, style: v }))
   const stage = data.stage ? data.stage(d) : data.style(d.style).stage
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-narrated pk-${kind} pk-fp${compact ? ' pk-compact' : ''}${arrive ? ' pk-arrive' : ''}${className ? ` ${className}` : ''}`} title={kit.panelTitle} label={kit.title} icon={kit.icon}
@@ -465,6 +468,10 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
             </Menu>
             <SettingsBar sets={sets} disabled={locked} />
           </div>
+          {kit.styleFamilies && (
+            <StylePicker className="pk-fp-style" title={ui.styleTitle} options={kit.styles} value={d.style} onChange={setStyle} disabled={locked}
+              action={<button type="button" className="pk-fp-add" aria-haspopup="dialog" aria-label={`Tout voir\u00a0: les ${kit.styles.length} styles`} disabled={locked} onClick={() => onOpen?.('styles')}>Tout voir</button>} />
+          )}
           <div className="pk-fp-ask">
             <label htmlFor={`${id ?? kind}-texte`}>{tw.ask}</label>
             <div className="pk-fp-box">
@@ -530,8 +537,9 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
           {show ? <show.Sheets prod={prod} d={all} setData={setData} open={open} onOpen={onOpen} season={season} eps={eps} say={say} /> : (
             <>
               <NarratedSettings open={open === 'settings'} onClose={() => onOpen?.('')} kit={kit} data={data} prod={prod} engine={engineOf(model)}>
-                <StylePicker grid={kind === 'conte'} title={ui.styleTitle} options={kit.styles} value={d.style} onChange={(v) => setData((x) => ({ ...x, style: v }))} />
+                {!kit.styleFamilies && <StylePicker title={ui.styleTitle} options={kit.styles} value={d.style} onChange={setStyle} />}
               </NarratedSettings>
+              {kit.styleFamilies && <StyleSheet open={open === 'styles'} onClose={() => onOpen?.('')} title={ui.styleTitle} families={kit.styleFamilies} options={kit.styles} value={d.style} onChange={setStyle} />}
               <AssetModal open={library} onClose={() => setLibrary(false)} onAdd={addFiles} accept={accept} max={Math.max(0, room)} taken={files.filter((f) => f.asset).map((f) => f.asset.id)} />
             </>
           )}

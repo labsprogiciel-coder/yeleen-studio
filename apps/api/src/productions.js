@@ -242,8 +242,9 @@ export const normalizeFaceless = narratedShape({
 export const CONTE_FORMAT = { episodes: [6, 10, 12, 20], minutes: [3, 5], seconds: CLIP_SECONDS, ratio: ['16:9', '9:16'] }
 export const CONTE_FORMAT_DEFAULT = { episodes: 10, minutes: 3, seconds: 30, ratio: '16:9' }
 // Styles d'illustration et musiques : identifiants de CONTE.styles et CONTE.music (apps/web/src/components/project/examples.js), le
-// premier par défaut. Sous-titres incrustés : ceux de la série faceless (« Jaune gras » par défaut).
-export const CONTE_STYLES = ['aquarelle', 'album', 'decoupage', 'pastel', 'ombres']
+// premier par défaut (les séries d'avant gardent leur style, toujours enregistré). Sous-titres incrustés : ceux de la série faceless
+// (« Jaune gras » par défaut).
+export const CONTE_STYLES = ['dessin2d', 'anime', 'chibi', 'bd', 'retro', 'dessin3d', 'pate', 'aquarelle', 'album', 'decoupage', 'pastel', 'ombres']
 export const CONTE_MUSIC = ['kora', 'balafon', 'djembe', 'none']
 export const CONTE_SUBTITLES = FACELESS_SUBTITLES
 export const CONTE_SUBTITLES_DEFAULT = 'bold'

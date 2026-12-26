@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
 import { ENHANCE_MODEL } from '../src/enhance.js'
-import {
+import { CONTE_STYLES,
   DRAMA_SEASON_LIMITS, SEASON_LIMITS, createProduction, getProduction, normalizeConte, normalizeDrama, normalizeFaceless,
   normalizePodcast,
 } from '../src/productions.js'
@@ -547,7 +547,7 @@ test('conteSeasonInput : nom du recueil, contes, minutes et cadre, conteur, styl
   assert.match(bare, /^Recueil : sans nom pour l’instant\./)
   assert.match(bare, /\n6 contes d'environ 3 minutes chacun, en vertical 9:16, pour le téléphone\.\n/)
   assert.match(bare, /Conteur : une voix de conteur\./)
-  assert.match(bare, /Style des illustrations : Aquarelle \(livre d’images, couleurs chaudes et douces\)\./)
+  assert.match(bare, /Style des illustrations : Dessin animé 2D \(contours nets, couleurs vives\)\./)
   assert.match(bare, /Déroulé de chaque conte : libre\./)
   // Ses propres règles : contes originaux pour enfants, une morale, rien d'effrayant ; ni celles du documentaire ni du podcast.
   for (const re of [/Afrique de l'Ouest francophone/, /enfants/, /tradition orale/, /originaux/, /morale/, /effrayant/, /personne réelle/, /mot pour mot/, /uniquement par un objet JSON/, /emoji/, /"episodes"/, /70 caractères/, /220 caractères/]) assert.match(SYSTEM_CONTE_SEASON, re)
@@ -625,6 +625,16 @@ const propose = async (t, id) => {
 /** Un recueil ou une série « express » : sans nom ni concept, avec les unités données. */
 const express = async (t, kind, { title = '', data = {}, owner = 'demo' } = {}) => (await createProduction(t.db, owner, { kind, title, data: { season: TALES, ...data } })).production.id
 
+test('styles d’une animation : chacun a son nom dans la demande de saison et d’idée', () => {
+  const seen = new Set()
+  for (const style of CONTE_STYLES) {
+    const [, line] = conteSeasonInput({ title: '', data: normalizeConte({ concept: SAVANE, style }) }, 'm').prompt.match(/\nStyle des illustrations : (.+)\.\n/)
+    assert.ok(ideaInput({ kind: 'conte', title: '', data: normalizeConte({ style }) }, 'm').prompt.includes(`Style des illustrations : ${line}.`), style)
+    seen.add(line)
+  }
+  assert.equal(seen.size, CONTE_STYLES.length)
+})
+
 test('ideaInput : une seule idée, durée, voix, style et unités déjà faites ; nom et concept seulement s’ils existent', () => {
   const tale = ideaInput({ kind: 'conte', title: ' ', data: normalizeConte({ season: TALES }) }, 'modele/test')
   assert.equal(tale.model, 'modele/test')
@@ -633,7 +643,7 @@ test('ideaInput : une seule idée, durée, voix, style et unités déjà faites 
   assert.equal(tale.prompt, [
     'Un conte d\'environ 3 minutes, en 16:9, pour YouTube.',
     'Conteur : une voix de conteur.',
-    'Style des illustrations : Aquarelle (livre d’images, couleurs chaudes et douces).',
+    'Style des illustrations : Dessin animé 2D (contours nets, couleurs vives).',
     'Contes déjà faits (ne reprends aucune de ces histoires) :',
     '- Leuk et le puits : Leuk apprend à partager l’eau.',
     '- Bouki a trop faim.',
@@ -679,7 +689,7 @@ test('ideaInput, animation au récit « Libre » : son prompt (narrateur, épiso
     'Série : Les gens du fleuve.',
     'Un épisode d\'environ 3 minutes, en 16:9, pour YouTube.',
     'Narrateur : une voix de narrateur.',
-    'Style des illustrations : Aquarelle (livre d’images, couleurs chaudes et douces).',
+    'Style des illustrations : Dessin animé 2D (contours nets, couleurs vives).',
     'Concept :\nLa vie d’un village au bord du fleuve.',
     'Épisodes déjà faits (ne reprends aucune de ces histoires) :',
     '- Leuk et le puits : Leuk apprend à partager l’eau.',

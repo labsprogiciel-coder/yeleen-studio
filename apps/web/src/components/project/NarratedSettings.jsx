@@ -71,7 +71,7 @@ function Row({ label, value, open, onToggle, children }) {
 }
 
 /**
- * Feuille « Style et voix » d'un format raconté : ce qui vaut pour toute la série (toute la chaîne), dans une
+ * Feuille « Style et voix » (« Série et voix » pour une animation, dont le style est dans le panneau) d'un format raconté : ce qui vaut pour toute la série (toute la chaîne), dans une
  * seule liste bordée de lignes d'une ligne : le nom, le concept, le cadre (choix segmenté sur la ligne), la voix du narrateur, le
  * déroulé ; avec un modèle de clips animés, aussi la voix décrite et la musique (seuls ces modèles s'en servent). Les lignes à
  * chevron se déplient sur place sur leur éditeur, une à la fois. Rien à valider : tout s'enregistre seul, comme le reste du panneau.
@@ -99,7 +99,7 @@ export default function NarratedSettings({ open, onClose, kit, data, prod, engin
   const music = kit.music.find((m) => m.id === d.music) ?? kit.music[0]
   const parts = d.outline.length
   return (
-    <Sheet open={open} onClose={onClose} title="Style et voix" className="pk-ssheet">
+    <Sheet open={open} onClose={onClose} title={ui.settingsTitle} className="pk-ssheet">
       {children}
       <ul className="pk-sets" ref={list}>
         <Row label={ui.nameLabel} value={doc.title.trim() || ui.nameEmpty} open={at === 'name'} onToggle={toggle('name')}>

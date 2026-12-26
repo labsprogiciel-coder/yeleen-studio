@@ -23,7 +23,7 @@ import {
 } from '@studio/catalog/episodes'
 import {
   STILLS_CHARS_PER_SEC, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_NARRATION_MAX, STILLS_NARRATION_TARGET, STILLS_PART_SECS, clipStyleText,
-  isStills, stillsStyleText,
+  isStills, isVolumeStyle, stillsStyleText,
 } from '@studio/catalog/stills'
 import { REQUEST_KEY, createJob, draftOf, prepareJob, providerReady, settled, submitJob } from './createJob.js'
 import { SUBMIT_DEADLINE, advanceJob, isActive } from './jobs.js'
@@ -177,6 +177,9 @@ export function clipPrompt({ production, ep, epNumber, index, count, secs, text,
   // jamais « Sans titre » ni de guillemets vides. Podcast et série courte : inchangés.
   const head = told && !name ? `${told.Unit} ${epNumber}${what}` : `« ${name || 'Sans titre'} », ${told?.unit ?? 'épisode'} ${epNumber}${what}`
   const lines = [head]
+  // Animation : personnages dessinés, ou stylisés en volume (3D, pâte à modeler).
+  const volume = isVolumeStyle(d.style)
+  const drawn = volume ? 'stylisés en volume' : 'dessinés'
   // « Karim (@Image1, le chef) » : l'image de chacun est la référence de son visage et de sa tenue, ou du lieu.
   const shot = (list, it) => files.findIndex((f) => f.ref === `${list}:${it.id}`) + 1
   const cited = (list, detail) => (d[list] ?? []).map((it) => {
@@ -193,14 +196,14 @@ export function clipPrompt({ production, ep, epNumber, index, count, secs, text,
   } else if (told === NARRATED_LIBRE) {
     // Animation au récit « Libre » : une histoire racontée par un narrateur, sans public imposé ; le style visuel reste le même.
     const music = CONTE_MUSIC_TEXT[d.music] === undefined ? CONTE_MUSIC_TEXT.kora : CONTE_MUSIC_TEXT[d.music]
-    lines.push(`Histoire animée illustrée ${frame(d.format.ratio)}, une séquence de ${secs} secondes : un narrateur raconte en voix off, personnages dessinés.`)
+    lines.push(`Histoire animée ${volume ? 'en volume' : 'illustrée'} ${frame(d.format.ratio)}, une séquence de ${secs} secondes : un narrateur raconte en voix off, personnages ${drawn}.`)
     lines.push(`Style visuel : ${clipStyleText('conte', d.style)}.`)
     lines.push(`Voix du narrateur en français : ${narrator(d.narrator) ?? told.clipDefault}, la même dans toutes les parties.`)
     lines.push(music ? `Musique de fond discrète sous la voix : ${music}.` : 'Pas de musique : la voix du narrateur seule.')
     lines.push('Mêmes personnages, même style et même voix dans toutes les parties. Aucun texte ni sous-titre à l\'écran.')
   } else if (production.kind === 'conte') {
     const music = CONTE_MUSIC_TEXT[d.music] === undefined ? CONTE_MUSIC_TEXT.kora : CONTE_MUSIC_TEXT[d.music]
-    lines.push(`Conte animé illustré ${frame(d.format.ratio)}, une séquence de ${secs} secondes : un conteur raconte en voix off, personnages dessinés (animaux du conte, enfants du village), doux et rassurants.`)
+    lines.push(`Conte animé ${volume ? 'en volume' : 'illustré'} ${frame(d.format.ratio)}, une séquence de ${secs} secondes : un conteur raconte en voix off, personnages ${drawn} (animaux du conte, enfants du village), doux et rassurants.`)
     lines.push(`Style visuel : ${clipStyleText('conte', d.style)}.`)
     lines.push(`Voix du conteur en français : ${narrator(d.narrator) ?? NARRATED.conte.clipDefault}, la même dans toutes les parties.`)
     lines.push(music ? `Musique de fond discrète sous la voix : ${music}.` : 'Pas de musique : la voix du conteur seule.')

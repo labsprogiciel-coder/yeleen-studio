@@ -443,12 +443,18 @@ dialog.pk-msheet[open]::backdrop{animation:pk-msheet-fade .22s ease-out}
 .pk-styles[data-fade="l"]{-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(270deg,#000 calc(100% - 40px),transparent)}
 .pk-styles[data-fade="lr"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
 .pk-styles .pk-style{flex:0 0 auto;box-sizing:border-box;display:flex;flex-direction:column;min-width:104px;max-width:160px;margin:0;padding:3px 3px 0;border:1.5px solid transparent;border-radius:14px;background:none;color:var(--ink-2);font:inherit;cursor:pointer;transition:border-color .15s,background-color .15s}
-.pk-styles.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
-.pk-styles.grid .pk-style{min-width:0;max-width:none}
-.pk-styles.grid .pk-style-n{padding:0}
+/* Toutes les vignettes d'une famille (StyleSheet.jsx) : trois par rangée, deux grandes s'il y en a moins de trois ; même hauteur. */
+.pk-styles.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));height:268px;margin:0;padding:2px 0;overflow:visible}
+.pk-styles.grid.is-few{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+.pk-styles.grid .pk-style{min-width:0;max-width:none;min-height:0}
+.pk-styles.grid .pk-style-tile{flex:1 1 0;height:auto;min-height:0}
+.pk-styles.grid .pk-style-n{padding:0;letter-spacing:-.01em}
+@media (max-width:374px){.pk-styles.grid{gap:4px 0}.pk-styles.grid .pk-style{padding-inline:2px}.pk-styles.grid .pk-style-n{font-size:11.5px;letter-spacing:-.025em}}
 .pk-style-tile{position:relative;display:block;height:64px;border-radius:10px}
+.pk-style-tile>img{position:absolute;inset:0;display:block;width:100%;height:100%;border-radius:inherit;object-fit:cover;object-position:50% 30%}
+.pk-styles .pk-style:disabled{opacity:.55;cursor:not-allowed}
 .pk-style-n{display:block;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500;line-height:28px;text-align:center}
-.pk-styles .pk-style:hover:not([aria-checked="true"]){background:var(--wash)}
+.pk-styles .pk-style:hover:not([aria-checked="true"],:disabled){background:var(--wash)}
 .pk-styles .pk-style[aria-checked="true"]{border-color:var(--focus);background:var(--tint-image-bg);color:var(--ink)}
 .pk-style[aria-checked="true"] .pk-style-n{font-weight:700}
 .pk-style-on{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--focus);color:var(--surface)}
@@ -561,6 +567,23 @@ dialog.pk-msheet{scroll-padding-top:64px}
 .pk-fp-opts button[aria-checked="true"]{border-color:var(--focus);color:var(--ink)}
 .pk-fp-opts button:disabled{color:var(--ink-4);cursor:not-allowed}
 .pk-fp-opts button:disabled:not([aria-checked="true"]){text-decoration:line-through}
+/* Le style d'une animation, entre le modèle et la description : titre à la taille des autres, « Tout voir », vignettes à aperçu. */
+.pk-fp .pk-fp-style{gap:2px}
+.pk-fp-style .pk-sec-head{min-height:32px;padding:0 4px}
+.pk-sec.pk-fp-style .pk-sec-head h3,.pk-sk-style .pk-sec-head b{font-size:15px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
+.pk-fp-style .pk-styles{gap:4px}
+.pk-fp-style .pk-styles .pk-style{width:106px;min-width:106px}
+.pk-fp-style .pk-style-tile{height:72px}
+.pk-fp-style .pk-style-n{padding:0;font-size:12.5px;letter-spacing:-.01em;line-height:26px}
+.pk-fp .pk-fp-add:disabled{color:var(--ink-3);cursor:not-allowed}
+.pk-stylesheet .pk-setting-l{display:none}
+@media (min-width:901px){.pk-stylesheet .pk-setting{margin-top:8px}} /* l'en-tête collant, sans poignée au-dessus, descend de 6 px */
+.pk-stylesheet .pk-setting .pk-segc{flex:1 1 100%;width:100%;max-width:none}
+.pk-stylesheet .pk-segc .pk-segc-opt{min-height:44px;font-size:14px}
+.pk-stylesheet .pk-styles.grid{margin-top:12px}
+.pk-stylebest{margin:10px 4px 14px;font-size:14px;line-height:1.45;color:var(--ink-3)}
+.pk-stylebest b{display:block;font-weight:700;color:var(--ink)}
+.pk-stylesheet .pk-cta.pk-cta{justify-content:center}
 .pk-fp-ask{display:flex;flex-direction:column;gap:6px}
 .pk-fp-ask label{padding:0 4px;font-size:15px;font-weight:700}
 .pk-fp-box{display:flex;flex-direction:column;border:1px solid var(--line-strong);border-radius:12px;background:var(--field)}
@@ -684,6 +707,10 @@ dialog.pk-show{padding-top:0;max-height:min(90vh,868px);max-height:min(90dvh,868
 /* Projet qui se charge (ProjectSkeleton.jsx) : les blocs gris prennent la taille du vrai contenu ; l'arrivée du contenu en fondu. */
 .pk-fp-ask>b{padding:0 4px;font-size:15px;font-weight:700}
 .pk-sk-box{height:136px}
+.pk-sk-style{display:flex;flex-direction:column}
+.pk-sk-style>div:last-child{display:flex;gap:4px;overflow:hidden;padding:2px 0}
+.pk-sk-style span:has(>.sk){flex:none;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:7px;width:106px;height:103px;padding:4px}
+.pk-sk-style .sk:first-child{width:100%}
 .pk-compact .pk-sk-model .pk-fp-modelh{min-height:28px} /* la roue des réglages */
 .pk-sk-season .pk-sec-head{min-height:32px} /* « Écrire la saison » */
 .pk-sk-player{width:100%;aspect-ratio:16/9;border-radius:16px}

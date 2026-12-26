@@ -186,6 +186,13 @@ Règles :
 
 // Styles d'illustration d'un conte animé, pour le modèle de texte : libellés de CONTE.styles (apps/web/src/components/project/examples.js).
 const CONTE_STYLE_NAMES = {
+  dessin2d: 'Dessin animé 2D (contours nets, couleurs vives)',
+  anime: 'Animé japonais (grands yeux, lumières spectaculaires)',
+  chibi: 'Chibi (petits personnages à grosse tête, adorables)',
+  bd: 'Bande dessinée (encre épaisse, couleurs franches)',
+  retro: 'Cartoon rétro (vieux papier, couleurs passées)',
+  dessin3d: 'Dessin animé 3D (personnages en volume, lumière chaude)',
+  pate: 'Pâte à modeler (figurines modelées à la main)',
   aquarelle: 'Aquarelle (livre d’images, couleurs chaudes et douces)',
   album: 'Album illustré (traits ronds, couleurs vives, savane et village)',
   decoupage: 'Papier découpé (personnages en papier, motifs de pagne wax)',

@@ -33,7 +33,7 @@ import '../../styles/project-kit.css'
  */
 export default function NarratedProject({ kind, kit, Panel, Stage, crumbOf, onBack, onCrumb, onHead, onPanel, panel = {}, stage = {} }) {
   const [notice, setNotice] = useState('')
-  const [open, setOpen] = useState('') // feuille ouverte : 'settings' | 'script' | ''
+  const [open, setOpen] = useState('') // feuille ouverte : 'settings' | 'script' | 'styles' | ''
   const show = isShow(kind)
   const max = talesMax(kind)
   const [ep, setEpRaw] = useState(null) // conte ouvert, le même dans le panneau et la scène ; null tant qu'il n'est pas choisi
