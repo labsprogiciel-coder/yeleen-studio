@@ -84,3 +84,8 @@ export const hostTiles = (hosts = []) => hosts.map((h, i) => ({
 /** Nom affiché de l'émission ; son plateau, le premier par défaut. */
 export const showName = (title) => String(title ?? '').trim() || 'Ton émission'
 export const podcastStudio = (id) => PODCAST.studios.find((s) => s.id === id) ?? PODCAST.studios[0]
+/** Vignette d'un épisode prêt (CSS `background`) : la photo du plateau, assombrie en bas sous le titre, sur le dégradé du plateau. */
+export const studioThumb = (id) => {
+  const s = podcastStudio(id)
+  return `linear-gradient(transparent 25%, rgba(18,10,26,.8)), url("${s.mini}") center/cover no-repeat, ${s.swatch}`
+}

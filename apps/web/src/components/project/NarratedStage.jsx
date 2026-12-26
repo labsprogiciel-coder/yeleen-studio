@@ -33,7 +33,8 @@ function EmptyVideo({ ui, n, summary }) {
  *   `name` (nom affiché), `style`, `voice` (voix ElevenLabs du narrateur), `tile` (sa tuile), `recit` (animation).
  * `onNew` : la grille finit par une tuile « + » qui ouvre une vidéo neuve ; elle montre aussi la vidéo ouverte encore vide. Une vidéo
  * sans script n'a pas de ligne d'état (« Idée » n'apprend rien) ; une vidéo en création a une bordure animée au lieu de « En cours ».
- * Podcast et série (`season` : useSeasonWriter.js) : le décor vient de `data.stage` ; à côté du compte des épisodes prêts, le lien « Écrire
+ * Podcast et série (`season` : useSeasonWriter.js) : le décor vient de `data.stage` (podcast : la photo du plateau, `data.picture`, tant
+ * que l'épisode n'est pas prêt, et `data.thumb` pour ses vignettes) ; à côté du compte des épisodes prêts, le lien « Écrire
  * la saison » (« Modifier la saison » une fois écrite) ouvre sa feuille (`onSeason`) ; une longue saison se replie sur `SHOWN` tuiles.
  */
 export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPISODES, ep, onEp, onNew, season = null, onSeason, as: Tag = 'div', className = '', ...rest }) {
@@ -59,7 +60,7 @@ export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPI
   const stateOf = (t) => (running(t) ? { ...statusPill('busy', kind), running: true } : { ...statusPill(t.status, kind), ...(t.status === 'idea' ? { statusLabel: '' } : {}) })
   const tiles = stageTales(tales, cur, max).map((t) => ({
     id: t.id, badge: String(t.n), title: taleName(kind, t.title, t.n), caption: t.title ? `${t.n} · ${t.title}` : taleName(kind, t.title, t.n),
-    ...stateOf(t), thumb: hasVideo(t) ? background : undefined,
+    ...stateOf(t), thumb: hasVideo(t) ? data.thumb?.(d) ?? background : undefined,
   }))
   // Repliée, sauf si l'épisode ouvert est plus loin.
   const cut = show && !whole && tiles.length > SHOWN && tiles.findIndex((t) => t.id === cur.id) < SHOWN - 1
@@ -75,7 +76,7 @@ export default function NarratedStage({ kind, kit, data, prod, episodes = NO_EPI
   const ready = isReady(e)
   return (
     <Tag ref={root} className={`pk-stage pk-narrated pk-${kind}${className ? ` ${className}` : ''}`} {...rest}>
-      <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={background} ready={ready} noun={kit.player.noun} badge={kit.player.badge}
+      <PlayerFrame aspect={aspect} width={tall ? 300 : undefined} background={background} image={ready ? undefined : data.picture?.(d)} ready={ready} noun={kit.player.noun} badge={kit.player.badge}
         video={video ? e.video.url : undefined} onDownload={video?.download} onShare={video?.share}
         label={fill(ui.playerLabel, at)} eyebrow={fill(ui.eyebrow, at)} title={cur.title || (show ? taleName(kind, '', cur.n) : undefined)}
         meta={show && ready ? undefined : stageMeta(e, todo, kind)}

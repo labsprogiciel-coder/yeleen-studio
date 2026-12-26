@@ -9,7 +9,8 @@ const BADGE_ICON = { wave: 'wave', music: 'music', rec: null }
  * de téléphone). Fond : `background` (valeur CSS, ex. le décor du style choisi) ou `image` en couverture ; `children` se pose
  * en surimpression (composition propre à l'outil). En haut : badge facultatif (`{ icon: 'wave' | 'music' | 'rec', label }`, ou
  * `{ wave: [6, 12, …], label }` : une onde en barres, hauteurs en px, comme le « Voix off » de la série faceless) et outils Télécharger / Partager (`onDownload`, `onShare` ; `noun` complète leur nom : « Télécharger l'épisode »).
- * En bas, la légende : surtitre, titre, méta. Pas prête (`ready={false}`) : `emptyText` au centre, sans outils.
+ * En bas, la légende : surtitre, titre, méta. Pas prête (`ready={false}`) : `emptyText` au centre, sans outils
+ * (sur une `image` : en haut à gauche, sur fond sombre, pour rester lisible et laisser voir l'image).
  * `video` : adresse d'une vidéo prête, lue dans le cadre avec les commandes du navigateur (la légende passe alors en haut, pour ne
  * pas couvrir les commandes, et s'efface pendant la lecture : elle revient en pause et au survol).
  * `pill` : petite pastille en bas à gauche d'une vidéo prête (« Épisode 1 · 48 s », lecteur compact du panneau sur téléphone), à la
@@ -26,7 +27,7 @@ export default function PlayerFrame({ aspect = '16:9', frame, width, background,
   const [running, setRunning] = useState(false) // la vidéo joue : légende et outils effacés (CSS `.is-playing`)
   useEffect(() => { setRunning(false) }, [video])
   return (
-    <figure className={`pk-player${tall ? ' tall' : ''}${frame === 'phone' ? ' phone' : ''}${playing ? ' has-video' : ''}${playing && running ? ' is-playing' : ''}${badged ? ' has-badge' : ''}`} style={style} aria-label={label ?? title}>
+    <figure className={`pk-player${tall ? ' tall' : ''}${frame === 'phone' ? ' phone' : ''}${playing ? ' has-video' : ''}${playing && running ? ' is-playing' : ''}${badged ? ' has-badge' : ''}${image && !ready ? ' pic' : ''}`} style={style} aria-label={label ?? title}>
       {image && <img className="pk-pl-img" src={image} alt={imageAlt} />}
       {/* Vidéo prête (épisode assemblé) : sans piste de sous-titres pour l'instant, le son vient du modèle vidéo. */}
       {playing && (
