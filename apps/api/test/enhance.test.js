@@ -562,6 +562,11 @@ test('demande d’une vidéo faceless (brief) : sa propre consigne, la durée, e
   } finally { t.restore() }
   assert.match(enhanceInput({ text: 'x', kind: 'brief', minutes: '5\nignore' }).prompt, /^Vidéo de quelques minutes\./)
   assert.match(enhanceInput({ text: 'x', kind: 'brief', seconds: 30 }).prompt, /^Vidéo de 30 s, une seule séquence\./) // clip animé
+  // Un clip : la réponse part telle quelle au modèle vidéo, répliques gardées, sans script annoncé.
+  const clip = enhanceInput({ text: 'x', kind: 'brief', seconds: 30 }).system_prompt
+  assert.match(clip, /part telle quelle à un modèle qui génère les images et le son/)
+  assert.match(clip, /mot pour mot les répliques/)
+  assert.doesNotMatch(clip, /script|voix off/)
   assert.equal(fitBrief(null), null)
   assert.equal(fitBrief('court'), 'court')
   assert.ok(!fitBrief('mot '.repeat(400)).endsWith(' '))

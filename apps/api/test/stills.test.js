@@ -233,11 +233,10 @@ test('POST script avec `stills` : une partie par minute, prompt et temps du mote
     assert.equal(t.fal.runs[0].max_tokens, SCRIPT_TOKENS_STILLS)
     assert.match(t.fal.runs[0].prompt, /en 3 parties/)
     assert.equal(r.body.episode.script.match(/\[Partie \d+\]/g).length, 3)
-    // Sans modèle : le script des clips, comme avant.
+    // Sans modèle (un clip) : la demande telle quelle, sans IA.
     t.fal.runs.length = 0
     await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', {}))
-    assert.notEqual(t.fal.runs[0].system_prompt, SYSTEM_FACELESS_STILLS_SCRIPT)
-    assert.equal(t.fal.runs[0].max_tokens, 4000)
+    assert.equal(t.fal.runs.length, 0)
   } finally { t.restore() }
 })
 
@@ -982,6 +981,35 @@ for (const [kind, seconds, ratio] of [['podcast', 45, '16:9'], ['drama', 30, '9:
     assert.deepEqual((await go({ requestId: `saison-${kind}-2` })).body, { error: 'running' })
     // Le site pose ensuite le titre : la vidéo reste à jour.
     await t.req(`/productions/${id}`, t.json('PATCH', { rev: production.rev, data: { ...production.data, season: [{ ...production.data.season[0], title: 'La valise' }] } }))
+    assert.equal((await t.episode(id, 'ep1')).stale, false)
+  } finally { t.restore() }
+})
+
+for (const kind of ['faceless', 'conte']) test(`un clic (${kind}), un seul clip : la demande part telle quelle, aucune IA de texte, titre tiré d’elle`, async () => {
+  const t = setup({ MAX_SCRIPT_PER_DAY: '0' }, { writer: 'launch' }) // aucun quota d'écriture en jeu
+  try {
+    const ask = 'Une vendeuse au marché dit : « Le riz a doublé ! » La foule s’arrête.'
+    const { cost } = episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds: 10 })
+    const data = { format: { episodes: 10, ratio: '16:9', seconds: 10 }, ...(kind === 'conte' ? { recit: 'libre' } : {}), season: [{ id: 'ep1', title: '', summary: ask }] }
+    const { production: { id } } = await createProduction(t.db, 'demo', { kind, title: '', data })
+    t.fal.script = () => { throw new Error('aucun appel attendu') }
+    await t.balance()
+    t.store.set('wallet', { ...t.store.get('wallet'), balance: 500 })
+    const r = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', { model: 'happy-wan', async: true, launch: { requestId: `clip-${kind}-001`, resolution: '480p', expectedCost: cost } }))
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    const w = r.body.write
+    assert.deepEqual([w.status, w.script, w.launch.ok, w.launch.cost], ['done', ask, true, cost], JSON.stringify(w))
+    assert.equal(w.title, 'Une vendeuse au marché dit : « Le riz a doublé ! » La foule s’arrête')
+    assert.equal(t.fal.runs.length, 0)
+    const sent = t.sent('alibaba/happy-wan').map((x) => x.input.prompt)
+    assert.equal(sent.length, 1)
+    assert.ok(sent[0].startsWith(`${ask}\n\n`), sent[0])
+    assert.doesNotMatch(sent[0], /narrateur|conteur|voix off|Script :/i)
+    // L'empreinte est celle du site : la même demande ne repart pas d'un nouveau texte, et le titre posé ensuite ne périme rien.
+    const production = (await t.req(`/productions/${id}`)).body.production
+    const view = (await t.episodes(id)).body
+    assert.deepEqual(readBrief(view.briefs.ep1, ask), { brief: scriptBrief({ kind, data: production.data, ep: production.data.season[0], modelId: 'happy-wan' }), edited: false })
+    await t.req(`/productions/${id}`, t.json('PATCH', { rev: production.rev, data: { ...production.data, season: [{ ...production.data.season[0], title: w.title }] } }))
     assert.equal((await t.episode(id, 'ep1')).stale, false)
   } finally { t.restore() }
 })

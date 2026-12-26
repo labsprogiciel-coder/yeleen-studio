@@ -9,7 +9,7 @@ import { shortfall } from '../../lib/topups.js'
 import { fill } from '../../lib/projectKit.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import {
-  EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, STILLS, caurisWord, engineOf, episodeCta, episodeDefaultModel, episodeModels, failureHead, isReady, isRunning, launchModelId, narratorVoiceId,
+  EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, STILLS, caurisWord, engineOf, episodeCta, episodeDefaultModel, episodeModels, failureHead, isAsked, isReady, isRunning, isStillsRun, launchModelId, narratorVoiceId,
   noApiText, quoteErrorText, replacedText, runDuration, runModelId, runVoice, scriptErrorText, scriptMax, scriptStateText, settledText, soundFixed, videoRatio,
 } from '../../lib/episodeRun.js'
 import { applyTitle, counterText, currentTale, isFullDraft, keptText, newTale, nextTale, noticeShown, taleList, taleName, taleWords, talesMax, upsertTale } from '../../lib/tales.js'
@@ -113,8 +113,9 @@ function ScriptSheet({ open, onClose, kind, eps, ep, script, title, titleMax, on
 
 /**
  * Panneau d'un projet vidéo (vidéo faceless, épisode d'animation, de podcast ou de série), sans étapes ni onglets, dans l'ordre où l'on y pense : le modèle
- * (et la durée, la qualité : ce sont eux qui font le prix ; le récit d'une animation), le style d'une animation, « Décris ta vidéo », les fichiers, puis « Générer la vidéo ». Le script n'est jamais demandé : Qreativ l'écrit et
- * lance la vidéo dans la foulée, côté serveur (`writeScript` avec `launch`, lib/useEpisodes.js) ; il se relit une fois la vidéo prête.
+ * (et la durée, la qualité : ce sont eux qui font le prix ; le récit d'une animation), le style d'une animation, « Décris ta vidéo », les fichiers, puis « Générer la vidéo ». Un seul clip : la demande part telle quelle au modèle vidéo.
+ * « Images + voix off », podcast et série : le script n'est jamais demandé, Qreativ l'écrit ; il se relit une fois la vidéo prête. Dans les deux cas
+ * la vidéo est lancée dans la foulée, côté serveur (`writeScript` avec `launch`, lib/useEpisodes.js).
  * Le même écran montre ensuite l'avancement, puis la vidéo prête (Partager, « Ta demande » à modifier, « Le script », Télécharger).
  * `kind`, `kit`, `data` : voir NarratedStage.jsx (les mots, « vidéo » ou « épisode », viennent de lib/tales.js `taleWords`) ; `prod`,
  * `episodes`, `ep`/`onEp`, `notice`/`say`, `open`/`onOpen` ('settings' : « Style et voix » ou « Série et voix », 'script', 'styles' : tous les styles d'une animation), `onHead` (en-tête sur la ligne de « Créer / Créations » au téléphone). Règles et textes :
@@ -193,6 +194,11 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const kept = useRef({}) // script remis par « Garder la vidéo actuelle », avec sa demande : { script, brief }
   const back = kept.current[cur.id]
   const rewrite = needsScript({ script: cur.script, brief, known, opened: opened.current[cur.id]?.brief, own: Boolean(ran) }) && !(back?.brief === brief && back.script === cur.script)
+
+  // Un seul clip : la demande part telle quelle au modèle vidéo. Un vrai script (d'avant, ou « Images + voix off ») reste à lire ; pas la demande, déjà sur sa carte.
+  const direct = !show && engineOf(model) !== STILLS
+  const scripted = Boolean(cur.script.trim()) && !isAsked({ kind, script: cur.script, stills: ran ? isStillsRun(e) : !direct })
+  const asIs = direct && (rewrite || !scripted)
 
   const editing = Boolean(edit)
   // Lancement parti d'ici, de l'envoi des fichiers à la réponse du serveur : { id, sending, scripting }.
@@ -304,9 +310,9 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
       if (retitle && (r.written || !unknownOutcome(r.error))) setData((x) => ({ ...x, season: applyTitle(x.season, tale, (r.written && r.title) || cur.title) }))
       if (r.error === 'busy_local') return
       if (['price_changed', 'running'].includes(r.error?.body?.error)) eps.refresh()
-      tell(launchErrorText(r.error, { kind, scripting: write && !r.written }))
+      tell(launchErrorText(r.error, { kind, scripting: write && !r.written, asked: asIs }))
     } catch (error) {
-      tell(error instanceof FileError ? fileErrorText(error) : launchErrorText(error, { kind }))
+      tell(error instanceof FileError ? fileErrorText(error) : launchErrorText(error, { kind, asked: asIs }))
     } finally {
       goingNow.current = false
       if (alive.current) setGoing(null)
@@ -362,7 +368,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     ? synced === 'failed' ? `${show ? 'Tes images' : 'Tes fichiers'} n’ont pas pu être chargé${show ? 'e' : ''}s\u00a0: vérifie ta connexion, ou retire-les.` : `Chargement de tes ${show ? 'images' : 'fichiers'}…` : undefined
   // L'avis, juste au-dessus du bouton : fichiers qui ne serviront pas ; script modifié à la main qui sera remplacé.
   const advice = ready
-    ? [!unread ? filesNotice({ kind, files, model, models, view: eps.view, data: d }) : '', rewrite && handWritten({ script: cur.script, known }) ? rewriteText({ script: cur.script, known }) : ''].filter(Boolean).join(' ')
+    ? [!unread ? filesNotice({ kind, files, model, models, view: eps.view, data: d }) : '', rewrite && (direct ? scripted : true) && handWritten({ script: cur.script, known }) ? rewriteText({ script: cur.script, known, asked: asIs }) : ''].filter(Boolean).join(' ')
     : ''
   const adviceLine = advice && <p className="pk-fp-advice" role="status">{advice}</p>
   const makeFoot = (label) => {
@@ -423,7 +429,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   // Ce qui a été lancé (réglages de la génération) tant que la demande n'est pas rouverte ; sinon les choix du panneau.
   const shown = e?.run?.id && !scripting && !mine ? { model: models.find((m) => m.id === runModelId(e.run.model))?.name, seconds: e.run.seconds, cost: done ? e.cost : null } : { model: model?.name, seconds, cost: quote.cost }
   const requestCard = <Card title="Ta demande" text={requestLine({ text: cur.summary || cur.title, files: show ? 0 : files.length, ...shown })} icon="pencil" disabled={view === 'running'} onClick={startEdit} />
-  const scriptCard = cur.script.trim() && <Card title="Le script" text={show ? taleName(kind, cur.title, cur.n) : 'Écrit par l’IA, à relire si tu veux'} icon="chevR" aria-haspopup="dialog" onClick={() => onOpen?.('script')} />
+  const scriptCard = scripted && <Card title="Le script" text={show ? taleName(kind, cur.title, cur.n) : 'Écrit par l’IA, à relire si tu veux'} icon="chevR" aria-haspopup="dialog" onClick={() => onOpen?.('script')} />
   const items = modelRows({ kind, view: eps.view, data: d, models, choice, photosFor }).map((r) => ({
     id: r.id, title: r.name, desc: r.text, logo: modelLogo(models.find((m) => m.id === r.id)), cauris: r.cost, per: r.length, disabled: r.off,
   }))
@@ -494,7 +500,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
         <>
           <div className="pk-fp-state">
             <div role="status"><b>{tw.preparing}</b><p>{mine?.sending ? `${show ? 'Tes images' : 'Tes fichiers'} partent\u00a0: garde la page ouverte.` : 'Tu peux quitter la page.'}</p></div>
-            <Tasks rows={taskRows({ e, scripting: scripting || Boolean(mine?.sending), stills: engineOf(model) === STILLS })} />
+            <Tasks rows={taskRows({ e, scripting: scripting || Boolean(mine?.sending), stills: engineOf(model) === STILLS, asked: asIs })} />
           </div>
           {requestCard}
         </>

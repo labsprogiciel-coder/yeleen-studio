@@ -126,7 +126,7 @@ Règles :
 - Recopie à l'identique chaque mot commençant par @, numéro compris (« @Image 1 »).
 - Une seule instruction, 20 à 60 mots, en texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
 
-// Vidéo faceless et animation (« Décris ta vidéo », « Décris ton épisode ») : une demande pour une vidéo entière, dont une autre IA tire ensuite le script ; ni plan, ni script.
+// Vidéo faceless et animation (« Décris ta vidéo », « Décris ton épisode ») : une demande pour une vidéo entière, dont une autre IA tire ensuite le script (« Images + voix off ») ; ni plan, ni script.
 const SYSTEM_BRIEF = `Tu précises la demande d'un utilisateur pour une vidéo racontée par une voix off, sans présentateur à l'écran. Une autre IA écrira le script à partir de ta réponse.
 Règles :
 - Garde la langue de l'utilisateur (français par défaut), son sujet, son intention et toutes ses informations exactes (noms, prix, dates, lieux, contacts).
@@ -135,6 +135,17 @@ Règles :
 - Adapte le nombre de points à la durée indiquée.
 - N'écris pas le script : pas de dialogue, pas de phrase à lire, pas de découpage en plans, pas de mouvement de caméra.
 - 40 à 110 mots, en texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
+
+// La même demande pour un seul clip animé : elle part telle quelle au modèle vidéo, sans script.
+const SYSTEM_BRIEF_CLIP = `Tu réécris la demande d'un utilisateur pour une vidéo en une seule séquence. Ta réponse part telle quelle à un modèle qui génère les images et le son.
+Règles :
+- Garde la langue de l'utilisateur (français par défaut), son sujet, son intention et toutes ses informations exactes (noms, prix, dates, lieux, contacts).
+- N'invente aucun fait, chiffre, date, prix, nom ni contact. Si un détail manque, reste général.
+- Garde mot pour mot les répliques qu'il a écrites, entre guillemets, avec la personne qui les dit. S'il n'y en a pas, n'en ajoute pas.
+- Précise ce qui manque : qui ou quoi, ce qui se passe du début à la fin, le lieu, la lumière, le cadrage, le mouvement de caméra, les sons.
+- Une action simple, qui tient dans la durée indiquée.
+- N'ajoute ni style visuel, ni narrateur, ni musique s'il n'en parle pas : ils se règlent à part.
+- 40 à 110 mots, en texte continu : pas de titre, pas de liste, pas de commentaire.`
 
 // La demande d'un épisode de podcast ou de série (`show`) : elle tient dans le résumé de la saison, bien plus court.
 const SHOWS = {
@@ -349,7 +360,7 @@ export function enhanceInput({ text, kind, modelId, language, workflowId, field,
     const n = Number.isInteger(minutes) && minutes > 0 && minutes <= 60 ? minutes : null
     return {
       model,
-      system_prompt: SYSTEM_BRIEF,
+      system_prompt: secs ? SYSTEM_BRIEF_CLIP : SYSTEM_BRIEF,
       prompt: `${secs ? `Vidéo de ${secs} s, une seule séquence.` : n ? `Vidéo d'environ ${n} min.` : 'Vidéo de quelques minutes.'}\nDemande à préciser :\n${text}`,
       temperature: 0.7,
       max_tokens: 500,

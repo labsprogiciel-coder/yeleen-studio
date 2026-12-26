@@ -28,7 +28,7 @@ import { handleUserCreated, verifySvix } from './clerk.js'
 import { templateUploadApp } from './adminTemplates.js'
 import { REQUEST_KEY, createJob, jobView, refreshJob } from './createJob.js'
 import {
-  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isMultiPart, isRunningRow, askedFor, launchFiles, listEpisodes, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
+  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isMultiPart, isRunningRow, askedFor, askedText, launchFiles, listEpisodes, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
   scriptParts, scriptScreened,
 } from './episodes.js'
 
@@ -640,12 +640,14 @@ app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db
     const { origin, admin } = jobCtx(c)
     launch = { requestId: l.requestId, model: modelId, resolution: typeof l.resolution === 'string' ? l.resolution : undefined, expectedCost: l.expectedCost, fresh: true, files, origin, admin, asked: askedFor(production, ep) }
   }
-  const input = scriptInput(production, ep, n, parts, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL, { engine })
+  // Vidéo faceless ou animation en un seul clip : la demande part telle quelle au modèle vidéo, aucune IA n'écrit de script.
+  const direct = isNarrated(production.kind) && engine === 'clips' ? askedText(ep) : null
+  const input = direct ? null : scriptInput(production, ep, n, parts, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL, { engine })
   return startWrite(c, {
     name: 'script', production: production.id, ep: epId, wait: body?.async !== true,
     max: Number(c.env.MAX_SCRIPT_PER_DAY ?? 30), failures: Number(c.env.MAX_SCRIPT_FAILURES_PER_DAY ?? 5),
     // « Images + voix off » : un script plus long (blocs d’images et narration), donc plus de temps.
-    task: { input, timeout: engine === 'stills' ? SCRIPT_TIMEOUT_STILLS : SCRIPT_TIMEOUT, kind: production.kind, n: parts.length, engine,
+    task: { ...(direct ? { direct } : { input }), timeout: engine === 'stills' ? SCRIPT_TIMEOUT_STILLS : SCRIPT_TIMEOUT, kind: production.kind, n: parts.length, engine,
       brief: scriptBrief({ kind: production.kind, data: production.data, ep, modelId }), ...(launch ? { launch } : {}) },
   })
 }))

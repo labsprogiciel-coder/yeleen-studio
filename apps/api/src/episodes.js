@@ -19,7 +19,7 @@
  */
 import {
   EPISODE_DEFAULT_MODEL, EPISODE_KINDS, EPISODE_LIMITS, EPISODE_MODELS, MERGE_TOOL, allowedSeconds, defaultResolution, episodeModelView,
-  EPISODE_FILES_MAX, episodePlan, episodeSeconds, fileCaps, findEpisodeModel, isNarrated, mergeCost, promptLimit, scriptMax, stillsSecondsFor,
+  EPISODE_FILES_MAX, episodePlan, episodeSeconds, fileCaps, findEpisodeModel, isNarrated, mergeCost, promptLimit, scriptMax, stillsSecondsFor, isToldScript,
 } from '@studio/catalog/episodes'
 import {
   STILLS_CHARS_PER_SEC, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_NARRATION_MAX, STILLS_NARRATION_TARGET, STILLS_PART_SECS, clipStyleText,
@@ -157,6 +157,17 @@ function narrator(n = {}) {
 const listed = (items, detail) => items.map((it) => ({ name: one(it.name), more: one(detail(it)) })).filter((it) => it.name).map((it) => (it.more ? `${it.name} (${it.more})` : it.name))
 const frame = (ratio) => (ratio === '9:16' ? 'au format vertical (9:16), pour le téléphone' : 'au format horizontal (16:9)')
 
+/** Les fichiers joints, cités dans leur ordre ; `images` : faux quand le contexte les cite déjà (personnages, décors, animateurs). */
+function filesLines(files, images) {
+  const cite = (kind, name) => files.filter((f) => f.kind === kind).map((_, i) => `@${name}${i + 1}`).join(', ')
+  const shown = images && cite('image', 'Image')
+  const audios = cite('audio', 'Audio')
+  return [
+    ...(shown ? [`Images fournies (photos, logo, produit), à montrer fidèlement quand la scène s'y prête : ${shown}.`] : []),
+    ...(audios ? [`Son fourni, à utiliser pour l'ambiance ou la musique : ${audios}.`] : []),
+  ]
+}
+
 /**
  * Texte envoyé au modèle vidéo pour le clip `index` sur `count` : le contexte commun (titre, format, plateau et animateurs,
  * personnages et décors, ou style, voix off et musique d'une vidéo faceless ou d'un conte animé), redit à chaque clip pour que les
@@ -165,9 +176,10 @@ const frame = (ratio) => (ratio === '9:16' ? 'au format vertical (9:16), pour le
  * l'utilisateur envoyés avec le clip ([{ kind, ref? }]), cités dans leur ordre (« @Image1 », « @Audio1 », traduits par modèle, voir inputs.js) ;
  * ceux d'une série ou d'un podcast sont les images de ses personnages et décors, ou de ses animateurs (`ref` : « cast:<id> », « sets:<id> »,
  * « hosts:<id> »), citées avec leur nom. `sound` : faux
- * pour une série muette.
+ * pour une série muette. Vidéo faceless ou animation dont le texte n'est pas un script (`isToldScript`) : voir askedPrompt.
  */
 export function clipPrompt({ production, ep, epNumber, index, count, secs, text, files = [], sound = true }) {
+  if (isNarrated(production.kind) && count === 1 && !isToldScript(text)) return askedPrompt({ production, text, files })
   const d = production.data
   const name = one(production.title)
   const title = one(ep.title)
@@ -225,13 +237,58 @@ export function clipPrompt({ production, ep, epNumber, index, count, secs, text,
     lines.push('Mêmes visages, mêmes costumes et mêmes décors dans toutes les parties.')
   }
   if (index > 0) lines.push('Suite directe de la partie précédente, sans générique.')
-  const cite = (kind, name) => files.filter((f) => f.kind === kind).map((_, i) => `@${name}${i + 1}`).join(', ')
-  const images = cite('image', 'Image')
-  const audios = cite('audio', 'Audio')
-  if (images && isNarrated(production.kind)) lines.push(`Images fournies (photos, logo, produit), à montrer fidèlement quand la scène s'y prête : ${images}.`)
-  if (audios) lines.push(`Son fourni, à utiliser pour l'ambiance ou la musique : ${audios}.`)
-  lines.push('Script :', body(text))
+  lines.push(...filesLines(files, isNarrated(production.kind)), 'Script :', body(text))
   return lines.join('\n')
+}
+
+/* Demande envoyée telle quelle (un seul clip) ---------------------------------------------------------------------------------- */
+
+/** La demande d'une vidéo faceless ou d'une animation, texte de son clip : sa description, sinon son titre. */
+export const askedText = (ep) => cleanScript(ep.summary).trim() || cleanScript(ep.title).trim()
+/** Un titre tiré de la demande (aucune IA n'en propose) : sa première phrase, coupée entre deux mots. */
+export function askedTitle(text) {
+  const line = one(text)
+  const first = (/^.*?[.!?…](?=\s+[^\s»”"]|$)/u.exec(line)?.[0] ?? line).replace(/[.…]+$/u, '')
+  const chars = [...first]
+  if (chars.length <= SCRIPT_TITLE_MAX) return first
+  const cut = chars.slice(0, SCRIPT_TITLE_MAX - 1).join('')
+  return `${(cut.includes(' ') ? cut.slice(0, cut.lastIndexOf(' ')) : cut).replace(/[\s,;:–—-]+$/u, '')}…`
+}
+
+// Ce dont la demande parle déjà : le réglage correspondant n'est pas ajouté, il la contredirait.
+const SAYS = {
+  voice: /[«“"]|\bvoix\b|\bvoice|narrat|conteu|\bdit\b|\bsays?\b|parole|dialogue/iu,
+  music: /musi[qc]|chanson|\bsong\b|bande[- ]son|soundtrack|sans son\b/iu,
+  style: /\bstyle|réalis|realis|\b[23]d\b|\banim[ée]|cartoon|dessin|peinture|painting|cinémat|cinemat/iu,
+  text: /sous-?titre|subtitle|caption|\btexte?\b|\btitre|logo|écri[ts]|affich|panneau|enseigne/iu,
+}
+/**
+ * Texte envoyé au modèle vidéo quand la demande de l'utilisateur part sans script : la demande d'abord, telle quelle, puis les réglages
+ * du panneau dont elle ne parle pas (concept de la série, style, voix off d'une vidéo faceless ou d'un conte, musique). Un personnage
+ * qui parle garde ses répliques : aucun narrateur n'est ajouté. Une animation au récit « Libre » n'a de narrateur que si sa voix est décrite.
+ */
+function askedPrompt({ production, text, files }) {
+  const d = production.data
+  const faceless = production.kind === 'faceless'
+  const libre = toldOf(production) === NARRATED_LIBRE
+  const ask = body(text)
+  const lines = [ask, '']
+  const concept = one(d.concept)
+  if (concept) lines.push(`Contexte de la série : ${concept}`)
+  if (!faceless || !SAYS.style.test(ask)) lines.push(`Style visuel : ${clipStyleText(production.kind, d.style)}.`)
+  if (!faceless && !libre) lines.push('Conte pour les enfants et les familles : doux et rassurant, rien d’effrayant.')
+  const voice = narrator(d.narrator)
+  if (!SAYS.voice.test(ask) && (voice || !libre)) {
+    lines.push(faceless ? `Voix off en français : ${voice ?? 'une voix posée de conteur'}. Aucun visage à l'écran.`
+      : `Voix ${libre ? 'du narrateur' : 'du conteur'} en français : ${voice ?? NARRATED.conte.clipDefault}.`)
+  }
+  if (!SAYS.music.test(ask)) {
+    const texts = faceless ? FACELESS_MUSIC_TEXT : CONTE_MUSIC_TEXT
+    const music = texts[d.music] === undefined ? texts.kora : texts[d.music]
+    lines.push(music ? `Musique de fond discrète : ${music}.` : 'Pas de musique.')
+  }
+  if (!SAYS.text.test(ask)) lines.push('Aucun texte ni sous-titre à l\'écran.')
+  return [...lines, ...filesLines(files, true)].join('\n').trim()
 }
 
 /* Écriture du script par l'IA ----------------------------------------------------------------------------------------------- */

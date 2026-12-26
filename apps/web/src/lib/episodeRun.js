@@ -15,7 +15,7 @@
  */
 import {
   EPISODE_DEFAULT_MODEL, CLIP_SECONDS, EPISODE_LIMITS, EPISODE_MODELS, allowedSeconds, defaultResolution, episodeModelView, episodePlan,
-  episodeSeconds, findEpisodeModel, scriptMax,
+  episodeSeconds, findEpisodeModel, isToldScript, scriptMax,
 } from '@studio/catalog/episodes'
 import {
   STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_RESOLUTION_LABELS, isNarrated, isStills, parseStillsModel, stillsModelId,
@@ -296,6 +296,10 @@ export function partsWord(parts) {
 }
 /** Parties refusées par le modèle pour leur contenu (`resume.refused`, ou le refus d'une relance) : les modifier avant de relancer. `one` : un seul clip, tout le script. */
 export const refusedText = (parts, one = false) => one ? 'Modifie le script\u00a0: le modèle l’a refusé pour son contenu, et la relance renverrait le même texte.' : `Modifie ${partsWord(parts)} du script : le modèle ${parts.length > 1 ? 'les a refusées' : 'l’a refusée'} pour son contenu, et la relance renverrait le même texte.`
+/** Le même refus quand le texte du clip est la demande elle-même (vidéo faceless ou animation sans script, voir `isAsked`). */
+export const REFUSED_ASK_TEXT = 'Modifie ta demande\u00a0: le modèle l’a refusée pour son contenu, et la relance renverrait le même texte.'
+/** Vidéo faceless ou animation dont le texte est la demande de l'utilisateur, partie sans script. `stills` : « Images + voix off », toujours un script. */
+export const isAsked = ({ kind, script, stills = false }) => isNarrated(kind) && !stills && !isToldScript(script)
 /** Vidéo faite d'un seul clip : ni numéro de clip, ni partie du script. */
 const oneClip = (e) => !isStillsRun(e) && e?.parts?.length === 1 && !e.parts[0].index
 const refusedOf = (e) => (Array.isArray(e?.resume?.refused) ? e.resume.refused.filter(Number.isInteger) : [])
@@ -428,7 +432,7 @@ export function episodeCta({ n, kind = 'drama', limits = null, available = true,
   if (!String(script ?? '').trim()) return off(EMPTY_SCRIPT_TEXT)
   // Relance après un clip refusé pour son contenu : éteinte tant que le script est celui que le serveur a relu (le serveur refuserait).
   const refused = action === 'resume' ? refusedOf(episode) : []
-  if (refused.length && String(script ?? '') === String(episode.script ?? '')) return off(refusedText(refused, oneClip(episode)))
+  if (refused.length && String(script ?? '') === String(episode.script ?? '')) return off(oneClip(episode) && isAsked({ kind, script }) ? REFUSED_ASK_TEXT : refusedText(refused, oneClip(episode)))
   const short = shortfall(balance, price)
   if (short) return off(`Solde insuffisant\u00a0: il manque ${caurisWord(short.missing)}.`, { short })
   if (fresh && confirming) label = action === 'regenerate' ? `Confirmer\u00a0: régénérer ${w.the} ${n}` : `Confirmer\u00a0: refaire ${w.the} ${n}`

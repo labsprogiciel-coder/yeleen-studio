@@ -10,7 +10,7 @@ import { createProduction, getProduction, updateProduction } from '../src/produc
 import {
   MIXED, SCRIPT_MAX, SCRIPT_TITLE_MAX, scriptTitleMax, SYSTEM_CONTE_SCRIPT, SYSTEM_CONTE_STILLS_SCRIPT, SYSTEM_DRAMA_SCRIPT, SYSTEM_FACELESS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT,
   SYSTEM_LIBRE_SCRIPT, SYSTEM_LIBRE_STILLS_SCRIPT,
-  SYSTEM_PODCAST_SCRIPT, cleanScript, clipPrompt, label, parseScript, scriptChars, scriptInput, scriptParts, scriptScreened, splitScript,
+  SYSTEM_PODCAST_SCRIPT, askedTitle, cleanScript, clipPrompt, label, parseScript, scriptChars, scriptInput, scriptParts, scriptScreened, splitScript,
 } from '../src/episodes.js'
 import { NUMBERED_CONTE } from '../src/season.js'
 import { episodePlan, findEpisodeModel, readBrief, scriptBrief, splitSecs } from '@studio/catalog/episodes'
@@ -1891,24 +1891,57 @@ test('POST épisode faceless, vidéo d’avant : 8 min en 480p → 11 clips rés
   } finally { t.restore() }
 })
 
-test('POST script (IA) faceless : prompt faceless, une seule partie pour un clip, sans marqueur, enregistré', async () => {
-  const t = setup({}, { writer: true, long: false })
+test('POST script faceless en un clip : la demande est gardée telle quelle, sans appel à l’IA ni quota', async () => {
+  const t = setup({ MAX_SCRIPT_PER_DAY: '1', MAX_SCRIPT_FAILURES_PER_DAY: '1' }, { writer: true, long: false })
   try {
     const id = await t.faceless()
-    t.fal.script = () => ({ output: JSON.stringify({ refus: '', parties: ['(Image.)\nNarrateur : une phrase.'] }) })
-    const r = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', {}))
-    assert.equal(r.status, 200, JSON.stringify(r.body))
-    assert.equal(r.body.script, '(Image.)\nNarrateur : une phrase.')
-    assert.equal(t.fal.runs[0].system_prompt, SYSTEM_FACELESS_SCRIPT)
-    assert.match(t.fal.runs[0].prompt, /Vidéo 1 : « Le secret »/)
-    assert.match(t.fal.runs[0].prompt, /Durée : 30 secondes, .* en 1 partie \(partie 1 : 30 s, environ 300 caractères/)
-    assert.match(t.fal.runs[0].prompt, /\nTrès court, filmé d'un seul tenant[^\n]*\nÉcris la seule partie de la vidéo\.$/)
-    // Narrateur bloqué par la modération : refusé avant fal.
-    const runs = t.fal.runs.length
+    const { summary } = FACELESS.data.season[0]
+    for (let i = 0; i < 3; i++) {
+      const r = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', {}))
+      assert.equal(r.status, 200, JSON.stringify(r.body))
+      assert.equal(r.body.script, r.body.episode.script)
+      assert.ok(r.body.script && !/Narrateur/.test(r.body.script), r.body.script)
+      if (summary) assert.equal(typeof r.body.title, 'string')
+    }
+    assert.equal(t.fal.runs.length, 0)
+    // Voix du narrateur bloquée par la modération : refusé.
     const bad = await t.faceless({ narrator: { name: '', voice: 'nsfw' } })
     assert.deepEqual((await t.req(`/productions/${bad}/episodes/ep1/script`, t.json('POST', {}))).body, { error: 'moderation' })
-    assert.equal(t.fal.runs.length, runs)
   } finally { t.restore() }
+})
+
+test('demande sans script : envoyée telle quelle d’abord, puis les réglages dont elle ne parle pas ; un personnage garde ses répliques', () => {
+  const prod = (kind, data = {}) => ({ kind, title: 'Ma série', data: (kind === 'conte' ? normalizeConte : normalizeFaceless)({ music: 'none', ...data }) })
+  const of = (production, text, extra = {}) => clipPrompt({ production, ep: { title: 'Un titre' }, epNumber: 1, index: 0, count: 1, secs: 10, text, ...extra })
+  const talk = 'Un reporter au marché de Bouaké. La vendeuse dit : « Le prix du riz a doublé ! »'
+  const libre = of(prod('conte', { recit: 'libre', style: 'dessin3d' }), talk)
+  assert.ok(libre.startsWith(`${talk}\n\nStyle visuel : `), libre)
+  assert.doesNotMatch(libre, /narrateur|conteur|Script :|Ma série|Un titre|voix off/i)
+  assert.match(libre, /\nPas de musique\.\nAucun texte ni sous-titre à l'écran\.$/)
+  // Une voix décrite reste un choix ; jamais par-dessus une réplique.
+  const voiced = { recit: 'libre', narrator: { name: '', voice: 'grave' } }
+  assert.match(of(prod('conte', voiced), 'Une pirogue sur le fleuve.'), /\nVoix du narrateur en français : une voix grave\.\n/)
+  assert.doesNotMatch(of(prod('conte', voiced), talk), /narrateur/)
+  // Conte et faceless : racontés par défaut, sauf si la demande fait parler quelqu'un.
+  assert.match(of(prod('conte'), 'Leuk partage l’eau.'), /\nConte pour les enfants et les familles[^\n]*\nVoix du conteur en français : /)
+  assert.doesNotMatch(of(prod('conte'), talk), /Voix du conteur/)
+  assert.match(of(prod('faceless'), 'Pourquoi le ciel est bleu ?'), /\nStyle visuel : [^\n]*\nVoix off en français : une voix posée de conteur\. Aucun visage à l'écran\.\n/)
+  // Ce que la demande dit déjà n'est pas redit.
+  const own = of(prod('faceless', { music: 'kora' }), 'Style photoréaliste, musique de balafon, un panneau « Ouvert ».')
+  assert.equal(own, 'Style photoréaliste, musique de balafon, un panneau « Ouvert ».')
+  assert.match(of(prod('faceless', { concept: 'Les métiers du marché.' }), 'Un forgeron.'), /\nContexte de la série : Les métiers du marché\.\n/)
+  assert.match(of(prod('faceless'), 'Un forgeron.', { files: [{ kind: 'image' }] }), /@Image1\.$/)
+  // Un vrai script garde son contexte d'avant ; une partie d'une vidéo en plusieurs clips aussi.
+  assert.match(of(prod('conte'), '(Leuk.)\nConteur : Il était une fois.'), /^« Ma série », conte 1 [^]*\nScript :\n/)
+  assert.match(of(prod('faceless'), 'Un forgeron.', { count: 2 }), /partie 1 sur 2/)
+})
+
+test('titre tiré de la demande : sa première phrase, coupée entre deux mots', () => {
+  assert.equal(askedTitle('L’or du Mali. Une caravane avance.'), 'L’or du Mali')
+  assert.equal(askedTitle('Pourquoi le ciel est bleu ? Explique.'), 'Pourquoi le ciel est bleu ?')
+  const long = askedTitle('Un reporter de télévision interroge une vendeuse de riz au grand marché de Bouaké sous un soleil de plomb')
+  assert.ok([...long].length <= 70 && /\S…$/.test(long), long)
+  assert.ok([...askedTitle('a'.repeat(300))].length <= 70)
 })
 
 test('« Images + voix off » réservé à la vidéo faceless : série courte inchangée (modèles, devis, `stills` refusé)', async () => {
@@ -1962,7 +1995,7 @@ test('clipPrompt conte : « conte N », conteur, style illustré, musique, rien 
 })
 
 test('clipPrompt conte et libre : un style en volume (3D, pâte à modeler) ne demande jamais de personnages dessinés', () => {
-  const of = (style, recit) => clipPrompt({ production: { ...CONTE, data: normalizeConte({ ...CONTE.data, style, recit }) }, ep: { title: 'T' }, epNumber: 1, index: 0, count: 1, secs: 10, text: 'x' })
+  const of = (style, recit) => clipPrompt({ production: { ...CONTE, data: normalizeConte({ ...CONTE.data, style, recit }) }, ep: { title: 'T' }, epNumber: 1, index: 0, count: 1, secs: 10, text: 'Conteur : x' })
   for (const style of ['dessin3d', 'pate']) {
     assert.match(of(style, 'conte'), /\nConte animé en volume au format .* personnages stylisés en volume \(animaux du conte/)
     assert.match(of(style, 'libre'), /\nHistoire animée en volume au format .* personnages stylisés en volume\.\n/)
@@ -2043,7 +2076,7 @@ test('animation au récit « Libre » : ses propres prompts (narrateur, ni « Il
   assert.match(c, /\nStyle visuel : album illustré animé : personnages dessinés aux traits ronds/)
   assert.match(c, /\nVoix du narrateur en français : une voix chaleureuse de conteur, la même dans toutes les parties\.\n/)
   assert.doesNotMatch(c, /Conte animé|un conteur|enfants du village|effrayant/)
-  const quiet = clipPrompt({ production: { ...bare, data: { ...bare.data, music: 'none' } }, ep: { title: '' }, epNumber: 2, index: 0, count: 1, secs: 30, text: 'x' })
+  const quiet = clipPrompt({ production: { ...bare, data: { ...bare.data, music: 'none' } }, ep: { title: '' }, epNumber: 2, index: 0, count: 1, secs: 30, text: 'Narrateur : x' })
   assert.match(quiet, /^Épisode 2\.\n/)
   assert.match(quiet, /\nVoix du narrateur en français : une voix posée et chaleureuse de narrateur, /)
   assert.match(quiet, /\nPas de musique : la voix du narrateur seule\.\n/)
@@ -2082,24 +2115,21 @@ test('GET épisodes conte : « Images + voix off » d’abord et par défaut (3 
   } finally { t.restore() }
 })
 
-test('POST script (IA) et épisode conte en clips : prompt du conte ; vidéo d’avant, 5 min en 480p → 7 clips réservés, 540,1 débités', async () => {
+test('POST script et épisode conte en clips : la demande telle quelle, l’IA pour « Images + voix off » ; vidéo d’avant, 5 min en 480p → 7 clips réservés, 540,1 débités', async () => {
   const t = setup({}, { writer: true })
   try {
     await t.acct('/credit', { paymentId: 'pay-conte', amount: 400 })
     const id = await t.conte()
-    t.fal.script = () => ({ output: JSON.stringify({ refus: '', parties: ['(Leuk sous le baobab.)\nConteur : partie 1.'] }) })
+    // Un clip : la demande telle quelle, aucune IA.
     const s = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', {}))
     assert.equal(s.status, 200, JSON.stringify(s.body))
-    assert.equal(t.fal.runs[0].system_prompt, SYSTEM_CONTE_SCRIPT)
-    assert.match(t.fal.runs[0].prompt, /^Recueil : Contes de la savane\.\nConte 1 : « Le secret »/)
-    assert.match(t.fal.runs[0].prompt, /Durée : 30 secondes, .* en 1 partie /)
-    assert.equal(s.body.script, '(Leuk sous le baobab.)\nConteur : partie 1.')
+    assert.equal(t.fal.runs.length, 0)
     // Avec `stills` : le prompt « Images + voix off » du conte, une partie par minute.
     t.fal.script = () => ({ output: JSON.stringify({ refus: '', parties: Array.from({ length: 5 }, (_, i) => `(Leuk.)\nConteur : partie ${i + 1}.`) }) })
     const st = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', { model: 'stills' }))
     assert.equal(st.status, 200, JSON.stringify(st.body))
-    assert.equal(t.fal.runs[1].system_prompt, SYSTEM_CONTE_STILLS_SCRIPT)
-    assert.match(t.fal.runs[1].prompt, /en 5 parties/)
+    assert.equal(t.fal.runs[0].system_prompt, SYSTEM_CONTE_STILLS_SCRIPT)
+    assert.match(t.fal.runs[0].prompt, /en 5 parties/)
     // Lancement en clips animés.
     await t.setScript(id, Array.from({ length: 14 }, (_, i) => `(Image ${i + 1}.)\nConteur : phrase ${i + 1}.`).join('\n\n'))
     const r = await t.generate(id, { ...GO, requestId: 'conte-480p-1', expectedCost: 540.1 })
@@ -2255,11 +2285,8 @@ test('Départ express, POST script (IA) : unité vide → 400 episode_empty ; un
       const plain = await write('c-a1', { model: 'stills' })
       assert.deepEqual([plain.status, Object.keys(plain.body).sort()], [200, ['brief', 'episode', 'remaining', 'script']], String(titre))
     }
-    // Vidéo faceless en clips, podcast et série courte : le titre aussi, sans son numéro.
-    const titled = (n, titre = 'Vidéo 3 : L’or du Mali') => () => ({ output: JSON.stringify({ refus: '', titre, parties: Array.from({ length: n }, (_, i) => `Narrateur : partie ${i + 1}.`) }) })
-    t.fal.script = titled(11)
-    const f = await t.faceless()
-    assert.equal((await write('ep1', {}, f)).body.title, 'L’or du Mali')
+    // Podcast et série courte : le titre aussi, sans son numéro.
+    const titled = (n, titre) => () => ({ output: JSON.stringify({ refus: '', titre, parties: Array.from({ length: n }, (_, i) => `Awa : partie ${i + 1}.`) }) })
     const all = ['brief', 'episode', 'remaining', 'script', 'title']
     t.fal.script = titled(2, 'Épisode 1 : La valise')
     const d = await write('ep1', {}, await t.drama())

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError } from '../src/lib/api.js'
 import { keptBrief } from '@studio/catalog/episodes'
-import { episodeModels } from '../src/lib/episodeRun.js'
+import { episodeModels, isAsked } from '../src/lib/episodeRun.js'
 import { normalizeConte, withRecit } from '../src/lib/conteData.js'
 import { normalizeFaceless } from '../src/lib/facelessData.js'
 import { placement } from '../src/lib/launchFiles.js'
@@ -150,6 +150,25 @@ test('étapes : script, images et voix comptées, montage ; clips animés', () =
   assert.deepEqual(taskRows({ e: clips }).map(row), [['Script', 'done', ''], ['Clips animés', 'on', '1 sur 2'], ['Montage', 'todo', '']])
   // Génération lancée, pas encore relue : le moteur choisi.
   assert.deepEqual(taskRows({ e: { status: 'busy' }, stills: false }).map((t) => t.id), ['script', 'clips'])
+  // Demande partie telle quelle : aucune étape de script, de l'envoi à la génération ; « Images + voix off » garde la sienne.
+  for (const o of [{ scripting: true }, { e: one }]) assert.deepEqual(taskRows({ ...o, stills: false, asked: true }).map(row), [['Clip animé', 'on', '']])
+  assert.equal(taskRows({ scripting: true, asked: true })[0].id, 'script')
+})
+
+test('un seul clip : la demande n’est pas un script, et ses refus parlent d’elle', () => {
+  const told = '(Leuk.)\nConteur : Il était une fois.'
+  assert.equal(isAsked({ kind: 'conte', script: 'Leuk partage l’eau.' }), true)
+  assert.equal(isAsked({ kind: 'conte', script: told }), false)
+  assert.equal(isAsked({ kind: 'faceless', script: 'Narrateur\u00a0: Bonjour.' }), false)
+  assert.equal(isAsked({ kind: 'faceless', script: 'Sans étiquette.', stills: true }), false)
+  assert.equal(isAsked({ kind: 'podcast', script: 'Awa : Bonjour.' }), false)
+  const err = (error, o = {}) => plain(launchErrorText(new ApiError(400, { error, ...o }), { kind, scripting: true, asked: true }))
+  for (const [c, o] of [['provider'], ['moderation'], ['script_too_long', { max: 2500, part: 0, count: 1 }], ['part_refused', { parts: [0], count: 1 }], ['episode_empty'], ['write_pending'], ['running'], ['price_changed', { cost: 7 }]]) {
+    assert.doesNotMatch(err(c, o), /script/i, c)
+  }
+  assert.match(err('script_too_long', { max: 2500 }), /2500 caractères au plus/)
+  assert.match(plain(launchErrorText(null, { kind, scripting: true, asked: true })), /n’a pas pu partir/)
+  assert.match(plain(rewriteText({ script: told, known: undefined, asked: true })), /partira telle quelle : elle remplacera le script actuel/)
 })
 
 test('« Ta demande » : le sujet puis les réglages ; solde insuffisant', () => {

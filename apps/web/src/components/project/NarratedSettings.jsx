@@ -119,10 +119,13 @@ export default function NarratedSettings({ open, onClose, kit, data, prod, engin
         <Row label={ui.voiceTitle} value={data.voice(d.narrator.voiceId).label} open={at === 'voice'} onToggle={toggle('voice')}>
           <NarratorVoice ui={ui} data={data} narrator={d.narrator} onChange={(v) => setNarrator('voiceId', v)} open={pop === 'voice'} onOpenChange={(v) => setPop(v ? 'voice' : '')} />
         </Row>
-        <Row label={ui.outlineTitle} value={`${parts} partie${parts > 1 ? 's' : ''}`} open={at === 'outline'} onToggle={toggle('outline')}>
-          <OutlineEditor items={d.outline} timed={!clips} limits={{ title: L.segmentTitle, duration: L.segmentDuration }}
-            onChange={(oid, patch) => setData((x) => ({ ...x, outline: x.outline.map((o) => (o.id === oid ? { ...o, ...patch } : o)) }))} />
-        </Row>
+        {/* Le déroulé guide l'écriture du script : un clip n'en a pas. */}
+        {!clips && (
+          <Row label={ui.outlineTitle} value={`${parts} partie${parts > 1 ? 's' : ''}`} open={at === 'outline'} onToggle={toggle('outline')}>
+            <OutlineEditor items={d.outline} limits={{ title: L.segmentTitle, duration: L.segmentDuration }}
+              onChange={(oid, patch) => setData((x) => ({ ...x, outline: x.outline.map((o) => (o.id === oid ? { ...o, ...patch } : o)) }))} />
+          </Row>
+        )}
         {clips && (
           <Row label={ui.narratorVoiceLabel} value={d.narrator.voice.trim() || 'À décrire'} open={at === 'described'} onToggle={toggle('described')}>
             <Field label={ui.narratorVoiceLabel} hideLabel value={d.narrator.voice} maxLength={L.narratorVoice} placeholder={ui.narratorVoicePlaceholder} autoComplete="off"

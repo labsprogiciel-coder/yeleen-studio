@@ -10,7 +10,7 @@ import { BRIEF_CHARS } from '@studio/catalog/text'
 import { isPending } from './aiWrites.js'
 import { ApiError } from './api.js'
 import {
-  STILLS, cauris, caurisWord, engineOf, episodeErrorText, episodeQuote, isReady, isRunning, isStillsRun, nativeSound, resolutionLabel, runDuration, runModelId, scriptErrorText,
+  REFUSED_ASK_TEXT, STILLS, cauris, caurisWord, engineOf, episodeErrorText, episodeQuote, isReady, isRunning, isStillsRun, nativeSound, resolutionLabel, runDuration, runModelId, scriptErrorText,
 } from './episodeRun.js'
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`
@@ -202,8 +202,8 @@ export function needsScript({ script, brief, known, opened, own = false }) {
 }
 /** Le script qu'un nouveau remplacerait porte des modifications à la main (ou l'on n'en sait rien) : à dire avant de le réécrire. */
 export const handWritten = ({ script, known }) => Boolean(String(script ?? '').trim()) && (readBrief(known, script)?.edited ?? true)
-/** Ce que l'avis en dit ; un script d'aucune demande connue ('?' : écrit pour une vidéo plus longue, par exemple) n'accuse pas la demande. */
-export const rewriteText = ({ script, known }) => (readBrief(known, script)?.brief === '?' ? 'Un nouveau script remplacera l’actuel.' : 'Ta demande a changé\u00a0: un nouveau script remplacera l’actuel.')
+/** Ce que l'avis en dit (`asked` : c'est la demande elle-même qui le remplace) ; un script d'aucune demande connue ('?' : écrit pour une vidéo plus longue, par exemple) n'accuse pas la demande. */
+export const rewriteText = ({ script, known, asked = false }) => (asked ? 'Ta demande partira telle quelle\u00a0: elle remplacera le script actuel.' : readBrief(known, script)?.brief === '?' ? 'Un nouveau script remplacera l’actuel.' : 'Ta demande a changé\u00a0: un nouveau script remplacera l’actuel.')
 
 /** Ce que montre le panneau : 'running', 'failed', 'ready' ou 'input' (la demande, aussi quand on la modifie après une vidéo). */
 export function panelView({ e, busy = false, editing = false }) {
@@ -217,9 +217,9 @@ const task = (id, name, state, t = null) => ({ id, name, state, count: state ===
 /**
  * Les étapes d'une vidéo en préparation : [{ id, name, state: 'done' | 'on' | 'todo', count }]. `scripting` : le script s'écrit (ou les
  * fichiers partent) ; `stills` : moteur choisi, tant que la génération n'est pas lue. Images et voix se font en même temps. Un clip animé
- * est toute la vidéo : ni compte ni montage, sauf pour une vidéo d'avant, faite de plusieurs clips.
+ * est toute la vidéo : ni compte ni montage, sauf pour une vidéo d'avant, faite de plusieurs clips. `asked` : la demande part sans script.
  */
-export function taskRows({ e = null, scripting = false, stills = true }) {
+export function taskRows({ e = null, scripting = false, stills = true, asked = false }) {
   const run = !scripting && isRunning(e)
   const joined = run && e.status === 'assembling'
   const fixed = run && (e.run?.id || e.images || e.parts?.length) ? isStillsRun(e) : stills
@@ -232,7 +232,7 @@ export function taskRows({ e = null, scripting = false, stills = true }) {
     return [head, task('images', 'Images', state(images), images), task('voices', 'Voix off', state(voices), voices), end]
   }
   const parts = run && Array.isArray(e.parts) ? e.parts : []
-  if (parts.length < 2) return [head, task('clips', 'Clip animé', scripting ? 'todo' : 'on')]
+  if (parts.length < 2) return asked ? [task('clips', 'Clip animé', 'on')] : [head, task('clips', 'Clip animé', scripting ? 'todo' : 'on')]
   const clips = tally({ done: parts.filter((p) => p.status === 'done').length, total: parts.length })
   return [head, task('clips', 'Clips animés', state(clips), clips), end]
 }
@@ -257,8 +257,22 @@ export const shortText = (missing) => `Solde insuffisant\u00a0: il manque ${caur
 const SCRIPT_CODES = ['episode_empty', 'daily_limit', 'daily_failures', 'busy', 'refused', 'not_loaded', 'write_pending', 'unavailable', 'episode_not_found', 'provider', 'moderation']
 /** L'issue d'une demande reste inconnue (pas de réponse, attente abandonnée) : elle a pu être faite quand même. */
 export const unknownOutcome = (err) => isPending(err) || err?.body?.error === 'unreachable'
-/** Texte d'un « Générer la vidéo » (ou « l'épisode ») refusé. `scripting` : l'erreur vient de la demande de script (et non du lancement qui la suit). */
-export function launchErrorText(err, { kind, scripting = false } = {}) {
+// La demande envoyée telle quelle (un seul clip) : ces refus parlent d'elle, jamais d'un script que l'utilisateur n'a pas.
+const ASKED = {
+  moderation: 'Ta demande a été refusée par la modération. Reformule-la, puis réessaie. Rien n’a été facturé.',
+  part_refused: `${REFUSED_ASK_TEXT} Rien n’a été facturé.`,
+  provider: 'La vidéo n’a pas pu partir. Réessaie dans un instant.',
+}
+const askedErrorText = (code, b) => (code === 'script_too_long'
+  ? `Ta demande est trop longue pour ce modèle${Number.isFinite(b?.max) ? ` (${b.max} caractères au plus, réglages compris)` : ''}\u00a0: raccourcis-la ou choisis un autre modèle.`
+  : Object.hasOwn(ASKED, code ?? 'provider') ? ASKED[code ?? 'provider'] : null)
+/**
+ * Texte d'un « Générer la vidéo » (ou « l'épisode ») refusé. `scripting` : l'erreur vient de la demande de script (et non du lancement qui
+ * la suit) ; `asked` : la demande part sans script.
+ */
+export function launchErrorText(err, { kind, scripting = false, asked = false } = {}) {
   const code = typeof err === 'string' ? err : err instanceof ApiError ? err.body?.error : null
+  const own = asked ? askedErrorText(code, err?.body) : null
+  if (own) return own
   return scripting && (code == null || SCRIPT_CODES.includes(code)) ? scriptErrorText(err, { kind }) : episodeErrorText(err, { kind })
 }

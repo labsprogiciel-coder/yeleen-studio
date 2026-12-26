@@ -249,6 +249,11 @@ export function scriptBrief({ kind, data, ep, modelId }) {
     ...(data?.recit ? [data.recit] : []), // animation : « Conte » ou « Libre »
   ]))
 }
+/**
+ * Un script raconté (vidéo faceless, animation) se reconnaît à ses lignes « Narrateur : … » ou « Conteur : … ». Sans elles, le texte d'un
+ * clip est la demande de l'utilisateur, envoyée telle quelle au modèle vidéo.
+ */
+export const isToldScript = (text) => /^[ \t]*(?:narrat(?:eur|rice)|conteu(?:r|se)|voix off)[ \t]*:/imu.test(String(text ?? '').replace(/\u00a0/g, ' '))
 /** La part d'une empreinte qui est à l'épisode lui-même (voir scriptBrief) ; vidéo faceless et animation : l'empreinte entière. */
 export const ownBrief = (brief) => String(brief ?? '').split('-')[0]
 
