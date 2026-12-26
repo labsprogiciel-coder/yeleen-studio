@@ -73,6 +73,14 @@ test('clipPrompt : contexte commun redit à chaque clip, partie i sur n, suite d
   assert.match(im, /Personnages : Awa \(@Image1, la mariée\) ; Karim ; Binta \(@Image2\)\.\nDécors : Mairie \(@Image3\)\.\nVisages, tenues et lieux fidèles/)
   assert.match(im, /une scène de 30 secondes, sans aucun son\./)
   assert.ok(!im.includes('dialogues') && !im.includes('Images fournies'))
+  // Podcast : l'image de chaque animateur ; un seul connu, l'autre est quelqu'un d'autre.
+  const duo = (hosts, refs) => clipPrompt({ production: { kind: 'podcast', title: 'Le Grin', data: normalizePodcast({ hosts }) }, ep: { title: '' }, epNumber: 1, index: 0, count: 1, secs: 30, text: 'Awa : Bon.',
+    files: refs.map((ref) => ({ kind: 'image', url: `https://v3.fal.media/files/${ref}.jpg`, ref })) })
+  const both = duo([{ id: 'a', name: 'Awa', voice: 'posée', image: 'x-1' }, { id: 'k', name: 'Koffi', image: 'x-2' }], ['hosts:a', 'hosts:k'])
+  assert.match(both, /Deux animateurs face à la caméra : Awa \(@Image1, voix posée\) et Koffi \(@Image2\)\.\nVisages et tenues fidèles à leur image de référence\./)
+  assert.ok(!both.includes('Images fournies'))
+  assert.match(duo([{ id: 'a' }, { id: 'k', name: 'Koffi', image: 'x-2' }], ['hosts:k']), /Deux animateurs différents face à la caméra, dont Koffi \(@Image1\)\./)
+  assert.ok(!duo([{ name: 'Awa' }, { name: 'Koffi' }], []).includes('référence'))
 })
 
 test('scriptInput et parseScript : parties et longueurs demandées, refus, JSON entouré, réponse coupée, borne de 6 000', () => {
@@ -88,6 +96,7 @@ test('scriptInput et parseScript : parties et longueurs demandées, refus, JSON 
   assert.equal(pi.system_prompt, SYSTEM_PODCAST_SCRIPT)
   assert.match(pi.prompt, /environ 585 caractères/)
   assert.match(pi.prompt, /Animateurs : Awa et Koffi\./)
+  assert.match(scriptInput({ ...podcast, data: normalizePodcast({ hosts: [{ name: '' }, { name: 'Koffi', voice: 'grave' }] }) }, { title: '', summary: 'x' }, 1, [45], 'm').prompt, /Deux animateurs, dont Koffi \(grave\) ; donne un prénom à l'autre\./)
   assert.doesNotMatch(SYSTEM_FACELESS_SCRIPT, /personnes réelles/) // faceless : personnages historiques permis, voir plus bas
   for (const sys of [SYSTEM_DRAMA_SCRIPT, SYSTEM_PODCAST_SCRIPT]) {
     assert.match(sys, /"refus"/)
@@ -680,6 +689,25 @@ test('série : images des personnages et décors envoyées à chaque clip, chacu
       assert.deepEqual(x.input.reference_image_urls, files.map((f) => f.url))
       assert.match(x.input.prompt, /Personnages : Awa \(Image 1\)\.\nDécors : La cour \(Image 2\)\./)
     }
+  } finally { t.restore() }
+})
+
+test('podcast : images des animateurs envoyées au clip, chacune à son nom ; même prix ; refusées sans animateur connu, en double, ou en son', async () => {
+  const t = setup()
+  try {
+    const id = await t.podcast({ hosts: [{ id: 'host-1', name: 'Awa', image: 'a-1' }, { id: 'host-2', name: 'Koffi', image: 'a-2' }], format: { episodes: 6, seconds: 45 } })
+    await t.setScript(id, 'Awa : Bonjour Koffi.\nKoffi : Bonjour.')
+    const cost = episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds: 45 }).cost
+    const go = { requestId: 'animateurs-0001', model: 'happy-wan', resolution: '480p', expectedCost: cost }
+    const file = (ref, kind = 'image') => ({ kind, url: `https://v3.fal.media/files/${ref.replace(':', '-')}.jpg`, ref })
+    const bad = [[file('hosts:autre')], [file('cast:host-1')], [file('hosts:host-1'), file('hosts:host-1')], [file('hosts:host-1', 'audio')]]
+    for (const files of bad) assert.deepEqual((await t.generate(id, { ...go, files })).body, { error: 'invalid_references' }, JSON.stringify(files))
+    const files = [file('hosts:host-1'), file('hosts:host-2')]
+    const r = await t.generate(id, { ...go, files })
+    assert.deepEqual([r.status, r.body.cost], [202, cost], JSON.stringify(r.body))
+    assert.equal(t.clips().length, 1)
+    assert.deepEqual(t.clips()[0].input.reference_image_urls, files.map((f) => f.url))
+    assert.match(t.clips()[0].input.prompt, /Deux animateurs face à la caméra : Awa \(Image 1\) et Koffi \(Image 2\)\./)
   } finally { t.restore() }
 })
 
@@ -2524,6 +2552,6 @@ test('fichiers joints en clips (vidéo faceless, animation) : références de ch
     assert.ok(sent.length > 0 && sent.every((x) => x.input.reference_image_urls.length === 2 && x.input.reference_audio_urls.length === 1))
     const show = await t.podcast({ format: { episodes: 6, minutes: 3 } })
     await t.setScript(show, secs.map((s, k) => facelessPart(k + 1, 300)).join('\n\n'))
-    assert.equal((await t.generate(show, { ...go, requestId: 'fichiers-0003', model: 'happy-wan' })).body.error, 'references_unsupported')
+    assert.equal((await t.generate(show, { ...go, requestId: 'fichiers-0003', model: 'happy-wan' })).body.error, 'invalid_references') // seulement les images de ses animateurs
   } finally { t.restore() }
 })

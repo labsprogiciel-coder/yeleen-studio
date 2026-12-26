@@ -120,9 +120,9 @@ function ScriptSheet({ open, onClose, kind, eps, ep, script, title, titleMax, on
  * Les fichiers joints sont gardés avec la vidéo (`files` de la saison : identifiants de la bibliothèque) et envoyés au lancement. Avec
  * « Images + voix off », chaque photo prend la place d'une image, qui n'est ni générée ni payée ; un modèle de clips les reçoit en
  * références.
- * Podcast et série (`data.show`) : pas de fichiers joints ; à leur place `Blocks` (personnages et décors en images, ou animateurs et
- * plateau). Les images d'une série (`images(data)`, `swapImages` : lib/dramaData.js) partent au lancement comme références, chacune avec
- * son personnage ou son décor (`ref`) ; la feuille des réglages est `Sheets` (« Ta série », « Ton émission »), où la saison s'écrit d'un coup si on veut (`season` :
+ * Podcast et série (`data.show`) : pas de fichiers joints ; à leur place `Blocks` (personnages et décors, ou animateurs et plateau). Leurs
+ * images (`images(data)`, `swapImages` : lib/dramaData.js, lib/podcastData.js) partent au lancement comme références, chacune avec son
+ * personnage, son décor ou son animateur (`ref`) ; la feuille des réglages est `Sheets` (« Ta série », « Ton émission »), où la saison s'écrit d'un coup si on veut (`season` :
  * useSeasonWriter.js). Pendant cette écriture, le panneau attend : la saison reçue remplace titres et descriptions.
  */
 export default function NarratedPanel({ kind, kit, data, season = null, prod, episodes: eps = NO_EPISODES, ep, onEp, notice, say, open = '', onOpen, onBack, onHead, ask = 0, backLabel = 'Vidéo', backName, id, tabIndex, className }) {
@@ -173,7 +173,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const at = { kind, view: eps.view, data: d, model }
   const seconds = secondsOf(kind, d, model)
   const { pool, synced, getFile, addUpload } = useAssets()
-  const files = show ? resolveImages(show.images?.(d) ?? [], pool) : resolveFiles(cur.files, pool)
+  const files = show ? resolveImages(show.images(d), pool) : resolveFiles(cur.files, pool)
   const photosFor = (m) => (engineOf(m) === STILLS ? splitFiles(files, m.id, secondsOf(kind, d, m)).used.length : 0)
   const { used } = splitFiles(files, model?.id, seconds)
   const quote = quoteAt({ ...at, resolution, photos: photosFor(model) })
@@ -283,7 +283,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
       if (d !== all) setData((x) => adopt(x, d))
       if (!resume) patch(tale, { ...(show ? {} : { files: files.map((f) => (f.asset ? fileId(f.asset) : f.id)) }), ...(retitle ? { title: '' } : {}) })
       const unnumbered = (list) => list?.map(({ image: _, ...it }) => it) // l'image compte par son fichier envoyé : son identifiant peut changer
-      const spec = { model: launchModelId(model, voice), resolution, expectedCost: cost, since, asked: JSON.stringify([cur.summary, write ? null : cur.script, d.style, d.format, d.recit, ...(show ? [unnumbered(d.cast), unnumbered(d.sets), d.hosts, d.studio] : [])]) }
+      const spec = { model: launchModelId(model, voice), resolution, expectedCost: cost, since, asked: JSON.stringify([cur.summary, write ? null : cur.script, d.style, d.format, d.recit, ...(show ? [unnumbered(d.cast), unnumbered(d.sets), unnumbered(d.hosts), d.studio] : [])]) }
       const r = write
         ? await eps.writeScript(tale, { model: spec.model, since, asked: spec.asked, launch: { resolution, expectedCost: cost, ...(sent.length ? { files: sent } : {}) } })
         : await eps.generate(tale, { ...spec, files: sent, fresh: !resume && Boolean(e?.run) })

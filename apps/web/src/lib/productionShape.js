@@ -37,3 +37,7 @@ export const MAX_DATA_BYTES = 128 * 1024
 export const normalizeTitle = (v) => text(v, 80)
 /** Deux déroulés identiques : mêmes lignes, dans le même ordre (identifiant, titre et durée). */
 export const sameOutline = (a, b) => a.length === b.length && a.every((o, i) => o.id === b[i].id && o.title === b[i].title && o.duration === b[i].duration)
+
+const FILE_ID = /^[\w:.-]{1,80}$/
+/** `{ image }` d'un animateur, d'un personnage ou d'un décor (identifiant dans la bibliothèque), seulement s'il est valide. */
+export const imageOf = (it) => (typeof it.image === 'string' && FILE_ID.test(it.image) ? { image: it.image } : {})

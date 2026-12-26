@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PODCAST } from '../src/components/project/examples.js'
 import {
   MAX_DATA_BYTES, PODCAST_FORMAT, PODCAST_HOSTS, PODCAST_LIMITS, PODCAST_OUTLINE, PODCAST_STUDIOS, PODCAST_SUBTITLES, dataBytes, normalizePodcast, normalizeTitle, text,
-  hostTiles, podcastStudio, showName, studioThumb,
+  hostImages, hostTiles, podcastStudio, showName, studioThumb, swapHostImages, withHostImages, withoutHost,
 } from '../src/lib/podcastData.js'
 
 const EMPTY = {
@@ -133,6 +133,7 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
     { format: { minutes: 5 }, outline: LONG },
     { format: { seconds: 60 }, outline: LONG.slice(1) },
     { outline: [{ id: 'é t', title: 1, duration: null }, { id: 'é t' }, 'x'], hosts: [{ id: '', name: 'Awa', voice: 'grave' }] },
+    { hosts: [{ id: 'host-1', image: 'c0ffee:1', name: 'Awa', x: 1 }, { image: 'a b', voice: 2 }] }, { hosts: [{ image: 12 }, { image: 'x'.repeat(81) }] },
     { options: { a: true, b: 'oui', ['c'.repeat(41)]: true }, exports: { youtube: false, mp3: true }, extra: { x: 1 } },
     { concept: '😀'.repeat(700), outline: Array.from({ length: 12 }, (_, i) => ({ id: 'x', title: '😀'.repeat(80), duration: i })) },
     { season: [{ id: 'ep1', title: 'a\nb', summary: 'é'.repeat(300), x: 1 }, null, { id: 'ep1', title: 3 }, ...Array.from({ length: 30 }, () => ({ title: '😀'.repeat(90), summary: 's' }))] },
@@ -152,10 +153,28 @@ test('même normalisation que l’API (apps/api/src/productions.js)', { skip: !e
   assert.deepEqual(server.normalizeProduction('podcast', 'Le\nGrin', {}).title, normalizeTitle('Le\nGrin'))
 })
 
-test('animateurs et émission : cartes sans nom ni voix, plateau inconnu, nom affiché', () => {
-  const [a, b] = hostTiles([{ id: 'h1', name: ' Awa Diop ', voice: 'posée' }, { id: 'h2', name: '', voice: ' ' }])
-  assert.deepEqual([a.name, a.voice, a.initials], ['Awa Diop', 'posée', 'AD'])
-  assert.deepEqual([b.name, b.voice, b.initials], ['Animateur 2', 'à décrire', '2'])
+test('images des animateurs : posées dans les places libres, nommées, retirées, remplacées par celles du compte', () => {
+  const empty = normalizePodcast({})
+  assert.deepEqual([hostTiles(empty.hosts), hostImages(empty)], [[], []])
+  const d = withHostImages(empty, [{ image: 'a', name: 'Awa' }, { image: 'a', name: 'Awa' }, { image: 'b', name: 'awa' }, { image: 'c', name: 'Trop' }])
+  assert.deepEqual(d.hosts, [{ id: 'host-1', name: 'Awa', voice: '', image: 'a' }, { id: 'host-2', name: 'awa 2', voice: '', image: 'b' }])
+  assert.deepEqual(normalizePodcast(d), d)
+  assert.equal(withHostImages(d, [{ image: 'c', name: 'Trop' }]), d) // plus de place : mêmes données, rien à enregistrer
+  assert.deepEqual(hostImages(d), [{ image: 'a', name: 'Awa', ref: 'hosts:host-1' }, { image: 'b', name: 'awa 2', ref: 'hosts:host-2' }])
+  assert.deepEqual(swapHostImages(d, [['a', 'compte-1']]).hosts.map((h) => h.image), ['compte-1', 'b'])
+  assert.ok(!('image' in swapHostImages(empty, [['a', 'z']]).hosts[0]))
+  const one = withoutHost(d, 'host-1')
+  assert.deepEqual([hostTiles(one.hosts).map((t) => t.name), hostImages(one).map((x) => x.ref)], [['awa 2'], ['hosts:host-2']])
+  assert.deepEqual(withHostImages(one, [{ image: 'c', name: '' }]).hosts[0], { id: 'host-1', name: 'Animateur 1', voice: '', image: 'c' })
+  // Émission d'avant : un animateur nommé garde sa place et sa voix ; une voix seule n'en prend pas, et ne reste pas à celui qui arrive.
+  const old = normalizePodcast({ hosts: [{ name: 'Koffi', voice: 'grave' }, { voice: 'aiguë' }] })
+  assert.deepEqual(withHostImages(old, [{ image: 'c', name: 'Awa' }]).hosts, [{ id: 'host-1', name: 'Koffi', voice: 'grave' }, { id: 'host-2', name: 'Awa', voice: '', image: 'c' }])
+})
+
+test('animateurs et émission : tuiles, plateau inconnu, nom affiché', () => {
+  const [a, b] = hostTiles([{ id: 'h1', name: ' Awa Diop ', voice: 'posée' }, { id: 'h2', name: '', voice: ' ', image: 'x' }])
+  assert.deepEqual([a.name, a.initials], ['Awa Diop', 'AD'])
+  assert.deepEqual([b.name, b.initials], ['Animateur 2', '2'])
   assert.equal(podcastStudio('inconnu').id, PODCAST.studios[0].id)
   assert.deepEqual([showName(''), showName(' Le Grin ')], ['Ton émission', 'Le Grin'])
 })

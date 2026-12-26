@@ -82,10 +82,10 @@ test('normalisation : bornes, types forcés, champs inconnus retirés', () => {
 })
 
 test('normalisation : liste vide gardée, animateurs complétés, valeurs valides intactes', () => {
-  const good = { concept: 'x', format: { episodes: 24, seconds: 20, ratio: '9:16' }, outline: [], hosts: [{ id: 'k', name: 'Koffi', voice: 'grave' }], studio: 'maquis', subtitles: 'bold', options: { a: true }, exports: { b: false }, season: [{ id: 'ep1', title: 'Le prix du riz', summary: 'Awa et Koffi parlent du marché.' }] }
+  const good = { concept: 'x', format: { episodes: 24, seconds: 20, ratio: '9:16' }, outline: [], hosts: [{ id: 'k', name: 'Koffi', voice: 'grave', image: 'f-1' }], studio: 'maquis', subtitles: 'bold', options: { a: true }, exports: { b: false }, season: [{ id: 'ep1', title: 'Le prix du riz', summary: 'Awa et Koffi parlent du marché.' }] }
   const d = normalizePodcast(good)
   assert.deepEqual(d.outline, [])
-  assert.deepEqual(d.hosts, [{ id: 'k', name: 'Koffi', voice: 'grave' }, PODCAST_HOSTS[1]])
+  assert.deepEqual(d.hosts, [{ id: 'k', name: 'Koffi', voice: 'grave', image: 'f-1' }, PODCAST_HOSTS[1]])
   assert.deepEqual({ ...d, hosts: undefined }, { ...good, hosts: undefined })
   assert.deepEqual(normalizePodcast(d), d) // idempotente
 })

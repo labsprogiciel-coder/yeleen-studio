@@ -9,15 +9,17 @@
  * repli simulé (sans API). Elle ne rogne ni ne met en forme le texte : l'enregistrement suit la frappe sans déplacer le curseur.
  *
  * { concept ≤ 600, format: { episodes, seconds, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
- *   hosts: [{ id, name ≤ 40, voice ≤ 40 }] (exactement 2), studio (plateau d'examples.js), subtitles (sous-titres incrustés de
+ *   hosts: [{ id, name ≤ 40, voice ≤ 40, image? }] (exactement 2 ; `image` : son visage, un identifiant de la bibliothèque ; `voice` : celle
+ *   des émissions d'avant les images ; sans nom ni image, la place est libre), studio (plateau d'examples.js), subtitles (sous-titres incrustés de
  *   PODCAST.subtitles, « Aucun » par défaut comme la maquette), options: { id: booléen } (20 au plus),
  *   exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (24 au plus ; vide : saison pas encore écrite) } ;
  *   le nom de l'émission est le `title` de la production (80 au plus).
  */
 import { CLIP_SECONDS, clipSeconds } from '@studio/catalog/episodes'
 import { PODCAST } from '../components/project/examples.js'
+import { freeName } from './dramaData.js'
 import { initials } from './projectKit.js'
-import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, sameOutline, text } from './productionShape.js'
+import { MAX_DATA_BYTES, dataBytes, flags, ids, imageOf, isObject, normalizeTitle, oneOf, sameOutline, text } from './productionShape.js'
 
 export { MAX_DATA_BYTES, dataBytes, normalizeTitle, text }
 
@@ -53,7 +55,7 @@ export function normalizePodcast(v) {
     : null
   const outline = given && !sameOutline(given, LONG_OUTLINE) ? given : PODCAST_OUTLINE.map((o) => ({ ...o }))
   const duo = Array.isArray(d.hosts) ? d.hosts.filter(isObject).slice(0, 2) : []
-  const hosts = ids(PODCAST_HOSTS.map((def, i) => (duo[i] ? { id: duo[i].id, name: text(duo[i].name, 40), voice: text(duo[i].voice, 40) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
+  const hosts = ids(PODCAST_HOSTS.map((def, i) => (duo[i] ? { id: duo[i].id, name: text(duo[i].name, 40), voice: text(duo[i].voice, 40), ...imageOf(duo[i]) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
   const season = Array.isArray(d.season)
     ? ids(d.season.filter(isObject).slice(0, 24).map((e) => ({ id: e.id, title: text(e.title, 70), summary: text(e.summary, 220) })), 24, (i) => `ep${i + 1}`)
     : []
@@ -77,10 +79,36 @@ export const episodesLabel = (n) => `${n} épisodes`
 export const RATIO_LABELS = { '16:9': '16:9 · YouTube', '9:16': '9:16 · Shorts' }
 
 const HOST_COLORS = [{ color: '#ff5a1f', ink: '#3a1456' }, { color: '#2b3bff', ink: '#ffffff' }] // couleurs du contenu, fixes dans les deux thèmes
-/** Cartes des deux animateurs : « Animateur 1 » et « À décrire » tant qu'ils n'ont ni nom ni voix. */
-export const hostTiles = (hosts = []) => hosts.map((h, i) => ({
-  id: h.id, name: h.name.trim() || `Animateur ${i + 1}`, voice: h.voice.trim() || 'à décrire', initials: initials(h.name) || `${i + 1}`, ...HOST_COLORS[i % 2],
-}))
+const isFree = (h) => !h.name.trim() && !h.image
+/** Tuiles des animateurs déjà là ; sans image (émission d'avant), l'initiale de leur nom sur leur couleur. */
+export const hostTiles = (hosts = []) => hosts.map((h, i) => ({ id: h.id, name: h.name.trim() || `Animateur ${i + 1}`, initials: initials(h.name) || `${i + 1}`, ...HOST_COLORS[i % 2], free: isFree(h) }))
+  .filter((t) => !t.free).map(({ free: _, ...t }) => t)
+
+/* Images des animateurs ---------------------------------------------------------------------------------------------------- */
+
+/**
+ * Les données avec un animateur par image ([{ image, name }]) dans les places libres. Une image déjà là n'y entre pas deux fois. Le nom sert au
+ * script et au modèle, il est donc toujours rempli et unique (freeName) : « Animateur 1 » si le fichier n'en donne pas.
+ */
+export function withHostImages(d, images) {
+  const hosts = [...d.hosts]
+  const taken = new Set(hosts.map((h) => h.name.trim().toLowerCase()))
+  for (const { image, name } of images) {
+    const at = hosts.findIndex(isFree)
+    if (at < 0) break
+    if (!hosts.some((h) => h.image === image)) hosts[at] = { id: hosts[at].id, name: freeName(taken, name, 'Animateur'), voice: '', image }
+  }
+  return hosts.some((h, i) => h !== d.hosts[i]) ? { ...d, hosts } : d
+}
+/** Les données où la place de l'animateur `id` est libre. */
+export const withoutHost = (d, id) => ({ ...d, hosts: d.hosts.map((h) => (h.id === id ? { id, name: '', voice: '' } : h)) })
+/** Les images des animateurs dans l'ordre où elles partent, et leur remplacement par celles du compte : voir dramaImages et swapImages (lib/dramaData.js). */
+export const hostImages = (d) => d.hosts.filter((h) => h.image).map((h) => ({ image: h.image, name: h.name, ref: `hosts:${h.id}` }))
+export function swapHostImages(d, pairs) {
+  const to = new Map(pairs)
+  return { ...d, hosts: d.hosts.map((h) => (to.has(h.image) ? { ...h, image: to.get(h.image) } : h)) }
+}
+
 /** Nom affiché de l'émission ; son plateau, le premier par défaut. */
 export const showName = (title) => String(title ?? '').trim() || 'Ton émission'
 export const podcastStudio = (id) => PODCAST.studios.find((s) => s.id === id) ?? PODCAST.studios[0]

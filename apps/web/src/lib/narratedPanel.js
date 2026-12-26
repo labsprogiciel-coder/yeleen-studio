@@ -114,7 +114,7 @@ export function resolveFiles(ids, pool) {
   }).filter((f) => { const k = f.asset?.id ?? f.id; if (seen.has(k)) return false; seen.add(k); return true })
 }
 
-/** Les images d'une série (lib/dramaData.js `dramaImages`), comme des fichiers joints : nommées comme leur personnage, gardées même en double. */
+/** Les images d'une série ou d'un podcast (`dramaImages`, `hostImages`), comme des fichiers joints : nommées comme leur personnage, gardées même en double. */
 export const resolveImages = (images, pool) => images.map(({ image, name, ref }) => {
   const asset = pool.find((a) => a.id === image || (a.remoteId != null && a.remoteId === image)) ?? null
   return { id: image, asset, kind: asset?.kind ?? null, name, ref }
@@ -151,7 +151,7 @@ const NAMES = { image: ['photo', 'photos'], video: ['vidéo', 'vidéos'], audio:
 export function filesNotice({ kind, files, model, models, view, data }) {
   if (!files.length || !model) return ''
   const seconds = secondsOf(kind, data, model)
-  const thing = isNarrated(kind) ? 'de fichiers' : 'd’images' // série : seulement les images de ses personnages et décors
+  const thing = isNarrated(kind) ? 'de fichiers' : 'd’images' // série, podcast : seulement les images de leurs personnages, décors ou animateurs
   const caps = fileCaps(model.id, seconds)
   if (!caps.images && !caps.audios) {
     const others = models.filter((m) => filesMax(m.id, secondsOf(kind, data, m)) > 0 && qualitiesAt({ kind, view, data, model: m }).length).map((m) => m.name)

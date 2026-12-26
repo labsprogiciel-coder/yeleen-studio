@@ -1,17 +1,18 @@
-import { PODCAST_FORMAT, PODCAST_LIMITS, hostTiles, podcastStudio, showName, studioThumb } from '../../lib/podcastData.js'
+import { PODCAST_FORMAT, PODCAST_LIMITS, hostImages, hostTiles, podcastStudio, showName, studioThumb, swapHostImages, withHostImages, withoutHost } from '../../lib/podcastData.js'
 import Icon from '../../lib/icons.jsx'
 import useListbox from '../../lib/useListbox.js'
 import { PODCAST } from './examples.js'
+import ImageCast from './ImageCast.jsx'
 import NarratedPanel from './NarratedPanel.jsx'
 import NarratedStage from './NarratedStage.jsx'
-import { ItemSheet, SeasonSheet } from './ShowSheets.jsx'
+import { SeasonSheet } from './ShowSheets.jsx'
 import '../../styles/project-kit.css'
 
 /*
  * Podcast d'une production (`kind: 'podcast'`, lib/useProduction.js, données de lib/podcastData.js) : ce qui lui est propre dans le
  * panneau commun (NarratedPanel.jsx : modèle, durée, « Décris ton épisode », « Générer l’épisode 2 ») et la scène (NarratedStage.jsx).
- * Ses deux animateurs et son plateau se posent sous la description. « Ton émission » porte le nom, le sujet, le cadre, le déroulé et
- * l'écriture de la saison (ShowSheets.jsx). Feuilles ouvertes (`open`) : 'settings', 'host:<id>'.
+ * Ses deux animateurs (facultatifs : des images de la bibliothèque, leur nom vient du fichier) et son plateau se posent sous la description.
+ * « Ton émission » porte le nom, le sujet, le cadre, le déroulé et l'écriture de la saison (ShowSheets.jsx). Feuille ouverte (`open`) : 'settings'.
  */
 
 const L = PODCAST_LIMITS
@@ -21,9 +22,6 @@ const TEXT = {
 const ROWS = [
   { key: 'episodes', label: 'Épisodes', items: PODCAST_FORMAT.episodes.map((n) => ({ id: n, label: n, aria: `${n} épisodes` })) },
   { key: 'ratio', label: 'Cadre', items: PODCAST_FORMAT.ratio.map((r) => ({ id: r, label: r })) },
-]
-const HOST_FIELDS = [
-  { key: 'name', label: 'Nom', placeholder: 'Ex. Aminata', max: L.hostName }, { key: 'voice', label: 'Voix', placeholder: 'Ex. posée, rire facile', max: L.hostVoice },
 ]
 
 /** Le plateau : une ligne (son nom à gauche, sa photo à droite), dont la liste s'ouvre vers le haut (le bloc est en bas du panneau). */
@@ -47,44 +45,28 @@ function Studio({ value, onChange, locked }) {
   )
 }
 
-/** « Animateurs » (deux cartes : nom et voix) et « Plateau ». */
-function Hosts({ d, setData, onOpen, locked }) {
+/** « Animateurs » (deux images, ou les places encore libres : ImageCast.jsx) et le plateau. */
+function Hosts({ d, setData, onOpen: _, ...panel }) {
+  const tiles = hostTiles(d.hosts).map((t) => ({ ...t, list: 'hosts' }))
+  const room = d.hosts.length - tiles.length
+  const adds = Array.from({ length: room }, () => ({ list: 'hosts', room, label: 'Ajouter un animateur' }))
   return (
     <>
-      <section className="pk-fp-hosts" aria-label="Animateurs">
-        <div className="pk-fp-filesh"><b>Animateurs</b></div>
-        <ul>
-          {hostTiles(d.hosts).map((h) => (
-            <li key={h.id}>
-              <button type="button" aria-haspopup="dialog" aria-label={`Animateur\u00a0: ${h.name}, voix ${h.voice}`} disabled={locked} onClick={() => onOpen?.(`host:${h.id}`)}>
-                <i style={{ background: h.color, color: h.ink }} aria-hidden="true">{h.initials}</i>
-                <span><b>{h.name}</b><small>{h.voice}</small></span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <Studio value={d.studio} locked={locked} onChange={(v) => setData((x) => ({ ...x, studio: v }))} />
+      <ImageCast {...panel} duo title="Animateurs" tiles={tiles} nouns={{ hosts: 'Animateur' }} adds={adds}
+        onAdd={(_, images) => setData((x) => withHostImages(x, images))} onRemove={(t) => setData((x) => withoutHost(x, t.id))} />
+      <Studio value={d.studio} locked={panel.locked} onChange={(v) => setData((x) => ({ ...x, studio: v }))} />
     </>
   )
 }
 
 function Sheets({ prod, d, setData, open, onOpen, season }) {
-  const close = () => onOpen?.('')
-  const host = open.startsWith('host:') ? d.hosts.find((h) => h.id === open.slice(5)) : null
-  return (
-    <>
-      <SeasonSheet open={open === 'settings'} onClose={close} text={TEXT} rows={ROWS} limits={L} prod={prod} d={d} setData={setData} season={season} />
-      <ItemSheet item={host} onClose={close} title="Animateur" fields={HOST_FIELDS}
-        onChange={(patch) => setData((x) => ({ ...x, hosts: x.hosts.map((h) => (h.id === host.id ? { ...h, ...patch } : h)) }))} />
-    </>
-  )
+  return <SeasonSheet open={open === 'settings'} onClose={() => onOpen?.('')} text={TEXT} rows={ROWS} limits={L} prod={prod} d={d} setData={setData} season={season} />
 }
 
 const DATA = {
   format: PODCAST_FORMAT, limits: L, name: showName, stage: (d) => podcastStudio(d.studio).stage,
   picture: (d) => podcastStudio(d.studio).image, thumb: (d) => studioThumb(d.studio),
-  show: { label: TEXT.title, Blocks: Hosts, Sheets },
+  show: { label: TEXT.title, images: hostImages, swapImages: swapHostImages, Blocks: Hosts, Sheets },
 }
 
 /** Panneau d'un épisode de podcast (voir NarratedPanel). */
