@@ -65,7 +65,7 @@ function Redo({ spec }) {
 
 /**
  * Résultat d'un écran d'outil (Cinéma) : la scène, ses actions, les miniatures et, sur téléphone où il remplace la demande, le rappel de
- * celle-ci et « Télécharger » en bas. `items` : lib/toolScreen.js `screenItems`. `onNew` : une nouvelle demande ; `onDemand(job)` : revoir
+ * celle-ci et « Télécharger » en bas. `items` : lib/toolScreen.js `screenItems`. `onNew` : une nouvelle demande, vide ; `onDemand(job)` : revoir
  * celle d'une génération. `visible` : la vue est à l'écran. Échec, remboursement et arrêt (avec sa question) : les mêmes pièces que partout (generation/shared.jsx).
  */
 export default function ToolResult({ family, items, phone, visible = true, onNew, onDemand }) {

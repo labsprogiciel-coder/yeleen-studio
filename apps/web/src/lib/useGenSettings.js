@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { audioBilledSecs, durationOptions, videoCost } from '@studio/catalog'
+import { genDefaults } from './genDefaults.js'
 
 export const QUALITY = [
   { id: 'standard', title: 'Standard', desc: 'Génération pleine qualité à la résolution choisie.' },
@@ -69,6 +70,7 @@ export default function useGenSettings(model, { audioSecs = null } = {}) {
   const fromAudio = Boolean(caps?.duration?.fromAudio) // la durée est celle du fichier audio fourni
   const total = fromAudio ? (audioSecs ?? 0) : plans.reduce((n, p) => n + p.dur, 0)
   const cost = caps ? videoCost(model, fromAudio ? audioBilledSecs(caps.duration.fromAudio, total) : total, res, { sound: caps.audio === 'always' || sound }) : Math.round(COST_PER_SECOND * total * RES_COST[res] * (draft ? 0.3 : 1))
+  const restore = (d) => { setPlans(d.plans); setActive(0); setRes(d.res); setRatio(d.ratio); setSound(d.sound); setFps(d.fps); setCamera(d.camera); setRefs(d.refs) }
   const patch = (i, v) => setPlans((ps) => ps.map((p, k) => (k === i ? { ...p, ...v } : p)))
 
   return {
@@ -81,7 +83,9 @@ export default function useGenSettings(model, { audioSecs = null } = {}) {
     },
     /** Les réglages d'une demande, pour la reprendre plus tard (`restore`, une fois le même modèle en place). */
     settings: { plans, res, ratio, sound, fps, camera, refs },
-    restore: (d) => { setPlans(d.plans); setActive(0); setRes(d.res); setRatio(d.ratio); setSound(d.sound); setFps(d.fps); setCamera(d.camera); setRefs(d.refs) },
+    restore,
+    /** Tout à zéro, le modèle gardé (« Nouvelle vidéo »). */
+    reset: () => { restore(genDefaults(caps)); setQuality('standard'); setMode('manual') },
     /** Remplace tous les plans (découpage par « Améliorer »), sauf si `expected` est donné et que les plans ont changé depuis. */
     replacePlans: (ps, expected) => {
       setPlans((cur) => (expected && cur !== expected ? cur : ps))

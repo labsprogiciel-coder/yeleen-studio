@@ -245,6 +245,7 @@ export default function Cinema() {
   // `file` arrive une fois la vidéo (ou sa dernière image) lue. Tout changement d'outil l'oublie, et une lecture finie après ne fait rien.
   const [sent, setSent] = useState(null)
   const sentAct = useRef(0)
+  const [fresh, setFresh] = useState(0) // compteur de « Nouvelle vidéo » : les formulaires des outils se vident quand il change
   const [again, setAgain] = useState(null) // demande d'un outil du catalogue à remettre dans son formulaire (« Ta demande », ToolForm.jsx)
   const dropSent = () => { sentAct.current += 1; setSent(null) }
   // Un outil s'ouvre dans son onglet ; un modèle (workflow) prépare aussi son formulaire.
@@ -743,7 +744,7 @@ export default function Cinema() {
   // qui y est écrit. Elle s'ouvre dans l'outil qui l'a faite ; `stay` (dernier résultat supprimé) : seulement si c'est l'outil ouvert.
   const refill = (job, stay) => {
     const { live, draft: d } = job.spec ?? {}
-    if (live?.kind === 'tool') return genTpl ? undefined : setAgain({ ...live, tpl: d?.tpl }) // la vidéo à refaire ouverte garde son formulaire
+    if (live?.kind === 'tool') return genTpl && live.template !== genTpl.id ? undefined : setAgain({ ...live, tpl: d?.tpl }) // une autre vidéo à refaire est ouverte : elle garde son formulaire
     if (!d) return
     if (d.tool !== tool) {
       if (stay) return
@@ -753,17 +754,37 @@ export default function Cinema() {
       if (itext.trim()) return
       setItext(d.text); setImageId(d.modelId); setIRes(d.res); setIRatio(d.ratio); setICount(d.count); setStyleId(d.styleId)
     } else if (d.tool === 'video-refs') {
-      if (startTpl || attached.length || s.plans.some((p) => p.text.trim())) return
+      // Vidéo à refaire ouverte et intacte (après « Nouvelle vidéo ») : la demande de la même vidéo revient, avec son texte et ses réglages.
+      const same = tplOn && (d.tpl ? d.tpl.id === startTpl.id : !tplIn.length && d.modelId === startTpl.modelId) // sans fichier à fournir, sa demande part comme une demande simple
+      const intact = same && !attached.length && !Object.values(tin).some(Boolean) && !Object.keys(tgens).length && s.plans.every((p, i) => p.text === startTpl.plans[i]?.text)
+      if (!intact && (startTpl || attached.length || s.plans.some((p) => p.text.trim()))) return
       setVideoId(d.modelId)
       if (d.tpl) setTpl({ ...d.tpl, again: d })
       else setRedraft(d)
     } else setAgain({ ...d })
   }
+  const focusDemand = () => document.querySelector('#cx-outils [data-prompt], #cx-outils .ep-pick, #cx-outils .ep-add')?.focus()
   const toDemand = (job, { stay = false } = {}) => {
     if (job?.spec) refill(job, stay)
     if (phone) return setPview('creer')
-    document.querySelector('#cx-outils [data-prompt], #cx-outils .ep-pick, #cx-outils .ep-add')?.focus()
+    focusDemand()
   }
+  // « Nouvelle vidéo », « Nouvelle image » : la demande repart de zéro (texte, fichiers, style, réglages), avec le même modèle. Une vidéo à
+  // refaire suivie reste ouverte, comme au premier clic. « Ta demande » d'une génération remet la sienne, le formulaire étant vide.
+  const startFresh = () => {
+    setError(''); dropSent(); setAgain(null)
+    setFresh((n) => n + 1)
+    if (tool === 'image') { setItext(''); setStyleId(null); setIRatio('Auto'); setIRes('2K'); setICount(1) }
+    if (tool === 'video-refs') {
+      setRefsRun((n) => n + 1) // les images « avec l'IA » encore en cours ne viendront pas dans la nouvelle demande
+      clearAtt(); ai.close(); setStyleId(null); setTask('refs'); setRedraft(null); s.reset()
+      if (tplOn) setTpl(startTpl)
+      else setStartTpl(null)
+    }
+    if (genTpl) setGenTpl({ ...genTpl, again: undefined })
+    if (phone) setPview('creer')
+  }
+  useEffect(() => { if (fresh && !phone) focusDemand() }, [fresh]) // eslint-disable-line react-hooks/exhaustive-deps -- une fois le formulaire vidé (une vidéo à refaire remonte le sien)
   const toolHead = screen && (
     <ToolHead title={toolById(tool)?.title} backLabel={inResult ? 'Retour à ta demande' : `Retour : ${TAB_LABEL[tab]}`} onBack={inResult ? () => toDemand() : () => openTool(null)}
       badge={phone && !inResult ? screenBadge(screenList) : ''} onBadge={() => { setView('creations'); setPview('creations') }} />
@@ -843,12 +864,12 @@ export default function Cinema() {
       ) : (<>
       <ToolPanel tab={tab} onTab={openTab} tool={tool} onTool={openTool} onTemplates={showTemplates} onFormat={pickFormat} head={screen ? toolHead : undefined}>
       <GenerateLabel.Provider value={cta}>
-      {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" again={again} onDone={launched} />}
-      {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} again={again} onDone={launched} />}
+      {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" again={again} fresh={fresh} onDone={launched} />}
+      {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} again={again} fresh={fresh} onDone={launched} />}
       {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} onTool={openTool} onDone={launched} />}
       {tool && genTpl?.genjutsu.tool === tool
-        ? <GenjutsuForm key={genTpl.id} template={genTpl} onClose={() => setGenTpl(null)} onDone={() => { setView('creations'); launched() }} />
-        : tool && toolJobs(tool) && <ToolForm key={tool} tool={tool} again={again} onTemplate={(a) => { setAgain(null); setGenTpl({ ...a.tpl, again: a }) }} sent={sent?.action === 'swap' ? sent : null} onDone={() => { setView('creations'); launched() }} />}
+        ? <GenjutsuForm key={`${genTpl.id}|${fresh}`} template={genTpl} again={again} onClose={() => { setAgain(null); setGenTpl(null) }} onDone={() => { setView('creations'); launched() }} />
+        : tool && toolJobs(tool) && <ToolForm key={tool} tool={tool} again={again} fresh={fresh} onTemplate={(a) => { setAgain(null); setGenTpl({ ...a.tpl, again: a }) }} sent={sent?.action === 'swap' ? sent : null} onDone={() => { setView('creations'); launched() }} />}
       {(tool === 'image' || tool === 'video-refs') && composer}
         {recipe && recipeId && (runBusy
           ? <p className="cx-note">Le modèle « {recipeById(recipeId).name} » est en cours : suivez-le dans Créations.</p>
@@ -867,8 +888,8 @@ export default function Cinema() {
         onRecreate={recreate}
         picked={screen && screenList.length && phone ? null : genTpl ?? startTpl}
         head={phone && screen ? toolHead : null}
-        result={screen && (screenList.length || !(genTpl ?? startTpl)) ? <ToolResult key={tool} family={family} items={screenList} phone={phone} visible={!phone || pview === 'creations'} onNew={() => toDemand()} onDemand={toDemand} /> : screen ? <></> : null}
-        onUnpick={() => { setGenTpl(null); setStartTpl(null); setView('templates') }}
+        result={screen && (screenList.length || !(genTpl ?? startTpl)) ? <ToolResult key={tool} family={family} items={screenList} phone={phone} visible={!phone || pview === 'creations'} onNew={startFresh} onDemand={toDemand} /> : screen ? <></> : null}
+        onUnpick={() => { setAgain(null); setGenTpl(null); setStartTpl(null); setView('templates') }}
         top={runBusy ? <RunStrip jobs={runJobs} onDone={() => setRun(null)} /> : null}
       />
       </>)}
