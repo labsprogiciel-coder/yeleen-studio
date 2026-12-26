@@ -26,7 +26,7 @@ const HOST_FIELDS = [
   { key: 'name', label: 'Nom', placeholder: 'Ex. Aminata', max: L.hostName }, { key: 'voice', label: 'Voix', placeholder: 'Ex. posée, rire facile', max: L.hostVoice },
 ]
 
-/** Le plateau : une ligne (sa photo, son nom), dont la liste s'ouvre vers le haut (le bloc est en bas du panneau). */
+/** Le plateau : une ligne (son nom à gauche, sa photo à droite), dont la liste s'ouvre vers le haut (le bloc est en bas du panneau). */
 function Studio({ value, onChange, locked }) {
   const lb = useListbox()
   const cur = podcastStudio(value)
@@ -34,7 +34,7 @@ function Studio({ value, onChange, locked }) {
   return (
     <div className="pk-fp-studio">
       <button ref={lb.btn} type="button" aria-haspopup="listbox" aria-expanded={lb.open} aria-label={`Plateau\u00a0: ${cur.name}`} disabled={locked} onClick={lb.toggle} onKeyDown={lb.onButtonKey}>
-        <b>Plateau</b>{photo(cur)}<span>{cur.name}</span><Icon name="chevD" size={14} />
+        <b>{cur.name}</b>{photo(cur)}<Icon name="chevD" size={14} />
       </button>
       {lb.open && (
         <div ref={lb.list} className="pk-fp-studios" role="listbox" aria-label="Plateau" onKeyDown={lb.onListKey}>
