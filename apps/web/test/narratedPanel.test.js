@@ -8,7 +8,7 @@ import { normalizeFaceless } from '../src/lib/facelessData.js'
 import { placement } from '../src/lib/launchFiles.js'
 import {
   briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualitiesAt,
-  qualityRows, quoteAt, requestLine, resolveFiles, resolveImages, shortText, splitFiles, subjectOf, taskRows, unknownOutcome, withRun, withRunRecit,
+  qualityRows, quoteAt, requestLine, resolveFiles, resolveImages, rewriteText, shortText, splitFiles, subjectOf, taskRows, unknownOutcome, withRun, withRunRecit,
   secondsOf, withDuration, durationText,
 } from '../src/lib/narratedPanel.js'
 
@@ -250,7 +250,15 @@ test('durée : chaque modèle la sienne ; celle choisie revient quand on change 
   const data = at(8, 45)
   assert.deepEqual([wan, by('kling-4'), by('flux-3-max'), wan, stills].map((m) => secondsOf(kind, data, m)), [45, 30, 20, 45, 480])
   assert.equal(withDuration(data, 45, wan), data)
+  // Vidéo faite à la durée que son modèle donne au choix : le choix reste ; faite à une autre durée : la sienne.
+  assert.equal(withRun(kind, data, { model: 'kling-4', seconds: 30, ratio: data.format.ratio }), data)
+  assert.equal(withRun(kind, data, { model: 'kling-4', seconds: 10, ratio: data.format.ratio }).format.seconds, 10)
   assert.deepEqual(withDuration(data, 10, wan).format, { ...data.format, seconds: 10 })
   assert.deepEqual(withDuration(data, 180, stills).format, { ...data.format, minutes: 3 })
   assert.deepEqual([30, 180, 90].map((s) => plain(durationText(s))), ['30 s', '3 min', '1 min 30'])
+})
+
+test('avis de réécriture : un script d’aucune demande connue n’accuse pas la demande', () => {
+  assert.equal(rewriteText({ script: 'x', known: keptBrief('?', 'x') }), 'Un nouveau script remplacera l’actuel.')
+  assert.match(rewriteText({ script: 'x', known: keptBrief('autre', 'x') }), /^Ta demande a changé/)
 })

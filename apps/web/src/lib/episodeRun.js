@@ -294,8 +294,10 @@ export function partsWord(parts) {
   const n = parts.map((i) => i + 1)
   return n.length > 1 ? `les parties ${n.slice(0, -1).join(', ')} et ${n.at(-1)}` : `la partie ${n[0]}`
 }
-/** Parties refusées par le modèle pour leur contenu (`resume.refused`, ou le refus d'une relance) : les modifier avant de relancer. */
-export const refusedText = (parts) => `Modifie ${partsWord(parts)} du script : le modèle ${parts.length > 1 ? 'les a refusées' : 'l’a refusée'} pour son contenu, et la relance renverrait le même texte.`
+/** Parties refusées par le modèle pour leur contenu (`resume.refused`, ou le refus d'une relance) : les modifier avant de relancer. `one` : un seul clip, tout le script. */
+export const refusedText = (parts, one = false) => one ? 'Modifie le script\u00a0: le modèle l’a refusé pour son contenu, et la relance renverrait le même texte.' : `Modifie ${partsWord(parts)} du script : le modèle ${parts.length > 1 ? 'les a refusées' : 'l’a refusée'} pour son contenu, et la relance renverrait le même texte.`
+/** Vidéo faite d'un seul clip : ni numéro de clip, ni partie du script. */
+const oneClip = (e) => !isStillsRun(e) && e?.parts?.length === 1 && !e.parts[0].index
 const refusedOf = (e) => (Array.isArray(e?.resume?.refused) ? e.resume.refused.filter(Number.isInteger) : [])
 
 const PART_FAILURE = { moderation: (part) => `\u00a0: refusé par le modèle pour son contenu (partie ${part + 1} du script)`, canceled: () => '\u00a0: annulé' }
@@ -313,10 +315,11 @@ export const failureHead = (e) => (isStillsRun(e) ? stillsFailureWhat(e) : clips
 
 function clipsFailureWhat(e) {
   const part = Number.isInteger(e?.failedPart) ? e.failedPart : null
-  const clip = part != null ? `le clip ${part + 1}` : 'un clip'
+  const one = oneClip(e)
+  const clip = one ? 'le clip' : part != null ? `le clip ${part + 1}` : 'un clip'
   const why = part != null ? e.parts?.find((p) => p.index === part)?.failure : null
   const what = {
-    part_failed: `${cap(clip)} n’a pas abouti${PART_FAILURE[why]?.(part) ?? ''}.`,
+    part_failed: `${cap(clip)} n’a pas abouti${one && why === 'moderation' ? '\u00a0: refusé par le modèle pour son contenu' : PART_FAILURE[why]?.(part) ?? ''}.`,
     merge_failed: 'L’assemblage des clips n’a pas abouti.',
     missing: `${cap(clip)} n’est plus dans ta bibliothèque.`,
     lost: `${cap(clip)} n’a pas pu partir.`,
@@ -334,7 +337,7 @@ function moneyAndResume(e, what) {
   if (e?.refunded > 0) money.push(`${caurisWord(e.refunded)} remboursés`)
   const refused = refusedOf(e)
   const resume = !Number.isFinite(e?.resume?.cost) ? ''
-    : refused.length ? `${refusedText(refused)} Ensuite, relancer ne facturera que ce qui manque\u00a0: ${caurisWord(e.resume.cost)}.`
+    : refused.length ? `${refusedText(refused, oneClip(e))} Ensuite, relancer ne facturera que ce qui manque\u00a0: ${caurisWord(e.resume.cost)}.`
       : `Relancer ne facture que ce qui manque\u00a0: ${caurisWord(e.resume.cost)}.`
   return [money.length ? `${cap(money.join(', '))}.` : '', resume]
 }
@@ -425,7 +428,7 @@ export function episodeCta({ n, kind = 'drama', limits = null, available = true,
   if (!String(script ?? '').trim()) return off(EMPTY_SCRIPT_TEXT)
   // Relance après un clip refusé pour son contenu : éteinte tant que le script est celui que le serveur a relu (le serveur refuserait).
   const refused = action === 'resume' ? refusedOf(episode) : []
-  if (refused.length && String(script ?? '') === String(episode.script ?? '')) return off(refusedText(refused))
+  if (refused.length && String(script ?? '') === String(episode.script ?? '')) return off(refusedText(refused, oneClip(episode)))
   const short = shortfall(balance, price)
   if (short) return off(`Solde insuffisant\u00a0: il manque ${caurisWord(short.missing)}.`, { short })
   if (fresh && confirming) label = action === 'regenerate' ? `Confirmer\u00a0: régénérer ${w.the} ${n}` : `Confirmer\u00a0: refaire ${w.the} ${n}`
@@ -523,16 +526,16 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
     case 'too_expensive': return quoteErrorText('too_expensive', { kind, quote: { cost: b.cost }, limits: { cost: b.max } })
     case 'clip_too_expensive': return quoteErrorText('clip_too_expensive')
     case 'empty_script': return EMPTY_SCRIPT_TEXT
-    case 'script_too_short': return Number.isFinite(b.parts)
+    case 'script_too_short': return b.parts === 1 ? 'Le script est trop court\u00a0: écris au moins une phrase.' : Number.isFinite(b.parts)
       ? `Le script est trop court pour ${b.parts} clip${b.parts > 1 ? 's' : ''}\u00a0: écris au moins une phrase par partie.`
       : 'Le script est trop court pour ces clips\u00a0: écris au moins une phrase par partie.'
     case 'script_too_long': return Number.isFinite(b.part)
-      ? `La partie ${b.part + 1} du script est trop longue pour ce modèle${Number.isFinite(b.max) ? ` (${b.max} caractères au plus, contexte compris)` : ''}\u00a0: raccourcis-la ou choisis un autre modèle.`
+      ? `${b.count === 1 ? 'Le script est trop long' : `La partie ${b.part + 1} du script est trop longue`} pour ce modèle${Number.isFinite(b.max) ? ` (${b.max} caractères au plus, contexte compris)` : ''}\u00a0: raccourcis-${b.count === 1 ? 'le' : 'la'} ou choisis un autre modèle.`
       : `Le script dépasse ${Number.isFinite(b.max) ? `${b.max} caractères` : 'la longueur permise'}\u00a0: raccourcis-le.`
     case 'moderation': return `Le script a été refusé par la modération. Reformule-le, puis réessaie.${none}`
     case 'part_refused': {
       const parts = Array.isArray(b.parts) && b.parts.every(Number.isInteger) && b.parts.length ? b.parts : Number.isInteger(b.part) ? [b.part] : null
-      return parts ? `${refusedText(parts)}${none}` : `Une partie du script a été refusée par le modèle pour son contenu\u00a0: modifie-la, puis relance.${none}`
+      return parts ? `${refusedText(parts, b.count === 1)}${none}` : `Une partie du script a été refusée par le modèle pour son contenu\u00a0: modifie-la, puis relance.${none}`
     }
     case 'references_unsupported': return `Ce modèle ne prend pas ces fichiers\u00a0: retire-les ou choisis un autre modèle.${none}`
     case 'too_many_references': return `Trop de fichiers pour ce modèle${Number.isFinite(b.max) ? ` (${b.max} au plus)` : ''}\u00a0: retires-en.${none}`

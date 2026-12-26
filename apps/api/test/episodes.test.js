@@ -733,6 +733,11 @@ test('demandes supposées : vidéo de série déjà à régénérer → aucune ;
     const view = (await t.episodes(id)).body
     assert.equal(view.episodes[0].stale, true)
     assert.equal(readBrief(view.briefs.ep1, view.episodes[0].script).brief, '?')
+    // Script écrit pour deux clips, jamais lancé, et assez court pour tenir dans la limite d'un seul : aucune demande non plus.
+    const old = await t.drama({ format: { episodes: 6, seconds: 45 } })
+    await t.setScript(old, '[Partie 1]\nAwa : Bonjour.\n\n[Partie 2]\nKoffi : Enfin te voilà.')
+    const two = (await t.episodes(old)).body
+    assert.equal(readBrief(two.briefs.ep1, two.episodes[0].script).brief, '?')
     const pod = await t.podcast({ format: { episodes: 6, minutes: 10 } })
     await t.setScript(pod, SCRIPT)
     const p = await getProduction(t.db, 'demo', pod)
@@ -1263,7 +1268,7 @@ test('clip refusé pour son contenu : reprise refusée sans débit tant que sa p
     const before = await t.balance()
     const no = await t.generate(id, { ...GO, requestId: 'go-refus-001', expectedCost: 54.4 })
     assert.equal(no.status, 422)
-    assert.deepEqual(no.body, { error: 'part_refused', part: 1, parts: [1] })
+    assert.deepEqual(no.body, { error: 'part_refused', part: 1, parts: [1], count: 2 })
     // Seule la partie 1 modifiée : la partie 2 est toujours celle qui a été refusée.
     const [one, two] = SCRIPT.split('\n\n')
     await t.setScript(id, `${one} Vraiment.\n\n${two}`)

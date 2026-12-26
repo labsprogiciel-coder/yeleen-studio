@@ -345,9 +345,14 @@ export async function updateProduction(db, account, id, { rev, title, data } = {
   if (current.rev !== rev) return { error: 'conflict', production: current }
   // Un onglet ouvert avant l'arrivée du récit enregistre des données sans `recit` : on garde celui déjà enregistré, pour qu'une
   // sauvegarde de cet onglet ne ramène pas en silence une série « Libre » au récit « Conte » (et à son déroulé).
-  const kept = current.kind === 'conte' && data && typeof data === 'object' && !Array.isArray(data) && !('recit' in data) && current.data?.recit
+  let kept = current.kind === 'conte' && data && typeof data === 'object' && !Array.isArray(data) && !('recit' in data) && current.data?.recit
     ? { ...data, recit: current.data.recit }
     : data
+  // De même pour la durée d'un clip : un onglet d'avant l'enregistre sans elle, ou en envoie une qui n'existe plus (60 ou 90 s).
+  const f = kept?.format
+  if (f && typeof f === 'object' && !Array.isArray(f) && !CLIP_SECONDS.includes(Number(f.seconds)) && current.data?.format?.seconds) {
+    kept = { ...kept, format: { ...f, seconds: current.data.format.seconds } }
+  }
   const norm = normalizeProduction(current.kind, title, kept)
   if (data != null && dataBytes(norm.data) > maxBytes) return { error: 'too_large' }
   const row = await db.prepare(`UPDATE productions SET title = COALESCE(?4, title), data = COALESCE(?5, data), rev = rev + 1, updated_at = MAX(?6, updated_at)

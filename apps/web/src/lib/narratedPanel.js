@@ -25,11 +25,15 @@ export const withDuration = (data, seconds, model) => patchFormat(data, engineOf
 /** « 30 s », « 3 min ». */
 export const durationText = (seconds) => runDuration(seconds, 'podcast')
 
-/** Les données avec le format d'une vidéo déjà lancée : sa durée et son cadre (les mêmes données si rien ne change). */
+/**
+ * Les données avec le format d'une vidéo déjà lancée : sa durée et son cadre (les mêmes données si rien ne change). Un clip fait à la
+ * durée que son modèle donne au choix actuel (45 s choisies, 30 s faites) laisse ce choix tel quel : il revient avec un autre modèle.
+ */
 export function withRun(kind, data, run) {
-  const { seconds, ratio } = run ?? {}
+  const { model, seconds, ratio } = run ?? {}
+  const clip = seconds && clipSeconds(seconds, kind)
   return patchFormat(data, {
-    ...(!seconds ? {} : isStillsRun({ run }) ? { minutes: seconds / 60 } : { seconds: clipSeconds(seconds, kind) }), ...(['16:9', '9:16'].includes(ratio) ? { ratio } : {}),
+    ...(!seconds ? {} : isStillsRun({ run }) ? { minutes: seconds / 60 } : episodeSeconds(kind, data, model) === clip ? {} : { seconds: clip }), ...(['16:9', '9:16'].includes(ratio) ? { ratio } : {}),
   })
 }
 
@@ -198,6 +202,8 @@ export function needsScript({ script, brief, known, opened, own = false }) {
 }
 /** Le script qu'un nouveau remplacerait porte des modifications à la main (ou l'on n'en sait rien) : à dire avant de le réécrire. */
 export const handWritten = ({ script, known }) => Boolean(String(script ?? '').trim()) && (readBrief(known, script)?.edited ?? true)
+/** Ce que l'avis en dit ; un script d'aucune demande connue ('?' : écrit pour une vidéo plus longue, par exemple) n'accuse pas la demande. */
+export const rewriteText = ({ script, known }) => (readBrief(known, script)?.brief === '?' ? 'Un nouveau script remplacera l’actuel.' : 'Ta demande a changé\u00a0: un nouveau script remplacera l’actuel.')
 
 /** Ce que montre le panneau : 'running', 'failed', 'ready' ou 'input' (la demande, aussi quand on la modifie après une vidéo). */
 export function panelView({ e, busy = false, editing = false }) {

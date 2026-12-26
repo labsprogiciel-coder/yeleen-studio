@@ -28,7 +28,7 @@ import { handleUserCreated, verifySvix } from './clerk.js'
 import { templateUploadApp } from './adminTemplates.js'
 import { REQUEST_KEY, createJob, jobView, refreshJob } from './createJob.js'
 import {
-  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isRunningRow, askedFor, launchFiles, listEpisodes, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
+  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isMultiPart, isRunningRow, askedFor, launchFiles, listEpisodes, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
   scriptParts, scriptScreened,
 } from './episodes.js'
 
@@ -570,7 +570,7 @@ async function scriptBriefs(c, production, view) {
     if (e.stale && !isNarrated(kind)) { assumed[e.id] = assumedBrief('?', e.script); continue }
     const secs = e.run?.seconds ?? episodeSeconds(kind, data, modelId)
     const stills = isStills(modelId)
-    if (!stills && (!allowedSeconds(kind, secs, modelId) || e.script.length > secs * CLIP_CHARS_MAX)) { assumed[e.id] = assumedBrief('?', e.script); continue }
+    if (!stills && (!allowedSeconds(kind, secs, modelId) || isMultiPart(e.script) || e.script.length > secs * CLIP_CHARS_MAX)) { assumed[e.id] = assumedBrief('?', e.script); continue }
     const at = { ...data, format: { ...data.format, ...(stills ? { minutes: secs / 60 } : { seconds: secs }) } }
     assumed[e.id] = assumedBrief(scriptBrief({ kind, data: at, ep, modelId }), e.script)
   }

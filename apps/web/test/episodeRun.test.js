@@ -100,6 +100,11 @@ test('états d’une génération : en cours, prête, en échec (avancement, ce 
   // Partie encore inchangée (`resume.refused`) : la modifier d'abord.
   const blocked = { ...failed, resume: { cost: 54.4, refused: [1] } }
   assert.match(failureText(blocked), /Modifie la partie 2 du script : le modèle l’a refusée pour son contenu, et la relance renverrait le même texte\. Ensuite, relancer ne facturera que ce qui manque : 54,4 cauris\.$/)
+  // Un seul clip : ni numéro de clip, ni partie du script.
+  const single = { status: 'failed', failure: 'part_failed', failedPart: 0, parts: [{ index: 0, status: 'failed', failure: 'moderation' }], paid: 0, refunded: 54, resume: { cost: 54, refused: [0] } }
+  assert.equal(failureText(single).replace(/\u00a0/g, ' '), 'Le clip n’a pas abouti : refusé par le modèle pour son contenu. 54 cauris remboursés. Modifie le script : le modèle l’a refusé pour son contenu, et la relance renverrait le même texte. Ensuite, relancer ne facturera que ce qui manque : 54 cauris.')
+  assert.match(episodeErrorText(new ApiError(422, { error: 'part_refused', part: 0, parts: [0], count: 1 })), /^Modifie le script/)
+  assert.match(episodeErrorText(new ApiError(400, { error: 'script_too_long', part: 0, count: 1, max: 900 })), /^Le script est trop long pour ce modèle \(900 .*raccourcis-le ou/)
   assert.equal(partsWord([0, 2, 3]), 'les parties 1, 3 et 4')
   assert.match(refusedText([0, 2]), /^Modifie les parties 1 et 3 du script : le modèle les a refusées/)
   typo(failureText(blocked))

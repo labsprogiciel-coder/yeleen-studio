@@ -467,6 +467,18 @@ test('D1 : séries courtes et podcasts rangés à part (liste par kind), data de
   assert.deepEqual([up.production.kind, up.production.data.studio, up.production.data.season], ['drama', undefined, [{ id: 'ep1', title: 'Le verre', summary: '' }]])
 })
 
+test('D1 : un onglet d’avant les durées d’un clip ne ramène pas la durée choisie à celle par défaut', async () => {
+  const db = testD1()
+  for (const [kind, format] of [['podcast', { minutes: 3 }], ['faceless', { minutes: 5 }], ['conte', { minutes: 3 }], ['drama', { seconds: 60 }]]) {
+    const { production: p } = await createProduction(db, 'user_a', { kind, data: { format: { seconds: 10 } } })
+    const { seconds, ...rest } = p.data.format
+    const up = await updateProduction(db, 'user_a', p.id, { rev: 1, data: { ...p.data, format: { ...rest, ...format } } })
+    assert.deepEqual([seconds, up.production.data.format.seconds], [10, 10], kind)
+    const mine = await updateProduction(db, 'user_a', p.id, { rev: 2, data: { ...p.data, format: { ...rest, seconds: 20 } } })
+    assert.equal(mine.production.data.format.seconds, 20, kind)
+  }
+})
+
 test('D1 : série faceless rangée à part (liste par kind), data normalisée et gardée à la modification', async () => {
   const db = testD1()
   await createProduction(db, 'user_a', { kind: 'drama', title: 'Feu Ami' }, { now: 1000 })

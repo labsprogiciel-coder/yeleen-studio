@@ -68,6 +68,9 @@ export const scriptLength = (s) => [...s].length
 // « [Partie 2] », « Partie 2 : », « ## Partie 2 » seuls sur leur ligne : les marqueurs que l'IA écrit, et que l'utilisateur peut écrire.
 const MARKER = /^[ \t]*(?:#{1,6}[ \t]*)?\[?[ \t]*partie[ \t]+(\d{1,2})[ \t]*\]?[ \t]*[:.–—-]?[ \t]*$/iu
 
+/** Un script écrit pour plusieurs clips : il porte au moins deux marqueurs. */
+export const isMultiPart = (script) => String(script ?? '').split('\n').filter((l) => MARKER.test(l)).length > 1
+
 /** `units` répartis en `weights.length` groupes contigus, non vides, au prorata des caractères (poids : durées des clips). */
 function group(units, weights, sep) {
   const n = weights.length
@@ -1183,7 +1186,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   const write = () => texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text, files, sound }))
   let prompts = write()
   const over = prompts.findIndex((p) => p.length > promptLimit(model))
-  if (over >= 0) return out(400, { error: 'script_too_long', part: over, max: promptLimit(model) })
+  if (over >= 0) return out(400, { error: 'script_too_long', part: over, count: texts.length, max: promptLimit(model) })
   if (isBlocked(prompts.join('\n'))) return out(422, { error: 'moderation' })
 
   // Reprise (après un échec, mêmes réglages) ou nouvelle exécution (`fresh`, ou première fois).
@@ -1199,7 +1202,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   const st = mode === 'resume' ? await runState(ctx, db, row, { files: true }) : null
   // Clip refusé par le modèle pour son contenu : la même partie du script serait refusée de nouveau. Rien n'est débité tant qu'elle
   // n'a pas été modifiée (le site pointe la partie).
-  if (st?.refused.length) return out(422, { error: 'part_refused', part: st.refused[0], parts: st.refused })
+  if (st?.refused.length) return out(422, { error: 'part_refused', part: st.refused[0], parts: st.refused, count: plan.parts.length })
   const left = st ? leftToDo(st) : { clips: plan.parts.map((_, i) => i), holdSlots: plan.merges.map((_, k) => k) }
   // Reprise : le son des clips gardés, même si le réglage, commun à la série, a changé depuis ; jamais une vidéo à moitié muette. Tous les
   // clips à refaire : le réglage du moment.

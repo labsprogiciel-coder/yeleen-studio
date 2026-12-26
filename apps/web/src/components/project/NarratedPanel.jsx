@@ -15,7 +15,7 @@ import {
 import { applyTitle, counterText, currentTale, isFullDraft, keptText, newTale, nextTale, noticeShown, taleList, taleName, taleWords, talesMax, upsertTale } from '../../lib/tales.js'
 import {
   briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualityRows, quoteAt,
-  requestLine, resolveFiles, resolveImages, secondsOf, shortText, splitFiles, taskRows, unknownOutcome, withDuration, withRun, withRunRecit,
+  requestLine, resolveFiles, resolveImages, rewriteText, secondsOf, shortText, splitFiles, taskRows, unknownOutcome, withDuration, withRun, withRunRecit,
 } from '../../lib/narratedPanel.js'
 import { FileError, fileErrorText, sendFiles } from '../../lib/launchFiles.js'
 import { Amount } from '../Cauri.jsx'
@@ -357,7 +357,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     ? synced === 'failed' ? `${show ? 'Tes images' : 'Tes fichiers'} n’ont pas pu être chargé${show ? 'e' : ''}s\u00a0: vérifie ta connexion, ou retire-les.` : `Chargement de tes ${show ? 'images' : 'fichiers'}…` : undefined
   // L'avis, juste au-dessus du bouton : fichiers qui ne serviront pas ; script modifié à la main qui sera remplacé.
   const advice = ready
-    ? [!unread ? filesNotice({ kind, files, model, models, view: eps.view, data: d }) : '', rewrite && handWritten({ script: cur.script, known }) ? 'Ta demande a changé\u00a0: un nouveau script remplacera l’actuel.' : ''].filter(Boolean).join(' ')
+    ? [!unread ? filesNotice({ kind, files, model, models, view: eps.view, data: d }) : '', rewrite && handWritten({ script: cur.script, known }) ? rewriteText({ script: cur.script, known }) : ''].filter(Boolean).join(' ')
     : ''
   const adviceLine = advice && <p className="pk-fp-advice" role="status">{advice}</p>
   const makeFoot = (label) => {
