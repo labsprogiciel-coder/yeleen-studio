@@ -787,7 +787,7 @@ export default function Cinema() {
   useEffect(() => { if (fresh && !phone) focusDemand() }, [fresh]) // eslint-disable-line react-hooks/exhaustive-deps -- une fois le formulaire vidé (une vidéo à refaire remonte le sien)
   const toolHead = screen && (
     <ToolHead title={toolById(tool)?.title} backLabel={inResult ? 'Retour à ta demande' : `Retour : ${TAB_LABEL[tab]}`} onBack={inResult ? () => toDemand() : () => openTool(null)}
-      badge={phone && !inResult ? screenBadge(screenList) : ''} onBadge={() => { setView('creations'); setPview('creations') }} />
+      badge={phone && !inResult ? screenBadge(screenList) : ''} badgeLabel={screenList.some((x) => x.state === 'run') ? `En création, ${screenBadge(screenList)}. Voir` : undefined} onBadge={() => { setView('creations'); setPview('creations') }} />
   )
 
   const runBusy = recipe && Boolean(run)

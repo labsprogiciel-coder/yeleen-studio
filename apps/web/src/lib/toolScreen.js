@@ -3,6 +3,8 @@
  * miniatures. Modules sans React, testés par test/toolScreen.test.js.
  */
 
+import { percentText } from './progress.js'
+
 /** Mots du résultat selon ce que l'outil rend : une image créée d'un texte, une vidéo, une photo retouchée. */
 export const WORDS = {
   image: { empty: 'Ton image s’affichera ici.', busy: 'Ton image se prépare', many: 'Tes images se préparent', add: 'Nouvelle image', strip: 'Images', one: 'Image', gone: 'Image supprimée' },
@@ -80,9 +82,10 @@ export function screenItems(jobs, byJob) {
 /** Place d'une miniature de la même génération que celle regardée (`key`), disparue de la bande quand son lot a échoué ou s'est arrêté ; -1 sinon. */
 export const shownAgain = (items, key) => items.findIndex((x) => x.state === 'fail' && key.startsWith(`${x.job.id}:`))
 
-/** Lien de l'en-tête, sur la demande : « En création » tant qu'une génération tourne, sinon « 1 prête », « 3 prêtes » ; rien s'il n'y a rien à voir. */
+/** Lien de l'en-tête, sur la demande : l'avancement de la dernière génération qui tourne (« 64 % »), sinon « 1 prête », « 3 prêtes » ; rien s'il n'y a rien à voir. */
 export function screenBadge(items) {
-  if (items.some((x) => x.state === 'run')) return 'En création'
+  const run = items.findLast((x) => x.state === 'run')
+  if (run) return percentText(run.job.progress ?? 0)
   const n = items.filter((x) => x.state === 'ok').length
   if (n) return `${n} prête${n > 1 ? 's' : ''}`
   return items.length ? 'Voir' : ''

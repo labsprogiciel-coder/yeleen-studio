@@ -526,6 +526,9 @@ test('génération complète : clips réservés ensemble et envoyés, webhook �
     assert.deepEqual(ep.run, { id: ep.run.id, model: 'happy-wan', resolution: '480p', ratio: '9:16', seconds: 60 })
     assert.deepEqual(ep.parts.map((p) => [p.index, p.status, p.secs]), [[0, 'queued', 30], [1, 'queued', 30]])
     assert.deepEqual(ep.merges.map((m) => m.status), ['waiting'])
+    // Âge des envois en cours seulement : le site en tire le pourcentage affiché.
+    assert.ok(ep.parts.every((p) => p.age >= 0 && p.age < 60_000))
+    assert.equal('age' in ep.merges[0], false)
     // Ce qui part chez fal : texte vers vidéo, durée, résolution, format, son ; contexte commun + partie du script.
     // Envoyés ensemble (dans un ordre quelconque) : rangés par partie.
     const sent = t.clips().sort((a, b) => /partie 1 sur/.test(b.input.prompt) - /partie 1 sur/.test(a.input.prompt))

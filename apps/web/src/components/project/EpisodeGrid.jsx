@@ -16,6 +16,7 @@ import '../../styles/project-kit.css'
  * (« À écrire ») : pas de titre d'attente (« Suite à venir »). Sauf en `list`.
  * `more` : case finale « + 24 épisodes à écrire ». `meta` remplace le résumé « 1 prêt sur 12 ». `caption` (par unité, facultatif) :
  * la légende entière, à la place de « n · titre » (un épisode sans titre s'appelle « Épisode 3 », pas « 3 · Épisode 3 »).
+ * `percent` : l'avancement (« 64 % ») d'une unité en création, à la place du repère sur la vignette.
  * `statusLabel` vide : pas de ligne d'état. `running` (grille) : une bordure animée à la place de l'état, qui reste dit aux lecteurs
  * d'écran. Unité prête et à jour (grille, lignes compactes) : une pastille verte cochée sur la vignette, à la place du mot « Prêt », lui
  * aussi dit aux lecteurs d'écran ; une vidéo à refaire (`tone` « stale ») garde son texte. `add` (grille) : une tuile grise « + » après les autres, { label, onClick, full } ; `full` (texte, « 20 vidéos au plus »)
@@ -41,7 +42,7 @@ export default function EpisodeGrid({ title, meta, items = [], value, onChange, 
             <li key={it.id}>
               <button type="button" className="pk-ep" aria-pressed={it.id === value} onClick={() => onChange?.(it.id)}>
                 <span className={`pk-thumb${ready && it.thumb ? ' pic' : ''}`} style={ready && it.thumb ? { background: it.thumb } : undefined} aria-hidden="true">
-                  {locked ? <span className="pk-thumb-lock">{badge}<Icon name="lock" size={14} /></span> : custom ?? ((!ready || !it.thumb || list) && badge)}
+                  {locked ? <span className="pk-thumb-lock">{badge}<Icon name="lock" size={14} /></span>  : it.percent ? it.percent : custom ?? ((!ready || !it.thumb || list) && badge)}
                   {done && <span className="pk-thumb-ok"><Icon name="check" size={12} /></span>}
                 </span>
                 <span className="pk-ep-cap">

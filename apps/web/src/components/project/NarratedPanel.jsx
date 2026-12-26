@@ -6,8 +6,10 @@ import { useJobs } from '../../lib/jobs.jsx'
 import { useAssets } from '../../lib/assets.jsx'
 import { useRecharge } from '../../lib/rechargeDialog.jsx'
 import { shortfall } from '../../lib/topups.js'
+import { episodePercent, percentText } from '../../lib/progress.js'
 import { fill } from '../../lib/projectKit.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
+import useNow from '../../lib/useNow.js'
 import {
   EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, STILLS, caurisWord, engineOf, episodeCta, episodeDefaultModel, episodeModels, failureHead, isAsked, isReady, isRunning, isStillsRun, launchModelId, narratorVoiceId,
   noApiText, quoteErrorText, replacedText, runDuration, runModelId, runVoice, scriptErrorText, scriptMax, scriptStateText, settledText, soundFixed, videoRatio,
@@ -157,6 +159,8 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const full = isFullDraft(tales, cur, max)
   const tw = taleWords(kind, cur.n)
   const e = cur.e
+  const now = useNow(phone && isRunning(e))
+  const percent = percentText(episodePercent(e, now)) // sur téléphone, le lecteur n'est pas sous les yeux
   const patch = (tale, p) => setData((x) => ({ ...x, season: upsertTale(x.season, tale, p, max) }))
   const epNow = useRef(ep)
   epNow.current = ep
@@ -499,7 +503,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
       {ready && view === 'running' && (
         <>
           <div className="pk-fp-state">
-            <div role="status"><b>{tw.preparing}</b><p>{mine?.sending ? `${show ? 'Tes images' : 'Tes fichiers'} partent\u00a0: garde la page ouverte.` : 'Tu peux quitter la page.'}</p></div>
+            <div className="pk-fp-head"><div role="status"><b>{tw.preparing}</b><p>{mine?.sending ? `${show ? 'Tes images' : 'Tes fichiers'} partent\u00a0: garde la page ouverte.` : 'Tu peux quitter la page.'}</p></div>{phone && percent && <span className="pk-fp-pct">{percent}</span>}</div>
             <Tasks rows={taskRows({ e, scripting: scripting || Boolean(mine?.sending), stills: engineOf(model) === STILLS, asked: asIs })} />
           </div>
           {requestCard}
