@@ -4,6 +4,7 @@ import { gradient } from '../lib/gradients.js'
 import { useAssets } from '../lib/assets.jsx'
 import { blobGet, clipFor, synthWav } from '../lib/media.js'
 import SpotPlayer from './SpotPlayer.jsx'
+import { SkImg, useSkVideo } from './Skeleton.jsx'
 
 const cache = new Map() // id → URL d'objet (assets importés, audio synthétisé)
 
@@ -36,6 +37,12 @@ export function useAssetUrl(asset) {
 
 const bars = (asset) => Array.from({ length: 28 }, (_, k) => 18 + ((Math.abs(asset.seed ?? asset.name.length * 7) + 3) * (k + 5) * 53) % 76)
 
+/** Première image d'une vidéo, un bloc gris à sa place en attendant. */
+function Clip({ src }) {
+  const [sk, onVideo] = useSkVideo()
+  return <>{sk}<video muted preload="metadata" src={`${src}#t=0.1`} tabIndex={-1} aria-hidden="true" {...onVideo} /></>
+}
+
 /** Aperçu d'un asset : vignette compacte, ou grand aperçu lisible (`large`) avec ses commandes. */
 export default function AssetThumb({ asset, large = false }) {
   const url = useAssetUrl(asset)
@@ -56,7 +63,7 @@ export default function AssetThumb({ asset, large = false }) {
       <div className={`at at-video${large ? ' large' : ''}`} style={synthetic ? { background: art } : undefined}>
         {large && url ? <video controls muted playsInline preload="metadata" src={url} aria-label={`Lire : ${asset.name}`} /> : (
           <>
-            {(asset.source === 'upload' || asset.url) && url && <video muted preload="metadata" src={`${url}#t=0.1`} tabIndex={-1} aria-hidden="true" />}
+            {(asset.source === 'upload' || asset.url) && url && <Clip key={url} src={url} />}
             <span className="at-play" aria-hidden="true"><Icon name="play" size={16} fill="currentColor" /></span>
             {asset.secs != null && <span className="at-dur">{fmtSecs(asset.secs)}</span>}
             {asset.spot && <span className="at-badge">Spot</span>}
@@ -67,7 +74,7 @@ export default function AssetThumb({ asset, large = false }) {
   }
   return (
     <div className={`at at-image${large ? ' large' : ''}`} style={synthetic ? { background: art } : undefined}>
-      {(asset.source === 'upload' || asset.url) && url && <img src={url} alt={large ? asset.name : ''} loading={large ? 'eager' : 'lazy'} />}
+      {(asset.source === 'upload' || asset.url) && url && <SkImg key={url} src={url} alt={large ? asset.name : ''} loading={large ? 'eager' : 'lazy'} />}
     </div>
   )
 }

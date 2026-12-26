@@ -13,6 +13,7 @@ import { generatedTotal, tplInputs } from './templateRun.js'
  * des anciennes colonnes `image` et `photo`.
  */
 let loaded = null
+const NONE = []
 /** Une vidéo à refaire avec ses entrées toujours présentes (Genjutsu : aucune). */
 export const withInputs = (t) => (t.genjutsu ? t : { ...t, inputs: tplInputs(t) })
 const load = () => (loaded ??= apiEnabled
@@ -39,12 +40,13 @@ export function templateCost(t) {
   return Math.round((video + generatedTotal(t)) * 10) / 10
 }
 
+/** { list, loading } : `loading` tant que la première lecture n'est pas revenue (la place des vidéos se dessine en gris) ; panne ou aucune : liste vide. */
 export function useTemplates(models = VIDEO_MODELS) {
-  const [list, setList] = useState([])
+  const [list, setList] = useState(null)
   useEffect(() => {
     let alive = true
     load().then((all) => alive && setList(all.filter((t) => (t.genjutsu ? Boolean(findTool(t.genjutsu.tool)) : models.some((m) => m.id === t.modelId)))))
     return () => { alive = false }
   }, [models])
-  return list
+  return { list: list ?? NONE, loading: list === null && apiEnabled }
 }

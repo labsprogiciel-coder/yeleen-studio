@@ -9,6 +9,8 @@ import { reportRegistration, signupMetadata, trackLead, withdrawConsent, withdra
 import { syncSignupConsent } from './signupConsent.js'
 import { onAdsConsent } from './consent.js'
 import { displayName } from './accountMenu.js'
+import { rememberBoot } from './boot.js'
+import RouteFallback from '../components/RouteFallback.jsx'
 
 /**
  * Connexion avec Clerk. Sans `VITE_CLERK_PUBLISHABLE_KEY` (développement local), il n'y a pas de garde : l'API locale
@@ -128,8 +130,10 @@ export function AuthProvider({ children }) {
 export function Protected({ children }) {
   const { enabled, ready, signedIn } = useAuthState()
   const { pathname, search } = useLocation()
-  if (!enabled || signedIn) return children
-  if (!ready) return <div className="route-fallback" />
+  const inside = !enabled || signedIn
+  useEffect(() => { if (inside || ready) rememberBoot(inside) }, [inside, ready])
+  if (inside) return children
+  if (!ready) return <RouteFallback />
   return <Navigate to={`/sign-in?redirect_url=${encodeURIComponent(pathname + search)}`} replace />
 }
 

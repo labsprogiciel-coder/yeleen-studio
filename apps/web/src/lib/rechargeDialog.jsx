@@ -1,6 +1,7 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { track } from './posthog.js'
+import { useBootHold } from '../components/RouteFallback.jsx'
 
 /**
  * La recharge est une fenêtre, pas une page : le solde, « Recharger » (en-tête, barre latérale de Cinéma), « solde insuffisant »
@@ -33,6 +34,7 @@ export function RechargeDialogProvider({ children }) {
  */
 export function RechargeRoute() {
   const { openRecharge } = useRecharge()
+  useBootHold() // de passage : la forme du studio reste jusqu'à son écran
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   const pack = params.get('pack')
