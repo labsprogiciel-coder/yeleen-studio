@@ -51,7 +51,7 @@ const flags = (v, max) => Object.fromEntries((isObject(v) ? Object.entries(v) : 
 /* Podcast ------------------------------------------------------------------------------------------------------------------- */
 
 // Plateaux : les identifiants de PODCAST.studios (apps/web/src/components/project/examples.js), le premier par défaut.
-export const PODCAST_STUDIOS = ['salon', 'radio', 'maquis', 'bureau', 'tv']
+export const PODCAST_STUDIOS = ['salon', 'radio', 'maquis', 'bureau', 'tv', 'scene']
 // Sous-titres incrustés : les identifiants de PODCAST.subtitles (examples.js), « Aucun » par défaut comme la maquette.
 export const PODCAST_SUBTITLES = ['outline', 'bold', 'none']
 export const PODCAST_SUBTITLES_DEFAULT = 'none'

@@ -73,6 +73,7 @@ export const PODCAST = {
     { id: 'maquis', name: 'Maquis le soir', desc: 'Terrasse, guirlandes, chaises en plastique', image: '/plateaux/maquis.webp', mini: '/plateaux/maquis-mini.webp', swatch: 'linear-gradient(135deg, #ffb347, #8a2b0c)', stage: 'radial-gradient(circle at 50% 35%, #c9620f 0%, #5a1f08 55%, #1f0a04 100%)' },
     { id: 'bureau', name: 'Bureau moderne', desc: 'Bois clair, plantes, grande fenêtre', image: '/plateaux/bureau.webp', mini: '/plateaux/bureau-mini.webp', swatch: 'linear-gradient(135deg, #e3e7ef, #6b8a6b)', stage: 'radial-gradient(circle at 50% 35%, #7f9c7f 0%, #3f5a45 55%, #1c2a20 100%)' },
     { id: 'tv', name: 'Plateau TV', desc: 'Fond LED, bureau en arc, deux caméras', image: '/plateaux/tv.webp', mini: '/plateaux/tv-mini.webp', swatch: 'linear-gradient(135deg, #1f0a30, #ff5a1f 140%)', stage: 'radial-gradient(circle at 50% 35%, #3a1456 0%, #1f0a30 60%, #0b0410 100%)' },
+    { id: 'scene', name: 'Scène de conférence', desc: 'Tapis rond rouge, grand écran, deux fauteuils', image: '/plateaux/scene.webp', mini: '/plateaux/scene-mini.webp', swatch: 'linear-gradient(135deg, #c8202a, #2a1240)', stage: 'radial-gradient(circle at 50% 35%, #8a2f5a 0%, #3a1020 55%, #120608 100%)' },
   ],
   studioPrefix: '@Studio · ',
   studioCustom: 'Décrire mon propre plateau',
