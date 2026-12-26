@@ -49,7 +49,7 @@ function Studio({ value, onChange, locked }) {
 function Hosts({ d, setData, onOpen: _, ...panel }) {
   const tiles = hostTiles(d.hosts).map((t) => ({ ...t, list: 'hosts' }))
   const room = d.hosts.length - tiles.length
-  const adds = Array.from({ length: room }, (_, i) => ({ list: 'hosts', room, label: `Ajouter l’animateur ${tiles.length + i + 1}` }))
+  const adds = Array.from({ length: room }, () => ({ list: 'hosts', room, label: 'Ajouter un animateur' }))
   return (
     <>
       <ImageCast {...panel} duo title="Animateurs" tiles={tiles} nouns={{ hosts: 'Animateur' }} adds={adds}

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Icon from '../../lib/icons.jsx'
 import { nameFromFile } from '../../lib/dramaData.js'
 import { fileId } from '../../lib/narratedPanel.js'
@@ -15,18 +15,26 @@ import AssetModal from '../cinema/AssetModal.jsx'
 export default function ImageCast({ title, tiles, nouns, adds, onAdd, onRemove, duo = false, locked, files, used, ownFiles, say }) {
   const [adding, setAdding] = useState('') // liste à compléter ; '' : bibliothèque fermée
   const box = useRef(null)
+  // Le bouton touché (croix, case) a pu disparaître avec sa vignette : le focus va à la première case, sinon à la dernière croix.
+  const moved = useRef(false)
+  useEffect(() => {
+    if (!moved.current || adding) return
+    moved.current = false
+    if (document.activeElement === document.body) (box.current?.querySelector('.is-add') ?? [...box.current?.querySelectorAll('button') ?? []].at(-1))?.focus()
+  }, [tiles.length, adding])
   const add = async (picked) => {
     const list = adding
     try {
       const own = await ownFiles(picked)
+      moved.current = true
       onAdd(list, own.map((a) => ({ image: fileId(a), name: nameFromFile(a) })))
     } catch {
       say('Cette image n’a pas pu être ajoutée. Réessaie.')
     }
   }
   const remove = (t) => {
+    moved.current = true
     onRemove(t)
-    setTimeout(() => { if (document.activeElement === document.body) box.current?.querySelector('.is-add')?.focus() })
   }
   return (
     <>
@@ -46,8 +54,8 @@ export default function ImageCast({ title, tiles, nouns, adds, onAdd, onRemove, 
               </li>
             )
           })}
-          {adds.map(({ list, label }) => (
-            <li key={label}><button type="button" className="is-add" aria-haspopup="dialog" aria-label={label} disabled={locked} onClick={() => setAdding(list)}>+ {nouns[list]}</button></li>
+          {adds.map(({ list, label }, i) => (
+            <li key={`${list}-${i}`}><button type="button" className="is-add" aria-haspopup="dialog" aria-label={label} disabled={locked} onClick={() => setAdding(list)}>+ {nouns[list]}</button></li>
           ))}
         </ul>
       </section>
