@@ -988,7 +988,7 @@ for (const [kind, seconds, ratio] of [['podcast', 45, '16:9'], ['drama', 30, '9:
 for (const kind of ['faceless', 'conte']) test(`un clic (${kind}), un seul clip : la demande part telle quelle, aucune IA de texte, titre tiré d’elle`, async () => {
   const t = setup({ MAX_SCRIPT_PER_DAY: '0' }, { writer: 'launch' }) // aucun quota d'écriture en jeu
   try {
-    const ask = 'Une vendeuse au marché dit : « Le riz a doublé ! » La foule s’arrête.'
+    const ask = 'Une vendeuse au marché dit : « Le riz a doublé ! » La foule s’arrête.\nPartie 2 :\nNarrateur : le marché reprend.'
     const { cost } = episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds: 10 })
     const data = { format: { episodes: 10, ratio: '16:9', seconds: 10 }, ...(kind === 'conte' ? { recit: 'libre' } : {}), season: [{ id: 'ep1', title: '', summary: ask }] }
     const { production: { id } } = await createProduction(t.db, 'demo', { kind, title: '', data })
@@ -1004,7 +1004,7 @@ for (const kind of ['faceless', 'conte']) test(`un clic (${kind}), un seul clip 
     const sent = t.sent('alibaba/happy-wan').map((x) => x.input.prompt)
     assert.equal(sent.length, 1)
     assert.ok(sent[0].startsWith(`${ask}\n\n`), sent[0])
-    assert.doesNotMatch(sent[0], /narrateur|conteur|voix off|Script :/i)
+    assert.doesNotMatch(sent[0], /Voix (?:off|du)|documentaire|Script :/i)
     // L'empreinte est celle du site : la même demande ne repart pas d'un nouveau texte, et le titre posé ensuite ne périme rien.
     const production = (await t.req(`/productions/${id}`)).body.production
     const view = (await t.episodes(id)).body

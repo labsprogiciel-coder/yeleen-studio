@@ -180,7 +180,7 @@ function filesLines(files, images) {
  * pour une série muette. Vidéo faceless ou animation dont le texte est la demande (`isOwnRequest`) ou n'est pas un script raconté (`isToldScript`) : voir askedPrompt.
  */
 export function clipPrompt({ production, ep, epNumber, index, count, secs, text, files = [], sound = true }) {
-  if (isNarrated(production.kind) && count === 1 && (isOwnRequest(text, ep) || !isToldScript(text))) return askedPrompt({ production, text, files })
+  if (count === 1 && isDirectText(production, ep, text)) return askedPrompt({ production, text, files })
   const d = production.data
   const name = one(production.title)
   const title = one(ep.title)
@@ -246,10 +246,12 @@ export function clipPrompt({ production, ep, epNumber, index, count, secs, text,
 
 /** La demande d'une vidéo faceless ou d'une animation, texte de son clip : sa description, sinon son titre. */
 export const askedText = (ep) => cleanScript(ep.summary).trim() || cleanScript(ep.title).trim()
-/** Un titre tiré de la demande (aucune IA n'en propose) : sa première phrase, coupée entre deux mots ; mêmes règles qu'un titre proposé (cleanTitle). */
+/** Le texte d'un clip part-il tel quel ? C'est la demande elle-même, ou un texte sans ligne de narrateur (vidéo faceless, animation). */
+const isDirectText = (production, ep, text) => isNarrated(production.kind) && (isOwnRequest(text, ep) || !isToldScript(text))
+/** Un titre tiré de la demande (aucune IA n'en propose) : sa première phrase (« M. », « 1. » n'en finissent pas une), coupée entre deux mots ; mêmes règles qu'un titre proposé (cleanTitle). */
 export function askedTitle(text, numbered) {
   const line = one(text)
-  const first = (/^.*?[.!?…](?=\s+[^\s»”"]|$)/u.exec(line)?.[0] ?? line).replace(/[\s.…]+$/u, '')
+  const first = (/^.{12,}?(?<!(?<!\p{L})(?:MM?|Mme|Mlle|Dr|Pr|Ste?|n))[.!?…](?=\s+[^\s»”"]|$)/u.exec(line)?.[0] ?? line).replace(/[\s.…]+$/u, '')
   const chars = [...first]
   if (chars.length <= SCRIPT_TITLE_MAX) return cleanTitle(first, SCRIPT_TITLE_MAX, numbered)
   const cut = chars.slice(0, SCRIPT_TITLE_MAX - 1).join('')
@@ -259,22 +261,26 @@ export function askedTitle(text, numbered) {
 // Mots entiers, accents compris (`\b` couperait « crédit » en « cré » et « dit »).
 const words = (list) => `(?<![\\p{L}\\p{N}])(?:${list})(?![\\p{L}\\p{N}])`
 const says = (list, more = '') => new RegExp(more ? `${more}|${words(list)}` : words(list), 'iu')
-// Ce dont la demande parle déjà : le réglage correspondant n'est pas ajouté, il la contredirait. « Une vidéo qui parle du cacao », « on dit
-// que » : personne ne parle à l'écran.
+// Ce dont la demande parle déjà : le réglage correspondant n'est pas ajouté, il la contredirait.
 const SAYS = {
-  voice: says('voix|voice(?:-?over)?|narrat(?:eur|rice|ion|or)s?|conteu(?:r|se)s?|(?<!(?<!\\p{L})on )(?:dit|disent)|disant|says?|parle(?:nt)?(?! d(?:e|u|es)(?!\\p{L})| d[’\'])|parlant|speaks?|talks?|répliques?|paroles?|dialogues?|discut(?:e|ent)|chante(?:nt)?|crie(?:nt)?|interviewe?|s[’\']adresse(?:nt)?', '[«“"]'),
+  voice: says('voix|voice(?:-?over)?|narrat(?:eur|rice|ion|or)s?|conteu(?:r|se)s?|dit|disent|disant|says?|parle(?:nt)?|parlant|speaks?|talks?|raconte(?:nt)?|explique(?:nt)?|interroge(?:nt)?|interviewe?(?:nt)?|répond(?:ent)?|demande(?:nt)? à|répliques?|paroles?|dialogues?|discute(?:nt)?|chante(?:nt)?|crie(?:nt)?|s[’\']adresse(?:nt)?|s[’\']exclame(?:nt)?', '[«“"]'),
   face: says('visages?|caméra|regards?|portraits?|selfie|sourires?|sourit|sourient|faces?|camera'),
   music: says('musi(?:que|ques|cal|cale|cien|ciens|c)|chansons?|songs?|bande[- ]son|soundtrack|sans (?:aucun )?son(?! \\p{L})|muet(?:te)?|kora|balafon|djembés?|tam-?tams?|orchestre|fanfare|guitare|piano'),
   style: says('styles?|(?:photo|hyper)?-?réaliste|(?:photo)?realistic|[23]d|dessins? animés?|animation|animé japonais|anime japonais|manga|cartoon|aquarelle|gravure|en peinture|painting|bande dessinée|papier découpé|pâte à modeler|cinématographique|cinematic|noir et blanc'),
   text: says('sous-?titres?|subtitles?|captions?|textes?|text|titres?|logos?|écri(?:s|t|te|ts|tes|re|vez|vent)|affich(?:e|es|er|ent|ant)|panneaux?|pancartes?|enseignes?|inscriptions?|inscrite?s?|lettres?'),
 }
+// « Une vidéo qui parle du cacao », « on dit que », « Raconte l'or du Mali » : la demande décrit la vidéo, personne ne parle à l'écran.
+const ABOUT = new RegExp([
+  words('(?:vidéos?|films?|clips?|épisodes?|histoires?|documentaires?|contes?|reportages?)(?: \\p{L}+){0,2} (?:parle|raconte|explique|répond)(?:nt)?'),
+  words('on (?:dit|parle|raconte|explique)'), `(?:^|[.!?\\n])\\s*${words('(?:parle|raconte|explique)[sz]?')}`,
+].join('|'), 'giu')
 /**
  * La demande telle quelle : seuls les caractères de contrôle s'en vont. « @Image1 » ne cite que des fichiers joints (un numéro sans fichier
  * perd son « @ ») ; une adresse ou un compte (« contact@salon.ci ») reste entier.
  */
 function askedBody(text, files) {
   const count = { image: files.filter((f) => f.kind === 'image').length, audio: files.filter((f) => f.kind === 'audio').length }
-  return tidy(String(text ?? '').replace(/@(image|audio|vid[ée]o|element)\s?(\d+)/giu, (_, k, n) => (
+  return tidy(String(text ?? '').replace(/(?<![\p{L}\p{N}._-])@(image|audio|vid[ée]o|element)\s?(\d{1,2})(?![\p{L}\p{N}_-]|\.\p{L})/giu, (_, k, n) => (
     Number(n) >= 1 && Number(n) <= (count[k.toLowerCase()] ?? 0) ? `@${k[0].toUpperCase()}${k.slice(1).toLowerCase()}${Number(n)}` : `${k} ${n}`)))
 }
 /**
@@ -294,7 +300,7 @@ function askedPrompt({ production, text, files }) {
   if (!faceless || !SAYS.style.test(ask)) lines.push(`Style visuel : ${clipStyleText(production.kind, d.style)}.`)
   if (!faceless && !libre) lines.push('Conte pour les enfants et les familles : doux et rassurant, rien d’effrayant.')
   const voice = narrator(d.narrator)
-  if (!SAYS.voice.test(ask) && (voice || !libre)) {
+  if (!SAYS.voice.test(ask.replace(ABOUT, ' ')) && (voice || !libre)) {
     lines.push(faceless ? `Voix off en français : ${voice ?? 'une voix posée de conteur'}.${SAYS.face.test(ask) ? '' : ' Aucun visage à l\'écran.'}`
       : `Voix ${libre ? 'du narrateur' : 'du conteur'} en français : ${voice ?? NARRATED.conte.clipDefault}.`)
   }
@@ -1258,7 +1264,8 @@ export async function generateEpisode(ctx, db, production, epId, body) {
 
   const script = row?.script ?? ''
   if (!script.trim()) return out(400, { error: 'empty_script' })
-  const texts = splitScript(script, plan.parts.map((p) => p.secs))
+  // Un seul clip dont le texte est la demande : rien n'y est découpé ni retiré (« Partie 1 : » compris).
+  const texts = plan.parts.length === 1 && isDirectText(production, ep, script) ? [cleanScript(script).trim()] : splitScript(script, plan.parts.map((p) => p.secs))
   if (!texts) return out(400, { error: 'script_too_short', parts: plan.parts.length })
   const { files, error: badFiles } = launchFiles(production, model.id, body.files)
   if (badFiles) return badFiles

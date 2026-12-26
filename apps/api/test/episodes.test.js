@@ -1933,15 +1933,18 @@ test('demande sans script : envoyée telle quelle d’abord, puis les réglages 
   assert.match(of(prod('faceless'), 'Un forgeron.', { files: [{ kind: 'image' }] }), /@Image1\.$/)
   // Mots entiers, accents compris : « crédit », « animée », « son père » ou « décrite » ne disent rien des réglages.
   const music = { music: 'balafon' }
-  for (const text of ['Comment obtenir un crédit au marché ?', 'Une boulangère réalise un pain dans une rue animée.', 'Un enfant marche seul sans son père.', 'La statue décrite par les anciens.', 'Une vidéo qui parle du cacao.', 'On dit que Mansa Musa distribuait son or.']) {
+  for (const text of ['Comment obtenir un crédit au marché ?', 'Une boulangère réalise un pain dans une rue animée.', 'Un enfant marche seul sans son père.', 'La statue décrite par les anciens.', 'Une vidéo qui parle du cacao.', 'Un film court qui raconte la route du sel.', 'Raconte l’or du Mali.', 'Le fleuve. Parle des pêcheurs.', 'On dit que Mansa Musa distribuait son or.']) {
     const p = of(prod('faceless', music), text)
     for (const re of [/\nStyle visuel : /, /\nVoix off en français : /, /Aucun visage/, /\nMusique de fond/, /\nAucun texte/]) assert.match(p, re, text)
   }
   // Quelqu'un parle ou se montre, sans guillemets.
-  assert.doesNotMatch(of(prod('faceless'), 'Une femme parle face caméra et présente son salon.'), /Voix off|Aucun visage/)
+  for (const text of ['Une femme parle face caméra et présente son salon.', 'Une coiffeuse parle de son salon.', 'Un médecin parle du paludisme à des mères.', 'Un reporter interroge une vendeuse de riz.', 'Un griot raconte la bataille au village.']) {
+    assert.doesNotMatch(of(prod('faceless'), text), /Voix off|Aucun visage/, text)
+  }
   assert.doesNotMatch(of(prod('faceless'), 'Le visage d’un vieux pêcheur, au lever du jour.'), /Aucun visage/)
   // Une adresse reste entière ; « @Image 1 » ne cite qu'un fichier joint.
   assert.match(of(prod('faceless'), 'Écris contact@salon.ci. @Image 1 puis @Image2.', { files: [{ kind: 'image' }] }), /^Écris contact@salon\.ci\. @Image1 puis Image 2\.\n/)
+  assert.match(of(prod('faceless'), 'Écris jean@image2.com et @image225.', { files: [{ kind: 'image' }, { kind: 'image' }] }), /^Écris jean@image2\.com et @image225\.\n/)
   // La demande elle-même, même avec une ligne « Voix off : » ou « Narrateur : ».
   for (const label of ['Voix off', 'Narrateur']) {
     const ask = `Un marché de Dakar.\n${label} : Bienvenue à Sandaga.`
@@ -1963,6 +1966,9 @@ test('titre tiré de la demande : sa première phrase, coupée entre deux mots',
   // Jamais d'espace au bord : le site la retirerait, et la vidéo paraîtrait à refaire.
   assert.equal(askedTitle('Une pirogue sur le fleuve . Le soleil se lève.'), 'Une pirogue sur le fleuve')
   assert.equal(askedTitle('Un vieux roi attend la pluie ... Le ciel gronde.'), 'Un vieux roi attend la pluie')
+  assert.equal(askedTitle('M. Koné vend du riz au marché. Il sourit.'), 'M. Koné vend du riz au marché')
+  assert.equal(askedTitle('Une visite chez le Dr. Traoré. Il soigne.'), 'Une visite chez le Dr. Traoré')
+  assert.equal(askedTitle('1. Plan large sur le marché. 2. Gros plan.'), '1. Plan large sur le marché')
 })
 
 test('« Images + voix off » réservé à la vidéo faceless : série courte inchangée (modèles, devis, `stills` refusé)', async () => {
