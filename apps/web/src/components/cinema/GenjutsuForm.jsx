@@ -52,7 +52,6 @@ export default function GenjutsuForm({ template: t, onClose, onDone }) {
         <div className={`ep-tiles${roles.length === 1 ? ' one' : ''}`}>
           {roles.map((role, i) => <DropTile key={role} icon="img" label={role} accept="image/*" file={photos[i]} onFile={setPhoto(i)} required />)}
         </div>
-        {swap && <p className="tf-hint">Une photo nette du produit, de face, sur fond simple.</p>}
       </Section>
 
       <Section id="gj-res" title="Résolution">
