@@ -69,8 +69,14 @@ export const PODCAST_HOSTS = [{ id: 'host-1', name: '', voice: '' }, { id: 'host
 // Saison écrite (`season`, voir season.js) : 24 épisodes au plus, titre de 70 caractères et résumé de 220 au plus, chacun sur une ligne.
 export const SEASON_LIMITS = { episodes: 24, title: 70, summary: 220 }
 
+// Identifiant d'un fichier de la bibliothèque, gardé avec une production.
+const FILE_ID = /^[\w:.-]{1,80}$/
+/** `{ image }` d'un animateur, d'un personnage ou d'un décor, seulement s'il est valide. */
+const imageOf = (it) => (typeof it.image === 'string' && FILE_ID.test(it.image) ? { image: it.image } : {})
+
 /**
- * { concept, format: { episodes, seconds (voir clipSeconds), ratio }, outline: [{ id, title, duration }] (8 au plus), hosts: [{ id, name, voice }] (exactement 2),
+ * { concept, format: { episodes, seconds (voir clipSeconds), ratio }, outline: [{ id, title, duration }] (8 au plus), hosts: [{ id, name, voice, image? }] (exactement 2 ;
+ * `image` : son visage, un fichier de la bibliothèque ; sans nom ni image, sa place est libre),
  * studio, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }]
  * (24 au plus) }. Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide (l'utilisateur a tout retiré).
  * Les animateurs manquants sont complétés, ceux en trop retirés. Une saison absente (pas une liste) est vide : pas encore écrite.
@@ -83,7 +89,7 @@ export function normalizePodcast(v) {
     : null
   const outline = given && !sameOutline(given, LONG_OUTLINE) ? given : PODCAST_OUTLINE.map((o) => ({ ...o }))
   const duo = Array.isArray(d.hosts) ? d.hosts.filter(isObject).slice(0, 2) : []
-  const hosts = ids(PODCAST_HOSTS.map((def, i) => (duo[i] ? { id: duo[i].id, name: text(duo[i].name, 40), voice: text(duo[i].voice, 40) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
+  const hosts = ids(PODCAST_HOSTS.map((def, i) => (duo[i] ? { id: duo[i].id, name: text(duo[i].name, 40), voice: text(duo[i].voice, 40), ...imageOf(duo[i]) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
   const season = Array.isArray(d.season)
     ? ids(d.season.filter(isObject).slice(0, 24).map((e) => ({ id: e.id, title: text(e.title, 70), summary: text(e.summary, 220) })), 24, (i) => `ep${i + 1}`)
     : []
@@ -99,11 +105,6 @@ export function normalizePodcast(v) {
     season,
   }
 }
-
-// Identifiant d'un fichier de la bibliothèque, gardé avec une production.
-const FILE_ID = /^[\w:.-]{1,80}$/
-/** `{ image }` d'un personnage ou d'un décor, seulement s'il est valide. */
-const imageOf = (it) => (typeof it.image === 'string' && FILE_ID.test(it.image) ? { image: it.image } : {})
 
 /* Série courte (drama) ------------------------------------------------------------------------------------------------------ */
 

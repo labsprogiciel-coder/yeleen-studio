@@ -69,14 +69,3 @@ export function SeasonSheet({ open, onClose, text, rows, limits, prod, d, setDat
     </Sheet>
   )
 }
-
-/** Fiche d'un animateur : son nom et sa voix (`fields` : [{ key, label, placeholder, max }]). `item` : l'élément ouvert (absent : feuille fermée). */
-export function ItemSheet({ item, onClose, title, fields, onChange }) {
-  return (
-    <Sheet open={Boolean(item)} onClose={onClose} title={title} className="pk-show" focus=".pk-input" fallback={panelAnchor}>
-      {item && fields.map((f) => (
-        <Field key={`${item.id}-${f.key}`} label={f.label} value={item[f.key]} maxLength={f.max} placeholder={f.placeholder} autoComplete="off" onChange={(v) => onChange({ [f.key]: v })} />
-      ))}
-    </Sheet>
-  )
-}

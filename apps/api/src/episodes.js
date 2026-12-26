@@ -163,7 +163,8 @@ const frame = (ratio) => (ratio === '9:16' ? 'au format vertical (9:16), pour le
  * visages, les lieux et la voix restent les mêmes, puis la partie du script. Le nom de la série ouvre le texte ; une vidéo faceless
  * ou un conte animé sans nom s'ouvre par son unité et son titre (« Conte 2 « Leuk et le puits » »). `files` : les fichiers de
  * l'utilisateur envoyés avec le clip ([{ kind, ref? }]), cités dans leur ordre (« @Image1 », « @Audio1 », traduits par modèle, voir inputs.js) ;
- * ceux d'une série sont les images de ses personnages et décors (`ref` : « cast:<id> », « sets:<id> »), citées avec leur nom. `sound` : faux
+ * ceux d'une série ou d'un podcast sont les images de ses personnages et décors, ou de ses animateurs (`ref` : « cast:<id> », « sets:<id> »,
+ * « hosts:<id> »), citées avec leur nom. `sound` : faux
  * pour une série muette.
  */
 export function clipPrompt({ production, ep, epNumber, index, count, secs, text, files = [], sound = true }) {
@@ -176,6 +177,12 @@ export function clipPrompt({ production, ep, epNumber, index, count, secs, text,
   // jamais « Sans titre » ni de guillemets vides. Podcast et série courte : inchangés.
   const head = told && !name ? `${told.Unit} ${epNumber}${what}` : `« ${name || 'Sans titre'} », ${told?.unit ?? 'épisode'} ${epNumber}${what}`
   const lines = [head]
+  // « Karim (@Image1, le chef) » : l'image de chacun est la référence de son visage et de sa tenue, ou du lieu.
+  const shot = (list, it) => files.findIndex((f) => f.ref === `${list}:${it.id}`) + 1
+  const cited = (list, detail) => (d[list] ?? []).map((it) => {
+    const more = [shot(list, it) ? `@Image${shot(list, it)}` : '', one(detail(it))].filter(Boolean).join(', ')
+    return one(it.name) && (more ? `${one(it.name)} (${more})` : one(it.name))
+  }).filter(Boolean)
   if (production.kind === 'faceless') {
     const music = FACELESS_MUSIC_TEXT[d.music] === undefined ? FACELESS_MUSIC_TEXT.kora : FACELESS_MUSIC_TEXT[d.music]
     lines.push(`Vidéo documentaire faceless ${frame(d.format.ratio)}, une séquence de ${secs} secondes : une voix off raconte, aucun visage à l'écran (personnages de dos, en silhouette, de loin ou hors champ).`)
@@ -199,17 +206,13 @@ export function clipPrompt({ production, ep, epNumber, index, count, secs, text,
     lines.push(music ? `Musique de fond discrète sous la voix : ${music}.` : 'Pas de musique : la voix du conteur seule.')
     lines.push('Mêmes personnages, même style et même voix dans toutes les parties. Rien d’effrayant. Aucun texte ni sous-titre à l\'écran.')
   } else if (production.kind === 'podcast') {
-    const hosts = listed(d.hosts, (h) => (h.voice ? `voix ${h.voice}` : ''))
+    const hosts = cited('hosts', (h) => (one(h.voice) ? `voix ${h.voice}` : ''))
     lines.push(`Podcast vidéo ${frame(d.format.ratio)}, filmé sur ${STUDIOS[d.studio] ?? STUDIOS.salon}, en une seule prise continue de ${secs} secondes.`)
-    lines.push(hosts.length ? `Deux animateurs face à la caméra : ${hosts.join(' et ')}.` : 'Deux animateurs face à la caméra.')
+    // Un seul connu : l'autre est quelqu'un d'autre, jamais le même visage deux fois.
+    lines.push(hosts.length > 1 ? `Deux animateurs face à la caméra : ${hosts.join(' et ')}.` : hosts.length ? `Deux animateurs différents face à la caméra, dont ${hosts[0]}.` : 'Deux animateurs face à la caméra.')
+    if (files.length) lines.push('Visages et tenues fidèles à leur image de référence.')
     lines.push('Ils parlent en français, voix naturelles synchronisées aux lèvres. Mêmes visages, mêmes tenues et même plateau dans toutes les parties.')
   } else {
-    // « Karim (@Image1, le chef) » : l'image de chacun est la référence de son visage et de sa tenue, ou du lieu.
-    const shot = (list, it) => files.findIndex((f) => f.ref === `${list}:${it.id}`) + 1
-    const cited = (list, detail) => (d[list] ?? []).map((it) => {
-      const more = [shot(list, it) ? `@Image${shot(list, it)}` : '', one(detail(it))].filter(Boolean).join(', ')
-      return one(it.name) && (more ? `${one(it.name)} (${more})` : one(it.name))
-    }).filter(Boolean)
     const cast = cited('cast', (c) => c.role)
     const sets = cited('sets', (s) => s.desc)
     lines.push(`Série courte ${frame(d.format.ratio)}, une scène de ${secs} secondes, ${sound ? 'dialogues en français synchronisés aux lèvres' : 'sans aucun son'}.`)
@@ -222,7 +225,7 @@ export function clipPrompt({ production, ep, epNumber, index, count, secs, text,
   const cite = (kind, name) => files.filter((f) => f.kind === kind).map((_, i) => `@${name}${i + 1}`).join(', ')
   const images = cite('image', 'Image')
   const audios = cite('audio', 'Audio')
-  if (images && production.kind !== 'drama') lines.push(`Images fournies (photos, logo, produit), à montrer fidèlement quand la scène s'y prête : ${images}.`)
+  if (images && isNarrated(production.kind)) lines.push(`Images fournies (photos, logo, produit), à montrer fidèlement quand la scène s'y prête : ${images}.`)
   if (audios) lines.push(`Son fourni, à utiliser pour l'ambiance ou la musique : ${audios}.`)
   lines.push('Script :', body(text))
   return lines.join('\n')
@@ -439,7 +442,7 @@ export function scriptInput(production, ep, epNumber, parts, model, { engine = '
     if (concept) lines.push(`Concept :\n${concept}`)
   } else if (kind === 'podcast') {
     const hosts = listed(d.hosts, (h) => h.voice)
-    lines.push(hosts.length ? `Animateurs : ${hosts.join(' et ')}.` : 'Deux animateurs (donne-leur des prénoms).')
+    lines.push(hosts.length > 1 ? `Animateurs : ${hosts.join(' et ')}.` : hosts.length ? `Deux animateurs, dont ${hosts[0]} ; donne un prénom à l'autre.` : 'Deux animateurs (donne-leur des prénoms).')
     lines.push(`Plateau : ${STUDIOS[d.studio] ?? STUDIOS.salon}.`)
     lines.push(`Déroulé de l'émission : ${outlineOf(d.outline, total)}.`)
     if (concept) lines.push(`Concept :\n${concept}`)
@@ -1085,23 +1088,25 @@ export async function savedScript(ctx, db, production, epId, script, title = '')
   return { episode: viewOf(row, { ep, hash: await currentHash(row, ep) }), script, ...(title ? { title } : {}) }
 }
 
+// Ce qui porte une image dans une série ou un podcast : les listes de la production citées par `ref`.
+const IMAGE_LISTS = { drama: ['cast', 'sets'], podcast: ['hosts'] }
 /**
  * Fichiers envoyés avec un lancement (`files` : [{ kind: 'image'|'audio', url }], déposés chez fal par le site, comme les références
  * d'une génération ordinaire) : { files } ou { error }. Au plus ce que le modèle prend (fileCaps). Vidéo faceless et animation : photos et
- * sons joints. Série courte : les images de ses personnages et décors, chacune avec `ref` (« cast:<id> » ou « sets:<id> », un élément de la
- * production, une seule fois). Podcast : aucun.
+ * sons joints. Série courte et podcast : les images de ses personnages et décors, ou de ses animateurs, chacune avec `ref` (« cast:<id> »,
+ * « sets:<id> » ou « hosts:<id> », un élément de la production, une seule fois).
  */
 export function launchFiles(production, modelId, given) {
   if (given == null || (Array.isArray(given) && !given.length)) return { files: [] }
-  const show = production.kind === 'drama'
-  if (!show && !isNarrated(production.kind)) return { error: out(400, { error: 'references_unsupported' }) }
+  const lists = IMAGE_LISTS[production.kind]
+  if (!lists && !isNarrated(production.kind)) return { error: out(400, { error: 'references_unsupported' }) }
   if (!Array.isArray(given) || given.length > EPISODE_FILES_MAX) return { error: out(400, { error: 'too_many_references', max: EPISODE_FILES_MAX }) }
   if (given.some((f) => !['image', 'audio'].includes(f?.kind) || typeof f.url !== 'string' || f.url.length > 500 || !FAL_FILE.test(f.url))) return { error: out(400, { error: 'invalid_references' }) }
-  if (show) {
-    const known = new Set(['cast', 'sets'].flatMap((list) => production.data[list].map((it) => `${list}:${it.id}`)))
+  if (lists) {
+    const known = new Set(lists.flatMap((list) => production.data[list].map((it) => `${list}:${it.id}`)))
     if (given.some((f) => f.kind !== 'image' || !known.delete(f.ref))) return { error: out(400, { error: 'invalid_references' }) }
   }
-  const files = given.map(({ kind, url, ref }) => (show ? { kind, url, ref } : { kind, url }))
+  const files = given.map(({ kind, url, ref }) => (lists ? { kind, url, ref } : { kind, url }))
   const caps = fileCaps(modelId, episodeSeconds(production.kind, production.data, modelId))
   const count = (kind) => files.filter((f) => f.kind === kind).length
   if (count('image') > caps.images || count('audio') > caps.audios) return { error: out(400, { error: caps.images + caps.audios ? 'too_many_references' : 'references_unsupported' }) }

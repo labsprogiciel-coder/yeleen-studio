@@ -15,7 +15,7 @@
 import { CLIP_SECONDS, clipSeconds } from '@studio/catalog/episodes'
 import { DRAMA } from '../components/project/examples.js'
 import { initials } from './projectKit.js'
-import { MAX_DATA_BYTES, dataBytes, flags, ids, isObject, normalizeTitle, oneOf, text } from './productionShape.js'
+import { MAX_DATA_BYTES, dataBytes, flags, ids, imageOf, isObject, normalizeTitle, oneOf, text } from './productionShape.js'
 
 export { MAX_DATA_BYTES, dataBytes, normalizeTitle }
 
@@ -29,8 +29,6 @@ export const DRAMA_FORMAT_DEFAULT = { ratio: '9:16', episodes: 30, seconds: 30 }
 /** Sous-titres incrustés : ceux de la série d'exemple (l'API garde la même liste) ; '' : le défaut du cadre. */
 export const DRAMA_SUBTITLES = DRAMA.subtitles.options.map((o) => o.id)
 
-const FILE_ID = /^[\w:.-]{1,80}$/
-const imageOf = (it) => (typeof it.image === 'string' && FILE_ID.test(it.image) ? { image: it.image } : {})
 const list = (x, max) => (Array.isArray(x) ? x.filter(isObject).slice(0, max) : [])
 
 /**
@@ -121,6 +119,15 @@ export function nameFromFile(asset) {
   return `${chars[0].toUpperCase()}${chars.slice(1).join('')}`.trim()
 }
 
+/** Nom libre pour une image ajoutée, noté dans `taken` (noms pris, en minuscules) : « Karim 2 » s'il est pris, « Personnage 3 » (`noun`) sans nom. */
+export function freeName(taken, name, noun) {
+  let k = name ? 2 : 1
+  let out = name || `${noun} 1`
+  while (taken.has(out.toLowerCase())) out = name ? `${[...name].slice(0, DRAMA_LIMITS.name - 3).join('')} ${k++}` : `${noun} ${++k}`
+  taken.add(out.toLowerCase())
+  return out
+}
+
 /**
  * Les données avec un personnage (`list` : 'cast') ou un décor ('sets') de plus par image : [{ image, name }]. Une image déjà dans cette
  * liste n'y entre pas deux fois. Le nom sert au script et au modèle, il est donc toujours rempli et unique : « Personnage 3 » si le fichier
@@ -129,13 +136,7 @@ export function nameFromFile(asset) {
 export function withImages(d, list, images) {
   const items = [...d[list]]
   const taken = new Set([...d.cast, ...d.sets].map((it) => it.name.trim().toLowerCase()))
-  const free = (name) => {
-    let k = name ? 2 : 1
-    let out = name || `${NOUNS[list]} 1`
-    while (taken.has(out.toLowerCase())) out = name ? `${[...name].slice(0, DRAMA_LIMITS.name - 3).join('')} ${k++}` : `${NOUNS[list]} ${++k}`
-    taken.add(out.toLowerCase())
-    return out
-  }
+  const free = (name) => freeName(taken, name, NOUNS[list])
   for (const { image, name } of images) {
     if (items.length >= DRAMA_LIMITS[list] || items.some((it) => it.image === image)) continue
     items.push({ id: freeId(PREFIX[list], items), name: free(name), [list === 'cast' ? 'role' : 'desc']: '', image })

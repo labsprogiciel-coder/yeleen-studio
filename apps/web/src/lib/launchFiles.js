@@ -70,7 +70,7 @@ async function reference(file) {
 
 /**
  * Dépose `files` ([{ asset, kind, name }], ceux que le modèle prend, dans l'ordre) et rend [{ kind, url, ref? }]. `getFile(asset)` : le fichier
- * réel (lib/assets.jsx) ; `ref` (série) : à qui est l'image, rendu avec elle ; `stills` : photos mises au cadre `ratio`. Lève FileError au premier fichier impossible.
+ * réel (lib/assets.jsx) ; `ref` (série, podcast) : à qui est l'image, rendu avec elle ; `stills` : photos mises au cadre `ratio`. Lève FileError au premier fichier impossible.
  */
 export function sendFiles(files, { getFile, stills = false, ratio = '16:9' }) {
   return Promise.all(files.map(async ({ asset, kind, name, ref }) => {

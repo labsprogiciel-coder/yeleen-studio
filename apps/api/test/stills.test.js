@@ -964,8 +964,8 @@ for (const [kind, seconds, ratio] of [['podcast', 45, '16:9'], ['drama', 30, '9:
     const { production: { id } } = await createProduction(t.db, 'demo', { kind, title: '', data })
     t.fal.script = () => ({ output: JSON.stringify({ refus: '', titre: 'Épisode 1 : La valise', parties: Array.from({ length: parts.length }, () => 'Karim : Ouvre.') }) })
     const go = (launch) => t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', { model: 'happy-wan', async: true, launch: { requestId: `saison-${kind}-1`, resolution: '480p', expectedCost: cost, ...launch } }))
-    // Podcast : aucun fichier ; série : seulement les images de ses personnages et décors (`ref`).
-    assert.deepEqual((await go({ files: PHOTOS })).body, { error: kind === 'drama' ? 'invalid_references' : 'references_unsupported' })
+    // Seulement les images de ses personnages et décors, ou de ses animateurs (`ref`).
+    assert.deepEqual((await go({ files: PHOTOS })).body, { error: 'invalid_references' })
     await t.balance()
     t.store.set('wallet', { ...t.store.get('wallet'), balance: 500 })
     const r = await go()
