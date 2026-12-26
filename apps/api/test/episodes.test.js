@@ -1961,6 +1961,17 @@ test('clipPrompt conte : « conte N », conteur, style illustré, musique, rien 
   assert.match(clipPrompt({ production: odd, ep: { title: '' }, epNumber: 1, index: 0, count: 1, secs: 30, text: 'x' }), /kora douce et calebasse/)
 })
 
+test('clipPrompt conte et libre : un style en volume (3D, pâte à modeler) ne demande jamais de personnages dessinés', () => {
+  const of = (style, recit) => clipPrompt({ production: { ...CONTE, data: normalizeConte({ ...CONTE.data, style, recit }) }, ep: { title: 'T' }, epNumber: 1, index: 0, count: 1, secs: 10, text: 'x' })
+  for (const style of ['dessin3d', 'pate']) {
+    assert.match(of(style, 'conte'), /\nConte animé en volume au format .* personnages stylisés en volume \(animaux du conte/)
+    assert.match(of(style, 'libre'), /\nHistoire animée en volume au format .* personnages stylisés en volume\.\n/)
+    for (const r of ['conte', 'libre']) assert.doesNotMatch(of(style, r), /dessinés|illustré/)
+  }
+  assert.match(of('bd', 'conte'), /\nConte animé illustré .* personnages dessinés/)
+  assert.match(of('retro', 'libre'), /\nHistoire animée illustrée .* personnages dessinés\.\nStyle visuel : dessin animé rétro/)
+})
+
 test('scriptInput conte : son propre prompt, « Recueil », « Conte N », conteur, style, déroulé du conte ; modération', () => {
   const parts = [43, 43, 43, 43, 43, 43, 42]
   const i = scriptInput(CONTE, CONTE.data.season[0], 1, parts, 'modele/test')
@@ -1975,7 +1986,7 @@ test('scriptInput conte : son propre prompt, « Recueil », « Conte N », conte
   const bare = scriptInput({ ...CONTE, title: '', data: normalizeConte({ concept: 'x' }) }, { title: 'T', summary: '' }, 2, [60], 'm').prompt
   assert.match(bare, /^Conte 2 : « T »\.\nDurée : /) // sans nom de recueil : pas de ligne « Recueil », ni « sans nom pour l’instant »
   assert.match(bare, /\nConteur : une voix chaleureuse de conteur\.\n/)
-  assert.match(bare, /\nStyle visuel : aquarelle animée pour enfants/)
+  assert.match(bare, /\nStyle visuel : dessin animé 2D : contours nets/)
   // Ses règles : conte pour enfants, morale, une seule voix « Conteur : », dialogues rapportés ; ni documentaire ni « Narrateur : ».
   for (const sys of [SYSTEM_CONTE_SCRIPT, SYSTEM_CONTE_STILLS_SCRIPT]) {
     for (const re of [/enfants/, /tradition orale/, /original/, /« Conteur : texte »/, /jamais sur une ligne à leur nom/, /Il était une fois/, /morale/, /effrayant/, /personne réelle/, /mot pour mot/, /"refus"/, /"parties"/]) assert.match(sys, re)

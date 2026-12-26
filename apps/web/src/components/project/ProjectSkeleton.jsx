@@ -28,7 +28,7 @@ export default function ProjectSkeleton({ kind, compact = false, onBack }) {
 
 const many = (n, of) => Array.from({ length: n }, (_, i) => of(i))
 
-/** Corps du panneau : le modèle et ses réglages, la description, puis les images ou les fichiers. */
+/** Corps du panneau : le modèle et ses réglages, le style d'une animation, la description, puis les images ou les fichiers. */
 export function PanelSkeleton({ kind }) {
   const head = PROJECT_HEADS[kind]
   return (
@@ -39,6 +39,12 @@ export function PanelSkeleton({ kind }) {
         <Sk h={50} r={12} />
         <div className="pk-fp-sets">{many(head.sets, (i) => <Sk key={i} h={44} r={10} />)}</div>
       </div>
+      {head.style && (
+        <div className="pk-fp-style pk-sk-style" aria-hidden="true">
+          <div className="pk-sec-head"><b>Style</b></div>
+          <div>{many(4, (i) => <span key={i}><Sk h={72} r={10} /><Sk w={64} h={11} r={4} /></span>)}</div>
+        </div>
+      )}
       <div className="pk-fp-ask" aria-hidden="true"><b>{head.ask}</b><Sk className="pk-sk-box" r={12} /></div>
       {head.blocks === 'files' ? <Sk h={58} r={14} /> : (
         <div className={`pk-fp-cast${head.blocks === 'duo' ? ' is-duo' : ''}`} aria-hidden="true">

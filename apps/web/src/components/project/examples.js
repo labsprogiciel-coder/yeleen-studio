@@ -334,6 +334,7 @@ export const FACELESS = {
     narratorVoiceLabel: 'Voix décrite',
     narratorVoicePlaceholder: 'Ex. grave de conteur, accent d’Afrique de l’Ouest',
     narratorVoiceHint: 'Pour les clips vidéo animés seulement.',
+    settingsTitle: 'Style et voix',
     styleTitle: 'Style',
     musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',
@@ -390,13 +391,23 @@ export const CONTE = {
   recits: [{ id: 'conte', label: 'Conte' }, { id: 'libre', label: 'Libre' }],
   // `voice` : la description, sans le mot « Voix » (VoiceList l'ajoute).
   narrator: { voice: 'chaleureuse et posée, accent d’Afrique de l’Ouest' },
-  // Styles des illustrations : `swatch` pour la pastille, `stage` pour le décor du lecteur tant que l'épisode n'est pas généré.
+  // Styles visuels, le premier par défaut, en trois familles (`styleFamilies`) : `image` l'aperçu (public/styles, le même personnage dans
+  // chaque style), `swatch` le dégradé qui l'attend, `best` ce à quoi il va bien (« Idéal pour … »), `stage` le décor du lecteur tant que
+  // l'épisode n'est pas généré.
+  styleFamilies: [{ id: 'dessin', label: 'Dessin animé' }, { id: 'volume', label: 'Volume' }, { id: 'livre', label: 'Livre illustré' }],
   styles: [
-    { id: 'aquarelle', name: 'Aquarelle', desc: 'Livre illustré, couleurs chaudes', swatch: 'linear-gradient(135deg, #ffb26b, #5b8ac9)', stage: 'linear-gradient(160deg, #c9774a 0%, #6a4a6b 50%, #1d1a2e 100%)' },
-    { id: 'album', name: 'Album jeunesse', desc: 'Traits ronds, couleurs vives', swatch: 'linear-gradient(135deg, #ffd84d, #1d7a4f)', stage: 'linear-gradient(160deg, #c9a21f 0%, #3a6a3a 50%, #102016 100%)' },
-    { id: 'decoupage', name: 'Papier découpé', desc: 'Collages en couches, motifs wax', swatch: 'linear-gradient(135deg, #ff5a1f, #2b3bff)', stage: 'linear-gradient(160deg, #a8401a 0%, #3a2a6b 55%, #120d24 100%)' },
-    { id: 'pastel', name: 'Pastel doux', desc: 'Craies poudrées, lumière du soir', swatch: 'linear-gradient(135deg, #f7b2c4, #b9a3e3)', stage: 'linear-gradient(160deg, #a86a7a 0%, #5a4a7a 55%, #1a1428 100%)' },
-    { id: 'ombres', name: 'Ombres chinoises', desc: 'Silhouettes sur un ciel orangé', swatch: 'linear-gradient(135deg, #ff9a3c, #1a0d08)', stage: 'linear-gradient(160deg, #c9601a 0%, #5a240c 50%, #0d0604 100%)' },
+    { id: 'dessin2d', family: 'dessin', name: 'Dessin animé 2D', desc: 'Contours nets, couleurs vives', best: 'les histoires simples et claires', image: '/styles/dessin2d.webp', swatch: 'linear-gradient(135deg, #7fd3f2, #8fcf5a)', stage: 'linear-gradient(160deg, #2f86a8 0%, #2f5f4a 50%, #101c22 100%)' },
+    { id: 'anime', family: 'dessin', name: 'Animé japonais', desc: 'Grands yeux, ciels spectaculaires', best: 'l’émotion et l’aventure', image: '/styles/anime.webp', swatch: 'linear-gradient(135deg, #5a3fb0, #ff9a7a)', stage: 'linear-gradient(160deg, #5a3fb0 0%, #8a3a6a 50%, #1a1030 100%)' },
+    { id: 'chibi', family: 'dessin', name: 'Chibi', desc: 'Petits personnages à grosse tête', best: 'l’humour et les tout-petits', image: '/styles/chibi.webp', swatch: 'linear-gradient(135deg, #ffd9e8, #ffb347)', stage: 'linear-gradient(160deg, #b0567c 0%, #6a3a5a 55%, #20101c 100%)' },
+    { id: 'bd', family: 'dessin', name: 'Bande dessinée', desc: 'Encre épaisse, trames de points', best: 'l’action et les héros', image: '/styles/bd.webp', swatch: 'linear-gradient(135deg, #ffd400, #e0261b)', stage: 'linear-gradient(160deg, #a87a00 0%, #7a1a14 50%, #140a08 100%)' },
+    { id: 'retro', family: 'dessin', name: 'Cartoon rétro', desc: 'Vieux papier, couleurs passées', best: 'la nostalgie et les vieux récits', image: '/styles/retro.webp', swatch: 'linear-gradient(135deg, #e3b04c, #9db8a4)', stage: 'linear-gradient(160deg, #8a6a2c 0%, #4a5a4c 50%, #1a150e 100%)' },
+    { id: 'dessin3d', family: 'volume', name: 'Dessin animé 3D', desc: 'Personnages en volume, lumière chaude', best: 'les histoires en famille', image: '/styles/dessin3d.webp', swatch: 'linear-gradient(135deg, #6db4ee, #ff8a3c)', stage: 'linear-gradient(160deg, #2f6ea8 0%, #8a4a24 55%, #14101c 100%)' },
+    { id: 'pate', family: 'volume', name: 'Pâte à modeler', desc: 'Figurines modelées à la main', best: 'les histoires drôles, faites main', image: '/styles/pate.webp', swatch: 'linear-gradient(135deg, #9ccbdc, #ee7a30)', stage: 'linear-gradient(160deg, #3f7a8c 0%, #8a4a1c 55%, #16100c 100%)' },
+    { id: 'aquarelle', family: 'livre', name: 'Aquarelle', desc: 'Livre illustré, couleurs chaudes', best: 'les contes doux et poétiques', image: '/styles/aquarelle.webp', swatch: 'linear-gradient(135deg, #ffb26b, #5b8ac9)', stage: 'linear-gradient(160deg, #c9774a 0%, #6a4a6b 50%, #1d1a2e 100%)' },
+    { id: 'album', family: 'livre', name: 'Album jeunesse', desc: 'Traits ronds, couleurs vives', best: 'les histoires du soir', image: '/styles/album.webp', swatch: 'linear-gradient(135deg, #ffd84d, #1d7a4f)', stage: 'linear-gradient(160deg, #c9a21f 0%, #3a6a3a 50%, #102016 100%)' },
+    { id: 'decoupage', family: 'livre', name: 'Papier découpé', desc: 'Collages en couches, motifs wax', best: 'les légendes et les traditions', image: '/styles/decoupage.webp', swatch: 'linear-gradient(135deg, #ff5a1f, #2b3bff)', stage: 'linear-gradient(160deg, #a8401a 0%, #3a2a6b 55%, #120d24 100%)' },
+    { id: 'pastel', family: 'livre', name: 'Pastel doux', desc: 'Craies poudrées, lumière du soir', best: 'les moments tendres', image: '/styles/pastel.webp', swatch: 'linear-gradient(135deg, #f7b2c4, #b9a3e3)', stage: 'linear-gradient(160deg, #a86a7a 0%, #5a4a7a 55%, #1a1428 100%)' },
+    { id: 'ombres', family: 'livre', name: 'Ombres chinoises', desc: 'Silhouettes sur un ciel orangé', best: 'le mystère et les veillées', image: '/styles/ombres.webp', swatch: 'linear-gradient(135deg, #ff9a3c, #1a0d08)', stage: 'linear-gradient(160deg, #c9601a 0%, #5a240c 50%, #0d0604 100%)' },
   ],
   music: [
     { id: 'kora', name: 'Kora de veillée', desc: 'Douce, comme au coin du feu', swatch: 'linear-gradient(135deg, #5b2a85, #c98a2b)' },
@@ -451,6 +462,7 @@ export const CONTE = {
     narratorVoiceLabel: 'Voix décrite',
     narratorVoicePlaceholder: 'Ex. chaleureuse et posée, accent d’Afrique de l’Ouest',
     narratorVoiceHint: 'Pour les clips vidéo animés seulement.',
+    settingsTitle: 'Série et voix',
     styleTitle: 'Style',
     musicTitle: 'Musique',
     musicListLabel: 'Choisir une musique de fond',

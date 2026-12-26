@@ -91,9 +91,17 @@ export const STILLS_STYLE_TEXT = {
 
 /**
  * Style visuel d'un conte animé en clips animés, par identifiant de CONTE_STYLES (libellés de CONTE.styles dans
- * apps/web/src/components/project/examples.js) : illustrations pour enfants, personnages dessinés.
+ * apps/web/src/components/project/examples.js) : dessin animé, animation en volume (voir isVolumeStyle) et livre illustré. Les cinq
+ * styles de livre sont les premiers venus : textes inchangés à l'octet près, ils sont dans l'empreinte des images déjà faites.
  */
 export const CONTE_STYLE_TEXT = {
+  dessin2d: 'dessin animé 2D : contours nets, aplats de couleurs vives, grands yeux expressifs, décors simples et lumineux',
+  anime: 'animé japonais : traits fins, grands yeux brillants, ombres en aplats, ciels et lumières spectaculaires',
+  chibi: 'dessin animé chibi : petits personnages à grosse tête, corps ronds, visages adorables, couleurs douces et gaies',
+  bd: 'bande dessinée animée : contours épais à l’encre, trames de points, couleurs franches, ombres noires, sans bulle',
+  retro: 'dessin animé rétro : encre fine, couleurs passées, grain de vieux papier imprimé, visages naturels et expressifs, jamais caricaturés',
+  dessin3d: 'dessin animé 3D : personnages stylisés en volume, matières douces, lumière chaude, décors soignés',
+  pate: 'pâte à modeler animée image par image : figurines modelées à la main, traces de doigts, décors miniatures',
   aquarelle: 'aquarelle animée pour enfants : couleurs chaudes et douces, contours légers, papier texturé',
   album: 'album illustré animé : personnages dessinés aux traits ronds, couleurs vives, décors de savane et de village',
   decoupage: 'papier découpé animé : personnages en papier, collages en couches, motifs de pagne wax',
@@ -102,6 +110,13 @@ export const CONTE_STYLE_TEXT = {
 }
 /** Le même style pour des images fixes (moteur `stills`) : rien d'« animé ». */
 export const CONTE_STILLS_STYLE_TEXT = {
+  dessin2d: 'cartoon 2D : contours nets, aplats de couleurs vives, grands yeux expressifs, décors simples et lumineux',
+  anime: 'illustration de style manga japonais en couleurs : traits fins, grands yeux brillants, ombres en aplats, ciels et lumières spectaculaires',
+  chibi: 'illustration de style chibi : petits personnages à grosse tête, corps ronds, visages adorables, couleurs douces et gaies',
+  bd: 'case de bande dessinée : contours épais à l’encre, trames de points, couleurs franches, ombres noires, sans bulle',
+  retro: 'cartoon rétro imprimé : encre fine, couleurs passées, grain de vieux papier, visages naturels et expressifs, jamais caricaturés',
+  dessin3d: 'image de synthèse 3D de film familial : personnages stylisés en volume, matières douces, lumière chaude, décors soignés',
+  pate: 'scène miniature en pâte à modeler : figurines modelées à la main, traces de doigts visibles, décors en pâte et en carton',
   aquarelle: 'illustration de livre pour enfants à l’aquarelle douce, couleurs chaudes, contours légers, papier texturé',
   album: 'illustration d’album jeunesse : personnages dessinés aux traits ronds, couleurs vives, décors de savane et de village',
   decoupage: 'papier découpé : personnages en papier, collages en couches, motifs de pagne wax, ombres douces entre les couches',
@@ -109,8 +124,11 @@ export const CONTE_STILLS_STYLE_TEXT = {
   ombres: 'théâtre d’ombres : silhouettes découpées en noir devant un ciel orangé, lueur d’un feu de veillée',
 }
 
+/** Styles d'animation « en volume » (3D, pâte à modeler) : leurs personnages ne sont pas « dessinés », et les prompts ne le disent pas. */
+export const isVolumeStyle = (id) => id === 'dessin3d' || id === 'pate'
+
 const own = (map, id, fallback) => (typeof id === 'string' && Object.hasOwn(map, id) ? map[id] : map[fallback])
-/** Texte du style d'un clip animé : celui du conte (repli aquarelle) ou de la vidéo faceless (repli peinture). */
+/** Texte du style d'un clip animé : celui du conte (style inconnu : aquarelle, le style d'origine) ou de la vidéo faceless (repli peinture). */
 export const clipStyleText = (kind, id) => (kind === 'conte'
   ? own(CONTE_STYLE_TEXT, id, 'aquarelle')
   : FACELESS_STYLE_TEXT[id] ?? FACELESS_STYLE_TEXT.peinture)
@@ -389,7 +407,7 @@ const sentence = (s) => {
  * Texte envoyé à Nano Banana 2 pour une image : la scène (`line`, puis le cadrage `shot`), le style d'image fixe de la série
  * (STILLS_STYLE_TEXT), le contexte (série et vidéo), les interdits (aucun visage, aucun texte) et le cadre (`ratio`, sinon celui
  * de la production). Le format de l'image elle-même part à part (`aspect_ratio`). Pour une animation (`kind: 'conte'`) : style
- * CONTE_STILLS_STYLE_TEXT, personnages dessinés permis (visages compris) ; au récit « conte » (par défaut), illustration de conte pour
+ * CONTE_STILLS_STYLE_TEXT, personnages dessinés, ou en volume (isVolumeStyle), permis (visages compris) ; au récit « conte » (par défaut), illustration de conte pour
  * enfants, rien d’effrayant ; au récit « libre » (`data.recit`), illustration d'une histoire animée, sans public imposé.
  * Contexte : « nom de la série » : titre de la vidéo ; sans nom de série (une vidéo ou un conte fait seul), « titre » seul ; sans
  * l'un ni l'autre, rien (jamais « Sans titre » ni de guillemets vides).
@@ -419,13 +437,14 @@ function promptOf({ production, line, shot, ratio }, named) {
   const r = ratio ?? d.format?.ratio
   const scene = [sentence(cut(one(line), 300)), shot ? sentence(one(shot)) : ''].filter(Boolean).join(' ')
   const frame = r === '9:16' ? 'Cadre vertical 9:16.' : 'Cadre horizontal 16:9.'
+  const volume = isVolumeStyle(d.style)
   // Animation au récit « Libre » (`data.recit`) : une histoire racontée, sans public d'enfants imposé ; le même style d'illustration.
   if (production?.kind === 'conte' && d.recit === 'libre') {
     return [
       scene,
       `Style : ${stillsStyleText('conte', d.style)}.`,
-      `Illustration fixe pour une histoire animée racontée${named}.`,
-      'Personnages dessinés ou illustrés, jamais photoréalistes. Aucun texte, aucune lettre, aucun logo, aucun filigrane.',
+      `${volume ? 'Image' : 'Illustration'} fixe pour une histoire animée racontée${named}.`,
+      `${volume ? 'Personnages stylisés en volume' : 'Personnages dessinés ou illustrés'}, jamais photoréalistes. Aucun texte, aucune lettre, aucun logo, aucun filigrane.`,
       frame,
     ].filter(Boolean).join('\n')
   }
@@ -433,8 +452,8 @@ function promptOf({ production, line, shot, ratio }, named) {
     return [
       scene,
       `Style : ${stillsStyleText('conte', d.style)}.`,
-      `Illustration fixe pour un conte raconté aux enfants${named}.`,
-      'Personnages dessinés (animaux du conte ou personnages illustrés), jamais photoréalistes, doux et rassurants ; rien d’effrayant ni de violent. Aucun texte, aucune lettre, aucun logo, aucun filigrane.',
+      `${volume ? 'Image' : 'Illustration'} fixe pour un conte raconté aux enfants${named}.`,
+      `${volume ? 'Personnages stylisés en volume (animaux du conte ou villageois)' : 'Personnages dessinés (animaux du conte ou personnages illustrés)'}, jamais photoréalistes, doux et rassurants ; rien d’effrayant ni de violent. Aucun texte, aucune lettre, aucun logo, aucun filigrane.`,
       frame,
     ].filter(Boolean).join('\n')
   }

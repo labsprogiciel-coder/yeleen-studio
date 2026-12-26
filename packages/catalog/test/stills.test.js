@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { findTool, toolCost, toolInput, toolCheck } from '../src/tools.js'
 import { VOICES, CONTE_VOICE_DEFAULT, FACELESS_VOICE_DEFAULT, voiceDefaultFor } from '../src/voices.js'
 import {
-  CONTE_STILLS_STYLE_TEXT, CONTE_STYLE_TEXT, clipStyleText, stillsStyleText,
+  CONTE_STILLS_STYLE_TEXT, CONTE_STYLE_TEXT, clipStyleText, isVolumeStyle, stillsStyleText,
   FACELESS_STYLE_TEXT, STILLS_ENGINE, STILLS_GAP_MS, STILLS_IMAGES_PER_PART, STILLS_MIN_IMAGE_MS, STILLS_NARRATION_MAX, STILLS_SECONDS,
   STILLS_SHOTS, STILLS_STYLE_TEXT, STILLS_TAIL_MS, composeCost, composeInputs, composePayload, imagePrompt, imageSlots, imageSubstitutes, legacyImagePrompt, legacyStillsScene,
   isStills, narrationLength, narrationOf, parseStillsModel, partBlocks, stillsImageCost, stillsImageJob, stillsModelId, stillsModelView,
@@ -316,7 +317,7 @@ test('styles : textes des clips inchangés, textes d’images fixes sans animati
 })
 
 test('styles du conte animé : mêmes identifiants en clips et en images fixes, images fixes sans animation, repli aquarelle', () => {
-  const ids = ['aquarelle', 'album', 'decoupage', 'pastel', 'ombres']
+  const ids = ['dessin2d', 'anime', 'chibi', 'bd', 'retro', 'dessin3d', 'pate', 'aquarelle', 'album', 'decoupage', 'pastel', 'ombres']
   assert.deepEqual(Object.keys(CONTE_STYLE_TEXT), ids)
   assert.deepEqual(Object.keys(CONTE_STILLS_STYLE_TEXT), ids)
   for (const t of Object.values(CONTE_STILLS_STYLE_TEXT)) assert.doesNotMatch(t, /anim|prennent vie|mouvement/i, t)
@@ -335,6 +336,21 @@ test('styles du conte animé : mêmes identifiants en clips et en images fixes, 
   }
   assert.equal(clipStyleText('faceless', 'aquarelle'), FACELESS_STYLE_TEXT.peinture)
   assert.equal(stillsStyleText('faceless', 'inconnu'), STILLS_STYLE_TEXT.peinture)
+})
+
+test('styles d’animation en volume : ni « dessinés » ni « illustration » ; le rétro sans caricature ; les cinq d’avant inchangés', () => {
+  assert.deepEqual(Object.keys(CONTE_STYLE_TEXT).filter(isVolumeStyle), ['dessin3d', 'pate'])
+  for (const recit of ['conte', 'libre']) {
+    for (const style of Object.keys(CONTE_STYLE_TEXT)) {
+      const p = imagePrompt({ production: { ...conte, data: { style, recit, format: { ratio: '16:9' } } }, ep: { title: 'T' }, line: 'Bouki', shot: null })
+      assert.match(p, isVolumeStyle(style) ? /\nImage fixe pour .*\nPersonnages stylisés en volume/ : /\nIllustration fixe pour .*\nPersonnages dessinés/, `${recit} ${style}`)
+      assert.match(p, /jamais photoréalistes/)
+      if (isVolumeStyle(style)) assert.doesNotMatch(p, /dessinés|illustr/i, style)
+    }
+  }
+  for (const map of [CONTE_STYLE_TEXT, CONTE_STILLS_STYLE_TEXT]) assert.match(map.retro, /visages naturels et expressifs, jamais caricaturés/)
+  // Dans l'empreinte des images déjà faites (episode_parts.text_hash) : un mot changé referait payer les images d'une reprise.
+  assert.equal(createHash('sha256').update(['aquarelle', 'album', 'decoupage', 'pastel', 'ombres'].map((k) => `${CONTE_STYLE_TEXT[k]}\n${CONTE_STILLS_STYLE_TEXT[k]}`).join('\n')).digest('hex').slice(0, 16), 'cb57b9f1ea4a9a0e')
 })
 
 test('demandes de génération : une image Nano Banana 2 en jpeg, une voix ElevenLabs v3 en français', () => {

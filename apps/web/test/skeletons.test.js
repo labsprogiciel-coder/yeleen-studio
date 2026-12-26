@@ -98,6 +98,7 @@ test('forme des projets : mêmes titres, cadre et libellés que les vrais écran
     assert.equal(kit.ui.gridTitle, head.grid)
     assert.equal(taleWords(kind).ask, head.ask)
     assert.equal(format.ratio, head.ratio)
+    assert.equal(Boolean(kit.styleFamilies), Boolean(head.style))
   }
 })
 

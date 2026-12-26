@@ -305,7 +305,7 @@ test('faceless : saison de 20 vidéos au plus (titre 70, demande 1 000 sur plusi
 })
 
 const CONTE_DEFAULTS = {
-  concept: '', format: { episodes: 10, minutes: 3, seconds: 30, ratio: '16:9' }, outline: CONTE_OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'aquarelle', music: 'kora',
+  concept: '', format: { episodes: 10, minutes: 3, seconds: 30, ratio: '16:9' }, outline: CONTE_OUTLINE, narrator: { name: '', voice: '', voiceId: '' }, style: 'dessin2d', music: 'kora',
   subtitles: 'bold', options: {}, exports: {}, season: [], recit: 'conte',
 }
 
@@ -315,7 +315,7 @@ test('conte animé : défauts, choix du format (3 ou 5 min), constantes', () => 
   assert.deepEqual(normalizeProduction('conte', 'Contes de la savane', { concept: 'Leuk le lièvre' }), { title: 'Contes de la savane', data: { ...CONTE_DEFAULTS, concept: 'Leuk le lièvre' } })
   assert.deepEqual(CONTE_FORMAT, { episodes: [6, 10, 12, 20], minutes: [3, 5], seconds: [10, 15, 20, 30, 45], ratio: ['16:9', '9:16'] })
   assert.deepEqual(CONTE_FORMAT_DEFAULT, { episodes: 10, minutes: 3, seconds: 30, ratio: '16:9' })
-  assert.deepEqual(CONTE_STYLES, ['aquarelle', 'album', 'decoupage', 'pastel', 'ombres'])
+  assert.deepEqual(CONTE_STYLES, ['dessin2d', 'anime', 'chibi', 'bd', 'retro', 'dessin3d', 'pate', 'aquarelle', 'album', 'decoupage', 'pastel', 'ombres'])
   assert.deepEqual(CONTE_MUSIC, ['kora', 'balafon', 'djembe', 'none'])
   assert.deepEqual([CONTE_SUBTITLES, CONTE_SUBTITLES_DEFAULT], [FACELESS_SUBTITLES, 'bold'])
   assert.deepEqual([CONTE_NARRATOR, CONTE_VOICES], [FACELESS_NARRATOR, FACELESS_VOICES])
@@ -334,7 +334,7 @@ test('conte animé : défauts, choix du format (3 ou 5 min), constantes', () => 
   for (const v of CONTE_SUBTITLES) assert.equal(normalizeConte({ subtitles: v }).subtitles, v)
   // Les choix de la série faceless ne passent pas (et inversement).
   for (const v of ['peinture', 'orchestre', 1, null, 'constructor', '']) {
-    assert.equal(normalizeConte({ style: v }).style, 'aquarelle', String(v))
+    assert.equal(normalizeConte({ style: v }).style, 'dessin2d', String(v))
     assert.equal(normalizeConte({ music: v }).music, 'kora', String(v))
     assert.equal(normalizeConte({ subtitles: v }).subtitles, 'bold', String(v))
   }
@@ -683,7 +683,7 @@ test('HTTP : recueil de contes créé, listé à part, relu et modifié', async 
     const created = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'conte', title: 'Contes de la savane', data: { concept: 'Leuk le lièvre', narrator: { name: 'Vieux Moussa', voice: 'chaleureuse' }, studio: 'radio' } } })
     assert.equal(created.status, 201)
     const p = created.body.production
-    assert.deepEqual([p.kind, p.title, p.rev, p.data.format, p.data.narrator, p.data.style, p.data.studio], ['conte', 'Contes de la savane', 1, CONTE_DEFAULTS.format, { name: 'Vieux Moussa', voice: 'chaleureuse', voiceId: '' }, 'aquarelle', undefined])
+    assert.deepEqual([p.kind, p.title, p.rev, p.data.format, p.data.narrator, p.data.style, p.data.studio], ['conte', 'Contes de la savane', 1, CONTE_DEFAULTS.format, { name: 'Vieux Moussa', voice: 'chaleureuse', voiceId: '' }, 'dessin2d', undefined])
     const list = await t.as('user_a', '/productions?kind=conte')
     assert.equal(list.status, 200)
     assert.deepEqual(list.body.productions.map((x) => [x.id, x.kind]), [[p.id, 'conte']])

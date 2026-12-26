@@ -84,7 +84,7 @@ test('conte animé (kind conte) : sa propre forme, listée à part, relue et enr
   const c = await store.create('conte', { title: 'Contes de la savane', data: { concept: 'Les contes', cast: [{ name: 'x' }], narrator: { name: 'Moussa' }, format: { minutes: '3' }, style: 'peinture' } })
   assert.equal(c.kind, 'conte')
   assert.deepEqual(c.data, normalizeConte({ concept: 'Les contes', narrator: { name: 'Moussa' }, format: { minutes: 3 } }))
-  assert.deepEqual([c.data.format, c.data.style], [{ episodes: 10, minutes: 3, seconds: 30, ratio: '16:9' }, 'aquarelle'])
+  assert.deepEqual([c.data.format, c.data.style], [{ episodes: 10, minutes: 3, seconds: 30, ratio: '16:9' }, 'dessin2d'])
   assert.deepEqual((await store.create('conte')).data, normalizeProductionData('conte'))
   assert.deepEqual((await store.list('conte')).map((p) => p.kind), ['conte', 'conte'])
   assert.deepEqual((await store.list('faceless')).map((p) => p.kind), ['faceless'])

@@ -591,7 +591,7 @@ test('stillsTexts conte : « Conteur : » retiré de la voix, images d’un cont
     for (const { prompt } of p.images) {
       assert.match(prompt, /Leuk le lièvre au bord du puits/)
       assert.match(prompt, /Illustration fixe pour un conte raconté aux enfants « Contes de la savane » : Leuk et le puits\./)
-      assert.match(prompt, /Style : illustration de livre pour enfants à l’aquarelle douce/)
+      assert.match(prompt, /Style : cartoon 2D : contours nets/)
       assert.match(prompt, /Aucun texte/)
       assert.doesNotMatch(prompt, /Aucun visage|documentaire/)
     }
