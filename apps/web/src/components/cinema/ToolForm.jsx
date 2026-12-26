@@ -7,6 +7,7 @@ import { Amount } from '../Cauri.jsx'
 import MentionTextarea from '../MentionTextarea.jsx'
 import { Section, DropTile, GenerateButton, LoadingTile, PromptBox } from '../GenPanel.jsx'
 import { jetons, useJobs } from '../../lib/jobs.jsx'
+import useFresh from '../../lib/useFresh.js'
 import { findTool, isFileField, toolCarry, toolCheck, toolCost } from '@studio/catalog/tools'
 import { findEditModel } from '@studio/catalog/edit-models'
 import ModelLogo from '../ModelLogo.jsx'
@@ -98,7 +99,7 @@ function ModelChoice({ field, value, onChange, costOf }) {
  * est encore en cours de lecture et la case attend. `again` : la demande d'une génération passée, reprise si le formulaire est vide ;
  * `onTemplate(again)` : la même chose quand elle venait d'une vidéo à refaire, qui a son propre formulaire (GenjutsuForm).
  */
-export default function ToolForm({ tool: uiTool, sent = null, again = null, onTemplate, onDone }) {
+export default function ToolForm({ tool: uiTool, sent = null, again = null, fresh = 0, onTemplate, onDone }) {
   const variants = toolJobs(uiTool)
   const [variant, setVariant] = useState(variants[0].id)
   const tool = findTool(variant)
@@ -111,6 +112,8 @@ export default function ToolForm({ tool: uiTool, sent = null, again = null, onTe
   const [error, setError] = useState('')
   const set = (key) => (v) => { setValues((o) => ({ ...o, [key]: v })); setError('') }
   const setFile = (key) => (f, a = null) => { setFiles((o) => ({ ...o, [key]: f })); setFrom((o) => ({ ...o, [key]: a })); setError('') }
+  // « Nouvelle vidéo », « Nouvelle photo » : tout à zéro sauf le modèle et la version de l'outil.
+  useFresh(fresh, () => { setValues(({ model }) => (model ? { model } : {})); setFiles({}); setFrom({}); setMedia({}); setError('') })
   // Dès l'envoi, la vidéo d'avant quitte sa case : pendant la lecture de la nouvelle, Générer ne doit pas partir avec l'ancienne.
   useEffect(() => {
     if (!sent) return
