@@ -31,10 +31,9 @@ test('formats vivants : la série, la pub, la faceless, le podcast et le conte a
   }
 })
 
-test('tuile d’un format vivant : le logo YouTube ou une image (la pub : son icône), présente dans public', () => {
+test('tuile d’un format vivant : le logo YouTube ou une image, présente dans public', () => {
   for (const f of VIDEO_FORMATS.filter(isLive)) {
-    if (f.id === 'pub') assert.ok(!f.yt && !f.thumb && f.icon === 'cube')
-    else assert.notEqual(Boolean(f.yt), Boolean(f.thumb), f.id)
+    assert.notEqual(Boolean(f.yt), Boolean(f.thumb), f.id)
     if (f.thumb) assert.ok(existsSync(new URL(`../public${f.thumb}`, import.meta.url)), f.thumb)
   }
 })
