@@ -15,8 +15,8 @@ export const PUB_FORMAT = { seconds: CLIP_SECONDS, ratio: ['9:16', '1:1', '16:9'
 export const PUB_STYLES = PUB.styles.map((s) => s.id)
 
 /**
- * { format: { seconds, ratio }, style, season: [{ id, title ≤ 70, summary ≤ BRIEF_CHARS (la demande), files? (les photos du produit), style?
- * (celui de sa vidéo, noté au lancement : deux versions peuvent avoir le leur) }] (20 versions au plus) }.
+ * { format: { seconds, ratio }, style, season: [{ id, title ≤ 70, summary ≤ BRIEF_CHARS (la demande), files? (les photos du produit), carried?
+ * (true : photos reprises d'une autre version, pas encore touchées), style? (le sien : deux versions peuvent avoir le leur) }] (20 versions au plus) }.
  */
 export function normalizePub(v) {
   const d = isObject(v) ? v : {}
@@ -26,7 +26,7 @@ export function normalizePub(v) {
     style: oneOf(d.style, PUB_STYLES, PUB_STYLES[0]),
     season: ids((Array.isArray(d.season) ? d.season.filter(isObject).slice(0, PUB_LIMITS.season) : []).map((e) => {
       const files = fileIds(e.files, PUB_LIMITS.files) // gardés seulement s'il y en a
-      return { id: e.id, title: text(e.title, PUB_LIMITS.episodeTitle), summary: text(e.summary, PUB_LIMITS.episodeSummary, { lines: true }), ...(files.length ? { files } : {}), ...(PUB_STYLES.includes(e.style) ? { style: e.style } : {}) }
+      return { id: e.id, title: text(e.title, PUB_LIMITS.episodeTitle), summary: text(e.summary, PUB_LIMITS.episodeSummary, { lines: true }), ...(files.length ? { files, ...(e.carried === true ? { carried: true } : {}) } : {}), ...(PUB_STYLES.includes(e.style) ? { style: e.style } : {}) }
     }), 24, (i) => `ep${i + 1}`),
   }
 }

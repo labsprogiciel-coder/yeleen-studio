@@ -306,7 +306,7 @@ export function normalizePub(v) {
     style: oneOf(d.style, PUB_STYLES, PUB_STYLES[0]),
     season: ids((Array.isArray(d.season) ? d.season.filter(isObject).slice(0, PUB_LIMITS.episodes) : []).map((e) => {
       const files = fileIds(e.files, PUB_LIMITS.files) // gardés seulement s'il y en a
-      return { id: e.id, title: text(e.title, PUB_LIMITS.title), summary: text(e.summary, PUB_LIMITS.summary, { lines: true }), ...(files.length ? { files } : {}), ...(PUB_STYLES.includes(e.style) ? { style: e.style } : {}) }
+      return { id: e.id, title: text(e.title, PUB_LIMITS.title), summary: text(e.summary, PUB_LIMITS.summary, { lines: true }), ...(files.length ? { files, ...(e.carried === true ? { carried: true } : {}) } : {}), ...(PUB_STYLES.includes(e.style) ? { style: e.style } : {}) }
     }), 24, (i) => `ep${i + 1}`),
   }
 }

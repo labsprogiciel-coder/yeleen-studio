@@ -5,7 +5,7 @@ import { normalizePub, pubName, pubStyle } from '../src/lib/pubData.js'
 import { PUB } from '../src/components/project/examples.js'
 import { episodeModels, episodeQuote, isAsked, noApiText, settledText, unitName } from '../src/lib/episodeRun.js'
 import { filesAccept, filesMax, filesNotice, launchErrorText, requestLine, splitFiles, withRun } from '../src/lib/narratedPanel.js'
-import { carryFiles, currentTale, newTale, readyLabel, startTale, taleList, taleName, taleWords, tileTale } from '../src/lib/tales.js'
+import { currentTale, newTale, nextVersion, readyLabel, startTale, taleList, taleName, taleWords, tileTale } from '../src/lib/tales.js'
 
 const BASE = normalizePub()
 const happy = episodeModels(null, 'pub')[0]
@@ -21,7 +21,7 @@ test('pub neuve : 15 s en vertical, style UGC, aucune version', () => {
 test('même normalisation que l’API (apps/api/src/productions.js)', async () => {
   const server = await import('../../api/src/productions.js')
   const cases = [undefined, null, [], 'x', {}, { format: { seconds: 45, ratio: '1:1' }, style: 'rue' }, { format: { seconds: '20', ratio: '4:3' }, style: 'peinture', narrator: { voice: 'x' }, music: 'kora' },
-    { season: [{ id: 'a', title: 't'.repeat(90), summary: 'Une\nligne\u0007', files: ['p1', 'p1', '<x>', 3], style: 'tele' }, { id: 'a', style: 'peinture', files: [] }, null, 'x', {}] },
+    { season: [{ id: 'a', title: 't'.repeat(90), summary: 'Une\nligne\u0007', files: ['p1', 'p1', '<x>', 3], carried: true, style: 'tele' }, { id: 'a', style: 'peinture', files: [], carried: true }, null, 'x', {}] },
     { season: Array.from({ length: 30 }, (_, i) => ({ id: `v${i}`, summary: 'é'.repeat(6000), files: Array.from({ length: 40 }, (_, k) => `f${k}`) })) }]
   for (const c of cases) assert.equal(JSON.stringify(normalizePub(c)), JSON.stringify(server.normalizePub(c)), JSON.stringify(c)?.slice(0, 80))
   const d = normalizePub(cases[7])
@@ -68,24 +68,35 @@ test('versions : A, B, C, quel que soit leur titre ; textes de la pub', () => {
   assert.equal(isAsked({ kind: 'faceless', script: 'Narrateur : le bissap.', ep: { summary: 'Autre chose' }, edited: true }), false)
 })
 
-test('nouvelle version : les photos suivent, la demande repart de zéro ; une version encore vide est rouverte', () => {
-  const season = [{ id: 'a', title: '', summary: 'Le bissap', files: ['p1', 'p2'], style: 'rue' }]
-  const ready = { a: { status: 'ready', run: { seconds: 15 }, video: { url: 'https://x/a.mp4' } } }
-  const tales = taleList(season, ready, {}, 'pub')
+test('nouvelle version : photos, style et format de celle d’où on vient, demande vide ; rien n’est enregistré si rien ne change', () => {
+  const run = { seconds: 15, ratio: '1:1' }
+  const byId = { a: { status: 'ready', run, video: { url: 'https://x/a.mp4' } } }
+  const listOf = (d) => taleList(d.season, byId, {}, 'pub')
+  const data = normalizePub({ style: 'tele', season: [{ id: 'a', summary: 'Le bissap', files: ['p1', 'p2'], style: 'rue' }] })
+  const tales = listOf(data)
   assert.deepEqual([tales[0].style, readyLabel(tales, 'pub'), readyLabel([], 'pub')], ['rue', '1 prête', 'Aucune version prête'])
   const next = newTale(tales, 1000)
-  const after = carryFiles(season, currentTale(tales, 'a'), next.id)
-  assert.deepEqual(after[1], { id: next.id, title: '', summary: '', files: ['p1', 'p2'] })
-  const two = taleList(after, ready, {}, 'pub')
-  assert.equal(two[1].started, false) // des photos seules : pas encore commencée
-  assert.equal(taleList(after, ready, {}, 'faceless')[1].started, true)
+  const format = { seconds: 15, ratio: '1:1' }
+  const after = normalizePub(nextVersion(data, tales[0], next.id, { format }))
+  assert.deepEqual([after.style, after.format], ['rue', format])
+  assert.deepEqual(after.season[1], { id: next.id, title: '', summary: '', files: ['p1', 'p2'], carried: true, style: 'rue' })
+  // Des photos seulement reprises : pas commencée, la même est rouverte, avec les photos d'aujourd'hui.
+  const two = listOf(after)
+  assert.equal(two[1].started, false)
   assert.equal(tileTale(two, two[1], 2000).id, next.id)
   assert.equal(newTale(two, 2000).id, next.id)
   assert.equal(startTale(two, 2000), 'a')
-  // Ses propres photos restent ; rien à reprendre, rien ne change.
-  const mine = [season[0], { ...after[1], files: ['p9'] }]
-  assert.deepEqual(carryFiles(mine, tales[0], next.id)[1].files, ['p9'])
-  assert.deepEqual(carryFiles(season, { id: 'z' }, 'b'), season)
+  const swapped = { ...after, season: after.season.map((s) => (s.id === 'a' ? { ...s, files: ['p3'] } : s)) }
+  assert.deepEqual(nextVersion(swapped, listOf(swapped)[0], next.id).season[1].files, ['p3'])
+  // Photos choisies à la main : une vraie version, jamais remplacée.
+  const { carried: _, ...mine } = after.season[1]
+  const own = listOf({ ...after, season: [after.season[0], mine] })
+  assert.equal(own[1].started, true)
+  assert.notEqual(newTale(own, 2000).id, next.id)
+  // Rien à reprendre ou rien de changé : les mêmes données.
+  assert.equal(nextVersion(after, two[0], next.id, { format }), after)
+  assert.equal(nextVersion(BASE, currentTale([], 'x'), 'y'), BASE)
+  assert.equal(nextVersion(data, tales[0], 'a'), data)
 })
 
 test('cadre d’une version déjà lancée : le carré aussi, pour une pub seulement', () => {

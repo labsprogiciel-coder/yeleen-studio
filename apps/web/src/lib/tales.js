@@ -103,8 +103,8 @@ export const taleName = (kind, title, n) => (kind === 'pub' ? '' : str(title).tr
 /**
  * Les contes de la saison, dans l'ordre, avec leur rang et leur état : [{ id, n, title, summary, script, status, started, e }].
  * `byId` : épisodes du serveur ; `scripts` : scripts en cours de saisie ({ id: { text } }, lib/useEpisodes.js). `started` : le conte
- * a un titre, une idée, un script ou une génération. `kind` 'pub' : une version qui n'a que ses photos (reprises de la précédente) n'est
- * pas commencée ; `style` : celui de sa vidéo.
+ * a un titre, une idée, un script ou une génération. `kind` 'pub' : une version qui n'a que des photos reprises d'une autre (`carried`)
+ * n'est pas commencée ; `style` : le sien.
  */
 export function taleList(season, byId = {}, scripts = {}, kind = null) {
   return list(season).map((s, i) => {
@@ -114,7 +114,7 @@ export function taleList(season, byId = {}, scripts = {}, kind = null) {
     const summary = str(s.summary)
     const ran = Boolean(e) && (Boolean(e.run) || (e.status != null && e.status !== 'idle'))
     const files = list(s.files) // fichiers joints
-    return { id: s.id, n: i + 1, title, summary, ...(files.length ? { files } : {}), ...(s.style ? { style: s.style } : {}), script, status: taleStatus(e, script), started: Boolean(title || summary.trim() || (files.length && kind !== 'pub') || script.trim() || ran), e }
+    return { id: s.id, n: i + 1, title, summary, ...(files.length ? { files } : {}), ...(s.style ? { style: s.style } : {}), script, status: taleStatus(e, script), started: Boolean(title || summary.trim() || (files.length && !(kind === 'pub' && s.carried)) || script.trim() || ran), e }
   })
 }
 /** Les contes commencés seulement (listes, compteurs, grille de la scène). */
@@ -148,11 +148,16 @@ export function newTale(tales, clock, max = TALES_MAX) {
 const freshTale = (all, clock, max) => (all.length >= max ? null : { id: taleId(clock, all), n: all.length + 1, draft: true })
 
 /**
- * La saison où la version `id` reprend les photos du produit de `from` (« Faire une autre version », tuile « + »), sauf si elle en a déjà.
+ * Pub, « Faire une autre version » ou tuile « + » : les données du projet où la version `id`, neuve ou restée vide, part des photos et du
+ * style de `from`, et du `format` de sa vidéo. Rien à reprendre, ou rien de changé : les mêmes données (aucun enregistrement).
  */
-export function carryFiles(season, from, id, max = TALES_MAX) {
-  const has = list(season).find((e) => e.id === id)?.files
-  return !from?.files?.length || has?.length || from.id === id ? list(season) : upsertTale(season, id, { files: from.files }, max)
+export function nextVersion(data, from, id, { format = data.format, max = TALES_MAX } = {}) {
+  if (!from?.started || from.id === id) return data
+  const files = from.files ?? []
+  const style = from.style ?? data.style
+  const next = { ...data, format, style, season: upsertTale(data.season, id, { files, carried: files.length > 0, style }, max) }
+  const plain = (d) => JSON.stringify([d.format, d.style, list(d.season).map((e) => [e.id, e.title, e.summary, e.files ?? [], Boolean(e.carried), e.style])])
+  return plain(next) === plain(data) ? data : next
 }
 
 /**

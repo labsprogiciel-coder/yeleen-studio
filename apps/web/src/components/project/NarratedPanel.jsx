@@ -15,7 +15,7 @@ import {
   EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, STILLS, caurisWord, engineOf, episodeCta, episodeDefaultModel, episodeModels, failureHead, isAsked, isReady, isRunning, isStillsRun, launchModelId, narratorVoiceId,
   noApiText, quoteErrorText, replacedText, runDuration, runModelId, runVoice, scriptErrorText, scriptMax, scriptStateText, settledText, soundFixed, unitTag, videoRatio,
 } from '../../lib/episodeRun.js'
-import { applyTitle, carryFiles, counterText, currentTale, isFullDraft, keptText, newTale, nextTale, noticeShown, taleList, taleName, taleWords, talesMax, upsertTale } from '../../lib/tales.js'
+import { applyTitle, counterText, currentTale, isFullDraft, keptText, newTale, nextTale, nextVersion, noticeShown, taleList, taleName, taleWords, talesMax, upsertTale } from '../../lib/tales.js'
 import {
   briefOf, citeItems, citePattern, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualityRows, quoteAt,
   requestLine, resolveFiles, resolveImages, rewriteText, secondsOf, shortText, splitFiles, taskRows, unknownOutcome, withDuration, withRun, withRunRecit,
@@ -140,6 +140,9 @@ function ScriptSheet({ open, onClose, kind, eps, ep, script, title, titleMax, on
   )
 }
 
+// Photos ou style choisis à la main : la version n'est plus une simple reprise de la précédente (voir taleList et nextVersion).
+const TOUCHED = { carried: undefined }
+
 /**
  * Panneau d'un projet vidéo (vidéo faceless, épisode d'animation, de podcast ou de série), sans étapes ni onglets, dans l'ordre où l'on y pense : le modèle
  * (et la durée, la qualité : ce sont eux qui font le prix ; le récit d'une animation), le style d'une animation, « Décris ta vidéo », les fichiers, puis « Générer la vidéo ». Un seul clip : la demande part telle quelle au modèle vidéo.
@@ -167,7 +170,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const ready = load === 'ready' && ep != null
   const loading = !ready && load !== 'failed'
   const arrive = useArrival(loading)
-  const setData = (fn) => update((x) => ({ ...x, data: fn(x.data) }))
+  const setData = (fn) => update((x) => { const next = fn(x.data); return next === x.data ? x : { ...x, data: next } })
   const phone = useMedia(PHONE)
   const compact = phone && Boolean(onHead)
   const backNow = useRef(onBack)
@@ -201,8 +204,8 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   // ceux choisis pour une autre ne changent ni sa relance ni son prix.
   const ran = e?.run && !edit ? e.run : null
   const known = eps.view?.briefs?.[cur.id]
-  const own = ran && kit.photos && cur.style ? { ...all, style: cur.style } : all // pub : chaque version garde le style de sa vidéo
-  const d = ran ? withRunRecit({ kind, data: withRun(kind, own, ran), recits: kit.recits, withRecit: data.recit, known, script: cur.script, summary: cur.summary, modelId: runModelId(ran.model) }) : all
+  const own = kit.photos && cur.style ? { ...all, style: cur.style } : all // pub : chaque version garde son style
+  const d = ran ? withRunRecit({ kind, data: withRun(kind, own, ran), recits: kit.recits, withRecit: data.recit, known, script: cur.script, summary: cur.summary, modelId: runModelId(ran.model) }) : own
   // Pose dans la série le format et le récit donnés (ceux de cette vidéo, que le serveur lit dans la production).
   const adopt = (x, from) => ({ ...(kit.recits && x.recit !== from.recit ? data.recit(x, from.recit) : x), format: from.format, ...(kit.photos ? { style: from.style } : {}) })
   const models = episodeModels(eps.view, kind)
@@ -284,14 +287,14 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
       const ids = (await ownFiles(list)).map(fileId)
       setData((x) => {
         const now = x.season.find((s) => s.id === tale)?.files ?? []
-        return { ...x, season: upsertTale(x.season, tale, { files: [...new Set([...now, ...ids])].slice(0, data.limits.files) }) }
+        return { ...x, season: upsertTale(x.season, tale, { files: [...new Set([...now, ...ids])].slice(0, data.limits.files), ...TOUCHED }) }
       })
     } catch {
       say(`${kit.photos ? 'Cette photo n’a pas pu être ajoutée' : 'Ce fichier n’a pas pu être ajouté'}. Réessaie.`)
     }
   }
   const removeFile = (f) => {
-    patch(cur.id, { files: (cur.files ?? []).filter((x) => x !== f.id) })
+    patch(cur.id, { files: (cur.files ?? []).filter((x) => x !== f.id), ...TOUCHED })
     setTimeout(() => { if (document.activeElement === document.body) addBtn.current?.focus() })
   }
   // Import pas encore copié sur le compte quand il a été joint : son identifiant de compte le remplace (valable sur tous les appareils),
@@ -361,7 +364,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   }
   const keep = () => {
     say('')
-    setData((x) => ({ ...adopt(x, edit), ...(kit.styleFamilies ? { style: edit.style } : {}), season: upsertTale(x.season, cur.id, { title: edit.title, summary: edit.summary, ...(show ? {} : { files: edit.files }), ...(edit.own ? { style: edit.own } : {}) }, max) }))
+    setData((x) => ({ ...adopt(x, edit), ...(kit.styleFamilies ? { style: edit.style } : {}), season: upsertTale(x.season, cur.id, { title: edit.title, summary: edit.summary, ...(show ? {} : { files: edit.files }), ...(kit.photos ? { style: edit.own ?? edit.style } : {}) }, max) }))
     typed.current.text.delete(cur.id)
     eps.setPicked(edit.picked)
     // Script réécrit ou retouché entre-temps : celui de la vidéo revient aussi, sinon elle resterait « à régénérer ».
@@ -377,7 +380,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     const t = upNext(tales, cur, Date.now(), max)
     if (!t) return
     say('')
-    if (kit.photos) setData((x) => ({ ...x, season: carryFiles(x.season, cur, t.id, max) }))
+    if (kit.photos) setData((x) => nextVersion(x, cur, t.id, { format: d.format, max }))
     wantField.current = true
     onEp(t.id)
   }
@@ -491,7 +494,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     ...(kit.recits ? [{ label: kit.recitTitle, icon: 'book', items: kit.recits, value: d.recit, onChange: (v) => setData((x) => data.recit(x, v)) }] : []),
   ] : []
   // Animation : le style se choisit dans le panneau, avant la description ; « Tout voir » ouvre les familles. Faceless : dans « Style et voix ».
-  const setStyle = (v) => setData((x) => ({ ...x, style: v }))
+  const setStyle = (v) => setData((x) => ({ ...x, style: v, ...(kit.photos ? { season: upsertTale(x.season, cur.id, { style: v, ...TOUCHED }, max) } : {}) }))
   const stage = data.stage ? data.stage(d) : data.style(d.style).stage
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-narrated pk-${kind} pk-fp${compact ? ' pk-compact' : ''}${arrive ? ' pk-arrive' : ''}${className ? ` ${className}` : ''}`} title={kit.panelTitle} label={kit.title} icon={kit.icon}

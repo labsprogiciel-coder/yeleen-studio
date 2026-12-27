@@ -263,6 +263,7 @@ export function askedTitle(text, numbered) {
 // Mots entiers, accents compris (`\b` couperait « crédit » en « cré » et « dit »).
 const words = (list) => `(?<![\\p{L}\\p{N}])(?:${list})(?![\\p{L}\\p{N}])`
 const says = (list, more = '') => new RegExp(more ? `${more}|${words(list)}` : words(list), 'iu')
+const LANGUAGES = 'anglais|english|wolof|dioula|jula|bambara|malinké|mandingue|maninka|soussou|baoulé|agni|bété|attié|sénoufo|guéré|yacouba|abbey|mooré|moré|gourmantché|bissa|peul|poular|pulaar|fulfuldé|sérère|diola|soninké|haoussa|hausa|zarma|djerma|songhaï|tamasheq|touareg|fon|éwé|ewe|mina|yoruba|yorouba|igbo|twi|ashanti|akan|ga|lingala|swahili|kikongo|tshiluba|fang|ewondo|bassa|douala|bamiléké|sango|kinyarwanda|kirundi|malgache|amharique|zoulou|pidgin|créole|arabe|arabic|darija|espagnol|spanish|portugais|portuguese|italien|italian|allemand|german|chinois|mandarin|chinese|russe|russian|turc|hindi|japonais|japanese|coréen|korean'
 // Ce dont la demande parle déjà : le réglage correspondant n'est pas ajouté, il la contredirait.
 const SAYS = {
   voice: says('voix|voice(?:-?over)?|narrat(?:eur|rice|ion|or)s?|conteu(?:r|se)s?|dit|disent|disant|says?|parle(?:nt)?|parlant|speaks?|talks?|raconte(?:nt)?|explique(?:nt)?|interroge(?:nt)?|interviewe?(?:nt)?|répond(?:ent)?|demande(?:nt)? à|répliques?|paroles?|dialogues?|discute(?:nt)?|chante(?:nt)?|crie(?:nt)?|s[’\']adresse(?:nt)?|s[’\']exclame(?:nt)?', '[«“"]'),
@@ -270,7 +271,9 @@ const SAYS = {
   music: says('musi(?:que|ques|cal|cale|cien|ciens|c)|chansons?|songs?|bande[- ]son|soundtrack|sans (?:aucun )?son(?! \\p{L})|muet(?:te)?|kora|balafon|djembés?|tam-?tams?|orchestre|fanfare|guitare|piano'),
   style: says('styles?|(?:photo|hyper)?-?réaliste|(?:photo)?realistic|[23]d|dessins? animés?|animation|animé japonais|anime japonais|manga|cartoon|aquarelle|gravure|en peinture|painting|bande dessinée|papier découpé|pâte à modeler|cinématographique|cinematic|noir et blanc'),
   text: says('sous-?titres?|subtitles?|captions?|textes?|text|titres?|logos?|écri(?:s|t|te|ts|tes|re|vez|vent)|affich(?:e|es|er|ent|ant)|panneaux?|pancartes?|enseignes?|inscriptions?|inscrite?s?|lettres?'),
-  lang: says('anglais|english|wolof|dioula|bambara|baoulé|bété|mooré|moré|peul|pulaar|fulfuldé|haoussa|lingala|arabe|nouchi|sans paroles?|muet(?:te)?'),
+  // Une langue parlée : « en baoulé », « parle wolof », « accent anglais », pas « un pagne baoulé ».
+  lang: says(`(?:en|in|langue|language|parle(?:nt|r)?|parlant|speaks?|speaking|accent|mots?|paroles?|dialogues?|voix(?: off)?|(?:français|french) (?:et|and|puis)(?: en)?) (?:${LANGUAGES})|nouchi|sans paroles?|muet(?:te)?`),
+  off: says('voix[- ]?off|voix hors[- ]champ|voice[- ]?over|narrat(?:eur|rice|ion|or)s?|conteu(?:r|se)s?'),
 }
 // « Une vidéo qui parle du cacao », « on dit que », « Raconte l'or du Mali » : la demande décrit la vidéo, personne ne parle à l'écran.
 const ABOUT = new RegExp([
@@ -326,7 +329,7 @@ function pubPrompt({ d, text, files, english }) {
   const lines = [askedBody(inEnglish(text, english), files), '', 'Publicité pour un produit.', `Style visuel : ${clipStyleText('pub', d.style)}.`]
   const photos = files.filter((f) => f.kind === 'image').map((_, i) => `@Image${i + 1}`)
   if (photos.length) lines.push(`Le produit est celui des photos fournies (${photos.join(', ')}) : même forme, mêmes couleurs, même étiquette, sans rien y changer.`)
-  if (!SAYS.lang.test(ask)) lines.push('Toute parole est en français, synchronisée aux lèvres.')
+  if (!SAYS.lang.test(ask)) lines.push(`Toute parole est en français${SAYS.off.test(ask) ? '' : ', synchronisée aux lèvres'}.`)
   if (!SAYS.text.test(ask)) lines.push('Aucun texte ni sous-titre ajouté à l\'écran, en dehors de ce qui est écrit sur le produit.')
   return lines.join('\n').trim()
 }

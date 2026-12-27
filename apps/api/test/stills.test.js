@@ -1134,7 +1134,11 @@ test('pub, texte envoyé : la demande d’abord, le style, le vrai produit des p
   ].join('\n'))
   assert.doesNotMatch(pubText(ask), /photos fournies|narrateur|voix off|musique|Un titre/i)
   // Ce que la demande dit n'est pas contredit : une autre langue, un texte à l'écran. Un script de narrateur reste une demande.
-  assert.doesNotMatch(pubText('La vendeuse parle en dioula.'), /en français/)
+  for (const text of ['La vendeuse parle en dioula.', 'Elle parle malinké au client.', 'Le client répond en wolof.', 'The seller speaks English.', 'Il parle français et bambara.', 'Une scène sans paroles.']) assert.doesNotMatch(pubText(text), /Toute parole/, text)
+  // Un nom de peuple ou de pays n'est pas une langue parlée.
+  for (const text of ['Une cliente essaie mon pagne baoulé et dit « Il est beau ! »', 'Une femme peul présente mon lait caillé.', 'Un thé anglais en boutique.', 'Une couturière en tissu bambara.']) assert.match(pubText(text), /\nToute parole est en français, synchronisée aux lèvres\.\n/, text)
+  // Une voix off n'est sur les lèvres de personne.
+  assert.match(pubText('Une femme montre le savon. Voix off : « Doux et frais ».'), /\nToute parole est en français\.\n/)
   assert.doesNotMatch(pubText('À la fin, le texte « 500 F » s’affiche.'), /Aucun texte/)
   assert.ok(pubText('Narrateur : le bissap de Mariam.').startsWith('Narrateur : le bissap de Mariam.\n\nPublicité'))
 })

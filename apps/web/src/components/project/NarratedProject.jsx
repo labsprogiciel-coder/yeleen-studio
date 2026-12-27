@@ -3,9 +3,10 @@ import useProduction, { CONFLICT_TEXT } from '../../lib/useProduction.js'
 import useEpisodes from '../../lib/useEpisodes.js'
 import { LEAVE_UNSAVED_TEXT, isRunning } from '../../lib/episodeRun.js'
 import { seenProductionWrite } from '../../lib/productions.js'
+import { withRun } from '../../lib/narratedPanel.js'
 import { projectCrumb } from '../../lib/projectKit.js'
 import { REWRITE_CONFIRM_TEXT, writingText, writtenText } from '../../lib/seasonWriter.js'
-import { carryFiles, applyTitle, currentTale, isShow, retiredSeasonWrites, seasonWritten, startTale, startedTales, taleList, talesMax, tileTale } from '../../lib/tales.js'
+import { applyTitle, currentTale, isShow, nextVersion, retiredSeasonWrites, seasonWritten, startTale, startedTales, taleList, talesMax, tileTale } from '../../lib/tales.js'
 import useSeasonWriter from './useSeasonWriter.js'
 import '../../styles/project-kit.css'
 
@@ -66,7 +67,11 @@ export default function NarratedProject({ kind, kit, Panel, Stage, crumbOf, onBa
     const next = tileTale(tales, currentTale(tales, ep), Date.now(), max)
     if (!next) return
     setNotice('')
-    if (kind === 'pub') prod.update((x) => ({ ...x, data: { ...x.data, season: carryFiles(x.data.season, currentTale(tales, ep), next.id, max) } }))
+    if (kind === 'pub') prod.update((x) => {
+      const from = currentTale(tales, ep)
+      const data = nextVersion(x.data, from, next.id, { format: from.e?.run ? withRun(kind, x.data, from.e.run).format : x.data.format, max })
+      return data === x.data ? x : { ...x, data }
+    })
     pick(next.id)
     setAsk((n) => n + 1)
     onPanel?.()
