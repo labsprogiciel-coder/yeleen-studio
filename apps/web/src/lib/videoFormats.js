@@ -11,15 +11,15 @@ export const SOON_TEXT = 'Bientôt disponible'
 
 /**
  * Les formats, dans l'ordre de la liste. `icon` : icône de la tuile (lib/icons.jsx) ; `yt` : la tuile montre le logo YouTube à la
- * place. `project` (formats vivants) : le panneau ouvert au clic ; `group` : son groupe dans la liste (FORMAT_GROUPS).
+ * place ; `thumb` : elle montre cette image (public/formats, 192 px pour une tuile de 48). `project` (formats vivants) : le panneau ouvert au clic ; `group` : son groupe dans la liste (FORMAT_GROUPS).
  */
 export const VIDEO_FORMATS = [
-  { id: 'drama', project: 'drama', group: 'series', icon: 'film', title: 'Série et short drama', desc: 'Épisodes en 16:9 ou en vertical' },
+  { id: 'drama', project: 'drama', group: 'series', icon: 'film', thumb: '/formats/serie.webp', title: 'Série et short drama', desc: 'Épisodes en 16:9 ou en vertical' },
   { id: 'pub', icon: 'cube', title: 'Pub produit', desc: 'Ton produit mis en scène' },
   { id: 'clip', icon: 'music', title: 'Clip musical', desc: 'Un clip à partir de ton son' },
   { id: 'faceless', project: 'faceless', group: 'single', icon: 'speak', yt: true, title: 'Vidéo faceless', desc: 'Voix off, sans montrer de visage' },
   { id: 'podcast', project: 'podcast', group: 'series', icon: 'mic', yt: true, title: 'Podcast YouTube', desc: 'Une émission à deux voix' },
-  { id: 'conte', project: 'conte', group: 'single', icon: 'book', title: 'Animation', desc: 'Histoires animées en voix off' },
+  { id: 'conte', project: 'conte', group: 'single', icon: 'book', thumb: '/formats/animation.webp', title: 'Animation', desc: 'Histoires animées en voix off' },
   { id: 'explic', icon: 'bulb', title: 'Vidéo explicative', desc: 'Tutoriel, formation, prévention' },
   { id: 'mocku', icon: 'video', title: 'Mockumentaire', desc: 'Un faux documentaire' },
   { id: 'fairepart', icon: 'mail', title: 'Faire-part et vœux', desc: 'Mariage, baptême, anniversaire…' },

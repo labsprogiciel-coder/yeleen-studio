@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { SOON_TEXT, VIDEO_FORMATS, formatById, formatGroups, isLive } from '../src/lib/videoFormats.js'
 
 const ids = (list) => list.map((f) => f.id)
@@ -28,6 +28,13 @@ test('formats vivants : la série, la faceless, le podcast et le conte animé, c
   for (const f of live) {
     assert.equal(f.project, f.id)
     assert.match(src, new RegExp(`\\n  ${f.project}: lazy\\(`), f.id)
+  }
+})
+
+test('tuile d’un format vivant : le logo YouTube ou une image, présente dans public', () => {
+  for (const f of VIDEO_FORMATS.filter(isLive)) {
+    assert.notEqual(Boolean(f.yt), Boolean(f.thumb), f.id)
+    if (f.thumb) assert.ok(existsSync(new URL(`../public${f.thumb}`, import.meta.url)), f.thumb)
   }
 })
 

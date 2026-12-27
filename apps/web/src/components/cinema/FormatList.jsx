@@ -18,7 +18,7 @@ export default function FormatList({ onPick }) {
           {g.items.map((f) => (
             <li key={f.id}>
               <button type="button" data-tool={f.id} onClick={() => onPick(f.id)}>
-                <span className={`cx-li-ic ${f.yt ? 'yt' : 'format'}`}>{f.yt ? <YouTubeBadge width={28} height={20} /> : <Icon name={f.icon} size={20} />}</span>
+                {f.thumb ? <img className="cx-li-ic img" src={f.thumb} alt="" /> : <span className={`cx-li-ic ${f.yt ? 'yt' : 'format'}`}>{f.yt ? <YouTubeBadge width={28} height={20} /> : <Icon name={f.icon} size={20} />}</span>}
                 <span><b>{f.title}</b><small>{f.desc}</small></span>
               </button>
             </li>
