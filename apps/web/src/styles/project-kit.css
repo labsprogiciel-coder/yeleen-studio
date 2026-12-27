@@ -197,6 +197,7 @@
 /* Lecteur : 16:9 ou 9:16 ; tout ce qui est posé sur l'image est en blanc fixe sur voile sombre */
 .pk-player{position:relative;box-sizing:border-box;width:100%;max-width:100%;margin:0;border-radius:16px;overflow:hidden;background:var(--plum);color:#fff;aspect-ratio:16/9;isolation:isolate}
 .pk-player.tall{aspect-ratio:9/16;border-radius:22px;margin-inline:auto}
+.pk-player.square{aspect-ratio:1;border-radius:20px;margin-inline:auto}
 .pk-player.phone{box-shadow:0 0 0 6px var(--player-ring)}
 .pk-pl-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
 .pk-pl-layer{position:absolute;inset:0}
@@ -623,6 +624,13 @@ dialog.pk-msheet{scroll-padding-top:64px}
 .pk-fp .pk-fp-grid button{position:absolute;top:0;right:0;display:flex;align-items:flex-start;justify-content:flex-end;width:32px;height:32px;padding:3px;border:0;border-radius:10px;background:none;color:#fff;cursor:pointer}
 .pk-fp-grid button span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.66)}
 .pk-fp-grid button:hover span{background:#000}
+/* Photos du produit (pub) : la tuile « + » finit la grille ; sans photo, elle prend toute la largeur. */
+.pk-fp-photos>b{display:block;padding:0 4px;font-size:15px;font-weight:700}
+.pk-fp-photos .pk-fp-grid{margin-top:10px}
+.pk-fp-photos .pk-fp-grid li{aspect-ratio:auto;height:60px}
+.pk-fp .pk-fp-photos .pk-fp-grid .pk-fp-plus{position:static;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:0;border:1.5px dashed var(--line-strong);color:var(--ink);font:inherit;font-size:14.5px;font-weight:700}
+.pk-fp .pk-fp-photos .pk-fp-grid .pk-fp-plus:hover:not(:disabled){border-color:var(--ink-3);background:var(--wash)}
+.pk-fp-photos .pk-fp-grid li.wide{grid-column:1/-1}
 .pk-fp-advice{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:var(--lime-tint);color:var(--ink);font-size:13.5px;font-weight:600;line-height:1.4}
 .pk-fp-short{margin:0 0 8px;color:var(--danger-ink);font-size:13.5px;font-weight:600;text-align:center}
 .pk-fp .pk-foot .pk-cta:not(:has(.amt,.pk-cta-note,svg)){justify-content:center}
@@ -724,6 +732,7 @@ dialog.pk-show{padding-top:0;max-height:min(90vh,868px);max-height:min(90dvh,868
 .pk-sk-season .pk-sec-head{min-height:32px} /* « Écrire la saison » */
 .pk-sk-player{width:100%;aspect-ratio:16/9;border-radius:16px}
 .pk-sk-player.tall{width:300px;aspect-ratio:9/16;border-radius:22px;margin-inline:auto}
+.pk-sk-player.square{width:420px;max-width:100%;aspect-ratio:1;border-radius:20px;margin-inline:auto}
 .pk-sk-thumb{aspect-ratio:16/9;border-radius:7px}
 .pk-eps .pk-sk-ep{border-color:transparent;background:none;cursor:default}
 .pk-sk-ep .pk-ep-cap{padding-top:5px}

@@ -14,15 +14,15 @@
  * Textes : espace insécable (\u00a0) avant « : » et « ; ».
  */
 import {
-  EPISODE_DEFAULT_MODEL, CLIP_SECONDS, EPISODE_LIMITS, EPISODE_MODELS, allowedSeconds, defaultResolution, episodeModelView, episodePlan,
+  EPISODE_DEFAULT_MODEL, CLIP_SECONDS, EPISODE_LIMITS, allowedSeconds, defaultResolution, episodeModelsFor, episodeModelView, episodePlan,
   episodeSeconds, findEpisodeModel, isOwnRequest, isToldScript, scriptMax,
 } from '@studio/catalog/episodes'
 import {
-  STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_RESOLUTION_LABELS, isNarrated, isStills, parseStillsModel, stillsModelId,
+  STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_RESOLUTION_LABELS, isDirect, isNarrated, isStills, parseStillsModel, stillsModelId,
   stillsModelView, stillsQuote, stillsSecondsFor, stillsVoice,
 } from '@studio/catalog/stills'
 import { VOICES } from '@studio/catalog/voices'
-import { nounForms } from './projectKit.js'
+import { itemLabel, nounForms } from './projectKit.js'
 import { fcfa, shortfall } from './topups.js'
 
 export { EPISODE_LIMITS, episodeSeconds, scriptMax }
@@ -82,7 +82,7 @@ export const EPISODES_LOAD_FAILED_TEXT = 'Chargement impossible : vérifie ta c
 /** Sans API (moteur simulé, repli local) : rien n'est simulé ni facturé. */
 export const NO_API_TEXT = 'La génération des épisodes demande d’être connecté au studio\u00a0: rien n’est lancé ni facturé ici.'
 /** Le même selon le `kind` : « La génération des vidéos… » d'une série faceless, NO_API_TEXT sinon (animation comprise). */
-export const noApiText = (kind) => (kind === 'faceless' ? NO_API_TEXT.replace('des épisodes', 'des vidéos') : NO_API_TEXT)
+export const noApiText = (kind) => NO_API_TEXT.replace('des épisodes', { faceless: 'des vidéos', pub: 'des pubs' }[kind] ?? 'des épisodes')
 export const EMPTY_SCRIPT_TEXT = 'Écris le script ou fais-le écrire par l’IA.'
 /** « Retour » alors qu'un script n'a pas pu être enregistré (useEpisodes.leave) : le panneau reste ouvert une fois. */
 export const LEAVE_UNSAVED_TEXT = 'Un script n’a pas pu être enregistré (connexion\u00a0?)\u00a0: il est toujours dans son champ. Retour réessaie\u00a0; en cas de nouvel échec, tu quittes sans lui.'
@@ -98,8 +98,14 @@ export const caurisWord = (n) => `${cauris(n)} cauri${n >= 2 ? 's' : ''}`
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 const list = (xs, last = 'ou') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs.at(-1)}`)
 
-/** L'unité générée d'un `kind` (voir lib/projectKit.js `unitWords`) : la vidéo d'une série faceless, l'épisode sinon (animation comprise). */
-export const unitOf = (kind) => (kind === 'faceless' ? { noun: 'vidéo', feminine: true } : { noun: 'épisode', feminine: false })
+/** L'unité générée d'un `kind` (voir lib/projectKit.js `unitWords`) : la vidéo d'une série faceless, la pub, l'épisode sinon (animation comprise). */
+export const unitOf = (kind) => ({ faceless: { noun: 'vidéo', feminine: true }, pub: { noun: 'pub', feminine: true } }[kind] ?? { noun: 'épisode', feminine: false })
+/** « ta vidéo », « ta pub », « ton épisode ». */
+export const yourUnit = (kind) => `${unitOf(kind).feminine ? 'ta' : 'ton'} ${unitOf(kind).noun}`
+/** Repère d'une unité à l'écran, d'après son rang `n` : « 3 », ou « C » pour une pub, dont les vidéos sont des versions. */
+export const unitTag = (kind, n) => (kind === 'pub' ? itemLabel(n - 1, 'letter') : String(n))
+/** « Épisode 3 », « Vidéo 3 », « Version C ». */
+export const unitName = (kind, n) => `${kind === 'pub' ? 'Version' : episodeWords(kind).Cap} ${unitTag(kind, n)}`
 
 /**
  * Mots des textes du parcours selon le `kind`, accordés et élidés (lib/projectKit.js `nounForms`) : « l’épisode » / « la vidéo »
@@ -109,7 +115,7 @@ export const unitOf = (kind) => (kind === 'faceless' ? { noun: 'vidéo', feminin
 export function episodeWords(kind) {
   const w = nounForms(unitOf(kind))
   const words = { ...w, ready: `prêt${w.e}`, written: `écrit${w.e}` }
-  return { ...words, suite: `les ${w.noun}s`, where: `«\u00a0Décris ${kind === 'faceless' ? 'ta vidéo' : 'ton épisode'}\u00a0»` }
+  return { ...words, suite: `les ${w.noun}s`, where: `«\u00a0Décris ${yourUnit(kind)}\u00a0»` }
 }
 
 /* Réglages --------------------------------------------------------------------------------------------------------------- */
@@ -120,7 +126,7 @@ export function episodeWords(kind) {
  */
 export function episodeModels(view, kind) {
   if (Array.isArray(view?.models) && view.models.length) return view.models
-  const clips = EPISODE_MODELS.map((m) => ({ ...episodeModelView(m), engine: 'clips', available: true, defaultResolution: defaultResolution(kind, m) }))
+  const clips = episodeModelsFor(kind).map((m) => ({ ...episodeModelView(m), engine: 'clips', available: true, defaultResolution: defaultResolution(kind, m) }))
   // Vidéo faceless et conte : « Images + voix off » en premier (le choix par défaut, avec la voix par défaut du `kind`), puis les clips
   // vidéo animés, plus chers.
   return isNarrated(kind) ? [{ ...stillsModelView(kind), available: true }, ...clips] : clips
@@ -300,9 +306,9 @@ export const refusedText = (parts, one = false) => one ? 'Modifie le script\u00a
 export const REFUSED_ASK_TEXT = 'Modifie ta demande\u00a0: le modèle l’a refusée pour son contenu, et la relance renverrait le même texte.'
 /**
  * Vidéo faceless ou animation dont le texte est la demande de l'utilisateur, partie sans script : son `summary` (ou son titre) du moment, ou un
- * texte gardé sans ligne de narrateur que personne n'a retouché (`edited`, voir handWritten). `stills` : « Images + voix off », toujours un script.
+ * texte gardé sans ligne de narrateur que personne n'a retouché (`edited`, voir handWritten). Pub : toujours. `stills` : « Images + voix off », toujours un script.
  */
-export const isAsked = ({ kind, script, ep = null, edited = true, stills = false }) => isNarrated(kind) && !stills && (isOwnRequest(script, ep) || (!edited && !isToldScript(script)))
+export const isAsked = ({ kind, script, ep = null, edited = true, stills = false }) => isDirect(kind) && !stills && (kind === 'pub' || isOwnRequest(script, ep) || (!edited && !isToldScript(script)))
 /** Vidéo faite d'un seul clip : ni numéro de clip, ni partie du script. */
 const oneClip = (e) => !isStillsRun(e) && e?.parts?.length === 1 && !e.parts[0].index
 const refusedOf = (e) => (Array.isArray(e?.resume?.refused) ? e.resume.refused.filter(Number.isInteger) : [])
@@ -466,12 +472,12 @@ export function runDuration(seconds, kind = 'drama') {
  */
 export function stageMeta(e, fallback = '', kind = 'drama', { by = null, voices = null } = {}) {
   if (isReady(e)) {
-    const state = e.stale ? (isNarrated(kind) ? 'à régénérer' : 'ancienne version') : episodeWords(kind).ready
+    const state = e.stale ? (isDirect(kind) ? 'à régénérer' : 'ancienne version') : episodeWords(kind).ready
     if (kind === 'podcast') return [runDuration(e.run?.seconds, kind) || e.run?.resolution, state, voices > 0 ? `${voices}\u00a0voix` : null].filter(Boolean).join(' · ')
     const secs = e.run?.seconds ? secsText(e.run.seconds) : null
     if (by) return [secs, state, `généré${episodeWords(kind).e} avec ${by}`].filter(Boolean).join(' · ')
     // Vidéo faceless, animation : « prête » se lit déjà sur la vignette (pastille cochée) et dans le panneau.
-    return [e.run?.resolution, secs, isNarrated(kind) && !e.stale ? null : state].filter(Boolean).join(' · ')
+    return [e.run?.resolution, secs, isDirect(kind) && !e.stale ? null : state].filter(Boolean).join(' · ')
   }
   if (isRunning(e)) return e.status === 'assembling' ? assemblingLabel(e).replace(/…$/, '') : ['Génération', progressShort(e)].filter(Boolean).join(' · ')
   if (e?.status === 'failed') return 'Génération en échec'
@@ -484,8 +490,8 @@ export function stageMeta(e, fallback = '', kind = 'drama', { by = null, voices 
  */
 export function settledText(e, n, kind = 'drama') {
   const w = episodeWords(kind)
-  if (isReady(e)) return `${w.Cap} ${n} ${w.ready}\u00a0: ${w.he} est dans le lecteur et dans Mes générations.`
-  if (e?.status === 'failed') return isNarrated(kind) ? `${w.The} ${n} n’a pas abouti.` : `${w.The} ${n} n’a pas abouti. ${failureText(e)}`
+  if (isReady(e)) return `${unitName(kind, n)} ${w.ready}\u00a0: ${w.he} est dans le lecteur et dans Mes générations.`
+  if (e?.status === 'failed') return isDirect(kind) ? `${kind === 'pub' ? `La version ${unitTag(kind, n)}` : `${w.The} ${n}`} n’a pas abouti.` : `${w.The} ${n} n’a pas abouti. ${failureText(e)}`
   return ''
 }
 
@@ -539,7 +545,7 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
     case 'script_too_long': return Number.isFinite(b.part)
       ? `${b.count === 1 ? 'Le script est trop long' : `La partie ${b.part + 1} du script est trop longue`} pour ce modèle${Number.isFinite(b.max) ? ` (${b.max} caractères au plus, contexte compris)` : ''}\u00a0: raccourcis-${b.count === 1 ? 'le' : 'la'} ou choisis un autre modèle.`
       : `Le script dépasse ${Number.isFinite(b.max) ? `${b.max} caractères` : 'la longueur permise'}\u00a0: raccourcis-le.`
-    case 'moderation': return `Le ${isNarrated(kind) ? 'texte' : 'script'} a été refusé par la modération. Reformule-le, puis réessaie.${none}`
+    case 'moderation': return `Le ${isDirect(kind) ? 'texte' : 'script'} a été refusé par la modération. Reformule-le, puis réessaie.${none}`
     case 'part_refused': {
       const parts = Array.isArray(b.parts) && b.parts.every(Number.isInteger) && b.parts.length ? b.parts : Number.isInteger(b.part) ? [b.part] : null
       return parts ? `${refusedText(parts, b.count === 1)}${none}` : `Une partie du script a été refusée par le modèle pour son contenu\u00a0: modifie-la, puis relance.${none}`
@@ -574,32 +580,32 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
  */
 export function scriptErrorText(err, { kind = 'drama' } = {}) {
   // Formats racontés : la vidéo est demandée, jamais un script (et un seul clip n'en a pas).
-  const failed = `${isNarrated(kind) ? 'La préparation' : 'L’écriture du script'} n’a pas abouti. Réessaie dans un instant.`
+  const failed = `${isDirect(kind) ? 'La préparation' : 'L’écriture du script'} n’a pas abouti. Réessaie dans un instant.`
   const code = codeOf(err)
   const b = bodyOf(err)
   const w = episodeWords(kind)
   switch (code) {
     case 'episode_not_found': return `${w.This} n’est pas encore enregistré${w.e}. Attends un instant, puis réessaie.`
-    case 'episode_empty': return isNarrated(kind)
+    case 'episode_empty': return isDirect(kind)
       ? `${w.This} n’a pas encore d’idée. Écris quelques mots dans ${w.where}, puis réessaie.`
       : `Donne d’abord un titre ou un résumé à ${w.this} (« Modifier le titre et le résumé »).`
     case 'duration_not_allowed': return quoteErrorText('duration_not_allowed', { kind })
-    case 'moderation': return isNarrated(kind)
+    case 'moderation': return isDirect(kind)
       ? 'L’IA ne peut pas écrire ce script. Reformule l’idée, le concept ou le déroulé, puis réessaie.'
       : `L’IA ne peut pas écrire ce script. Reformule le titre, le résumé ou ${kind === 'podcast' ? 'le concept de l’émission' : 'la Bible'}, puis réessaie.`
     case 'refused': return b.reason ? `L’IA refuse d’écrire ce script\u00a0: ${b.reason}` : `L’IA refuse d’écrire ce script. Reformule ${w.the}, puis réessaie.`
-    case 'daily_limit': if (isNarrated(kind)) return `Limite du jour atteinte${Number.isFinite(b.max) ? `\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA` : ''}. Reviens demain.`
+    case 'daily_limit': if (isDirect(kind)) return `Limite du jour atteinte${Number.isFinite(b.max) ? `\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA` : ''}. Reviens demain.`
       return Number.isFinite(b.max)
       ? `Limite du jour atteinte\u00a0: ${b.max} script${b.max > 1 ? 's' : ''} écrit${b.max > 1 ? 's' : ''} par l’IA. Reviens demain, ou écris-le toi-même.`
       : 'Limite du jour atteinte. Reviens demain, ou écris le script toi-même.'
-    case 'daily_failures': return `Trop d’écritures ont échoué aujourd’hui. Reviens demain${isNarrated(kind) ? '' : ', ou écris le script toi-même'}.`
+    case 'daily_failures': return `Trop d’écritures ont échoué aujourd’hui. Reviens demain${isDirect(kind) ? '' : ', ou écris le script toi-même'}.`
     case 'busy': return 'Une autre écriture est en cours. Réessaie dans un instant.'
     case 'script_too_long': return `Le script dépasse ${Number.isFinite(b.max) ? `${b.max} caractères` : 'la longueur permise'}\u00a0: raccourcis-le.`
     case 'unavailable': return 'L’écriture et l’enregistrement du script demandent d’être connecté au studio.'
     case 'not_loaded': return 'Le script enregistré n’est pas encore chargé. Attends un instant, puis réessaie.'
     case 'provider': return failed
     // La page a cessé d'attendre une écriture qui continue côté serveur (lib/aiWrites.js) : le script enregistré arrivera par la lecture des épisodes.
-    case 'write_pending': return isNarrated(kind) ? `La préparation prend plus de temps que prévu. Elle continue\u00a0: ${kind === 'faceless' ? 'ta vidéo' : 'ton épisode'} apparaîtra ici.` : 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
+    case 'write_pending': return isDirect(kind) ? `La préparation prend plus de temps que prévu. Elle continue\u00a0: ${yourUnit(kind)} apparaîtra ici.` : 'L’écriture prend plus de temps que prévu. Elle continue\u00a0: le script apparaîtra ici dès qu’il sera prêt.'
     default: return (Object.hasOwn(COMMON, code) ? COMMON[code] : null) ?? failed
   }
 }

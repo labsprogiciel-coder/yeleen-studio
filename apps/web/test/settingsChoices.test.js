@@ -14,7 +14,7 @@ test('ratioChoices : le cadre écrit, sa destination à côté, l’étiquette e
     { id: '16:9', icon: 'frame169', label: '16:9', sub: 'YouTube', title: '16:9 · YouTube', aria: '16:9 · YouTube' },
     { id: '9:16', icon: 'frame916', label: '9:16', sub: 'Shorts', title: '9:16 · Shorts', aria: '9:16 · Shorts' },
   ])
-  assert.deepEqual(ratioChoices(['1:1']), [{ id: '1:1', icon: 'frame169', label: '1:1', sub: null, title: '1:1', aria: '1:1' }])
+  assert.deepEqual(ratioChoices(['1:1']), [{ id: '1:1', icon: 'frame11', label: '1:1', sub: null, title: '1:1', aria: '1:1' }])
 })
 
 test('radioKeys : flèches en boucle, focus sur l’option choisie, autres touches ignorées', () => {

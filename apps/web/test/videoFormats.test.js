@@ -21,9 +21,9 @@ test('identifiants uniques, distincts de ceux des outils de components/cinema/to
   for (const id of all) assert.ok(!toolIds.includes(id), id)
 })
 
-test('formats vivants : la série, la faceless, le podcast et le conte animé, chacun avec son panneau de projet dans pages/Cinema.jsx', () => {
+test('formats vivants : la série, la pub, la faceless, le podcast et le conte animé, chacun avec son panneau de projet dans pages/Cinema.jsx', () => {
   const live = VIDEO_FORMATS.filter(isLive)
-  assert.deepEqual(ids(live), ['drama', 'faceless', 'podcast', 'conte'])
+  assert.deepEqual(ids(live), ['drama', 'pub', 'faceless', 'podcast', 'conte'])
   const src = read('../src/pages/Cinema.jsx')
   for (const f of live) {
     assert.equal(f.project, f.id)
@@ -31,9 +31,10 @@ test('formats vivants : la série, la faceless, le podcast et le conte animé, c
   }
 })
 
-test('tuile d’un format vivant : le logo YouTube ou une image, présente dans public', () => {
+test('tuile d’un format vivant : le logo YouTube ou une image (la pub : son icône), présente dans public', () => {
   for (const f of VIDEO_FORMATS.filter(isLive)) {
-    assert.notEqual(Boolean(f.yt), Boolean(f.thumb), f.id)
+    if (f.id === 'pub') assert.ok(!f.yt && !f.thumb && f.icon === 'cube')
+    else assert.notEqual(Boolean(f.yt), Boolean(f.thumb), f.id)
     if (f.thumb) assert.ok(existsSync(new URL(`../public${f.thumb}`, import.meta.url)), f.thumb)
   }
 })
@@ -50,8 +51,8 @@ test('un format vivant ouvre son panneau au clic, sans parcours guidé interméd
 
 test('formatGroups : une vidéo, puis une série ; ce qui n’ouvre rien à part, sans rien perdre', () => {
   const { groups, soon } = formatGroups()
-  assert.deepEqual(groups.map((g) => [g.title, ids(g.items)]), [['Une vidéo', ['faceless', 'conte']], ['Une série d’épisodes', ['drama', 'podcast']]])
-  assert.deepEqual(ids(soon), ['pub', 'clip', 'explic', 'mocku', 'fairepart'])
+  assert.deepEqual(groups.map((g) => [g.title, ids(g.items)]), [['Une vidéo', ['pub', 'faceless', 'conte']], ['Une série d’épisodes', ['drama', 'podcast']]])
+  assert.deepEqual(ids(soon), ['clip', 'explic', 'mocku', 'fairepart'])
   assert.equal(groups.flatMap((g) => g.items).length + soon.length, VIDEO_FORMATS.length) // un format vivant sans groupe se perdrait
   assert.equal(SOON_TEXT, 'Bientôt disponible')
   assert.deepEqual(formatGroups([]), { groups: [], soon: [] })

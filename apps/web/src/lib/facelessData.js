@@ -25,7 +25,7 @@ export { RATIO_LABELS } from './podcastData.js'
 
 const FILE_ID = /^[\w:.-]{1,80}$/
 /** Fichiers joints à une vidéo : identifiants valides, sans doublon, `max` au plus (comme l'API). */
-const fileIds = (v, max) => [...new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string' && FILE_ID.test(x)) : [])].slice(0, max)
+export const fileIds = (v, max) => [...new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string' && FILE_ID.test(x)) : [])].slice(0, max)
 
 /** Longueurs maximales (attribut maxLength des champs, mêmes bornes que l'API). */
 export const FACELESS_LIMITS = {

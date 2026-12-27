@@ -1,10 +1,10 @@
 /**
  * Productions (D1) : les créations en plusieurs étapes d'un compte — un podcast (`podcast`), une série courte (`drama`), une série
- * faceless (`faceless`), une série d’épisodes animés (`conte`, « Animation » à l’écran), plus tard une pub, un clip — gardées ici pour suivre l'utilisateur
+ * faceless (`faceless`), une série d’épisodes animés (`conte`, « Animation » à l’écran), une pub produit (`pub`), plus tard un clip — gardées ici pour suivre l'utilisateur
  * d'un appareil à l'autre. Sans rapport avec les « projets » du site (dossiers locaux de Créations).
  * - Chaque `kind` a sa forme (`SHAPES`) : une fonction pure qui force les types, borne les longueurs, retire les champs inconnus et
  *   remplit les défauts. Le site exporte la même normalisation pour son état initial (apps/web/src/lib/podcastData.js, dramaData.js,
- *   facelessData.js, conteData.js) : les deux doivent rester d'accord.
+ *   facelessData.js, conteData.js, pubData.js) : les deux doivent rester d'accord.
  * - `data` est remplacé en entier à chaque écriture (jamais fusionné) et relu à travers la même normalisation (une forme qui évolue
  *   s'applique aussi aux lignes anciennes).
  * - `rev` : +1 à chaque écriture. Une écriture cite la version qu'elle modifie ; si une autre l'a devancée, rien n'est écrasé (`conflict`,
@@ -285,9 +285,35 @@ export const normalizeConte = narratedShape({
   voices: CONTE_VOICES, season: CONTE_SEASON_LIMITS, recits: NARRATED_RECITS,
 })
 
+/* Pub produit (`kind: 'pub'`) ----------------------------------------------------------------------------------------------- */
+
+// Une pub de quelques secondes, en un seul clip, refaite en plusieurs versions. Styles : identifiants de PUB.styles (examples.js), le
+// premier par défaut. Cadres : le premier par défaut (vertical, pour le téléphone).
+export const PUB_FORMAT = { seconds: CLIP_SECONDS, ratio: ['9:16', '1:1', '16:9'] }
+export const PUB_STYLES = ['ugc', 'tele', 'studio', 'rue', 'anim']
+export const PUB_LIMITS = FACELESS_SEASON_LIMITS
+
+/**
+ * { format: { seconds, ratio }, style, season: [{ id, title ≤ 70, summary ≤ BRIEF_CHARS (la demande), files? (les photos du produit), style?
+ * (celui de sa vidéo, noté au lancement : deux versions peuvent avoir le leur) }]
+ * (20 versions au plus) } ; la même forme que pubData.js côté site.
+ */
+export function normalizePub(v) {
+  const d = isObject(v) ? v : {}
+  const f = isObject(d.format) ? d.format : {}
+  return {
+    format: { seconds: clipSeconds(f.seconds, 'pub'), ratio: oneOf(f.ratio, PUB_FORMAT.ratio, PUB_FORMAT.ratio[0]) },
+    style: oneOf(d.style, PUB_STYLES, PUB_STYLES[0]),
+    season: ids((Array.isArray(d.season) ? d.season.filter(isObject).slice(0, PUB_LIMITS.episodes) : []).map((e) => {
+      const files = fileIds(e.files, PUB_LIMITS.files) // gardés seulement s'il y en a
+      return { id: e.id, title: text(e.title, PUB_LIMITS.title), summary: text(e.summary, PUB_LIMITS.summary, { lines: true }), ...(files.length ? { files } : {}), ...(PUB_STYLES.includes(e.style) ? { style: e.style } : {}) }
+    }), 24, (i) => `ep${i + 1}`),
+  }
+}
+
 /* Toutes les productions ---------------------------------------------------------------------------------------------------- */
 
-const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama, faceless: normalizeFaceless, conte: normalizeConte }
+const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama, faceless: normalizeFaceless, conte: normalizeConte, pub: normalizePub }
 export const KINDS = Object.keys(SHAPES)
 
 /** { title, data } normalisés pour ce `kind` ; null si le `kind` est inconnu. Pure. */

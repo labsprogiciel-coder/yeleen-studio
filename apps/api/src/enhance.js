@@ -221,6 +221,11 @@ Règles :
 - N'ajoute ni style visuel, ni narrateur, ni musique s'il n'en parle pas : ils se règlent à part.
 - 40 à 110 mots, en texte continu : pas de titre, pas de liste, pas de commentaire.`
 
+// La demande d'une pub produit : la même consigne, et le produit reste celui des photos, jamais décrit de travers.
+const SYSTEM_BRIEF_PUB = SYSTEM_BRIEF_CLIP
+  .replace('pour une vidéo en une seule séquence', 'pour la publicité vidéo d\'un produit, en une seule séquence')
+  .replace('- Une action simple,', '- Le produit se voit bien, tôt puis à la fin. Ne décris ni sa forme, ni ses couleurs, ni son étiquette si l\'utilisateur ne les donne pas : ses photos sont jointes à part.\n- N\'ajoute ni prix, ni promesse, ni slogan, ni contact qu\'il n\'a pas écrits.\n- Une action simple,')
+
 // La demande d'un épisode de podcast ou de série (`show`) : une ou deux phrases (`max`), sauf si l'utilisateur en a déjà écrit plus (longBrief).
 const SHOWS = {
   podcast: { max: PODCAST_WRITTEN.summary, what: 'un épisode de podcast vidéo animé par deux personnes', add: "l'angle, une ou deux questions que les animateurs se posent, le ton" },
@@ -389,7 +394,7 @@ export function enhanceInput(spec, model = ENHANCE_MODEL) {
   return { ...input, system_prompt: input.system_prompt + ENGLISH_FORMAT, max_tokens: input.max_tokens * 2 + 100 }
 }
 
-function baseInput({ text, kind, modelId, language, workflowId, field, minutes, show, seconds, room, existing = [], cites }, model) {
+function baseInput({ text, kind, modelId, language, workflowId, field, minutes, show, seconds, room, existing = [], cites, format }, model) {
   if (kind === 'refs') {
     const m = refsModel(modelId)
     if (!m) return null
@@ -451,12 +456,12 @@ function baseInput({ text, kind, modelId, language, workflowId, field, minutes, 
   }
   if (kind === 'brief') {
     const secs = clipSecs(seconds) // clip animé
-    const system = secs ? SYSTEM_BRIEF_CLIP : SYSTEM_BRIEF
+    const system = secs ? (format === 'pub' ? SYSTEM_BRIEF_PUB : SYSTEM_BRIEF_CLIP) : SYSTEM_BRIEF
     const n = Number.isInteger(minutes) && minutes > 0 && minutes <= 60 ? minutes : null
     return {
       model,
       system_prompt: longBrief(text) ? keepAll(system) : system,
-      prompt: `${secs ? `Vidéo de ${secs} s, une seule séquence.` : n ? `Vidéo d'environ ${n} min.` : 'Vidéo de quelques minutes.'}\nDemande à préciser :\n${text}`,
+      prompt: `${secs ? `${format === 'pub' ? 'Publicité' : 'Vidéo'} de ${secs} s, une seule séquence.` : n ? `Vidéo d'environ ${n} min.` : 'Vidéo de quelques minutes.'}\nDemande à préciser :\n${text}`,
       temperature: 0.7,
       max_tokens: longBrief(text) ? longTokens(text) : 500,
     }

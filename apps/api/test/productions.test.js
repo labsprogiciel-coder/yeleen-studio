@@ -24,13 +24,13 @@ const sqlOf = (f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url)
 /* Normalisation ------------------------------------------------------------------------------------------------------------- */
 
 test('normalisation : défauts du podcast, et `kind` inconnu refusé', () => {
-  assert.deepEqual(KINDS, ['podcast', 'drama', 'faceless', 'conte'])
+  assert.deepEqual(KINDS, ['podcast', 'drama', 'faceless', 'conte', 'pub'])
   assert.deepEqual(normalizePodcast(undefined), DEFAULTS)
   assert.deepEqual(normalizePodcast('n’importe quoi'), DEFAULTS)
   assert.deepEqual(normalizePodcast([1, 2]), DEFAULTS)
   assert.deepEqual(normalizeProduction('podcast'), { title: '', data: DEFAULTS })
   assert.deepEqual(PODCAST_OUTLINE.map((o) => [o.title, o.duration]), [['Le thé', '5 s'], ['Le sujet', '25 s'], ['La question des auditeurs', '10 s'], ['Le mot de la fin', '5 s']])
-  for (const k of ['pub', '', null, undefined, 'constructor', '__proto__', 'toString']) assert.equal(normalizeProduction(k, 't', {}), null, String(k))
+  for (const k of ['clip', '', null, undefined, 'constructor', '__proto__', 'toString']) assert.equal(normalizeProduction(k, 't', {}), null, String(k))
   // Les défauts rendus sont des copies : les modifier ne touche pas les constantes.
   const a = normalizePodcast({}); a.outline[0].title = 'changé'; a.hosts[0].name = 'changé'
   assert.equal(PODCAST_OUTLINE[0].title, 'Le thé'); assert.equal(PODCAST_HOSTS[0].name, '')
@@ -543,7 +543,7 @@ test('D1 : 50 productions par compte au plus, `kind` inconnu, data trop grand', 
   assert.ok((await createProduction(db, 'user_b', { kind: 'podcast' })).production) // la limite est par compte
   assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM productions WHERE user_id = 'user_a'").get().n, 50)
   assert.equal((await listProductions(db, 'user_a', 'podcast')).length, 50)
-  assert.deepEqual(await createProduction(db, 'user_c', { kind: 'pub' }), { error: 'bad_kind' })
+  assert.deepEqual(await createProduction(db, 'user_c', { kind: 'clip' }), { error: 'bad_kind' })
   // La forme du podcast tient sous 32 Ko (saison accentuée comprise) : la limite est essayée ici avec un plafond abaissé.
   assert.deepEqual(await createProduction(db, 'user_c', { kind: 'podcast', data: { concept: 'x'.repeat(600) } }, { maxBytes: 500 }), { error: 'too_large' })
   const { production } = await createProduction(db, 'user_c', { kind: 'podcast' })
@@ -724,9 +724,9 @@ test('HTTP : corps invalide (400, jamais 500), bad_kind, rev manquant, too_large
       const r = await t.as('user_a', '/productions', { method: 'POST', raw })
       assert.deepEqual([r.status, r.body], [400, { error: 'bad_request' }], raw)
     }
-    assert.deepEqual((await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'pub' } })).body, { error: 'bad_kind' })
+    assert.deepEqual((await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'clip' } })).body, { error: 'bad_kind' })
     assert.equal((await t.as('user_a', '/productions', { method: 'POST', body: { title: 'sans kind' } })).status, 400)
-    assert.deepEqual([(await t.as('user_a', '/productions?kind=pub')).status, (await t.as('user_a', '/productions?kind=pub')).body], [400, { error: 'bad_kind' }])
+    assert.deepEqual([(await t.as('user_a', '/productions?kind=clip')).status, (await t.as('user_a', '/productions?kind=clip')).body], [400, { error: 'bad_kind' }])
 
     const { body } = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast' } })
     const id = body.production.id

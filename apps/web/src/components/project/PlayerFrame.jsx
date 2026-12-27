@@ -5,7 +5,7 @@ import '../../styles/project-kit.css'
 const BADGE_ICON = { wave: 'wave', music: 'music', rec: null }
 
 /**
- * Lecteur d'une unité : cadre 16:9 (largeur pleine) ou 9:16 (`aspect="9:16"`, largeur `width`, `frame="phone"` pour le cadre
+ * Lecteur d'une unité : cadre 16:9 (largeur pleine) ou 9:16 (`aspect="9:16"`, largeur `width` ; carré : `aspect="1:1"`, `frame="phone"` pour le cadre
  * de téléphone). Fond : `background` (valeur CSS, ex. le décor du style choisi) ou `image` en couverture ; `children` se pose
  * en surimpression (composition propre à l'outil). En haut : badge facultatif (`{ icon: 'wave' | 'music' | 'rec', label }`, ou
  * `{ wave: [6, 12, …], label }` : une onde en barres, hauteurs en px, comme le « Voix off » de la série faceless) et outils Télécharger / Partager (`onDownload`, `onShare` ; `noun` complète leur nom : « Télécharger l'épisode »).
@@ -22,13 +22,14 @@ const BADGE_ICON = { wave: 'wave', music: 'music', rec: null }
  */
 export default function PlayerFrame({ aspect = '16:9', frame, width, background, image, imageAlt = '', ready = true, emptyText, percent, eyebrow, title, meta, badge, noun = 'la vidéo', onDownload, onShare, onPlay, subtitle, toolsColumn = false, label, video, pill, children }) {
   const tall = aspect === '9:16'
-  const style = { background: background || undefined, width: tall ? width ?? 338 : undefined }
+  const square = aspect === '1:1'
+  const style = { background: background || undefined, width: tall ? width ?? 338 : square ? width ?? 420 : undefined }
   const playing = ready && Boolean(video)
   const badged = ready && Boolean(badge)
   const [running, setRunning] = useState(false) // la vidéo joue : légende et outils effacés (CSS `.is-playing`)
   useEffect(() => { setRunning(false) }, [video])
   return (
-    <figure className={`pk-player${tall ? ' tall' : ''}${frame === 'phone' ? ' phone' : ''}${playing ? ' has-video' : ''}${playing && running ? ' is-playing' : ''}${badged ? ' has-badge' : ''}${image && !ready ? ' pic' : ''}`} style={style} aria-label={label ?? title}>
+    <figure className={`pk-player${tall ? ' tall' : ''}${square ? ' square' : ''}${frame === 'phone' ? ' phone' : ''}${playing ? ' has-video' : ''}${playing && running ? ' is-playing' : ''}${badged ? ' has-badge' : ''}${image && !ready ? ' pic' : ''}`} style={style} aria-label={label ?? title}>
       {image && <img className="pk-pl-img" src={image} alt={imageAlt} />}
       {/* Vidéo prête (épisode assemblé) : sans piste de sous-titres pour l'instant, le son vient du modèle vidéo. */}
       {playing && (

@@ -7,7 +7,7 @@ import { legacyOpen } from './legacy.js'
 import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
 import { BRIEF_CHARS, REFS_CHARS, enhanceMax } from '@studio/catalog/text'
-import { allowedSeconds, assumedBrief, episodeSeconds, isNarrated, scriptBrief } from '@studio/catalog/episodes'
+import { allowedSeconds, assumedBrief, episodeSeconds, isDirect, isNarrated, scriptBrief } from '@studio/catalog/episodes'
 import { isStills } from '@studio/catalog/stills'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
@@ -568,7 +568,7 @@ async function scriptBriefs(c, production, view) {
     if (!ep || kept[e.id] || !String(e.script ?? '').trim()) continue
     const ran = isStills(e.run?.model) ? view.defaultModel : e.run?.model
     const modelId = view.models.some((m) => m.id === ran) ? ran : view.defaultModel
-    if (e.stale && !isNarrated(kind)) { assumed[e.id] = assumedBrief('?', e.script); continue }
+    if (e.stale && !isDirect(kind)) { assumed[e.id] = assumedBrief('?', e.script); continue }
     const secs = e.run?.seconds ?? episodeSeconds(kind, data, modelId)
     const stills = isStills(modelId)
     if (!stills && (!allowedSeconds(kind, secs, modelId) || isMultiPart(e.script) || e.script.length > secs * CLIP_CHARS_MAX)) { assumed[e.id] = assumedBrief('?', e.script); continue }
@@ -622,8 +622,9 @@ app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db
   const body = await c.req.json().catch(() => ({}))
   const { parts, engine, error: bad } = scriptParts(production, typeof body?.model === 'string' ? body.model : undefined)
   if (bad) return reply(c, bad)
-  // Vidéo faceless ou animation en un seul clip : la demande part telle quelle au modèle vidéo, aucune IA n'écrit de script.
-  const direct = isNarrated(production.kind) && engine === 'clips' ? askedText(ep) : null
+  // Vidéo faceless ou animation en un seul clip, et pub : la demande part telle quelle au modèle vidéo, aucune IA n'écrit de script.
+  const direct = isDirect(production.kind) && engine === 'clips' ? askedText(ep) : null
+  if (production.kind === 'pub' && !direct) return c.json({ error: 'episode_empty' }, 400)
   if (isBlocked(scriptScreened(production, ep, { direct: Boolean(direct) }).join('\n'))) return c.json({ error: 'moderation' }, 422)
   const n = production.data.season.findIndex((e) => e.id === epId) + 1
   const modelId = typeof body?.model === 'string' ? body.model : undefined
@@ -703,7 +704,7 @@ app.post('/enhance', notBlocked, async (c) => {
   const max = enhanceMax(kind)
   if (text.length < MIN_CHARS || text.length > max) return c.json({ error: 'invalid_text', min: MIN_CHARS, max }, 400)
   const long = kind === 'brief' && longBrief(text, req.show)
-  const input = enhanceInput({ text, kind, modelId: req.modelId, language: req.language, workflowId: req.workflowId, field: req.field, minutes: req.minutes, show: req.show, seconds: req.seconds, cites: req.cites }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
+  const input = enhanceInput({ text, kind, modelId: req.modelId, language: req.language, workflowId: req.workflowId, field: req.field, minutes: req.minutes, show: req.show, seconds: req.seconds, cites: req.cites, format: req.format }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
   if (!input) return c.json({ error: 'not_enhanceable' }, 400) // champ de modèle inconnu ou à garder tel quel, modèle vidéo sans plans multiples
   if (isBlocked(text)) return c.json({ error: 'moderation' }, 422)
   const day = today()

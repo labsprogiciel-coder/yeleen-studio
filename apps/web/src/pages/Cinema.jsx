@@ -98,6 +98,7 @@ const PROJECT_VIEWS = {
   drama: lazy(() => import('../components/project/DramaProject.jsx')),
   faceless: lazy(() => import('../components/project/FacelessProject.jsx')),
   conte: lazy(() => import('../components/project/ConteProject.jsx')),
+  pub: lazy(() => import('../components/project/PubProject.jsx')),
 }
 const PVIEWS = [{ id: 'creer', label: 'Créer', pane: 'cx-outils' }, { id: 'creations', label: 'Créations', pane: 'main' }] // `pane` : le panneau montré
 const MODE_WORD = { edit: 'Modifier' } // mot court du mode, dans sa ligne

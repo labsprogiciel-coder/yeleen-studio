@@ -2,12 +2,13 @@ import { afterEach, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import { CONTE, DRAMA, FACELESS, PODCAST } from '../src/components/project/examples.js'
+import { CONTE, DRAMA, FACELESS, PODCAST, PUB } from '../src/components/project/examples.js'
 import { PROJECT_HEADS } from '../src/lib/projectHeads.js'
 import { taleRunning, taleWords } from '../src/lib/tales.js'
 import { PODCAST_FORMAT_DEFAULT } from '../src/lib/podcastData.js'
 import { DRAMA_FORMAT_DEFAULT } from '../src/lib/dramaData.js'
 import { FACELESS_FORMAT_DEFAULT } from '../src/lib/facelessData.js'
+import { normalizePub } from '../src/lib/pubData.js'
 import { CONTE_FORMAT_DEFAULT } from '../src/lib/conteData.js'
 import { initialCollapsed, RAIL_KEY } from '../src/lib/railPrefs.js'
 import { BOOT_KEY, BOOT_PATHS, holdBoot, rememberBoot, settleBoot } from '../src/lib/boot.js'
@@ -89,7 +90,7 @@ test('sans attente, le premier affichage la retire ; inconnu, une attente ne la 
 })
 
 test('forme des projets : mêmes titres, cadre et libellés que les vrais écrans', () => {
-  const kits = { podcast: [PODCAST, PODCAST_FORMAT_DEFAULT], drama: [DRAMA, DRAMA_FORMAT_DEFAULT], faceless: [FACELESS, FACELESS_FORMAT_DEFAULT], conte: [CONTE, CONTE_FORMAT_DEFAULT] }
+  const kits = { podcast: [PODCAST, PODCAST_FORMAT_DEFAULT], drama: [DRAMA, DRAMA_FORMAT_DEFAULT], faceless: [FACELESS, FACELESS_FORMAT_DEFAULT], conte: [CONTE, CONTE_FORMAT_DEFAULT], pub: [PUB, normalizePub().format] }
   assert.deepEqual(Object.keys(kits), Object.keys(PROJECT_HEADS))
   for (const [kind, [kit, format]] of Object.entries(kits)) {
     const head = PROJECT_HEADS[kind]
@@ -98,7 +99,7 @@ test('forme des projets : mêmes titres, cadre et libellés que les vrais écran
     assert.equal(kit.ui.gridTitle, head.grid)
     assert.equal(taleWords(kind).ask, head.ask)
     assert.equal(format.ratio, head.ratio)
-    assert.equal(Boolean(kit.styleFamilies), Boolean(head.style))
+    assert.equal(Boolean(kit.styleFamilies || kit.plain), Boolean(head.style))
   }
 })
 

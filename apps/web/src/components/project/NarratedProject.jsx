@@ -5,7 +5,7 @@ import { LEAVE_UNSAVED_TEXT, isRunning } from '../../lib/episodeRun.js'
 import { seenProductionWrite } from '../../lib/productions.js'
 import { projectCrumb } from '../../lib/projectKit.js'
 import { REWRITE_CONFIRM_TEXT, writingText, writtenText } from '../../lib/seasonWriter.js'
-import { applyTitle, currentTale, isShow, retiredSeasonWrites, seasonWritten, startTale, startedTales, taleList, talesMax, tileTale } from '../../lib/tales.js'
+import { carryFiles, applyTitle, currentTale, isShow, retiredSeasonWrites, seasonWritten, startTale, startedTales, taleList, talesMax, tileTale } from '../../lib/tales.js'
 import useSeasonWriter from './useSeasonWriter.js'
 import '../../styles/project-kit.css'
 
@@ -62,10 +62,11 @@ export default function NarratedProject({ kind, kit, Panel, Stage, crumbOf, onBa
   const pick = (id) => { setEp(id); setOpen('') }
   const [ask, setAsk] = useState(0)
   const startNew = () => {
-    const tales = taleList(prod.doc.data.season, episodes.byId, episodes.scripts)
+    const tales = taleList(prod.doc.data.season, episodes.byId, episodes.scripts, kind)
     const next = tileTale(tales, currentTale(tales, ep), Date.now(), max)
     if (!next) return
     setNotice('')
+    if (kind === 'pub') prod.update((x) => ({ ...x, data: { ...x.data, season: carryFiles(x.data.season, currentTale(tales, ep), next.id, max) } }))
     pick(next.id)
     setAsk((n) => n + 1)
     onPanel?.()
@@ -75,7 +76,7 @@ export default function NarratedProject({ kind, kit, Panel, Stage, crumbOf, onBa
   useEffect(() => {
     if (!settled || chosen.current) return
     chosen.current = true
-    setEpRaw(startTale(taleList(prod.doc.data.season, episodes.byId, episodes.scripts), Date.now(), max))
+    setEpRaw(startTale(taleList(prod.doc.data.season, episodes.byId, episodes.scripts, kind), Date.now(), max))
   }, [settled]) // eslint-disable-line react-hooks/exhaustive-deps
   // Podcast et série : l'écriture de la saison, une seule pour le panneau et la scène. La mise en garde et l'attente se lisent déjà
   // dans la feuille et sur la scène, pas en plus au pied du panneau.
@@ -89,11 +90,11 @@ export default function NarratedProject({ kind, kit, Panel, Stage, crumbOf, onBa
     say: (t) => setNotice(t === REWRITE_CONFIRM_TEXT || t === writingText(kind) ? '' : t),
     onDone: (n, remaining) => { landed.current = true; setNotice(writtenText(n, remaining, kind)) },
   })
-  const season = show ? { ...writer, waiting: !episodes.loaded, written: seasonWritten(taleList(prod.doc.data.season, episodes.byId, episodes.scripts)) } : null
+  const season = show ? { ...writer, waiting: !episodes.loaded, written: seasonWritten(taleList(prod.doc.data.season, episodes.byId, episodes.scripts, kind)) } : null
   useEffect(() => {
     if (!landed.current) return
     landed.current = false
-    const tales = taleList(prod.doc.data.season, episodes.byId, episodes.scripts)
+    const tales = taleList(prod.doc.data.season, episodes.byId, episodes.scripts, kind)
     if (!startedTales(tales).some((t) => t.id === ep)) setEp(startTale(tales, Date.now(), max))
   }, [prod.doc.data.season]) // eslint-disable-line react-hooks/exhaustive-deps
   // Écritures de saison terminées encore listées : accusées de réception, une fois chacune, jamais intégrées.

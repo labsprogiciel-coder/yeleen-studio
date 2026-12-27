@@ -6,11 +6,11 @@ import app from '../src/index.js'
 import { MEASURE_PAD_MS } from '../src/createJob.js'
 import { sealWebhook } from '../src/jobs.js'
 import { createProduction } from '../src/productions.js'
-import { SCRIPT_TOKENS_STILLS, SYSTEM_CONTE_STILLS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT, parseScript, scriptChars, scriptInput } from '../src/episodes.js'
+import { clipPrompt, label, launchFiles, SCRIPT_TOKENS_STILLS, SYSTEM_CONTE_STILLS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT, parseScript, scriptChars, scriptInput } from '../src/episodes.js'
 import { POLL_MAX, stillsLeftToDo, stillsTexts } from '../src/stills.js'
 import { episodePlan, readBrief, scriptBrief } from '@studio/catalog/episodes'
 import { STILLS_NARRATION_MAX, composePayload, stillsPlan, stillsSeed } from '@studio/catalog/stills'
-import { normalizeConte, normalizeFaceless } from '../src/productions.js'
+import { normalizeConte, normalizeFaceless, normalizePub } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
 import { memoryStorage } from './storage.js'
@@ -1116,5 +1116,73 @@ test('un clic : ce qui change pendant l’écriture du script (durée, cadre, de
     assert.deepEqual([e.run.seconds, e.run.ratio, e.requestId], [180, '16:9', LAUNCH.requestId])
     assert.equal(e.stale, true) // la description a changé depuis : la vidéo est celle d'avant
     assert.equal(t.fal.runs.length, 1)
+  } finally { t.restore() }
+})
+
+/* Pub produit : toujours en clip vidéo, sur la demande de l'utilisateur ------------------------------------------------------ */
+
+const pubProd = (data = {}) => ({ kind: 'pub', title: '', data: normalizePub(data) })
+const pubText = (text, data, files = []) => clipPrompt({ production: pubProd(data), ep: { title: 'Un titre', summary: text }, epNumber: 1, index: 0, count: 1, secs: 15, text, files })
+const photo = (k) => ({ kind: 'image', url: `https://v3.fal.media/files/b/x/${k}.jpg` })
+
+test('pub, texte envoyé : la demande d’abord, le style, le vrai produit des photos, et rien d’autre d’imposé', () => {
+  const ask = 'Une vendeuse à Abidjan sort une bouteille de bissap de la glacière et la tend à un client.'
+  assert.equal(pubText(ask, { style: 'rue' }, [photo(1), photo(2)]), [
+    ask, '', 'Publicité pour un produit.', 'Style visuel : ambiance de rue en Afrique de l’Ouest : marché, passants, vie du quartier, sons de la rue.',
+    'Le produit est celui des photos fournies (@Image1, @Image2) : même forme, mêmes couleurs, même étiquette, sans rien y changer.',
+    'Toute parole est en français, synchronisée aux lèvres.', "Aucun texte ni sous-titre ajouté à l'écran, en dehors de ce qui est écrit sur le produit.",
+  ].join('\n'))
+  assert.doesNotMatch(pubText(ask), /photos fournies|narrateur|voix off|musique|Un titre/i)
+  // Ce que la demande dit n'est pas contredit : une autre langue, un texte à l'écran. Un script de narrateur reste une demande.
+  assert.doesNotMatch(pubText('La vendeuse parle en dioula.'), /en français/)
+  assert.doesNotMatch(pubText('À la fin, le texte « 500 F » s’affiche.'), /Aucun texte/)
+  assert.ok(pubText('Narrateur : le bissap de Mariam.').startsWith('Narrateur : le bissap de Mariam.\n\nPublicité'))
+})
+
+test('pub : photos seulement (9 au plus avec Kling 4.5), nom « Pub · Version B » dans Créations', () => {
+  const many = Array.from({ length: 10 }, (_, k) => photo(k))
+  assert.equal(launchFiles(pubProd(), 'happy-wan', many).files.length, 10)
+  assert.equal(launchFiles(pubProd(), 'kling-4-5', many).error.body.error, 'too_many_references')
+  assert.ok(launchFiles(pubProd(), 'happy-wan', [{ kind: 'audio', url: 'https://v3.fal.media/files/b/x/a.mp3' }]).error)
+  const p = pubProd({ season: [{ id: 'a', summary: 'x' }, { id: 'b', title: 'Titre', summary: 'y' }] })
+  assert.deepEqual([label(p, { ep_id: 'a' }), label({ ...p, title: 'Bissap Mariam' }, { ep_id: 'b' })], ['Pub · Version A', 'Bissap Mariam · Version B'])
+})
+
+test('pub en un clic : un seul clip de 15 s à 27 cauris, sans IA de script ; sans « Images + voix off » ni modèle sans photos', async () => {
+  const t = setup({ MAX_SCRIPT_PER_DAY: '0' }, { writer: 'launch' })
+  try {
+    const ask = 'Le bissap de Mariam, bien frais.\nNarrateur : goûte-moi ça.'
+    const data = { style: 'tele', season: [{ id: 'a', summary: ask }, { id: 'vide', files: ['p1'] }] }
+    const { production: { id } } = await createProduction(t.db, 'demo', { kind: 'pub', title: '', data })
+    t.fal.script = () => { throw new Error('aucun appel attendu') }
+    await t.balance()
+    t.store.set('wallet', { ...t.store.get('wallet'), balance: 500 })
+    const view = (await t.episodes(id)).body
+    assert.deepEqual([view.models.map((m) => m.id).sort(), view.defaultModel], [['happy-wan', 'kling-4-5', 'seedance-2-5'], 'happy-wan'])
+    assert.deepEqual([Object.keys(view.quotes).sort(), view.quotes['happy-wan']['480p'].cost, view.quotes['happy-wan']['480p'].seconds], [['happy-wan', 'kling-4-5', 'seedance-2-5'], 27, 15])
+    const go = (ep, model, n, over = {}) => t.req(`/productions/${id}/episodes/${ep}/script`, t.json('POST', { model, async: true, launch: { requestId: `pub-essai-${n}`, resolution: '480p', expectedCost: 27, ...over } }))
+    const empty = await go('vide', 'happy-wan', 1)
+    assert.deepEqual([empty.status, empty.body.error], [400, 'episode_empty'])
+    const stills = await go('a', 'stills', 2, { resolution: '1K' })
+    assert.deepEqual([stills.body.write.launch.ok, stills.body.write.launch.error], [false, 'unknown_model'])
+    const other = await t.req(`/productions/${id}/episodes/a`, t.json('POST', { requestId: 'pub-essai-3', model: 'kling-4', resolution: '720p', expectedCost: 27 }))
+    assert.equal(other.body.error, 'unknown_model')
+    assert.equal(t.sent('alibaba/happy-wan').length, 0)
+    const r = await go('a', 'happy-wan', 4)
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.deepEqual([r.body.write.launch.ok, r.body.write.launch.cost, r.body.write.script], [true, 27, ask], JSON.stringify(r.body.write))
+    const sent = t.sent('alibaba/happy-wan').map((x) => x.input)
+    assert.equal(sent.length, 1)
+    assert.ok(sent[0].prompt.startsWith(`${ask}\n\nPublicité pour un produit.\nStyle visuel : publicité télévisée`), sent[0].prompt)
+    assert.equal(sent[0].aspect_ratio, '9:16')
+    // L'empreinte est celle du site ; titre et style notés ensuite : la pub reste à jour.
+    const { production } = (await t.req(`/productions/${id}`)).body
+    const after = (await t.episodes(id)).body
+    assert.deepEqual(readBrief(after.briefs.a, ask), { brief: scriptBrief({ kind: 'pub', data: production.data, ep: production.data.season[0], modelId: 'happy-wan' }), edited: false })
+    await t.req(`/productions/${id}`, t.json('PATCH', { rev: production.rev, data: { ...production.data, season: production.data.season.map((x) => (x.id === 'a' ? { ...x, title: r.body.write.title, style: 'tele' } : x)) } }))
+    assert.equal((await t.episode(id, 'a')).stale, false)
+    // Ni saison ni idée à faire écrire.
+    for (const route of ['season', 'idea']) assert.equal((await t.req(`/productions/${id}/${route}`, t.json('POST', {}))).status, 400, route)
+    assert.equal(t.fal.runs.length, 0)
   } finally { t.restore() }
 })

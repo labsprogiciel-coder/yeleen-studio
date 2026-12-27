@@ -11,7 +11,7 @@
  */
 import { DRAMA_LIMITS } from './dramaData.js'
 import { PODCAST_LIMITS } from './podcastData.js'
-import { isReady, isRunning, isStillsRun, episodeWords, settledText } from './episodeRun.js'
+import { isReady, isRunning, isStillsRun, episodeWords, settledText, unitName, yourUnit } from './episodeRun.js'
 
 export const TALES_MAX = 20 // entrées de la saison, comme l'API
 /** Podcast et série : une saison s'y écrit aussi d'un coup, plus longue. */
@@ -97,15 +97,16 @@ export function statusPill(status, kind = 'conte') {
   return { status: status === 'idea' ? 'todo' : status, statusLabel: label }
 }
 
-/** Nom affiché : le titre, sinon « Épisode N » (« Vidéo N »), N étant le rang du conte dans la saison. */
-export const taleName = (kind, title, n) => str(title).trim() || `${episodeWords(kind).Cap} ${n}`
+/** Nom affiché : le titre, sinon « Épisode N » (« Vidéo N »), N étant le rang du conte dans la saison. Pub : « Version B », toujours. */
+export const taleName = (kind, title, n) => (kind === 'pub' ? '' : str(title).trim()) || unitName(kind, n)
 
 /**
  * Les contes de la saison, dans l'ordre, avec leur rang et leur état : [{ id, n, title, summary, script, status, started, e }].
  * `byId` : épisodes du serveur ; `scripts` : scripts en cours de saisie ({ id: { text } }, lib/useEpisodes.js). `started` : le conte
- * a un titre, une idée, un script ou une génération.
+ * a un titre, une idée, un script ou une génération. `kind` 'pub' : une version qui n'a que ses photos (reprises de la précédente) n'est
+ * pas commencée ; `style` : celui de sa vidéo.
  */
-export function taleList(season, byId = {}, scripts = {}) {
+export function taleList(season, byId = {}, scripts = {}, kind = null) {
   return list(season).map((s, i) => {
     const e = byId?.[s.id] ?? null
     const script = str(scripts?.[s.id]?.text ?? e?.script)
@@ -113,7 +114,7 @@ export function taleList(season, byId = {}, scripts = {}) {
     const summary = str(s.summary)
     const ran = Boolean(e) && (Boolean(e.run) || (e.status != null && e.status !== 'idle'))
     const files = list(s.files) // fichiers joints
-    return { id: s.id, n: i + 1, title, summary, ...(files.length ? { files } : {}), script, status: taleStatus(e, script), started: Boolean(title || summary.trim() || files.length || script.trim() || ran), e }
+    return { id: s.id, n: i + 1, title, summary, ...(files.length ? { files } : {}), ...(s.style ? { style: s.style } : {}), script, status: taleStatus(e, script), started: Boolean(title || summary.trim() || (files.length && kind !== 'pub') || script.trim() || ran), e }
   })
 }
 /** Les contes commencés seulement (listes, compteurs, grille de la scène). */
@@ -147,6 +148,14 @@ export function newTale(tales, clock, max = TALES_MAX) {
 const freshTale = (all, clock, max) => (all.length >= max ? null : { id: taleId(clock, all), n: all.length + 1, draft: true })
 
 /**
+ * La saison où la version `id` reprend les photos du produit de `from` (« Faire une autre version », tuile « + »), sauf si elle en a déjà.
+ */
+export function carryFiles(season, from, id, max = TALES_MAX) {
+  const has = list(season).find((e) => e.id === id)?.files
+  return !from?.files?.length || has?.length || from.id === id ? list(season) : upsertTale(season, id, { files: from.files }, max)
+}
+
+/**
  * La vidéo qu'ouvre la tuile « + » de la scène : celle qui est ouverte si elle est encore vide (pas deux vides d'affilée), sinon une
  * neuve (`newTale`). null : saison pleine.
  */
@@ -176,7 +185,7 @@ export const seasonWritten = (tales) => {
 
 /** « Aucun épisode prêt », « 1 prêt », « 2 prêts » (« Aucune vidéo prête », « 2 prêtes »), « 1 prêt sur 30 » (saison) : à côté du titre de la grille. */
 export function readyLabel(tales, kind = 'conte') {
-  const w = episodeWords(kind)
+  const w = kind === 'pub' ? { noun: 'version', ready: 'prête', e: 'e' } : episodeWords(kind)
   const all = startedTales(tales)
   const n = all.filter(hasVideo).length
   if (!n) return `Aucun${w.e} ${w.noun} ${w.ready}`
@@ -206,26 +215,30 @@ export const taleRunning = (t, { writing, launching } = {}) => t.status === 'bus
  */
 export function taleWords(kind = 'conte', n = null) {
   const w = episodeWords(kind)
-  const f = kind === 'faceless'
+  const pub = kind === 'pub'
+  const yours = yourUnit(kind)
+  const noun = pub ? 'version' : w.noun
   const max = talesMax(kind)
   const no = isShow(kind) && n ? `\u00a0${n}` : ''
-  const Ton = f ? 'Ta vidéo' : 'Ton épisode'
+  const Ton = yours[0].toUpperCase() + yours.slice(1)
+  const now = `${w.the} actuel${w.e ? 'le' : ''}`
   return {
-    fresh: w.New,
-    full: `${max} ${w.noun}s au plus`,
-    fullWhy: `${max} ${w.noun}s au plus.`,
-    ask: `Décris ${f ? 'ta vidéo' : 'ton épisode'}`,
+    fresh: pub ? 'Nouvelle version' : w.New,
+    full: `${max} ${noun}s au plus`,
+    fullWhy: `${max} ${noun}s au plus.`,
+    ask: `Décris ${yours}`,
     askPlaceholder: {
       faceless: 'Le sujet, l’ambiance, ce qu’on doit voir.', podcast: 'Le sujet, les questions, le ton.', drama: 'Ce qui se passe, où, et comment ça finit.',
+      pub: 'Ton produit, à qui tu le vends, ce qui se passe',
     }[kind] ?? 'Qui, où, et ce qui arrive.',
-    askFirst: `Décris d’abord ${f ? 'ta vidéo' : 'ton épisode'}.`,
+    askFirst: `Décris d’abord ${yours}.`,
     make: `Générer ${w.the}${no}`,
     making: `Génération ${w.of}${no}…`,
     remake: `Refaire ${w.the}${no}`,
     relaunch: `Relancer ${w.the}${no}`,
-    another: `Faire un${w.e} autre ${w.noun}`,
-    keep: f ? 'Garder la vidéo actuelle' : 'Garder l’épisode actuel',
-    downloadOld: f ? 'Télécharger la vidéo actuelle' : 'Télécharger l’épisode actuel',
+    another: `Faire un${w.e} autre ${noun}`,
+    keep: `Garder ${now}`,
+    downloadOld: `Télécharger ${now}`,
     waitOther: `Un${w.e} autre ${w.noun} se prépare\u00a0: attends un instant.`,
     preparing: `${Ton} se prépare`,
     readyTitle: `${Ton} est ${w.ready}`,

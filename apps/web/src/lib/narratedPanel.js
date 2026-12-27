@@ -4,7 +4,7 @@
  * 'conte', 'podcast' ou 'drama' (durées, prix et textes en dépendent). Sans React ni DOM (testé sous `node --test`, test/narratedPanel.test.js). Les prix sont ceux
  * de lib/episodeRun.js (`episodeQuote`) ; ce que prend chaque modèle vient du catalogue (`fileCaps`, `sortFiles`).
  */
-import { EPISODE_FILES_MAX, clipSeconds, episodeSeconds, fileCaps, isNarrated, ownBrief, readBrief, scriptBrief, sortFiles } from '@studio/catalog/episodes'
+import { EPISODE_FILES_MAX, clipSeconds, episodeSeconds, fileCaps, isDirect, isNarrated, ownBrief, readBrief, scriptBrief, sortFiles } from '@studio/catalog/episodes'
 import { stillsQuote } from '@studio/catalog/stills'
 import { BRIEF_CHARS } from '@studio/catalog/text'
 import { isPending } from './aiWrites.js'
@@ -33,7 +33,7 @@ export function withRun(kind, data, run) {
   const { model, seconds, ratio } = run ?? {}
   const clip = seconds && clipSeconds(seconds, kind)
   return patchFormat(data, {
-    ...(!seconds ? {} : isStillsRun({ run }) ? { minutes: seconds / 60 } : episodeSeconds(kind, data, model) === clip ? {} : { seconds: clip }), ...(['16:9', '9:16'].includes(ratio) ? { ratio } : {}),
+    ...(!seconds ? {} : isStillsRun({ run }) ? { minutes: seconds / 60 } : episodeSeconds(kind, data, model) === clip ? {} : { seconds: clip }), ...(['16:9', '9:16', ...(kind === 'pub' ? ['1:1'] : [])].includes(ratio) ? { ratio } : {}),
   })
 }
 
@@ -132,14 +132,14 @@ export const resolveImages = (images, pool) => images.map(({ image, name, ref })
   return { id: image, asset, kind: asset?.kind ?? null, name, ref }
 })
 
-/** Fichiers au plus avec ce modèle et cette durée : quatre rangées de cinq vignettes, moins si le modèle en prend moins. */
-export function filesMax(modelId, seconds) {
-  const c = fileCaps(modelId, seconds)
+/** Fichiers au plus avec ce modèle et cette durée (pub : des photos seulement) : quatre rangées de cinq vignettes, moins si le modèle en prend moins. */
+export function filesMax(modelId, seconds, kind) {
+  const c = fileCaps(modelId, seconds, kind)
   return Math.min(EPISODE_FILES_MAX, c.images + c.audios)
 }
 /** Attribut `accept` de la bibliothèque pour ce modèle ; null s'il ne prend aucun fichier. */
-export function filesAccept(modelId, seconds) {
-  const c = fileCaps(modelId, seconds)
+export function filesAccept(modelId, seconds, kind) {
+  const c = fileCaps(modelId, seconds, kind)
   return [c.images && 'image/*', c.audios && 'audio/*'].filter(Boolean).join(',') || null
 }
 /** Sous-ligne du bouton « Ajouter tes fichiers ». */
@@ -150,8 +150,8 @@ export function filesHint(model, seconds) {
 }
 
 /** Les fichiers que ce modèle utilisera (`used`), et ceux qui ne serviront pas (`unused`, introuvables compris). */
-export function splitFiles(files, modelId, seconds) {
-  const { used, unused } = sortFiles(files.filter((f) => f.asset), modelId, seconds)
+export function splitFiles(files, modelId, seconds, kind) {
+  const { used, unused } = sortFiles(files.filter((f) => f.asset), modelId, seconds, kind)
   return { used, unused: files.filter((f) => !f.asset || unused.includes(f)) }
 }
 
@@ -163,23 +163,24 @@ const NAMES = { image: ['photo', 'photos'], video: ['vidéo', 'vidéos'], audio:
 export function filesNotice({ kind, files, model, models, view, data }) {
   if (!files.length || !model) return ''
   const seconds = secondsOf(kind, data, model)
-  const thing = isNarrated(kind) ? 'de fichiers' : 'd’images' // série, podcast : seulement les images de leurs personnages, décors ou animateurs
-  const caps = fileCaps(model.id, seconds)
+  const thing = kind === 'pub' ? 'de photos' : isNarrated(kind) ? 'de fichiers' : 'd’images' // série, podcast : seulement les images de leurs personnages, décors ou animateurs
+  const caps = fileCaps(model.id, seconds, kind)
   if (!caps.images && !caps.audios) {
-    const others = models.filter((m) => filesMax(m.id, secondsOf(kind, data, m)) > 0 && qualitiesAt({ kind, view, data, model: m }).length).map((m) => m.name)
+    const others = models.filter((m) => filesMax(m.id, secondsOf(kind, data, m), kind) > 0 && qualitiesAt({ kind, view, data, model: m }).length).map((m) => m.name)
     return `${model.name} ne prend pas ${thing}.${others.length ? ` Pour t’en servir, choisis ${orList(others)}.` : ''}`
   }
-  const { unused } = splitFiles(files, model.id, seconds)
+  const { unused } = splitFiles(files, model.id, seconds, kind)
   const out = []
   for (const type of ['video', 'audio', 'image']) {
     const left = unused.filter((f) => f.asset && f.kind === type)
     if (!left.length) continue
     const cap = { image: caps.images, audio: caps.audios, video: 0 }[type]
-    const lost = left.length === 1 ? `${left[0].name} ne servira pas` : `${left.length} fichiers ne serviront pas`
+    const lost = left.length === 1 ? `${left[0].name} ne servira pas` : `${left.length} ${kind === 'pub' ? 'photos' : 'fichiers'} ne serviront pas`
     out.push(cap ? `${model.name} prend ${plural(cap, ...NAMES[type])} au plus${engineOf(model) === STILLS ? ` pour ${durationText(seconds).replace('\u00a0', ' ')}` : ''}\u00a0: ${lost}.` : `${model.name} ne prend pas de ${NAMES[type][1]}\u00a0: ${lost}.`)
   }
   const gone = unused.filter((f) => !f.asset).length
-  if (gone && !isNarrated(kind)) out.push(gone === 1 ? `L’image «\u00a0${unused.find((f) => !f.asset).name}\u00a0» est introuvable\u00a0: elle ne servira pas.` : `${gone} images sont introuvables\u00a0: elles ne serviront pas.`)
+  if (gone && kind === 'pub') out.push(gone === 1 ? 'Une photo est introuvable\u00a0: elle ne servira pas.' : `${gone} photos sont introuvables\u00a0: elles ne serviront pas.`)
+  else if (gone && !isDirect(kind)) out.push(gone === 1 ? `L’image «\u00a0${unused.find((f) => !f.asset).name}\u00a0» est introuvable\u00a0: elle ne servira pas.` : `${gone} images sont introuvables\u00a0: elles ne serviront pas.`)
   else if (gone) out.push(gone === 1 ? 'Un fichier est introuvable\u00a0: il ne servira pas.' : `${gone} fichiers sont introuvables\u00a0: ils ne serviront pas.`)
   return out.join(' ')
 }
@@ -255,10 +256,10 @@ export function subjectOf(text) {
   const first = /^.*?[.!?…](?=\s|$)/.exec(t)?.[0] ?? t
   return first.replace(/[.…]+$/, '')
 }
-/** « L’histoire de Mansa Musa. Images + voix off, 3 min, 64,9 cauris, 2 fichiers ». `seconds` : sa durée. */
-export function requestLine({ text, model, seconds, cost = null, files = 0 }) {
+/** « L’histoire de Mansa Musa. Images + voix off, 3 min, 64,9 cauris, 2 fichiers ». `seconds` : sa durée ; `style`, `photos` : ceux d'une pub (« UGC, Happy Wan, 15 s, 27 cauris, 3 photos »). */
+export function requestLine({ text, style = null, model, seconds, cost = null, files = 0, photos = 0 }) {
   const s = subjectOf(text)
-  const facts = [model, seconds ? durationText(seconds) : null, Number.isFinite(cost) && cost > 0 ? caurisWord(cost) : null, files ? plural(files, 'fichier') : null].filter(Boolean).join(', ')
+  const facts = [style, model, seconds ? durationText(seconds) : null, Number.isFinite(cost) && cost > 0 ? caurisWord(cost) : null, files ? plural(files, 'fichier') : null, photos ? plural(photos, 'photo') : null].filter(Boolean).join(', ')
   return [s && (/[!?]$/.test(s) ? s : `${s}.`), facts].filter(Boolean).join(' ')
 }
 
@@ -275,7 +276,7 @@ const ASKED = {
   part_refused: `${REFUSED_ASK_TEXT} Rien n’a été facturé.`,
   provider: 'La vidéo n’a pas pu partir. Réessaie dans un instant.',
 }
-const askedErrorText = (code, b) => (code === 'script_too_long'
+const askedErrorText = (code, b, kind) => (kind === 'pub' && code === 'moderation' ? 'La modération a refusé ta demande. Reformule, puis réessaie. Rien n’a été facturé.' : code === 'script_too_long'
   ? `Ta demande est trop longue pour ce modèle${Number.isFinite(b?.max) ? ` (${b.max} caractères au plus, réglages compris)` : ''}\u00a0: raccourcis-la ou choisis un autre modèle.`
   : Object.hasOwn(ASKED, code ?? 'provider') ? ASKED[code ?? 'provider'] : null)
 /**
@@ -284,7 +285,7 @@ const askedErrorText = (code, b) => (code === 'script_too_long'
  */
 export function launchErrorText(err, { kind, scripting = false, asked = false } = {}) {
   const code = typeof err === 'string' ? err : err instanceof ApiError ? err.body?.error : null
-  const own = asked ? askedErrorText(code, err?.body) : null
+  const own = asked ? askedErrorText(code, err?.body, kind) : null
   if (own) return own
   return scripting && (code == null || SCRIPT_CODES.includes(code)) ? scriptErrorText(err, { kind }) : episodeErrorText(err, { kind })
 }

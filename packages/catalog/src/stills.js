@@ -34,6 +34,8 @@ export const STILLS_SECONDS_BY_KIND = Object.freeze({ faceless: STILLS_SECONDS, 
 /** Les `kind` racontés par une seule voix off sur des images (moteur `stills` proposé). */
 export const NARRATED_KINDS = Object.keys(STILLS_SECONDS_BY_KIND)
 export const isNarrated = (kind) => typeof kind === 'string' && Object.hasOwn(STILLS_SECONDS_BY_KIND, kind)
+/** Les `kind` dont la demande part telle quelle au modèle vidéo, avec les fichiers joints : ceux racontés (en clip animé), et la pub produit, toujours en clip. */
+export const isDirect = (kind) => isNarrated(kind) || kind === 'pub'
 /** Durées « Images + voix off » autorisées pour ce `kind` (aucune hors faceless et conte). */
 export const stillsSecondsFor = (kind) => (isNarrated(kind) ? STILLS_SECONDS_BY_KIND[kind] : [])
 /** Pause entre deux parties et durée de la dernière image après la fin de la voix, en ms. */
@@ -124,13 +126,23 @@ export const CONTE_STILLS_STYLE_TEXT = {
   ombres: 'théâtre d’ombres : silhouettes découpées en noir devant un ciel orangé, lueur d’un feu de veillée',
 }
 
+/** Style d'une pub produit, par identifiant de PUB_STYLES (libellés de PUB.styles dans apps/web/src/components/project/examples.js). */
+export const PUB_STYLE_TEXT = {
+  ugc: 'vidéo filmée au téléphone par un vrai client : caméra à la main, lumière naturelle, ton spontané',
+  tele: 'publicité télévisée : image léchée, lumière soignée, mouvements de caméra fluides',
+  studio: 'produit filmé en studio : fond uni, lumière douce, gros plans sur les matières et l’étiquette',
+  rue: 'ambiance de rue en Afrique de l’Ouest : marché, passants, vie du quartier, sons de la rue',
+  anim: 'publicité animée très colorée : formes et objets qui bougent en rythme autour du produit',
+}
+
 /** Styles d'animation « en volume » (3D, pâte à modeler) : leurs personnages ne sont pas « dessinés », et les prompts ne le disent pas. */
 export const isVolumeStyle = (id) => id === 'dessin3d' || id === 'pate'
 
 const own = (map, id, fallback) => (typeof id === 'string' && Object.hasOwn(map, id) ? map[id] : map[fallback])
-/** Texte du style d'un clip animé : celui du conte (style inconnu : aquarelle, le style d'origine) ou de la vidéo faceless (repli peinture). */
+/** Texte du style d'un clip animé : celui du conte (style inconnu : aquarelle, le style d'origine), de la pub (repli UGC) ou de la vidéo faceless (repli peinture). */
 export const clipStyleText = (kind, id) => (kind === 'conte'
   ? own(CONTE_STYLE_TEXT, id, 'aquarelle')
+  : kind === 'pub' ? own(PUB_STYLE_TEXT, id, 'ugc')
   : FACELESS_STYLE_TEXT[id] ?? FACELESS_STYLE_TEXT.peinture)
 /** Texte du style d'une image fixe : celui du conte (repli aquarelle) ou de la vidéo faceless (repli peinture). */
 export const stillsStyleText = (kind, id) => (kind === 'conte'

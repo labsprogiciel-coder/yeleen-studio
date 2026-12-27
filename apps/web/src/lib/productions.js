@@ -1,5 +1,5 @@
 /**
- * Productions : les créations en plusieurs étapes d'un compte (un podcast, une série courte, une série faceless, un conte animé ; plus tard une pub,
+ * Productions : les créations en plusieurs étapes d'un compte (un podcast, une série courte, une série faceless, un conte animé, une pub produit ; plus tard
  * un clip…),
  * gardées par l'API (routes /productions, apps/api/src/productions.js) pour suivre l'utilisateur d'un appareil à l'autre.
  * Sans rapport avec les « projets » de lib/projects.js (dossiers locaux de Créations).
@@ -26,11 +26,12 @@ import { normalizePodcast } from './podcastData.js'
 import { normalizeDrama } from './dramaData.js'
 import { normalizeFaceless } from './facelessData.js'
 import { normalizeConte } from './conteData.js'
+import { normalizePub } from './pubData.js'
 
 export const PRODUCTIONS_KEY = 'studio.productions.v1'
 export const MAX_PRODUCTIONS = 50
 // Forme des données de chaque `kind` (la même liste que l'API) : une fonction pure qui normalise.
-const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama, faceless: normalizeFaceless, conte: normalizeConte }
+const SHAPES = { podcast: normalizePodcast, drama: normalizeDrama, faceless: normalizeFaceless, conte: normalizeConte, pub: normalizePub }
 export const PRODUCTION_KINDS = Object.keys(SHAPES)
 export const isProductionKind = (kind) => typeof kind === 'string' && Object.hasOwn(SHAPES, kind)
 /** Données normalisées d'un `kind` (état initial : `normalizeProductionData(kind)`) ; null si le `kind` est inconnu. */
