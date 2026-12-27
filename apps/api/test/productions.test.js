@@ -90,33 +90,33 @@ test('normalisation : liste vide gardée, animateurs complétés, valeurs valide
   assert.deepEqual(normalizePodcast(d), d) // idempotente
 })
 
-test('normalisation : saison écrite (24 épisodes au plus, titre 70 et résumé 220 sur une ligne, identifiants uniques)', () => {
+test('normalisation : saison écrite (24 épisodes au plus, titre 70 sur une ligne, demande de 5 000 sur plusieurs, identifiants uniques)', () => {
   assert.deepEqual(normalizePodcast({ season: 'x' }).season, [])
   assert.deepEqual(normalizePodcast({ season: { ep1: {} } }).season, [])
   const season = [
     { id: 'ep1', title: 'Le prix\n du riz', summary: 'Ligne 1\nligne 2\u0007', extra: true },
     'pas un objet', null, [1],
     { id: 'ep1', title: 42, summary: null },
-    { title: 'T'.repeat(80), summary: 'é'.repeat(300) },
+    { title: 'T'.repeat(80), summary: 'é'.repeat(6000) },
     ...Array.from({ length: 30 }, (_, i) => ({ id: `x${i}`, title: `T${i}`, summary: `S${i}` })),
   ]
   const d = normalizePodcast({ season })
   assert.equal(d.season.length, 24)
-  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Le prix du riz', summary: 'Ligne 1ligne 2' })
+  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Le prix du riz', summary: 'Ligne 1\nligne 2' })
   assert.deepEqual(d.season[1], { id: 'ep2', title: '42', summary: '' })
-  assert.deepEqual(d.season[2], { id: 'ep3', title: 'T'.repeat(70), summary: 'é'.repeat(220) })
+  assert.deepEqual(d.season[2], { id: 'ep3', title: 'T'.repeat(70), summary: 'é'.repeat(5000) })
   assert.equal(new Set(d.season.map((e) => e.id)).size, 24)
   assert.deepEqual(normalizePodcast(d), d) // idempotente
-  assert.deepEqual(SEASON_LIMITS, { episodes: 24, title: 70, summary: 220 })
-  // 24 épisodes accentués aux bornes, avec un podcast plein : sous MAX_DATA_BYTES (32 Ko).
+  assert.deepEqual(SEASON_LIMITS, { episodes: 24, title: 70, summary: 5000 })
+  // 24 épisodes accentués aux bornes, avec un podcast plein : sous MAX_DATA_BYTES.
   const full = normalizePodcast({
     concept: 'é'.repeat(600), outline: Array.from({ length: 8 }, (_, i) => ({ id: `${i}`.repeat(24), title: 'é'.repeat(60), duration: 'é'.repeat(12) })),
     hosts: [{ name: 'é'.repeat(40), voice: 'é'.repeat(40) }, { name: 'é'.repeat(40), voice: 'é'.repeat(40) }],
     options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
-    season: Array.from({ length: 24 }, (_, i) => ({ id: `ep${i + 1}`, title: 'é'.repeat(70), summary: 'é'.repeat(220) })),
+    season: Array.from({ length: 24 }, (_, i) => ({ id: `ep${i + 1}`, title: 'é'.repeat(70), summary: 'é'.repeat(5000) })),
   })
-  assert.ok(dataBytes(full) > 16 * 1024 && dataBytes(full) < MAX_DATA_BYTES, String(dataBytes(full)))
-  assert.equal(MAX_DATA_BYTES, 128 * 1024)
+  assert.ok(dataBytes(full) > 200 * 1024 && dataBytes(full) < MAX_DATA_BYTES, String(dataBytes(full)))
+  assert.equal(MAX_DATA_BYTES, 640 * 1024)
 })
 
 /* Série courte (kind 'drama') ---------------------------------------------------------------------------------------------- */
@@ -130,7 +130,7 @@ test('série courte : défauts, choix du format, constantes', () => {
   assert.deepEqual(DRAMA_FORMAT, { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: [10, 15, 20, 30, 45] })
   assert.deepEqual(DRAMA_SUBTITLES, ['outline', 'bold', 'none'])
   assert.deepEqual(DRAMA_CAST, { cast: 12, sets: 6, name: 40, role: 50, setDesc: 60 })
-  assert.deepEqual(DRAMA_SEASON_LIMITS, { episodes: 30, title: 60, summary: 200 })
+  assert.deepEqual(DRAMA_SEASON_LIMITS, { episodes: 30, title: 60, summary: 5000 })
   // Choix connus seulement ; nombres envoyés en texte acceptés, comme pour le podcast.
   assert.deepEqual(normalizeDrama({ format: { ratio: '16:9', episodes: '10', seconds: 45 } }).format, { ratio: '16:9', episodes: 10, seconds: 45 })
   assert.deepEqual(normalizeDrama({ format: { ratio: '4:3', episodes: 12, seconds: '4', fps: 24 } }).format, DRAMA_DEFAULTS.format)
@@ -174,28 +174,31 @@ test('série courte : casting, décors et cases bornés, identifiants uniques, c
   assert.deepEqual(normalizeDrama(d), d) // idempotente
 })
 
-test('série courte : saison de 30 épisodes au plus (titre 60, résumé 200 sur une ligne), sous MAX_DATA_BYTES pleine', () => {
+test('série courte : saison de 30 épisodes au plus (titre 60, demande de 5 000 sur plusieurs lignes), sous MAX_DATA_BYTES pleine (accents et emoji)', () => {
   const d = normalizeDrama({ season: [
     { id: 'ep1', title: 'Le dernier\n verre', summary: 'Ligne 1\nligne 2', extra: 1 },
-    'x', { id: 'ep1', title: 7 }, { title: 'T'.repeat(80), summary: 'é'.repeat(300) },
+    'x', { id: 'ep1', title: 7 }, { title: 'T'.repeat(80), summary: 'é'.repeat(6000) },
     ...Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, title: `T${i}`, summary: `S${i}` })),
   ] })
   assert.equal(d.season.length, 30)
-  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Le dernier verre', summary: 'Ligne 1ligne 2' })
+  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Le dernier verre', summary: 'Ligne 1\nligne 2' })
   assert.deepEqual(d.season[1], { id: 'ep2', title: '7', summary: '' })
-  assert.deepEqual(d.season[2], { id: 'ep3', title: 'T'.repeat(60), summary: 'é'.repeat(200) })
+  assert.deepEqual(d.season[2], { id: 'ep3', title: 'T'.repeat(60), summary: 'é'.repeat(5000) })
   assert.equal(new Set(d.season.map((e) => e.id)).size, 30)
-  // Série pleine aux bornes, accents partout : elle tient dans les 32 Ko d'une production.
-  const full = normalizeDrama({
-    concept: 'é'.repeat(600),
-    cast: Array.from({ length: 12 }, (_, i) => ({ id: `${i}`.padEnd(24, 'c'), name: 'é'.repeat(40), role: 'é'.repeat(50) })),
-    sets: Array.from({ length: 6 }, (_, i) => ({ id: `${i}`.padEnd(24, 's'), name: 'é'.repeat(40), desc: 'é'.repeat(60) })),
+  // Série pleine aux bornes, accents puis emoji partout : elle tient dans une production.
+  const full = (c) => normalizeDrama({
+    concept: c.repeat(600),
+    cast: Array.from({ length: 12 }, (_, i) => ({ id: `${i}`.padEnd(24, 'c'), name: c.repeat(40), role: c.repeat(50) })),
+    sets: Array.from({ length: 6 }, (_, i) => ({ id: `${i}`.padEnd(24, 's'), name: c.repeat(40), desc: c.repeat(60) })),
     options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
     exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'e'.repeat(38)}${i}`.slice(-40), true])),
-    season: Array.from({ length: 30 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: 'é'.repeat(60), summary: 'é'.repeat(200) })),
+    season: Array.from({ length: 30 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: c.repeat(60), summary: c.repeat(5000) })),
   })
-  assert.equal(full.season.length, 30)
-  assert.ok(dataBytes(full) > 16 * 1024 && dataBytes(full) < MAX_DATA_BYTES, String(dataBytes(full)))
+  for (const c of ['é', '😀']) {
+    const f = full(c)
+    assert.equal(f.season.length, 30)
+    assert.ok(dataBytes(f) > 200 * 1024 && dataBytes(f) < MAX_DATA_BYTES, `${c} ${dataBytes(f)}`)
+  }
 })
 
 const FACELESS_DEFAULTS = {
@@ -212,7 +215,7 @@ test('faceless : défauts, choix du format, constantes', () => {
   assert.deepEqual(FACELESS_MUSIC, ['kora', 'orchestre', 'balafon', 'none'])
   assert.deepEqual(FACELESS_SUBTITLES, ['outline', 'bold', 'none'])
   assert.deepEqual(FACELESS_NARRATOR, { name: 40, voice: 60 })
-  assert.deepEqual(FACELESS_SEASON_LIMITS, { episodes: 20, title: 70, summary: 1000, files: 20 })
+  assert.deepEqual(FACELESS_SEASON_LIMITS, { episodes: 20, title: 70, summary: 5000, files: 20 })
   assert.deepEqual(FACELESS_OUTLINE.map((o) => [o.id, o.title, o.duration]), [['accroche', 'L’accroche', '30 s'], ['contexte', 'Le contexte', '1 min 30'], ['recit', 'Le récit', '≈ 5 min'], ['lecon', 'La leçon et la suite', '1 min']])
   // Choix connus seulement ; nombres envoyés en texte acceptés.
   assert.deepEqual(normalizeFaceless({ format: { episodes: '6', minutes: '8', seconds: '45', ratio: '9:16' } }).format, { episodes: 6, minutes: 8, seconds: 45, ratio: '9:16' })
@@ -273,26 +276,26 @@ test('faceless : voix ElevenLabs du narrateur (`voiceId`), une des voix du catal
   assert.deepEqual(normalizeFaceless(d), d)
 })
 
-test('faceless : saison de 20 vidéos au plus (titre 70, demande 1 000 sur plusieurs lignes, 20 fichiers), sous MAX_DATA_BYTES pleine (accents et emoji)', () => {
+test('faceless : saison de 20 vidéos au plus (titre 70, demande 5 000 sur plusieurs lignes, 20 fichiers), sous MAX_DATA_BYTES pleine (accents et emoji)', () => {
   const d = normalizeFaceless({ season: [
     { id: 'ep1', title: 'Mansa\n Musa', summary: 'Ligne 1\nligne 2', extra: 1 },
-    'x', { id: 'ep1', title: 7 }, { title: 'T'.repeat(80), summary: 'é'.repeat(1200) },
+    'x', { id: 'ep1', title: 7 }, { title: 'T'.repeat(80), summary: 'é'.repeat(6000) },
     ...Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, title: `T${i}`, summary: `S${i}` })),
   ] })
   assert.equal(d.season.length, 20)
   assert.deepEqual(d.season[0], { id: 'ep1', title: 'Mansa Musa', summary: 'Ligne 1\nligne 2' })
   assert.deepEqual(d.season[1], { id: 'ep2', title: '7', summary: '' })
-  assert.deepEqual(d.season[2], { id: 'ep3', title: 'T'.repeat(70), summary: 'é'.repeat(1000) })
+  assert.deepEqual(d.season[2], { id: 'ep3', title: 'T'.repeat(70), summary: 'é'.repeat(5000) })
   assert.equal(new Set(d.season.map((e) => e.id)).size, 20)
   assert.deepEqual(normalizeFaceless({ season: 'non' }).season, [])
-  // Série pleine aux bornes : accents (2 octets) puis emoji (4 octets) partout ; elle tient dans les 128 Ko d'une production.
+  // Série pleine aux bornes : accents (2 octets) puis emoji (4 octets) partout ; elle tient dans une production.
   const full = (c) => normalizeFaceless({
     concept: c.repeat(600),
     outline: Array.from({ length: 8 }, (_, i) => ({ id: `${i}`.padEnd(24, 'o'), title: c.repeat(60), duration: c.repeat(12) })),
     narrator: { name: c.repeat(40), voice: c.repeat(60), voiceId: 'Charlie' },
     options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
     exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'e'.repeat(38)}${i}`.slice(-40), true])),
-    season: Array.from({ length: 20 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: c.repeat(70), summary: c.repeat(1000), files: Array.from({ length: 25 }, (_, k) => `a-mjf0000${i}-${k}`.padEnd(40, 'z')) })),
+    season: Array.from({ length: 20 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: c.repeat(70), summary: c.repeat(5000), files: Array.from({ length: 25 }, (_, k) => `a-mjf0000${i}-${k}`.padEnd(40, 'z')) })),
   })
   for (const c of ['é', '😀']) {
     const f = full(c)
@@ -319,7 +322,7 @@ test('conte animé : défauts, choix du format (3 ou 5 min), constantes', () => 
   assert.deepEqual(CONTE_MUSIC, ['kora', 'balafon', 'djembe', 'none'])
   assert.deepEqual([CONTE_SUBTITLES, CONTE_SUBTITLES_DEFAULT], [FACELESS_SUBTITLES, 'bold'])
   assert.deepEqual([CONTE_NARRATOR, CONTE_VOICES], [FACELESS_NARRATOR, FACELESS_VOICES])
-  assert.deepEqual(CONTE_SEASON_LIMITS, { episodes: 20, title: 70, summary: 1000, files: 20 })
+  assert.deepEqual(CONTE_SEASON_LIMITS, { episodes: 20, title: 70, summary: 5000, files: 20 })
   assert.deepEqual(CONTE_OUTLINE.map((o) => [o.id, o.title, o.duration]), [
     ['ouverture', 'Il était une fois', '20 s'], ['personnages', 'Les personnages', '1 min'], ['epreuve', 'L’épreuve', '≈ 2 min'],
     ['denouement', 'Le dénouement', '1 min'], ['morale', 'La morale', '20 s'],
@@ -401,7 +404,7 @@ test('animation : récit « conte » par défaut ou « libre », jamais pour la 
   assert.equal(normalizeProduction('conte', '', { recit: 'libre' }).data.recit, 'libre')
 })
 
-test('conte animé : recueil de 20 contes au plus (titre 70, demande de 1 000 sur plusieurs lignes, 20 fichiers), sous MAX_DATA_BYTES plein (accents et emoji)', () => {
+test('conte animé : recueil de 20 contes au plus (titre 70, demande de 5 000 sur plusieurs lignes, 20 fichiers), sous MAX_DATA_BYTES plein (accents et emoji)', () => {
   const d = normalizeConte({ season: [
     { id: 'ep1', title: 'Leuk et\n le puits', summary: 'Ligne 1\nligne 2', files: ['a-1', 'a-1', 5], extra: 1 },
     ...Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, title: `T${i}`, summary: `S${i}` })),
@@ -415,7 +418,7 @@ test('conte animé : recueil de 20 contes au plus (titre 70, demande de 1 000 su
     narrator: { name: c.repeat(40), voice: c.repeat(60), voiceId: 'Charlie' },
     options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
     exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'e'.repeat(38)}${i}`.slice(-40), true])),
-    season: Array.from({ length: 20 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: c.repeat(70), summary: c.repeat(1000), files: Array.from({ length: 20 }, (_, k) => `${i}-${k}`.padEnd(80, 'f')) })),
+    season: Array.from({ length: 20 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: c.repeat(70), summary: c.repeat(5000), files: Array.from({ length: 20 }, (_, k) => `${i}-${k}`.padEnd(80, 'f')) })),
   })
   for (const c of ['é', '😀']) {
     const f = full(c)
@@ -734,16 +737,16 @@ test('HTTP : corps invalide (400, jamais 500), bad_kind, rev manquant, too_large
     assert.equal((await t.as('user_a', `/productions/${id}`, { method: 'PATCH', raw: '{"rev":' })).status, 400)
     assert.equal((await t.as('user_a', `/productions/${id}`)).body.production.rev, 1) // rien n'a été écrit
 
-    const huge = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', data: { concept: 'x'.repeat(260 * 1024) } } })
+    const huge = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', data: { concept: 'x'.repeat(1030 * 1024) } } })
     assert.deepEqual([huge.status, huge.body], [413, { error: 'too_large' }])
-    const hugePatch = await t.as('user_a', `/productions/${id}`, { method: 'PATCH', body: { rev: 1, data: { concept: 'x'.repeat(260 * 1024) } } })
+    const hugePatch = await t.as('user_a', `/productions/${id}`, { method: 'PATCH', body: { rev: 1, data: { concept: 'x'.repeat(1030 * 1024) } } })
     assert.deepEqual([hugePatch.status, hugePatch.body], [413, { error: 'too_large' }])
-    // La borne compte des octets : 150 000 « é » font 150 000 caractères mais 300 000 octets.
-    const accents = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', data: { concept: 'é'.repeat(150_000) } } })
+    // La borne compte des octets : 600 000 « é » font 600 000 caractères mais 1 200 000 octets.
+    const accents = await t.as('user_a', '/productions', { method: 'POST', body: { kind: 'podcast', data: { concept: 'é'.repeat(600_000) } } })
     assert.deepEqual([accents.status, accents.body], [413, { error: 'too_large' }])
-    // Sans content-length (envoi par morceaux) : lecture coupée dès que 256 Ko sont dépassés, le reste du flux n'est jamais lu.
+    // Sans content-length (envoi par morceaux) : lecture coupée dès que 1 Mo est dépassé, le reste du flux n'est jamais lu.
     let pulled = 0
-    const chunk = new TextEncoder().encode('x'.repeat(16 * 1024))
+    const chunk = new TextEncoder().encode('x'.repeat(64 * 1024))
     const endless = new ReadableStream({ pull(ctl) { pulled++; ctl.enqueue(pulled === 1 ? new TextEncoder().encode('{"kind":"podcast","title":"') : chunk) } })
     const streamed = await t.as('user_a', '/productions', { method: 'POST', raw: endless })
     assert.deepEqual([streamed.status, streamed.body], [413, { error: 'too_large' }])

@@ -2,7 +2,7 @@ import { IMAGE_MODELS, MAX_REFS, VIDEO_MODELS, findModel } from '@studio/catalog
 import { findEditModel } from '@studio/catalog/edit-models'
 import { findWorkflow } from '@studio/catalog/workflows'
 import { BRIEF_CHARS, ENHANCE_CHARS, REFS_CHARS } from '@studio/catalog/text'
-import { DRAMA_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
+import { DRAMA_WRITTEN, PODCAST_WRITTEN } from './season.js'
 
 /**
  * « Améliorer » : réécrit l'instruction d'une génération (vidéo ou image) pour le modèle choisi, ou écrit le script d'une voix off
@@ -117,15 +117,15 @@ export function splitEnglish(output, partial = false) {
 }
 
 // Texte gardé en entier par le nettoyage (références oubliées rajoutées à la fin, rien de coupé).
-const whole = (raw, kept) => { const t = cleanOutput(raw, ''); return Boolean(t && kept) && raw.trim().length <= MAX_CHARS && kept.startsWith(t) }
+const whole = (raw, kept, max) => { const t = cleanOutput(raw, '', max); return Boolean(t && kept) && raw.trim().length <= max && kept.startsWith(t) }
 /**
  * La version anglaise nettoyée de `raw` devenu `shown` à l'écran, ou null si l'un des deux a été coupé : le modèle recevrait une traduction
  * incomplète, ou un passage que l'utilisateur ne voit pas.
  */
-export function cleanEnglish(english, raw, shown) {
-  if (typeof english !== 'string' || !whole(raw, shown)) return null
-  const en = cleanOutput(english, shown)
-  return whole(english, en) ? en : null
+export function cleanEnglish(english, raw, shown, max = MAX_CHARS) {
+  if (typeof english !== 'string' || !whole(raw, shown, max)) return null
+  const en = cleanOutput(english, shown, max)
+  return whole(english, en, max) ? en : null
 }
 // La langue parlée se précise dans la traduction seulement ; la même expression entre guillemets est dite ou montrée à l'image, elle reste.
 const unspoken = (t) => t.replace(/«[^»]*»|“[^”]*”|"[^"]*"|,?\s*\bspeaking in French\b/gi, (m) => (/^[«“"]/.test(m) ? m : ''))
@@ -213,14 +213,12 @@ Règles :
 - N'ajoute ni style visuel, ni narrateur, ni musique s'il n'en parle pas : ils se règlent à part.
 - 40 à 110 mots, en texte continu : pas de titre, pas de liste, pas de commentaire.`
 
-// La demande d'un épisode de podcast ou de série (`show`) : elle tient dans le résumé de la saison, bien plus court.
+// La demande d'un épisode de podcast ou de série (`show`) : une ou deux phrases (`max`), sauf si l'utilisateur en a déjà écrit plus (longBrief).
 const SHOWS = {
-  podcast: { max: SEASON_LIMITS.summary, what: 'un épisode de podcast vidéo animé par deux personnes', add: "l'angle, une ou deux questions que les animateurs se posent, le ton" },
-  drama: { max: DRAMA_SEASON_LIMITS.summary, what: 'un épisode de série courte joué par des acteurs', add: "ce qui se passe, où, le rebondissement, l'image sur laquelle ça finit" },
+  podcast: { max: PODCAST_WRITTEN.summary, what: 'un épisode de podcast vidéo animé par deux personnes', add: "l'angle, une ou deux questions que les animateurs se posent, le ton" },
+  drama: { max: DRAMA_WRITTEN.summary, what: 'un épisode de série courte joué par des acteurs', add: "ce qui se passe, où, le rebondissement, l'image sur laquelle ça finit" },
 }
 const showOf = (show) => (typeof show === 'string' && Object.hasOwn(SHOWS, show) ? SHOWS[show] : null)
-/** Longueur au plus de la demande précisée : celle du résumé où elle est rangée. */
-export const briefChars = (show) => showOf(show)?.max ?? BRIEF_CHARS
 const systemShow = ({ what, add, max }) => `Tu précises la demande d'un utilisateur pour ${what}. Une autre IA écrira le script à partir de ta réponse.
 Règles :
 - Garde la langue de l'utilisateur (français par défaut), son sujet, son intention et toutes ses informations exactes (noms, prix, dates, lieux).
@@ -228,6 +226,18 @@ Règles :
 - Précise ce qui manque : ${add}.
 - N'écris pas le script : pas de dialogue, pas de découpage en plans.
 - Une ou deux phrases, ${max - 20} caractères au plus en tout, espaces comprises : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
+
+// Une demande déjà plus longue que ce que la consigne fait écrire n'est jamais résumée : ces règles remplacent la longueur demandée et l'absence de plans.
+const LONG_RULES = `
+
+La demande est déjà détaillée. Ces règles passent avant les précédentes :
+- Garde tout ce qu'elle contient, dans le même ordre : chaque scène, chaque plan, chaque durée, chaque réplique, chaque consigne. Ne résume rien, ne retire rien.
+- Garde ses paragraphes et son découpage. Clarifie les phrases et ajoute seulement ce qui manque vraiment, en peu de mots.
+- Ta réponse est au moins aussi longue que la demande, et fait ${BRIEF_CHARS} caractères au plus.`
+/** Demande (`kind: 'brief'`) à garder en entier : au-delà de 600 caractères, ou de la longueur demandée pour un épisode de podcast ou de série. */
+export const longBrief = (text, show) => typeof text === 'string' && text.length > (showOf(show)?.max ?? 600)
+// Jetons pour réécrire `text` en entier : environ 3 caractères par jeton en français, avec une marge.
+const longTokens = (text) => Math.min(2500, Math.ceil(text.length / 2.5) + 400)
 
 // Références créées par l'IA : la liste de ce qui doit rester identique d'un plan à l'autre, avec la consigne de chaque image. `{room}` :
 // le nombre de références au plus. Un seul texte (les modèles à références n'ont qu'un plan) : pas de numéros de plans.
@@ -422,10 +432,10 @@ function baseInput({ text, kind, modelId, language, workflowId, field, minutes, 
     const n = Number.isInteger(seconds) && seconds > 0 && seconds <= 3600 ? seconds : null
     return {
       model,
-      system_prompt: systemShow(showOf(show)),
+      system_prompt: systemShow(showOf(show)) + (longBrief(text, show) ? LONG_RULES : ''),
       prompt: `${n ? `Épisode de ${n < 120 ? `${n} s` : `${Math.round(n / 60)} min`}.` : 'Épisode court.'}\nDemande à préciser :\n${text}`,
       temperature: 0.7,
-      max_tokens: 300,
+      max_tokens: longBrief(text, show) ? longTokens(text) : 300,
     }
   }
   if (kind === 'brief') {
@@ -433,10 +443,10 @@ function baseInput({ text, kind, modelId, language, workflowId, field, minutes, 
     const n = Number.isInteger(minutes) && minutes > 0 && minutes <= 60 ? minutes : null
     return {
       model,
-      system_prompt: secs ? SYSTEM_BRIEF_CLIP : SYSTEM_BRIEF,
+      system_prompt: (secs ? SYSTEM_BRIEF_CLIP : SYSTEM_BRIEF) + (longBrief(text) ? LONG_RULES : ''),
       prompt: `${secs ? `Vidéo de ${secs} s, une seule séquence.` : n ? `Vidéo d'environ ${n} min.` : 'Vidéo de quelques minutes.'}\nDemande à préciser :\n${text}`,
       temperature: 0.7,
-      max_tokens: 500,
+      max_tokens: longBrief(text) ? longTokens(text) : 500,
     }
   }
   return {
@@ -479,21 +489,21 @@ function unquoted(t) {
 
 /**
  * Texte final : sans guillemets ni préfixe ajoutés par le modèle ; les références « @mot » oubliées sont rajoutées à la fin.
- * Rend null si la réponse est vide.
+ * Rend null si la réponse est vide. `max` : longueur au plus (enhanceMax).
  */
-export function cleanOutput(output, original) {
+export function cleanOutput(output, original, max = MAX_CHARS) {
   let t = String(output ?? '').trim()
     .replace(/^(instruction( réécrite)?|prompt|script|texte|voix off|voici[^:]*)\s*:\s*/i, '')
   t = unquoted(t).trim()
   if (!t) return null
   const wanted = tokensOf(original)
-  let body = t.slice(0, MAX_CHARS)
+  let body = t.slice(0, max)
   for (;;) {
     const kept = tokensOf(body)
     const suffix = wanted.filter((tok) => !kept.includes(tok)).join(' ')
     if (!suffix) return body
-    if (body.length + 1 + suffix.length <= MAX_CHARS) return `${body} ${suffix}`
-    body = body.slice(0, MAX_CHARS - 1 - suffix.length).trimEnd() // place gardée pour les références, recomptées au tour suivant
+    if (body.length + 1 + suffix.length <= max) return `${body} ${suffix}`
+    body = body.slice(0, max - 1 - suffix.length).trimEnd() // place gardée pour les références, recomptées au tour suivant
   }
 }
 

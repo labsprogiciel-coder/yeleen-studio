@@ -364,15 +364,16 @@ test('dramaSeasonInput : nom, épisodes, secondes et cadre, personnages « nom (
 
 test('SEASON_WRITERS : un rédacteur par kind écrit, bornes de chacun ; parseSeason suit les bornes données', () => {
   assert.deepEqual(Object.keys(SEASON_WRITERS).sort(), ['conte', 'drama', 'faceless', 'podcast'])
-  assert.equal(SEASON_WRITERS.podcast.limits, SEASON_LIMITS)
-  assert.equal(SEASON_WRITERS.drama.limits, DRAMA_SEASON_LIMITS)
+  // Ce que l'IA écrit reste court, même si la demande de l'utilisateur peut être bien plus longue.
+  assert.deepEqual(SEASON_WRITERS.podcast.limits, { ...SEASON_LIMITS, summary: 220 })
+  assert.deepEqual(SEASON_WRITERS.drama.limits, { ...DRAMA_SEASON_LIMITS, summary: 200 })
   assert.equal(SEASON_WRITERS.drama.input, dramaSeasonInput)
   // Textes passés à la modération : nom, pitch, personnages (noms et rôles), décors (noms et descriptions).
   const screened = SEASON_WRITERS.drama.screened({ title: 'Feu Ami', data: normalizeDrama({ concept: PITCH, cast: [{ name: 'Awa', role: 'la mariée' }], sets: [{ name: 'La tente', desc: 'guirlandes' }] }) }).join('\n')
   for (const w of ['Feu Ami', PITCH, 'Awa', 'la mariée', 'La tente', 'guirlandes']) assert.ok(screened.includes(w), w)
   // 30 épisodes, titre 60 et résumé 200 pour la série ; le podcast garde 24, 70 et 220.
   const long = { episodes: Array.from({ length: 40 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })) }
-  const drama = parseSeason(JSON.stringify(long), { n: 30, limits: DRAMA_SEASON_LIMITS })
+  const drama = parseSeason(JSON.stringify(long), { n: 30, limits: SEASON_WRITERS.drama.limits })
   assert.equal(drama.length, 30)
   assert.deepEqual([[...drama[0].title].length, [...drama[0].summary].length, drama[29].id], [60, 200, 'ep30'])
   assert.deepEqual(normalizeDrama({ season: drama }).season, drama) // passe la normalisation sans changer
@@ -649,6 +650,9 @@ test('ideaInput : une seule idée, durée, voix, style et unités déjà faites 
     '- Bouki a trop faim.',
     'Propose l\'idée d\'un nouveau conte.',
   ].join('\n'))
+  // Une longue demande n'y est citée que par son début.
+  const big = ideaInput({ kind: 'conte', title: '', data: normalizeConte({ season: [{ title: 'Leuk', summary: 'mot '.repeat(1250) }] }) }, 'm').prompt
+  assert.ok(big.length < 700 && /- Leuk : (mot )+mot…/.test(big), String(big.length))
   const video = ideaInput({
     kind: 'faceless', title: ' Empires d’Afrique ',
     data: normalizeFaceless({ concept: ` ${EMPIRES}\n`, format: { minutes: 3, ratio: '9:16' }, narrator: { voice: 'grave de conteur' }, style: 'gravure', season: [] }),

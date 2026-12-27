@@ -14,13 +14,13 @@ const sameTokens = (a, b) => {
   return x.length === y.length && x.every((t) => y.includes(t))
 }
 
-/** Les paires utilisables d'une demande : deux textes non vides, dans la limite, qui citent les mêmes fichiers. */
-export function englishPairs(list) {
+/** Les paires utilisables d'une demande : deux textes non vides, dans la limite (`max`), qui citent les mêmes fichiers. */
+export function englishPairs(list, max = MAX_CHARS) {
   if (!Array.isArray(list)) return []
   return list.slice(0, MAX_PAIRS).flatMap((p) => {
     if (typeof p?.from !== 'string' || typeof p?.to !== 'string') return []
     const from = norm(p.from), to = p.to.trim()
-    return from && to && to.length <= MAX_CHARS && sameTokens(from, to) ? [{ from, to }] : []
+    return from && to && to.length <= max && sameTokens(from, to) ? [{ from, to }] : []
   })
 }
 

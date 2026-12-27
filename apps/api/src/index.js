@@ -6,12 +6,12 @@ import { falClient } from './fal.js'
 import { legacyOpen } from './legacy.js'
 import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
-import { REFS_CHARS } from '@studio/catalog/text'
+import { BRIEF_CHARS, REFS_CHARS, enhanceMax } from '@studio/catalog/text'
 import { allowedSeconds, assumedBrief, episodeSeconds, isNarrated, scriptBrief } from '@studio/catalog/episodes'
 import { isStills } from '@studio/catalog/stills'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
-import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, briefChars, cleanExisting, cleanEnglish, cleanOutput, enhanceInput, fitBrief, parseRefs, parseShots, splitEnglish, wantsEnglish, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today, textInput } from './enhance.js'
+import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MIN_CHARS, REFS_TIMEOUT, cleanExisting, cleanEnglish, cleanOutput, enhanceInput, fitBrief, longBrief, parseRefs, parseShots, splitEnglish, wantsEnglish, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today, textInput } from './enhance.js'
 import { ledgerOf } from './mirror.js'
 import { isBlocked } from './moderation.js'
 import { PaygateError, paygateClient, verifySignature } from './paygate.js'
@@ -325,10 +325,10 @@ app.delete('/favorites/:scope/:id', favorite(false))
 
 // Productions (D1, voir productions.js) : podcast, série courte, série faceless, conte animé et, plus tard, pub, clip… L'état du panneau, gardé d'un appareil à l'autre.
 // Une production d'un autre compte est introuvable (404), jamais interdite : son existence n'est pas révélée. Écritures derrière notBlocked.
-// Corps JSON de 256 Ko au plus (413 too_large), illisible ou autre chose qu'un objet : 400 bad_request (jamais un 500 ni un 503).
+// Corps JSON de 1 Mo au plus (413 too_large), illisible ou autre chose qu'un objet : 400 bad_request (jamais un 500 ni un 503).
 // La borne compte des octets et tient avant toute lecture complète : content-length annoncé trop grand → refus sans lire ; sans
-// content-length (envoi par morceaux) ou s'il ment, le flux est lu morceau par morceau et coupé dès que 256 Ko sont dépassés.
-const MAX_PRODUCTION_BODY = 256 * 1024
+// content-length (envoi par morceaux) ou s'il ment, le flux est lu morceau par morceau et coupé dès que 1 Mo est dépassé.
+const MAX_PRODUCTION_BODY = 1024 * 1024
 async function boundedText(req, max) {
   if (!req.body) return ''
   const reader = req.body.getReader()
@@ -641,7 +641,7 @@ app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db
     const { balance } = await readAccount(c, '/balance')
     if (Number.isFinite(balance) && balance < l.expectedCost) return c.json({ error: 'insufficient', balance, cost: l.expectedCost }, 402)
     const { origin, admin } = jobCtx(c)
-    launch = { requestId: l.requestId, model: modelId, resolution: typeof l.resolution === 'string' ? l.resolution : undefined, expectedCost: l.expectedCost, fresh: true, files, english: englishPairs(l.english), origin, admin, asked: askedFor(production, ep) }
+    launch = { requestId: l.requestId, model: modelId, resolution: typeof l.resolution === 'string' ? l.resolution : undefined, expectedCost: l.expectedCost, fresh: true, files, english: englishPairs(l.english, BRIEF_CHARS), origin, admin, asked: askedFor(production, ep) }
   }
   const input = direct ? null : scriptInput(production, ep, n, parts, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL, { engine })
   return startWrite(c, {
@@ -687,7 +687,7 @@ app.get('/ledger', async (c) => {
 // « Améliorer » (bouton étincelle des zones de texte) : réécrit l'instruction pour le modèle choisi, écrit un script de voix off
 // (kind: 'voice', dans la langue choisie) ou précise le texte d'un modèle de la page Modèles (kind: 'template', workflowId + field).
 // La demande d'une vidéo faceless ou d'une animation (kind: 'brief', minutes, ou seconds pour un clip animé), ou celle d'un épisode de podcast ou de série (`show`,
-// seconds : plus courte), est précisée pour l'IA qui en écrira le script.
+// seconds), est précisée pour l'IA qui en écrira le script ; déjà longue, elle est gardée en entier (longBrief).
 // Un texte qui part tel quel à un modèle d'image ou de vidéo revient aussi en anglais (`english`, ou par plan) : l'application le rend avec
 // la génération, et c'est lui que le modèle reçoit (voir english.js).
 // Gratuit, MAX_ENHANCE_PER_DAY fois par jour et par compte (30 par défaut, partagé) ; un échec ne compte pas. Le texte est contrôlé
@@ -697,7 +697,9 @@ app.post('/enhance', notBlocked, async (c) => {
   const kind = ['image', 'edit', 'voice', 'template', 'shots', 'refs', 'brief'].includes(req.kind) ? req.kind : 'video' // avant les bornes du texte
   if (kind === 'refs') return proposeRefs(c, req)
   const text = typeof req.text === 'string' ? req.text.trim() : ''
-  if (text.length < MIN_CHARS || text.length > MAX_CHARS) return c.json({ error: 'invalid_text', min: MIN_CHARS, max: MAX_CHARS }, 400)
+  const max = enhanceMax(kind)
+  if (text.length < MIN_CHARS || text.length > max) return c.json({ error: 'invalid_text', min: MIN_CHARS, max }, 400)
+  const long = kind === 'brief' && longBrief(text, req.show)
   const input = enhanceInput({ text, kind, modelId: req.modelId, language: req.language, workflowId: req.workflowId, field: req.field, minutes: req.minutes, show: req.show, seconds: req.seconds }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
   if (!input) return c.json({ error: 'not_enhanceable' }, 400) // champ de modèle inconnu ou à garder tel quel, modèle vidéo sans plans multiples
   if (isBlocked(text)) return c.json({ error: 'moderation' }, 422)
@@ -708,14 +710,16 @@ app.post('/enhance', notBlocked, async (c) => {
   let out
   let english = null // la même réponse en anglais, pour le modèle d'image ou de vidéo ; absente, le texte part tel quel
   try {
-    const r = await fal(c).run(ENHANCE_ENDPOINT, textInput(input))
+    const r = await fal(c).run(ENHANCE_ENDPOINT, textInput(input), long ? { timeout: REFS_TIMEOUT } : undefined)
     if (r.error) throw new Error(String(r.error))
     if (kind === 'shots') out = parseShots(r.output, text, shotModel(req.modelId))
     else {
       const two = wantsEnglish({ ...req, kind }) ? splitEnglish(r.output, r.partial === true) : { text: r.output, english: null }
-      out = cleanOutput(two.text, text)
-      if (kind === 'brief') out = fitBrief(out, briefChars(req.show))
-      english = cleanEnglish(two.english, two.text, out)
+      out = cleanOutput(two.text, text, kind === 'brief' ? max * 2 : max)
+      // Une longue demande dont la réponse est coupée (jetons épuisés, ou plus longue que le champ) perdrait sa fin : elle reste telle quelle.
+      if (long && ((r.partial === true && two.text === r.output) || out?.length > max)) throw new Error('longue demande coupée')
+      if (kind === 'brief') out = fitBrief(out)
+      english = cleanEnglish(two.english, two.text, out, max)
     }
   } catch (e) {
     console.error('améliorer', e.message)

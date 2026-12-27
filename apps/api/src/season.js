@@ -271,7 +271,7 @@ export const cleanTitle = (v, max, numbered = NUMBERED) => clean(v, max, numbere
  * épisodes. `limits` : les bornes de la saison du `kind` (celles du podcast par défaut) ; `numbered` : les numéros retirés en tête
  * (NUMBERED par défaut, NUMBERED_CONTE pour le recueil de contes).
  */
-export function parseSeason(output, { n, partial = false, limits = SEASON_LIMITS, numbered = NUMBERED } = {}) {
+export function parseSeason(output, { n, partial = false, limits = PODCAST_WRITTEN, numbered = NUMBERED } = {}) {
   if (partial || !(n >= 1)) return null
   const raw = String(output ?? '')
   const start = raw.indexOf('{')
@@ -296,19 +296,21 @@ export function parseSeason(output, { n, partial = false, limits = SEASON_LIMITS
  * textes relus par la modération avant tout envoi (nom, concept et tout ce que l'utilisateur a écrit et qui part dans le prompt) ;
  * `limits`, les bornes de la saison et `numbered`, les numéros retirés en tête (parseSeason). Un `kind` absent ne s'écrit pas (400 not_writable).
  */
-// Vidéo faceless et animation : ce que l'IA écrit reste court (résumé de 220 caractères) ; la demande de l'utilisateur, elle, peut aller à 1 000.
+// Ce que l'IA écrit reste court (résumé de 220 caractères, 200 pour la série) ; la demande de l'utilisateur, elle, peut aller à BRIEF_CHARS.
 export const NARRATED_WRITTEN = { ...FACELESS_SEASON_LIMITS, summary: 220 }
+export const PODCAST_WRITTEN = { ...SEASON_LIMITS, summary: 220 }
+export const DRAMA_WRITTEN = { ...DRAMA_SEASON_LIMITS, summary: 200 }
 // Série racontée par une voix off (faceless, conte) : nom, concept, déroulé et voix décrite du narrateur (ou du conteur).
 const narratedScreened = ({ title, data: d }) => [title, d.concept, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.voice]
 export const SEASON_WRITERS = {
   podcast: {
     input: seasonInput,
-    limits: SEASON_LIMITS,
+    limits: PODCAST_WRITTEN,
     screened: ({ title, data: d }) => [title, d.concept, ...d.outline.flatMap((o) => [o.title, o.duration]), ...d.hosts.map((h) => h.name)],
   },
   drama: {
     input: dramaSeasonInput,
-    limits: DRAMA_SEASON_LIMITS,
+    limits: DRAMA_WRITTEN,
     screened: ({ title, data: d }) => [title, d.concept, ...d.cast.flatMap((c) => [c.name, c.role]), ...d.sets.flatMap((s) => [s.name, s.desc])],
   },
   faceless: {
@@ -383,9 +385,9 @@ const IDEA_WORDS = {
   },
 }
 
-/** Les unités déjà dans la saison, une par ligne : « Titre : résumé », le titre seul ou le résumé seul (celles sans texte sont omises). */
+/** Les unités déjà dans la saison, une par ligne : « Titre : résumé », le titre seul ou le résumé seul (celles sans texte sont omises) ; d'une longue demande, le début suffit. */
 const doneUnits = (season) => season
-  .map((e) => ({ title: line(e.title), summary: line(e.summary) }))
+  .map((e) => ({ title: line(e.title), summary: cut(line(e.summary), NARRATED_WRITTEN.summary) }))
   .filter((e) => e.title || e.summary)
   .map((e) => `- ${e.title && e.summary ? `${e.title} : ${e.summary}` : e.title || e.summary}`)
 

@@ -13,6 +13,7 @@
  *   le nom de la série est le `title` de la production (80 au plus).
  */
 import { CLIP_SECONDS, clipSeconds } from '@studio/catalog/episodes'
+import { BRIEF_CHARS } from '@studio/catalog/text'
 import { DRAMA } from '../components/project/examples.js'
 import { initials } from './projectKit.js'
 import { MAX_DATA_BYTES, dataBytes, flags, ids, imageOf, isObject, normalizeTitle, oneOf, text } from './productionShape.js'
@@ -21,7 +22,7 @@ export { MAX_DATA_BYTES, dataBytes, normalizeTitle }
 
 /** Longueurs maximales (attribut maxLength des champs, mêmes bornes que l'API). */
 export const DRAMA_LIMITS = {
-  title: 80, concept: 600, cast: 12, sets: 6, name: 40, role: 50, setDesc: 60, options: 20, exports: 10, season: 30, episodeTitle: 60, episodeSummary: 200,
+  title: 80, concept: 600, cast: 12, sets: 6, name: 40, role: 50, setDesc: 60, options: 20, exports: 10, season: 30, episodeTitle: 60, episodeSummary: BRIEF_CHARS,
 }
 /** Choix du format : cadre (bascule en haut du panneau), nombre d'épisodes, durée d'un épisode (`seconds`, voir clipSeconds). Défauts : 9:16, 30, 30 s. */
 export const DRAMA_FORMAT = { ratio: ['9:16', '16:9'], episodes: [6, 10, 20, 30], seconds: CLIP_SECONDS }
@@ -53,7 +54,7 @@ export function normalizeDrama(v) {
     subtitles: oneOf(d.subtitles, DRAMA_SUBTITLES, ''),
     options: flags(d.options, L.options),
     exports: flags(d.exports, L.exports),
-    season: ids(list(d.season, L.season).map((e) => ({ id: e.id, title: text(e.title, L.episodeTitle), summary: text(e.summary, L.episodeSummary) })), 24, (i) => `ep${i + 1}`),
+    season: ids(list(d.season, L.season).map((e) => ({ id: e.id, title: text(e.title, L.episodeTitle), summary: text(e.summary, L.episodeSummary, { lines: true }) })), 24, (i) => `ep${i + 1}`),
   }
 }
 

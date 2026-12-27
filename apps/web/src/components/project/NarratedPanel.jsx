@@ -223,7 +223,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const setRequest = (tale, text) => {
     if (!alive.current || writable.current !== tale) return false
     if (notice) say('')
-    const summary = show ? cleanRequest(text, data.limits.episodeSummary, { flat: true }) : cleanRequest(text)
+    const summary = cleanRequest(text, data.limits.episodeSummary)
     typed.current.text.set(tale, summary)
     patch(tale, { summary })
     return true

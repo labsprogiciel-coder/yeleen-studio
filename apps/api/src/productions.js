@@ -15,10 +15,13 @@
  * Toutes les lectures et écritures sont bornées au compte : la production d'un autre compte est « introuvable », jamais « interdite ».
  */
 import { CLIP_SECONDS, EPISODE_FILES_MAX, clipSeconds } from '@studio/catalog/episodes'
+import { BRIEF_CHARS } from '@studio/catalog/text'
 import { VOICES } from '@studio/catalog/voices'
 
 export const MAX_PRODUCTIONS = 50
-export const MAX_DATA_BYTES = 128 * 1024 // JSON de `data` après normalisation, en octets (saison pleine écrite, accents compris : 24 épisodes du podcast, 30 de la série courte, 20 vidéos faceless ou 20 épisodes animés)
+// JSON de `data` après normalisation, en octets : une saison pleine de demandes de BRIEF_CHARS caractères y tient, accents et emoji compris (30 épisodes
+// de la série courte : 600 Ko au pire). Loin des 2 Mo d'une ligne D1.
+export const MAX_DATA_BYTES = 640 * 1024
 export const PRODUCTION_ID = /^[\w-]{1,80}$/
 const TITLE_MAX = 80
 
@@ -66,8 +69,9 @@ export const PODCAST_OUTLINE = [
 // Le même du temps des épisodes de plusieurs minutes : jamais retouché, il devient celui d'aujourd'hui.
 const LONG_OUTLINE = ['0:40', '≈ 3 min', '1 min', '30 s'].map((duration, i) => ({ ...PODCAST_OUTLINE[i], duration }))
 export const PODCAST_HOSTS = [{ id: 'host-1', name: '', voice: '' }, { id: 'host-2', name: '', voice: '' }]
-// Saison écrite (`season`, voir season.js) : 24 épisodes au plus, titre de 70 caractères et résumé de 220 au plus, chacun sur une ligne.
-export const SEASON_LIMITS = { episodes: 24, title: 70, summary: 220 }
+// Saison écrite (`season`, voir season.js) : 24 épisodes au plus, titre de 70 caractères sur une ligne ; `summary` est la demande de
+// l'utilisateur (« Décris ton épisode »), BRIEF_CHARS caractères au plus sur plusieurs lignes. Ce que l'IA écrit reste court : voir WRITTEN (season.js).
+export const SEASON_LIMITS = { episodes: 24, title: 70, summary: BRIEF_CHARS }
 
 // Identifiant d'un fichier de la bibliothèque, gardé avec une production.
 const FILE_ID = /^[\w:.-]{1,80}$/
@@ -77,7 +81,7 @@ const imageOf = (it) => (typeof it.image === 'string' && FILE_ID.test(it.image) 
 /**
  * { concept, format: { episodes, seconds (voir clipSeconds), ratio }, outline: [{ id, title, duration }] (8 au plus), hosts: [{ id, name, voice, image? }] (exactement 2 ;
  * `image` : son visage, un fichier de la bibliothèque ; sans nom ni image, sa place est libre),
- * studio, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }]
+ * studio, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ BRIEF_CHARS }]
  * (24 au plus) }. Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide (l'utilisateur a tout retiré).
  * Les animateurs manquants sont complétés, ceux en trop retirés. Une saison absente (pas une liste) est vide : pas encore écrite.
  */
@@ -91,7 +95,7 @@ export function normalizePodcast(v) {
   const duo = Array.isArray(d.hosts) ? d.hosts.filter(isObject).slice(0, 2) : []
   const hosts = ids(PODCAST_HOSTS.map((def, i) => (duo[i] ? { id: duo[i].id, name: text(duo[i].name, 40), voice: text(duo[i].voice, 40), ...imageOf(duo[i]) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
   const season = Array.isArray(d.season)
-    ? ids(d.season.filter(isObject).slice(0, 24).map((e) => ({ id: e.id, title: text(e.title, 70), summary: text(e.summary, 220) })), 24, (i) => `ep${i + 1}`)
+    ? ids(d.season.filter(isObject).slice(0, 24).map((e) => ({ id: e.id, title: text(e.title, 70), summary: text(e.summary, SEASON_LIMITS.summary, { lines: true }) })), 24, (i) => `ep${i + 1}`)
     : []
   return {
     concept: text(d.concept, 600, { lines: true }),
@@ -115,15 +119,14 @@ export const DRAMA_SUBTITLES = ['outline', 'bold', 'none']
 // Personnages (12 au plus : nom 40, rôle 50) et décors (6 au plus : nom 40, description 60). Chacun vient d'une image de la bibliothèque
 // (`image` : son identifiant), envoyée au modèle en référence ; ceux d'avant n'ont qu'un nom et un détail, gardés tels quels.
 export const DRAMA_CAST = { cast: 12, sets: 6, name: 40, role: 50, setDesc: 60 }
-// Saison écrite : 30 épisodes au plus (une saison de short drama), titre de 60 caractères et résumé de 200 au plus, sur une ligne.
-// Plus courts que ceux du podcast : 30 épisodes accentués tiennent dans MAX_DATA_BYTES avec le casting.
-export const DRAMA_SEASON_LIMITS = { episodes: 30, title: 60, summary: 200 }
+// Saison écrite : 30 épisodes au plus (une saison de short drama), titre de 60 caractères sur une ligne, demande de BRIEF_CHARS au plus.
+export const DRAMA_SEASON_LIMITS = { episodes: 30, title: 60, summary: BRIEF_CHARS }
 
 /**
  * { concept (le pitch), format: { ratio, episodes, seconds, sound? } (`sound: false` : épisodes muets ; absent : avec le son),
  * cast: [{ id, name, role, image? }] (12 au plus), sets: [{ id, name, desc, image? }] (6 au plus),
  * subtitles ('' : défaut du cadre), options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus),
- * season: [{ id, title ≤ 60, summary ≤ 200 }] (30 au plus) }. Personnages et décors absents (pas une liste) : aucun ; saison absente :
+ * season: [{ id, title ≤ 60, summary ≤ BRIEF_CHARS }] (30 au plus) }. Personnages et décors absents (pas une liste) : aucun ; saison absente :
  * pas encore écrite. Mêmes noms de champs que le podcast pour ce qui est commun (`concept`, `format.episodes`, `season`, `options`, `exports`).
  */
 export function normalizeDrama(v) {
@@ -143,7 +146,7 @@ export function normalizeDrama(v) {
     subtitles: oneOf(d.subtitles, DRAMA_SUBTITLES, ''),
     options: flags(d.options, 20),
     exports: flags(d.exports, 10),
-    season: ids(list(d.season, S.episodes).map((e) => ({ id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary) })), 24, (i) => `ep${i + 1}`),
+    season: ids(list(d.season, S.episodes).map((e) => ({ id: e.id, title: text(e.title, S.title), summary: text(e.summary, S.summary, { lines: true }) })), 24, (i) => `ep${i + 1}`),
   }
 }
 
@@ -172,9 +175,9 @@ export const FACELESS_NARRATOR = { name: 40, voice: 60 }
 // Voix ElevenLabs du narrateur (vidéos « Images + voix off ») : l'identifiant d'une voix de @studio/catalog/voices, '' pour celle par
 // défaut (FACELESS_VOICE_DEFAULT, Brian). Une voix inconnue redevient ''.
 export const FACELESS_VOICES = VOICES.map((v) => v.id)
-// Saison : 20 vidéos au plus, titre de 70 caractères ; `summary` est la demande de l'utilisateur (« Décris ta vidéo »), 1 000 caractères
+// Saison : 20 vidéos au plus, titre de 70 caractères ; `summary` est la demande de l'utilisateur (« Décris ta vidéo »), BRIEF_CHARS caractères
 // au plus sur plusieurs lignes ; `files` : les fichiers joints à une vidéo (identifiants de la bibliothèque, 20 au plus).
-export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: 1000, files: EPISODE_FILES_MAX }
+export const FACELESS_SEASON_LIMITS = { episodes: 20, title: 70, summary: BRIEF_CHARS, files: EPISODE_FILES_MAX }
 /** Fichiers joints : identifiants valides, sans doublon, `max` au plus. */
 const fileIds = (v, max) => [...new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string' && FILE_ID.test(x)) : [])].slice(0, max)
 

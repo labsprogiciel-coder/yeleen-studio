@@ -30,6 +30,7 @@ import { REQUEST_KEY, createJob, draftOf, prepareJob, providerReady, settled, su
 import { SUBMIT_DEADLINE, advanceJob, isActive } from './jobs.js'
 import { isBlocked } from './moderation.js'
 import { FAL_FILE } from './pricing.js'
+import { BRIEF_CHARS } from '@studio/catalog/text'
 import { CONTE_SEASON_LIMITS, DRAMA_SEASON_LIMITS, FACELESS_SEASON_LIMITS, SEASON_LIMITS, getProduction } from './productions.js'
 import { cleanTitle } from './season.js'
 import { storeOutputs } from './storage.js'
@@ -1276,7 +1277,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // Le son : celui choisi pour la série (`format.sound`) ; toujours là pour un modèle qui ne sait pas s'en passer.
   const native = model.caps.audio === 'always'
   let sound = native || production.data.format.sound !== false
-  const english = englishPairs(body.english) // la demande améliorée, en anglais pour le modèle (un seul clip, voir askedPrompt)
+  const english = englishPairs(body.english, BRIEF_CHARS) // la demande améliorée, en anglais pour le modèle (un seul clip, voir askedPrompt)
   const write = (pairs) => texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text, files, sound, english: pairs }))
   let prompts = write()
   const over = prompts.findIndex((p) => p.length > promptLimit(model))

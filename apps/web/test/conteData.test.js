@@ -60,16 +60,16 @@ test('format, style, musique, sous-titres : choix du conte seulement (8 min, pei
   assert.equal(normalizeConte({ style: 'constructor' }).style, 'dessin2d')
 })
 
-test('bornes : celles de la faceless (concept 600, déroulé 8, conteur 40 et 60, 20 épisodes de 70 et 1 000), identifiants uniques', () => {
+test('bornes : celles de la faceless (concept 600, déroulé 8, conteur 40 et 60, 20 épisodes de 70 et 5 000), identifiants uniques', () => {
   assert.deepEqual(CONTE_LIMITS, FACELESS_LIMITS)
-  assert.deepEqual([CONTE_LIMITS.episodeSummary, CONTE_LIMITS.files], [1000, 20])
+  assert.deepEqual([CONTE_LIMITS.episodeSummary, CONTE_LIMITS.files], [5000, 20])
   const d = normalizeConte({
     concept: `a\u0000b\nc${'😀'.repeat(700)}`,
     outline: [{ id: 'é t', title: 'é'.repeat(80), duration: 'x'.repeat(20) }, { id: 'é t' }, 'x', ...Array.from({ length: 10 }, () => ({}))],
     narrator: { name: 'Mou\nssa'.padEnd(60, 'x'), voice: '😀'.repeat(90), extra: 1 },
     options: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`o${i}`, true])),
     exports: Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`x${i}`, true])),
-    season: [{ id: 'ep1', title: 'a\nb', summary: `l1\n${'é'.repeat(1200)}`, files: ['f1', 'f1'] }, { id: 'ep1' }, null, ...Array.from({ length: 30 }, () => ({ title: '😀'.repeat(90) }))],
+    season: [{ id: 'ep1', title: 'a\nb', summary: `l1\n${'é'.repeat(6000)}`, files: ['f1', 'f1'] }, { id: 'ep1' }, null, ...Array.from({ length: 30 }, () => ({ title: '😀'.repeat(90) }))],
   })
   assert.equal([...d.concept].length, 600)
   assert.ok(d.concept.startsWith('ab\nc'))
@@ -83,7 +83,7 @@ test('bornes : celles de la faceless (concept 600, déroulé 8, conteur 40 et 60
   assert.equal(Object.keys(d.options).length, 20)
   assert.equal(Object.keys(d.exports).length, 10)
   assert.equal(d.season.length, 20)
-  assert.deepEqual(d.season[0], { id: 'ep1', title: 'ab', summary: `l1\n${'é'.repeat(997)}`, files: ['f1'] })
+  assert.deepEqual(d.season[0], { id: 'ep1', title: 'ab', summary: `l1\n${'é'.repeat(4997)}`, files: ['f1'] })
   assert.equal(d.season[1].id, 'ep2')
   assert.equal(new Set(d.season.map((e) => e.id)).size, 20)
   const e = normalizeConte({ outline: [], narrator: 'Moussa', season: 'x' })
@@ -99,7 +99,7 @@ test('taille : un recueil plein (accents, puis emoji), 20 contes compris, fichie
       narrator: { name: c.repeat(40), voice: c.repeat(60), voiceId: 'George' },
       options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${i}`.padEnd(40, 'o'), true])),
       exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${i}`.padEnd(40, 'x'), true])),
-      season: Array.from({ length: 20 }, (_, i) => ({ id: `ep${i + 1}`, title: c.repeat(70), summary: c.repeat(1000), files: Array.from({ length: 20 }, (_, k) => `${i}-${k}`.padEnd(80, 'f')) })),
+      season: Array.from({ length: 20 }, (_, i) => ({ id: `ep${i + 1}`, title: c.repeat(70), summary: c.repeat(5000), files: Array.from({ length: 20 }, (_, k) => `${i}-${k}`.padEnd(80, 'f')) })),
     })
     assert.ok(dataBytes(full) < MAX_DATA_BYTES, `${c} : ${dataBytes(full)}`)
   }

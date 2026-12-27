@@ -101,10 +101,9 @@ test('images d’une série : une par personnage ou décor, même si la photo es
   assert.match(say(files.slice(0, 2), 'wan-3'), /^Wan 3\.0 ne prend pas d’images\. Pour t’en servir, choisis .*Happy Wan/)
 })
 
-test('demande : retours à la ligne gardés, 1 000 caractères ; script à réécrire seulement si la demande a changé', () => {
+test('demande : retours à la ligne gardés, 5 000 caractères ; script à réécrire seulement si la demande a changé', () => {
   assert.equal(cleanRequest('a\nb'), 'a\nb')
-  assert.equal(cleanRequest('a\n\nb\tc\u0007d', 50, { flat: true }), 'a b cd') // une ligne, comme l'API l'enregistre
-  assert.equal([...cleanRequest('😀'.repeat(1200))].length, 1000)
+  assert.equal([...cleanRequest('😀'.repeat(6000))].length, 5000)
   const brief = briefOf({ kind, data: at(3), summary: 'Mansa Musa', modelId: 'stills' })
   assert.notEqual(brief, briefOf({ kind, data: at(5), summary: 'Mansa Musa', modelId: 'stills' }))
   assert.notEqual(brief, briefOf({ kind, data: at(3), summary: 'Soundiata', modelId: 'stills' }))
