@@ -1,5 +1,5 @@
 /**
- * « Générer l'épisode » (podcast, série courte, vidéo faceless et conte animé) : les modèles vidéo capables de faire un épisode, le
+ * « Générer l'épisode » (podcast, série courte, vidéo faceless, conte animé et pub produit) : les modèles vidéo capables de faire un épisode, le
  * découpage de sa durée en clips bornés par les capacités du modèle, l'assemblage des clips par fusions enchaînées et le devis
  * (clips + fusions). Pur, sans dépendance : l'API s'en sert pour le prix facturé (apps/api/src/episodes.js), le site pour l'afficher avant le clic.
  *
@@ -9,9 +9,9 @@
  */
 import { VIDEO_MODELS, videoCost } from './models.js'
 import { findTool, toolCost } from './tools.js'
-import { NARRATED_KINDS, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_SECONDS, isNarrated, isStills, stillsSecondsFor } from './stills.js'
+import { NARRATED_KINDS, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_SECONDS, isDirect, isNarrated, isStills, stillsSecondsFor } from './stills.js'
 
-export { NARRATED_KINDS, STILLS_SECONDS, isNarrated, stillsSecondsFor }
+export { NARRATED_KINDS, STILLS_SECONDS, isDirect, isNarrated, stillsSecondsFor }
 
 export const MERGE_TOOL = 'video-project-editor'
 const merger = findTool(MERGE_TOOL)
@@ -21,7 +21,7 @@ export const MERGE_MAX = merger.inputs[0].max // vidéos par fusion (6)
 export const EPISODE_DEFAULT_MODEL = 'happy-wan'
 
 /** Les productions qui se génèrent épisode par épisode. */
-export const EPISODE_KINDS = ['drama', 'podcast', 'faceless', 'conte']
+export const EPISODE_KINDS = ['drama', 'podcast', 'faceless', 'conte', 'pub']
 
 /**
  * Durées d'une vidéo en clip animé, en secondes : une vidéo est un seul clip, chaque modèle propose celles qu'il sait faire d'une traite
@@ -29,7 +29,7 @@ export const EPISODE_KINDS = ['drama', 'podcast', 'faceless', 'conte']
  */
 export const CLIP_SECONDS = [10, 15, 20, 30, 45]
 /** Durée d'un clip sans choix de l'utilisateur, par `kind`. */
-export const CLIP_SECONDS_DEFAULT = { drama: 30, podcast: 45, faceless: 30, conte: 30 }
+export const CLIP_SECONDS_DEFAULT = { drama: 30, podcast: 45, faceless: 30, conte: 30, pub: 15 }
 /** Durée d'un clip telle qu'elle s'enregistre (`format.seconds`) : une de CLIP_SECONDS, la plus proche en dessous (60 ou 90 s d'avant : 45), sinon celle du `kind`. */
 export function clipSeconds(v, kind) {
   const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN
@@ -81,6 +81,8 @@ export function isEpisodeModel(m) {
 /** Les modèles d'épisode, Happy Wan d'abord, puis dans l'ordre du catalogue. */
 export const EPISODE_MODELS = VIDEO_MODELS.filter(isEpisodeModel).sort((a, b) => (b.id === EPISODE_DEFAULT_MODEL) - (a.id === EPISODE_DEFAULT_MODEL))
 export const findEpisodeModel = (id) => EPISODE_MODELS.find((m) => m.id === id) ?? null
+/** Les modèles proposés pour ce `kind` : tous, sauf pour une pub, seulement ceux qui prennent des photos (le vrai produit doit pouvoir y être). */
+export const episodeModelsFor = (kind) => (kind === 'pub' ? EPISODE_MODELS.filter((m) => m.caps.references?.images > 0) : EPISODE_MODELS)
 
 /** Durées que ce modèle fait en un clip (modèle inconnu ou absent : celles du modèle par défaut). */
 export function clipSecondsFor(modelId) {
@@ -193,17 +195,18 @@ export const EPISODE_FILES_MAX = 20
 
 /**
  * Ce qu'un modèle prend des fichiers joints : { images, audios }. « Images + voix off » : des photos seulement, une par image de la
- * vidéo au plus ; clips animés : les références du modèle. Aucune vidéo : une vidéo de référence change le prix de chaque clip.
+ * vidéo au plus ; clips animés : les références du modèle. Aucune vidéo : une vidéo de référence change le prix de chaque clip. Pub
+ * (`kind`) : les photos du produit seulement.
  */
-export function fileCaps(modelId, seconds) {
+export function fileCaps(modelId, seconds, kind) {
   if (isStills(modelId)) return { images: Math.max(0, Math.round((seconds || 0) / STILLS_PART_SECS) * STILLS_IMAGES_PER_PART), audios: 0 }
   const r = findEpisodeModel(modelId)?.caps.references
-  return { images: r?.images ?? 0, audios: r?.audios ?? 0 }
+  return { images: r?.images ?? 0, audios: kind === 'pub' ? 0 : r?.audios ?? 0 }
 }
 
 /** Les fichiers ([{ kind, … }]) que ce modèle utilisera, dans leur ordre : { used, unused }. */
-export function sortFiles(files, modelId, seconds) {
-  const caps = fileCaps(modelId, seconds)
+export function sortFiles(files, modelId, seconds, kind) {
+  const caps = fileCaps(modelId, seconds, kind)
   const left = { image: caps.images, audio: caps.audios, video: 0 }
   const used = []
   const unused = []
@@ -239,7 +242,7 @@ export function scriptBrief({ kind, data, ep, modelId }) {
   const m = stills ? null : findEpisodeModel(modelId) ?? findEpisodeModel(EPISODE_DEFAULT_MODEL)
   const parts = stills ? Math.round((seconds ?? 0) / STILLS_PART_SECS) : splitSecs(seconds, m.caps.duration)?.length ?? 0
   const outline = (data?.outline ?? []).map((o) => [flat(o.title), flat(o.duration)])
-  if (!isNarrated(kind)) {
+  if (!isDirect(kind)) {
     const shared = kind === 'podcast' ? [(data?.hosts ?? []).map((h) => flat(h.name))]
       : [(data?.cast ?? []).map((c) => [flat(c.name), flat(c.role)]), (data?.sets ?? []).map((s) => [flat(s.name), flat(s.desc)])]
     return `${shortHash(JSON.stringify([flat(ep?.summary), seconds, parts]))}-${shortHash(JSON.stringify([flat(data?.concept), outline, ...shared]))}`

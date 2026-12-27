@@ -69,7 +69,9 @@ test('durée choisie : ramenée à la plus longue que le modèle fait, et retrou
   assert.equal(episodeSeconds('faceless', { format: { minutes: 8, seconds: 45 } }, 'stills'), 480)
   assert.equal(episodeSeconds('faceless', { format: { minutes: '3' } }, 'stills'), 180)
   assert.equal(episodeSeconds('conte', { format: { minutes: 5 } }, 'stills'), 300)
-  assert.equal(episodeSeconds('pub', data, 'happy-wan'), null)
+  assert.equal(episodeSeconds('clip', data, 'happy-wan'), null)
+  // Pub produit : 15 s sans choix, toujours en clip (jamais « Images + voix off »).
+  assert.deepEqual([episodeSeconds('pub', {}, 'happy-wan'), episodeSeconds('pub', data, 'happy-wan'), allowedSeconds('pub', 180, 'stills')], [15, 45, false])
   assert.deepEqual(EPISODE_LIMITS, { cost: 2000, parts: 30, script: 6000, stills: 80 })
 })
 

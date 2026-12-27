@@ -1,5 +1,5 @@
 /**
- * « Générer l'épisode N » (podcast, série courte, vidéo faceless et conte animé). Un épisode a un script (D1, table `episodes`,
+ * « Générer l'épisode N » (podcast, série courte, vidéo faceless, conte animé et pub produit). Un épisode a un script (D1, table `episodes`,
  * migration 0016), écrit par l'utilisateur ou par l'IA (gratuit, sous quota), puis une génération payante qui le découpe en clips
  * (modèle vidéo à son natif choisi par l'utilisateur, voir @studio/catalog/episodes) assemblés automatiquement par des fusions
  * `video-project-editor`.
@@ -18,8 +18,8 @@
  * paie que les clips échoués, annulés ou absents de R2, et les fusions à refaire ; les clips réussis restent payés et visibles.
  */
 import {
-  EPISODE_DEFAULT_MODEL, EPISODE_KINDS, EPISODE_LIMITS, EPISODE_MODELS, MERGE_TOOL, allowedSeconds, defaultResolution, episodeModelView,
-  EPISODE_FILES_MAX, episodePlan, episodeSeconds, fileCaps, findEpisodeModel, isNarrated, mergeCost, promptLimit, scriptMax, stillsSecondsFor, isOwnRequest, isToldScript,
+  EPISODE_DEFAULT_MODEL, EPISODE_KINDS, EPISODE_LIMITS, MERGE_TOOL, allowedSeconds, defaultResolution, episodeModelView, episodeModelsFor,
+  EPISODE_FILES_MAX, episodePlan, episodeSeconds, fileCaps, findEpisodeModel, isDirect, isNarrated, mergeCost, promptLimit, scriptMax, stillsSecondsFor, isOwnRequest, isToldScript,
 } from '@studio/catalog/episodes'
 import {
   STILLS_CHARS_PER_SEC, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_NARRATION_MAX, STILLS_NARRATION_TARGET, STILLS_PART_SECS, clipStyleText,
@@ -248,8 +248,8 @@ export function clipPrompt({ production, ep, epNumber, index, count, secs, text,
 
 /** La demande d'une vidéo faceless ou d'une animation, texte de son clip : sa description, sinon son titre. */
 export const askedText = (ep) => cleanScript(ep.summary).trim() || cleanScript(ep.title).trim()
-/** Le texte d'un clip part-il tel quel ? C'est la demande elle-même, ou un texte sans ligne de narrateur (vidéo faceless, animation). */
-const isDirectText = (production, ep, text) => isNarrated(production.kind) && (isOwnRequest(text, ep) || !isToldScript(text))
+/** Le texte d'un clip part-il tel quel ? C'est la demande elle-même, ou un texte sans ligne de narrateur (vidéo faceless, animation) ; une pub, toujours. */
+const isDirectText = (production, ep, text) => production.kind === 'pub' || (isNarrated(production.kind) && (isOwnRequest(text, ep) || !isToldScript(text)))
 /** Un titre tiré de la demande (aucune IA n'en propose) : sa première phrase (« M. », « 1. » n'en finissent pas une), coupée entre deux mots ; mêmes règles qu'un titre proposé (cleanTitle). */
 export function askedTitle(text, numbered) {
   const line = one(text)
@@ -263,6 +263,7 @@ export function askedTitle(text, numbered) {
 // Mots entiers, accents compris (`\b` couperait « crédit » en « cré » et « dit »).
 const words = (list) => `(?<![\\p{L}\\p{N}])(?:${list})(?![\\p{L}\\p{N}])`
 const says = (list, more = '') => new RegExp(more ? `${more}|${words(list)}` : words(list), 'iu')
+const LANGUAGES = 'anglais|english|wolof|dioula|jula|bambara|malinké|mandingue|maninka|soussou|baoulé|agni|bété|attié|sénoufo|guéré|yacouba|abbey|mooré|moré|gourmantché|bissa|peul|poular|pulaar|fulfuldé|sérère|diola|soninké|haoussa|hausa|zarma|djerma|songhaï|tamasheq|touareg|fon|éwé|ewe|mina|yoruba|yorouba|igbo|twi|ashanti|akan|ga|lingala|swahili|kikongo|tshiluba|fang|ewondo|bassa|douala|bamiléké|sango|kinyarwanda|kirundi|malgache|amharique|zoulou|pidgin|créole|arabe|arabic|darija|espagnol|spanish|portugais|portuguese|italien|italian|allemand|german|chinois|mandarin|chinese|russe|russian|turc|hindi|japonais|japanese|coréen|korean'
 // Ce dont la demande parle déjà : le réglage correspondant n'est pas ajouté, il la contredirait.
 const SAYS = {
   voice: says('voix|voice(?:-?over)?|narrat(?:eur|rice|ion|or)s?|conteu(?:r|se)s?|dit|disent|disant|says?|parle(?:nt)?|parlant|speaks?|talks?|raconte(?:nt)?|explique(?:nt)?|interroge(?:nt)?|interviewe?(?:nt)?|répond(?:ent)?|demande(?:nt)? à|répliques?|paroles?|dialogues?|discute(?:nt)?|chante(?:nt)?|crie(?:nt)?|s[’\']adresse(?:nt)?|s[’\']exclame(?:nt)?', '[«“"]'),
@@ -270,6 +271,9 @@ const SAYS = {
   music: says('musi(?:que|ques|cal|cale|cien|ciens|c)|chansons?|songs?|bande[- ]son|soundtrack|sans (?:aucun )?son(?! \\p{L})|muet(?:te)?|kora|balafon|djembés?|tam-?tams?|orchestre|fanfare|guitare|piano'),
   style: says('styles?|(?:photo|hyper)?-?réaliste|(?:photo)?realistic|[23]d|dessins? animés?|animation|animé japonais|anime japonais|manga|cartoon|aquarelle|gravure|en peinture|painting|bande dessinée|papier découpé|pâte à modeler|cinématographique|cinematic|noir et blanc'),
   text: says('sous-?titres?|subtitles?|captions?|textes?|text|titres?|logos?|écri(?:s|t|te|ts|tes|re|vez|vent)|affich(?:e|es|er|ent|ant)|panneaux?|pancartes?|enseignes?|inscriptions?|inscrite?s?|lettres?'),
+  // Une langue parlée : « en baoulé », « parle wolof », « accent anglais », pas « un pagne baoulé ».
+  lang: says(`(?:en|in|langue|language|parle(?:nt|r)?|parlant|speaks?|speaking|accent|mots?|paroles?|dialogues?|voix(?: off)?|(?:français|french) (?:et|and|puis)(?: en)?) (?:${LANGUAGES})|nouchi|sans paroles?|muet(?:te)?`),
+  off: says('voix[- ]?off|voix hors[- ]champ|voice[- ]?over|narrat(?:eur|rice|ion|or)s?|conteu(?:r|se)s?'),
 }
 // « Une vidéo qui parle du cacao », « on dit que », « Raconte l'or du Mali » : la demande décrit la vidéo, personne ne parle à l'écran.
 const ABOUT = new RegExp([
@@ -292,6 +296,7 @@ function askedBody(text, files) {
  */
 function askedPrompt({ production, text, files, english = [] }) {
   const d = production.data
+  if (production.kind === 'pub') return pubPrompt({ d, text, files, english })
   const faceless = production.kind === 'faceless'
   const libre = toldOf(production) === NARRATED_LIBRE
   const sent = askedBody(text, files)
@@ -313,6 +318,20 @@ function askedPrompt({ production, text, files, english = [] }) {
   }
   if (!SAYS.text.test(ask)) lines.push('Aucun texte ni sous-titre à l\'écran.')
   return [...lines, ...filesLines(files, true)].join('\n').trim()
+}
+
+/**
+ * La demande d'une pub produit : telle quelle, puis le style choisi, les photos du produit (« @Image1 », dans leur ordre), à montrer comme il
+ * est, et ce que la demande ne dit pas : la langue des paroles, et rien d'écrit à l'image en plus du produit. Ni narrateur ni musique imposés.
+ */
+function pubPrompt({ d, text, files, english }) {
+  const ask = askedBody(text, files).normalize('NFC')
+  const lines = [askedBody(inEnglish(text, english), files), '', 'Publicité pour un produit.', `Style visuel : ${clipStyleText('pub', d.style)}.`]
+  const photos = files.filter((f) => f.kind === 'image').map((_, i) => `@Image${i + 1}`)
+  if (photos.length) lines.push(`Le produit est celui des photos fournies (${photos.join(', ')}) : même forme, mêmes couleurs, même étiquette, sans rien y changer.`)
+  if (!SAYS.lang.test(ask)) lines.push(`Toute parole est en français${SAYS.off.test(ask) ? '' : ', synchronisée aux lèvres'}.`)
+  if (!SAYS.text.test(ask)) lines.push('Aucun texte ni sous-titre ajouté à l\'écran, en dehors de ce qui est écrit sur le produit.')
+  return lines.join('\n').trim()
 }
 
 /* Écriture du script par l'IA ----------------------------------------------------------------------------------------------- */
@@ -486,7 +505,7 @@ function outlineOf(outline, total, timed = true) {
 
 /** Textes relus par la modération avant d'écrire le script : tout ce que l'utilisateur a écrit et qui part dans le prompt. `direct` : la demande part sans script, ni le nom de la série ni le déroulé avec elle. */
 export function scriptScreened({ kind, title, data: d }, ep, { direct = false } = {}) {
-  if (direct) return [d.concept, ep.title, ep.summary, d.narrator.voice]
+  if (direct) return [d.concept, ep.title, ep.summary, d.narrator?.voice].filter(Boolean)
   const common = [title, d.concept, ep.title, ep.summary]
   if (kind === 'podcast') return [...common, ...d.outline.flatMap((o) => [o.title, o.duration]), ...d.hosts.flatMap((h) => [h.name, h.voice])]
   if (isNarrated(kind)) return [...common, ...d.outline.flatMap((o) => [o.title, o.duration]), d.narrator.voice]
@@ -734,7 +753,7 @@ export const scriptedHash = async (ep, script) => `${SOURCE_V2}${await sourceHas
 const SOURCE_V3 = 'v3:'
 const showHash = async (ep, script) => `${SOURCE_V3}${await digest(ep?.summary ?? '')}${await digest(cleanScript(script ?? '').trim())}`
 /** Empreinte gardée au lancement d'une exécution. */
-export const launchHash = (kind, ep, script) => (isNarrated(kind) ? scriptedHash(ep, script) : showHash(ep, script))
+export const launchHash = (kind, ep, script) => (isDirect(kind) ? scriptedHash(ep, script) : showHash(ep, script))
 /**
  * Vidéo reprise qui mêle deux versions (des parties gardées faites d’un autre texte que l’actuel) : une marque qui n’est jamais
  * l’empreinte d’un épisode (toujours `stale`, même si le texte d’avant est remis), suivie de l’empreinte du titre et du résumé de
@@ -938,15 +957,18 @@ function viewOf(row, { st = null, ep = null, hash = null, extra = null } = {}) {
 
 /* Avancement ---------------------------------------------------------------------------------------------------------------- */
 
+/** Les versions d'une pub ont une lettre (20 au plus) : A, B, C… */
+const versionOf = (n) => (n >= 1 && n <= 26 ? String.fromCharCode(64 + n) : String(n))
 export const epNumber = (production, epId) => production.data.season.findIndex((e) => e.id === epId) + 1
 /**
  * Nom de la vidéo d'un épisode dans Créations : « Nom de la série · Épisode N ». Vidéo faceless ou animation sans nom de série (une
  * vidéo ou un épisode fait seul) : son titre et son unité, « Leuk et le puits · Épisode 2 », « Le marché · Vidéo 3 », ou « Épisode 2 »
- * sans titre (jamais « Sans titre »).
+ * sans titre (jamais « Sans titre »). Pub produit : « Pub · Version A ».
  */
 export function label(production, row) {
   const n = production ? epNumber(production, row.ep_id) : row.ep_id
   const name = one(production?.title)
+  if (production?.kind === 'pub') return `${name || 'Pub'} · Version ${versionOf(n)}`
   const told = production ? NARRATED[production.kind] : null
   if (!told || name) return `${name || 'Sans titre'} · Épisode ${n}`
   const title = one(production.data.season.find((e) => e.id === row.ep_id)?.title)
@@ -1081,7 +1103,7 @@ const secondsOf = (env, ...run) => env.CLIP_SECONDS_OF?.(...run) ?? episodeSecon
 /** Devis de chaque modèle et résolution, chacun pour la durée qu'il ferait (`seconds`, voir episodeSeconds), avec ce qui l'empêcherait (plafonds, fournisseur). */
 function quotes(env, kind, data) {
   const limits = episodeLimits(env)
-  return Object.fromEntries(EPISODE_MODELS.map((m) => [m.id, Object.fromEntries(m.caps.resolutions.map((res) => {
+  return Object.fromEntries(episodeModelsFor(kind).map((m) => [m.id, Object.fromEntries(m.caps.resolutions.map((res) => {
     const seconds = secondsOf(env, kind, data, m.id)
     const p = episodePlan({ modelId: m.id, resolution: res, seconds })
     if (!p.ok) return [res, { seconds, cost: null, parts: 0, merges: 0, ok: false, error: p.error }]
@@ -1118,7 +1140,7 @@ export async function listEpisodesView(ctx, db, production) {
   const kind = production.kind
   const limits = episodeLimits(ctx.env)
   const narrated = isNarrated(kind)
-  const clips = EPISODE_MODELS.map((m) => ({ ...episodeModelView(m), engine: 'clips', available: providerReady(ctx.env, m), defaultResolution: defaultResolution(kind, m) }))
+  const clips = episodeModelsFor(kind).map((m) => ({ ...episodeModelView(m), engine: 'clips', available: providerReady(ctx.env, m), defaultResolution: defaultResolution(kind, m) }))
   // Vidéo faceless et conte animé : « Images + voix off » (moteur `stills`, pseudo-modèle `stills`) d'abord et par défaut, puis les
   // clips animés.
   return out(200, {
@@ -1188,13 +1210,13 @@ const IMAGE_LISTS = { drama: ['cast', 'sets'], podcast: ['hosts'] }
 /**
  * Fichiers envoyés avec un lancement (`files` : [{ kind: 'image'|'audio', url }], déposés chez fal par le site, comme les références
  * d'une génération ordinaire) : { files } ou { error }. Au plus ce que le modèle prend (fileCaps). Vidéo faceless et animation : photos et
- * sons joints. Série courte et podcast : les images de ses personnages et décors, ou de ses animateurs, chacune avec `ref` (« cast:<id> »,
+ * sons joints. Pub : les photos du produit. Série courte et podcast : les images de ses personnages et décors, ou de ses animateurs, chacune avec `ref` (« cast:<id> »,
  * « sets:<id> » ou « hosts:<id> », un élément de la production, une seule fois).
  */
 export function launchFiles(production, modelId, given) {
   if (given == null || (Array.isArray(given) && !given.length)) return { files: [] }
   const lists = IMAGE_LISTS[production.kind]
-  if (!lists && !isNarrated(production.kind)) return { error: out(400, { error: 'references_unsupported' }) }
+  if (!lists && !isDirect(production.kind)) return { error: out(400, { error: 'references_unsupported' }) }
   if (!Array.isArray(given) || given.length > EPISODE_FILES_MAX) return { error: out(400, { error: 'too_many_references', max: EPISODE_FILES_MAX }) }
   if (given.some((f) => !['image', 'audio'].includes(f?.kind) || typeof f.url !== 'string' || f.url.length > 500 || !FAL_FILE.test(f.url))) return { error: out(400, { error: 'invalid_references' }) }
   if (lists) {
@@ -1202,7 +1224,7 @@ export function launchFiles(production, modelId, given) {
     if (given.some((f) => f.kind !== 'image' || !known.delete(f.ref))) return { error: out(400, { error: 'invalid_references' }) }
   }
   const files = given.map(({ kind, url, ref }) => (lists ? { kind, url, ref } : { kind, url }))
-  const caps = fileCaps(modelId, episodeSeconds(production.kind, production.data, modelId))
+  const caps = fileCaps(modelId, episodeSeconds(production.kind, production.data, modelId), production.kind)
   const count = (kind) => files.filter((f) => f.kind === kind).length
   if (count('image') > caps.images || count('audio') > caps.audios) return { error: out(400, { error: caps.images + caps.audios ? 'too_many_references' : 'references_unsupported' }) }
   return { files }
@@ -1258,7 +1280,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // Vidéo faceless ou conte animé « Images + voix off » : son propre moteur (stills.js), mêmes règles de demande, de reprise et de réservation.
   if (isNarrated(production.kind) && isStills(body?.model)) return generateStills(ctx, db, production, ep, row, body, { requestId, show, replay })
 
-  const model = findEpisodeModel(body.model ?? EPISODE_DEFAULT_MODEL)
+  const model = episodeModelsFor(production.kind).find((m) => m.id === (body.model ?? EPISODE_DEFAULT_MODEL))
   if (!model) return out(400, { error: 'unknown_model' })
   if (!providerReady(env, model)) return out(503, { error: 'provider_unavailable' })
   const resolution = body.resolution ?? defaultResolution(production.kind, model)
@@ -1336,7 +1358,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   const kept = mode === 'resume'
     ? await Promise.all(st.clips.filter((c) => !left.clips.includes(c.index)).map(async (c) => Boolean(c.row?.text_hash) && c.row.text_hash === (await textHash(texts[c.index]))))
     : null
-  const hash = kept ? await (isNarrated(production.kind) ? resumeHash(production.kind, ep, script, row, kept, left.clips.length) : showResumeHash(ep, script, row, kept, left.clips.length)) : await launchHash(production.kind, ep, script)
+  const hash = kept ? await (isDirect(production.kind) ? resumeHash(production.kind, ep, script, row, kept, left.clips.length) : showResumeHash(ep, script, row, kept, left.clips.length)) : await launchHash(production.kind, ep, script)
   const started = await startRun(db, row, { run: runId, request: requestId, model: model.id, resolution, ratio, seconds, hash })
   if (!started) {
     const now = await getEpisode(db, ctx.uid, production.id, epId)

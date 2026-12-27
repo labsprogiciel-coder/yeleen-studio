@@ -46,7 +46,9 @@ export function PanelSkeleton({ kind }) {
         </div>
       )}
       <div className="pk-fp-ask" aria-hidden="true"><b>{head.ask}</b><Sk className="pk-sk-box" r={12} /></div>
-      {head.blocks === 'files' ? <Sk h={58} r={14} /> : (
+      {head.blocks === 'files' ? <Sk h={58} r={14} /> : head.blocks === 'photos' ? (
+        <div className="pk-fp-photos" aria-hidden="true"><b>{head.cast}</b><div className="pk-fp-grid"><Sk h={60} r={10} style={{ gridColumn: '1/-1' }} /></div></div>
+      ) : (
         <div className={`pk-fp-cast${head.blocks === 'duo' ? ' is-duo' : ''}`} aria-hidden="true">
           <div className="pk-fp-filesh"><b>{head.cast}</b></div>
           <ul className="is-empty">{many(2, (i) => <li key={i}><Sk h="100%" r={12} /></li>)}</ul>
@@ -63,11 +65,11 @@ export const FootSkeleton = () => <Sk h={52} r={14} />
 /** Scène : le lecteur (au cadre du projet, `ratio`) et trois tuiles sous le titre de la grille. */
 export function StageSkeleton({ kind, ratio }) {
   const head = PROJECT_HEADS[kind]
-  const tall = (ratio ?? head.ratio) === '9:16'
+  const shape = { '9:16': ' tall', '1:1': ' square' }[ratio ?? head.ratio] ?? ''
   return (
     <>
-      <Sk className={`pk-sk-player${tall ? ' tall' : ''}`} />
-      <div className={head.blocks === 'files' ? undefined : 'pk-sk-season'} aria-hidden="true">
+      <Sk className={`pk-sk-player${shape}`} />
+      <div className={['files', 'photos'].includes(head.blocks) ? undefined : 'pk-sk-season'} aria-hidden="true">
         <Section title={head.grid}>
           <ul className="pk-eps" style={{ '--n': 6 }}>
             {many(3, (i) => <li key={i}><span className="pk-ep pk-sk-ep"><Sk className="pk-sk-thumb" /><span className="pk-ep-cap"><Sk w="70%" h={11} r={4} /></span></span></li>)}

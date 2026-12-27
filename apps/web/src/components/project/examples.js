@@ -1,6 +1,6 @@
 /**
  * Données d'exemple du kit projet (components/project/), reprises des maquettes du panneau de création : podcast « Le Grin »,
- * série courte « Feu Ami », faceless « Empires d’Afrique », animation « Contes de la savane », pub « Bissap Mariam » en trois versions A/B/C, clip « Soleil de minuit » en sept scènes. JS pur, sans asset ni React :
+ * série courte « Feu Ami », faceless « Empires d’Afrique », animation « Contes de la savane », pub produit (libellés et styles), clip « Soleil de minuit » en sept scènes. JS pur, sans asset ni React :
  * à réutiliser pour brancher les écrans, écrire des tests ou un aperçu. Les couleurs ici sont du contenu (pastilles de style,
  * couleurs des personnages, décors du lecteur), pas de l'interface : elles restent fixes dans les deux thèmes.
  * Les prix ne sont pas fixés ici (`price: null`) : ils viennent du catalogue au branchement.
@@ -479,68 +479,43 @@ export const CONTE = {
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
-/* Pub « Bissap Mariam » : trois versions A/B/C en 9:16                                                                */
+/* Pub produit : libellés et styles (ses versions s'appellent A, B, C…)                                                */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 export const PUB = {
   id: 'pub',
-  title: 'Pub',
-  icon: { name: 'speak', bg: '#2b3bff', ink: '#ffffff' },
-  project: 'Bissap Mariam',
-  steps: steps(['Produit', 'Style', 'Versions', 'Montage']),
-  stepsLabel: 'Étapes de la pub',
-  unit: { noun: 'version', feminine: true, plural: 'Versions à tester', todo: 'À écrire' },
-  scheme: 'letter',
-  photos: [
-    { id: 'face', name: 'Bouteille de face', color: 'linear-gradient(160deg, #ffe9df, #ffb38f)' },
-    { id: 'glaciere', name: 'Bouteille dans la glacière', color: 'linear-gradient(160deg, #cfe3f5, #7aa6d3)' },
-    { id: 'trio', name: 'Trois bouteilles', color: 'linear-gradient(160deg, #fff3c4, #e0b44a)' },
-  ],
-  product: 'Bissap Mariam · jus de bissap fait maison, bouteille de 50 cl. 500 F la bouteille, livré à Dakar.',
-  offer: '3 bouteilles achetées, la 4e offerte.',
-  actions: { options: [{ id: 'whatsapp', label: 'Écrire sur WhatsApp' }, { id: 'call', label: 'Appeler' }, { id: 'visit', label: 'Venir' }], value: 'whatsapp' },
-  format: ['15 s', '9:16', '3 versions'],
-  voices: [{ id: 'voix', name: 'Voix', role: 'Khady', voice: 'joyeuse, accent de Dakar' }],
+  title: PROJECT_HEADS.pub.title,
+  panelTitle: PROJECT_HEADS.pub.panelTitle,
+  crumb: 'Pub produit',
+  icon: PROJECT_HEADS.pub.icon,
+  unit: { noun: 'version', feminine: true },
+  // Des photos du vrai produit, pas de fichiers ; ni voix, ni musique, ni sous-titres à régler (`plain` : pas de feuille de réglages).
+  photos: { title: PROJECT_HEADS.pub.cast, add: 'Ajouter des photos', addLabel: 'Ajouter des photos du produit' },
+  plain: true,
+  ratios: ['9:16', '1:1', '16:9'].map((r) => ({ id: r, label: r })),
   styles: [
     { id: 'ugc', name: 'UGC', desc: 'Filmé au téléphone, comme un vrai client', swatch: 'linear-gradient(135deg, #ffb347, #e0602a)', stage: 'linear-gradient(170deg, #f0a050 0%, #c0502a 50%, #4a1a10 100%)' },
-    { id: 'tele', name: 'Pub télé', desc: 'Image léchée, lumière de studio', swatch: 'linear-gradient(135deg, #2b3bff, #3a1456)', stage: 'linear-gradient(170deg, #3a4ad0 0%, #3a1456 60%, #12081c 100%)' },
-    { id: 'studio', name: 'Produit en studio', desc: 'Le produit seul, fond uni, gros plans', swatch: 'linear-gradient(135deg, #ffe9df, #ff5a1f)', stage: 'linear-gradient(170deg, #ffd8c4 0%, #ff8a5a 55%, #8a2a10 100%)' },
+    { id: 'tele', name: 'Pub télé', desc: 'Image léchée, lumière soignée', swatch: 'linear-gradient(135deg, #2b3bff, #3a1456)', stage: 'linear-gradient(170deg, #3a4ad0 0%, #3a1456 60%, #12081c 100%)' },
+    { id: 'studio', name: 'Produit en studio', desc: 'Le produit seul, fond uni, gros plans', swatch: 'linear-gradient(135deg, #ffe9df, #ff5a1f)', stage: 'linear-gradient(170deg, #d9622f 0%, #a83a18 55%, #4a1608 100%)' },
     { id: 'rue', name: 'Ambiance de rue', desc: 'Marché, klaxons, vie du quartier', swatch: 'linear-gradient(135deg, #c9a36a, #3a2a18)', stage: 'linear-gradient(170deg, #b08a55 0%, #5a3f22 55%, #1e140b 100%)' },
-    { id: 'anim', name: 'Animation', desc: 'Formes et textes qui bougent, très coloré', swatch: 'linear-gradient(135deg, #7ad36b, #2b3bff)', stage: 'linear-gradient(170deg, #4ac06b 0%, #2b3bff 60%, #1a1060 100%)' },
+    { id: 'anim', name: 'Animation', desc: 'Formes qui bougent, très coloré', swatch: 'linear-gradient(135deg, #7ad36b, #2b3bff)', stage: 'linear-gradient(170deg, #4ac06b 0%, #2b3bff 60%, #1a1060 100%)' },
   ],
-  music: MUSIC,
-  units: [
-    { id: 'A', title: 'La soif de midi', sub: 'Accroche : « Il fait chaud ? »', status: 'ready', duration: 15, thumb: 'linear-gradient(160deg, #e0602a, #8a1030)' },
-    { id: 'B', title: 'Le prix choc', sub: 'Accroche : « 500 F, et la 4e est offerte »', status: 'todo' },
-    { id: 'C', title: 'Le goût de chez nous', sub: 'Accroche : « Comme le bissap de grand-mère »', status: 'todo' },
-  ],
-  prompts: {
-    A: 'Pub vidéo verticale, 15 s, rythme rapide. Style @UGC, filmé au téléphone dans une rue de Dakar à midi. 0:00 Un jeune s’essuie le front sous le soleil : « Il fait chaud ? » 0:03 Gros plan sur la bouteille de @BissapMariam qui sort d’une glacière, gouttes d’eau. 0:07 Il boit, sourire. Texte : 500 F, 3 achetées = la 4e offerte. 0:11 Bouton vert « Commander sur WhatsApp ». @Voix joyeuse, accent de Dakar.',
+  player: { noun: 'la pub' },
+  // Les phrases du parcours sont dans lib/tales.js (`taleWords`). `{n}` : la lettre de la version.
+  ui: {
+    loading: PROJECT_HEADS.pub.loading,
+    loadFailed: 'Ta pub n’a pas pu être chargée.',
+    failedTitle: 'Pub',
+    failedText: 'Ta pub n’a pas pu être chargée. Vérifie ta connexion, puis réessaie.',
+    styleTitle: 'Style',
+    gridTitle: PROJECT_HEADS.pub.grid,
+    file: '{name} · Version {n}.mp4',
+    playerLabel: '{name}, version {n}',
+    eyebrow: '',
+    writtenMeta: '',
+    todoMeta: '',
+    emptyTitle: 'Ta pub apparaîtra ici.',
   },
-  models: [
-    { id: 'happy-wan', name: 'Happy Wan', detail: 'vidéo à partir des photos' },
-    { id: 'eleven', name: 'ElevenLabs', detail: 'voix off' },
-  ],
-  specs: ['1080p', '15 s', '9:16'],
-  subtitles: { options: [{ id: 'outline', label: 'Blanc contour' }, { id: 'word', label: 'Mot par mot' }, { id: 'none', label: 'Aucun' }], value: 'word' },
-  finishTitle: 'Habillage',
-  finishes: [
-    { id: 'price', label: 'Prix et offre à l’écran', checked: true },
-    { id: 'order', label: 'Bouton « Commander » animé à la fin', checked: true },
-    { id: 'number', label: 'Numéro WhatsApp à l’écran', checked: true },
-    { id: 'logo', label: 'Retirer le Filigrane', pro: true },
-  ],
-  exports: [
-    { id: 'tiktok', label: 'TikTok et Reels', meta: '9:16 · 1080 × 1920' },
-    { id: 'status', label: 'Statut WhatsApp', meta: '9:16' },
-    { id: 'square', label: 'Facebook carré', meta: '1:1' },
-  ],
-  post: {
-    text: 'Il fait chaud ? Le vrai bissap de Mariam, glacé et livré chez toi à Dakar. 500 F la bouteille, et la 4e est offerte pour 3 achetées. Écris-nous sur WhatsApp pour commander !',
-    targets: ['TikTok', 'Reels Instagram', 'Statut WhatsApp'],
-  },
-  player: { aspect: '9:16', width: 300, noun: 'la version', toolsColumn: true },
-  cta: { concept: 'Écrire les 3 versions', cast: 'Créer le style', unitsReady: 'Régénérer la version {n}', unitsTodo: 'Écrire et générer la version {n}', edit: 'Monter la version A' },
   price: null,
 }
 
