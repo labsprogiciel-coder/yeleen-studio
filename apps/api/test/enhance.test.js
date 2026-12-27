@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
-import { cleanExisting, cleanOutput, enhanceInput, ENHANCE_MODEL, fitBrief, longBrief, parseRefs, parseShots, refsAllowed, refsHave, REFS_TIMEOUT, shotModel, SYSTEM_REFS, tokensOf } from '../src/enhance.js'
+import { citedNames, cleanExisting, cleanOutput, enhanceInput, ENHANCE_MODEL, fitBrief, longBrief, parseRefs, parseShots, refsAllowed, refsHave, REFS_TIMEOUT, shotModel, SYSTEM_REFS, tokensOf } from '../src/enhance.js'
 
 /** L'API avec le vrai Account (stockage en mémoire) et un faux fal (sa réponse peut être une promesse) ; `calls` : les appels faits à fal. */
 function setup(fal, vars = {}) {
@@ -599,4 +599,24 @@ test('demande d’un épisode de podcast ou de série (brief, show) : consigne d
     assert.doesNotMatch(input.system_prompt, /110 mots|deux phrases/)
     assert.ok(input.max_tokens >= 2300, String(input.max_tokens))
   }
+})
+
+test('podcast et série : un nom cité « @Karim 01 » garde son « @ » et son numéro après « Améliorer »', () => {
+  const text = '@Karim 01 interroge @Awa sur le prix du riz.'
+  const names = citedNames(text, ['Awa', 'Karim', 'Karim 01', 'Koffi', 3, null])
+  assert.deepEqual(names, ['Karim 01', 'Awa']) // « Karim » seul n'est pas cité
+  assert.deepEqual(tokensOf(text, names), ['@Karim 01', '@Awa'])
+  assert.deepEqual(citedNames(text, undefined), [])
+  const input = enhanceInput({ text, kind: 'brief', show: 'podcast', seconds: 45, cites: ['Awa', 'Karim 01', 'Koffi'] })
+  assert.match(input.prompt, /avec leur « @ » : @Karim 01, @Awa\.\n/)
+  assert.doesNotMatch(enhanceInput({ text: 'Le prix du riz.', kind: 'brief', show: 'podcast', cites: ['Awa'] }).prompt, /Noms à recopier/)
+  // Écrit sans « @ » : il le retrouve sur place ; oublié : il revient en entier à la fin.
+  assert.equal(cleanOutput('Karim 01 demande à Awa pourquoi le riz est cher.', text, 5000, names), '@Karim 01 demande à @Awa pourquoi le riz est cher.')
+  assert.equal(cleanOutput('Deux amis parlent du riz avec Awadi.', text, 5000, names), 'Deux amis parlent du riz avec Awadi. @Karim 01 @Awa')
+  assert.equal(cleanOutput(text, text, 5000, names), text)
+  // Un nom contenu dans un autre : le plus long reste entier.
+  const shop = "@Awa se dispute avec @Karim dans la @Boutique d'Awa."
+  const all = citedNames(shop, ['Awa', 'Karim', "Boutique d'Awa"])
+  assert.equal(cleanOutput("Dans la @Boutique d'Awa, @Karim réclame, mais Awa refuse.", shop, 5000, all), "Dans la @Boutique d'Awa, @Karim réclame, mais @Awa refuse.")
+  assert.equal(cleanOutput("Dans la Boutique d'Awa, Karim réclame. Awa refuse, Awa rit.", shop, 5000, all), "Dans la @Boutique d'Awa, @Karim réclame. @Awa refuse, Awa rit.")
 })

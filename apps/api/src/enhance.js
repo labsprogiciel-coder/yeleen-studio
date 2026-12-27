@@ -25,7 +25,15 @@ export const MAX_CHARS = ENHANCE_CHARS.max
 // Une pièce jointe numérotée (« @Image 6 », écran Cinéma et Générateur de vidéos) est une seule référence, numéro compris : sans
 // l'espace, « @Image 6 » se lirait « @Image » et une réécriture qui perd le numéro passerait sans rien signaler.
 const TOKEN = /@(?:(?:Image|Vidéo|Audio) \d+(?!\d)|[\p{L}\p{N}_-]+)/gu
-export const tokensOf = (text) => [...new Set(text.match(TOKEN) ?? [])]
+// Podcast et série : les personnes et les lieux se citent par leur nom, espaces compris (« @Karim 01 »). `names` : voir citedNames.
+const named = (names) => new RegExp(`@(?:${names.map(escape).join('|')})(?![\\p{L}\\p{N}_])|${TOKEN.source}`, 'gu')
+export const tokensOf = (text, names = []) => [...new Set(text.match(names.length ? named(names) : TOKEN) ?? [])]
+/** Les noms de `list` (déclarés par l'application) que `text` cite, le plus long d'abord : « @Karim 01 » n'est pas « @Karim ». */
+export function citedNames(text, list) {
+  const names = cleanExisting(list).sort((a, b) => b.length - a.length)
+  const cited = tokensOf(text, names)
+  return names.filter((n) => cited.includes(`@${n}`))
+}
 
 /** Ce que l'on sait du modèle visé, en une ligne pour le modèle de texte. */
 function modelLine(kind, modelId) {
@@ -381,7 +389,7 @@ export function enhanceInput(spec, model = ENHANCE_MODEL) {
   return { ...input, system_prompt: input.system_prompt + ENGLISH_FORMAT, max_tokens: input.max_tokens * 2 + 100 }
 }
 
-function baseInput({ text, kind, modelId, language, workflowId, field, minutes, show, seconds, room, existing = [] }, model) {
+function baseInput({ text, kind, modelId, language, workflowId, field, minutes, show, seconds, room, existing = [], cites }, model) {
   if (kind === 'refs') {
     const m = refsModel(modelId)
     if (!m) return null
@@ -432,10 +440,11 @@ function baseInput({ text, kind, modelId, language, workflowId, field, minutes, 
   }
   if (kind === 'brief' && showOf(show)) {
     const n = Number.isInteger(seconds) && seconds > 0 && seconds <= 3600 ? seconds : null
+    const names = citedNames(text, cites)
     return {
       model,
       system_prompt: longBrief(text, show) ? keepAll(systemShow(showOf(show))) : systemShow(showOf(show)),
-      prompt: `${n ? `Épisode de ${n < 120 ? `${n} s` : `${Math.round(n / 60)} min`}.` : 'Épisode court.'}\nDemande à préciser :\n${text}`,
+      prompt: `${n ? `Épisode de ${n < 120 ? `${n} s` : `${Math.round(n / 60)} min`}.` : 'Épisode court.'}${names.length ? `\nNoms à recopier à l'identique, avec leur « @ » : ${names.map((x) => `@${x}`).join(', ')}.` : ''}\nDemande à préciser :\n${text}`,
       temperature: 0.7,
       max_tokens: longBrief(text, show) ? longTokens(text) : 300,
     }
@@ -494,17 +503,26 @@ function unquoted(t) {
 const PREFIX = /^(instruction( réécrite)?|prompt|script|texte|voix off|voici[^:\n]{0,80})[^\S\n]*:\s*/i
 /**
  * Texte final : sans guillemets ni préfixe ajoutés par le modèle ; les références « @mot » oubliées sont rajoutées à la fin.
- * Rend null si la réponse est vide. `max` : longueur au plus (enhanceMax).
+ * Rend null si la réponse est vide. `max` : longueur au plus (enhanceMax). `names` : noms cités (citedNames) ; écrit sans son « @ », un nom le retrouve sur place.
  */
-export function cleanOutput(output, original, max = MAX_CHARS) {
+export function cleanOutput(output, original, max = MAX_CHARS, names = []) {
   let t = String(output ?? '').trim()
   if (!PREFIX.test(String(original ?? '').trim())) t = t.replace(PREFIX, '') // « Voici l'histoire d'Awa : … » écrit par l'utilisateur reste
   t = unquoted(t).trim()
   if (!t) return null
-  const wanted = tokensOf(original)
+  const wanted = tokensOf(original, names)
+  if (names.length) {
+    const kept = new Set(tokensOf(t, names))
+    // Noms entiers, déjà cités ou non : « Awa » ne se cherche pas dans « @Boutique d'Awa ».
+    t = t.replace(new RegExp(`@?(?<![\\p{L}\\p{N}_])(?:${names.map(escape).join('|')})(?![\\p{L}\\p{N}_])`, 'gu'), (m) => {
+      if (m.startsWith('@') || kept.has(`@${m}`)) return m
+      kept.add(`@${m}`)
+      return `@${m}`
+    })
+  }
   let body = t.slice(0, max)
   for (;;) {
-    const kept = tokensOf(body)
+    const kept = tokensOf(body, names)
     const suffix = wanted.filter((tok) => !kept.includes(tok)).join(' ')
     if (!suffix) return body
     if (body.length + 1 + suffix.length <= max) return `${body} ${suffix}`

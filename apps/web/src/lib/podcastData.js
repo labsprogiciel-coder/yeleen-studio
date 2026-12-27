@@ -105,6 +105,8 @@ export function withHostImages(d, images) {
 export const withoutHost = (d, id) => ({ ...d, hosts: d.hosts.map((h) => (h.id === id ? { id, name: '', voice: '' } : h)) })
 /** Les images des animateurs dans l'ordre où elles partent, et leur remplacement par celles du compte : voir dramaImages et swapImages (lib/dramaData.js). */
 export const hostImages = (d) => d.hosts.filter((h) => h.image).map((h) => ({ image: h.image, name: h.name, ref: `hosts:${h.id}` }))
+/** Les animateurs que « @ » propose dans la description (voir citeItems, lib/narratedPanel.js). */
+export const hostCites = (d) => d.hosts.map((h) => ({ ref: `hosts:${h.id}`, name: h.name, noun: 'Animateur' }))
 export function swapHostImages(d, pairs) {
   const to = new Map(pairs)
   return { ...d, hosts: d.hosts.map((h) => (to.has(h.image) ? { ...h, image: to.get(h.image) } : h)) }

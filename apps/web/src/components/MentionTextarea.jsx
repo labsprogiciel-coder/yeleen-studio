@@ -57,8 +57,9 @@ const MentionTextarea = forwardRef(function MentionTextarea({ value, onChange, i
   }
 
   const pick = (item) => {
-    onPick?.(item)
     const next = `${value.slice(0, menu.start)}@${item.token} ${value.slice(menu.caret)}`
+    if (next.length > (rest.maxLength ?? Infinity)) return setMenu(null) // plus de place : comme une frappe au-delà de la limite, rien ne bouge
+    onPick?.(item)
     const caret = menu.start + item.token.length + 2
     onChange(next)
     setMenu(null)
@@ -83,7 +84,7 @@ const MentionTextarea = forwardRef(function MentionTextarea({ value, onChange, i
 
   const onKeyDown = (e) => {
     // Retour arrière juste après une référence : on la retire d'un coup (sinon elle perdrait son surlignage lettre par lettre).
-    if (e.key === 'Backspace' && !menu) {
+    if (e.key === 'Backspace' && !menu && !rest.readOnly) {
       const el = ta.current
       if (el.selectionStart === el.selectionEnd) {
         const before = value.slice(0, el.selectionStart)

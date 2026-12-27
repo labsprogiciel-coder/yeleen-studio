@@ -148,6 +148,8 @@ export function withImages(d, list, images) {
 /** Les images d'une série dans l'ordre où elles partent (personnages puis décors) : [{ image, name, ref }] ; `ref` dit à l'API à qui est l'image. */
 export const dramaImages = (d) => ['cast', 'sets'].flatMap((list) => d[list].filter((it) => it.image).map((it) => ({ image: it.image, name: it.name, ref: `${list}:${it.id}` })))
 /** Les données où chaque image `from` a pris l'identifiant `to` ([[from, to]]) : celui du compte, une fois le fichier copié. */
+/** Les personnages et les décors que « @ » propose dans la description (voir citeItems, lib/narratedPanel.js). */
+export const dramaCites = (d) => ['cast', 'sets'].flatMap((list) => d[list].map((it) => ({ ref: `${list}:${it.id}`, name: it.name, noun: NOUNS[list] })))
 export function swapImages(d, pairs) {
   const to = new Map(pairs)
   const swap = (items) => items.map((it) => (to.has(it.image) ? { ...it, image: to.get(it.image) } : it))

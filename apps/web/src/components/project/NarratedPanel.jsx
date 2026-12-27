@@ -17,13 +17,14 @@ import {
 } from '../../lib/episodeRun.js'
 import { applyTitle, counterText, currentTale, isFullDraft, keptText, newTale, nextTale, noticeShown, taleList, taleName, taleWords, talesMax, upsertTale } from '../../lib/tales.js'
 import {
-  briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualityRows, quoteAt,
+  briefOf, citeItems, citePattern, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualityRows, quoteAt,
   requestLine, resolveFiles, resolveImages, rewriteText, secondsOf, shortText, splitFiles, taskRows, unknownOutcome, withDuration, withRun, withRunRecit,
 } from '../../lib/narratedPanel.js'
 import { FileError, fileErrorText, sendFiles } from '../../lib/launchFiles.js'
 import { Amount } from '../Cauri.jsx'
 import Menu from '../Menu.jsx'
 import EnhanceButton from '../EnhanceButton.jsx'
+import MentionTextarea from '../MentionTextarea.jsx'
 import ModelLogo from '../ModelLogo.jsx'
 import AssetThumb from '../AssetThumb.jsx'
 import { useArrival } from '../Skeleton.jsx'
@@ -440,6 +441,12 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     id: r.id, title: r.name, desc: r.text, logo: modelLogo(models.find((m) => m.id === r.id)), cauris: r.cost, per: r.length, disabled: r.off,
   }))
   const locked = !ready || full || seasonal
+  // Podcast et série : « @ » cite un animateur, un personnage ou un décor par son nom (MentionTextarea).
+  const cites = ready && show ? citeItems(show.cites(d), files) : []
+  const names = cites.map((c) => c.token)
+  const asking = {
+    ref: field, id: `${id ?? kind}-texte`, rows: 4, value: cur.summary, maxLength: data.limits.episodeSummary, readOnly: full || seasonal || undefined, placeholder: tw.askPlaceholder,
+  }
   // Barre de réglages. Le son (série) : `format.sound: false` quand il est coupé, sans effet sur le prix.
   const fixedSound = soundFixed(model)
   const sound = fixedSound || d.format.sound !== false
@@ -487,9 +494,10 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
           <div className="pk-fp-ask">
             <label htmlFor={`${id ?? kind}-texte`}>{tw.ask}</label>
             <div className="pk-fp-box">
-              <textarea ref={field} id={`${id ?? kind}-texte`} rows={4} value={cur.summary} maxLength={data.limits.episodeSummary} readOnly={full || seasonal || undefined}
-                placeholder={tw.askPlaceholder} onChange={(ev) => setRequest(cur.id, ev.target.value)} />
-              {!full && !seasonal && <div className="pk-fp-boxf"><EnhanceButton key={cur.id} kind="brief" {...(show ? { show: kind, seconds } : voice ? { minutes: d.format.minutes } : { seconds })} text="Améliorer" tu value={cur.summary} onChange={(text) => setRequest(cur.id, text)} /></div>}
+              {show
+                ? <MentionTextarea {...asking} onChange={(text) => setRequest(cur.id, text)} items={cites} pattern={citePattern(names)} isRef={(t) => names.includes(t)} emptyHint={show.citeHint} />
+                : <textarea {...asking} onChange={(ev) => setRequest(cur.id, ev.target.value)} />}
+              {!full && !seasonal && <div className="pk-fp-boxf"><EnhanceButton key={cur.id} kind="brief" {...(show ? { show: kind, seconds, cites: names } : voice ? { minutes: d.format.minutes } : { seconds })} text="Améliorer" tu value={cur.summary} onChange={(text) => setRequest(cur.id, text)} /></div>}
             </div>
           </div>
           {show ? <show.Blocks d={all} setData={setData} onOpen={onOpen} locked={!ready} files={files} used={used} ownFiles={ownFiles} say={say} /> : files.length ? <Files files={files} used={used} onRemove={removeFile} onAdd={() => setLibrary(true)} canAdd={Boolean(accept) && room > 0} addRef={addBtn} /> : (

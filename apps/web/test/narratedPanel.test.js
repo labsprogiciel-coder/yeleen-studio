@@ -6,7 +6,10 @@ import { episodeModels, isAsked } from '../src/lib/episodeRun.js'
 import { normalizeConte, withRecit } from '../src/lib/conteData.js'
 import { normalizeFaceless } from '../src/lib/facelessData.js'
 import { placement } from '../src/lib/launchFiles.js'
+import { hostCites } from '../src/lib/podcastData.js'
+import { dramaCites } from '../src/lib/dramaData.js'
 import {
+  citeItems, citePattern,
   briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualitiesAt,
   qualityRows, quoteAt, requestLine, resolveFiles, resolveImages, rewriteText, shortText, splitFiles, subjectOf, taskRows, unknownOutcome, withRun, withRunRecit,
   secondsOf, withDuration, durationText,
@@ -284,4 +287,20 @@ test('durée : chaque modèle la sienne ; celle choisie revient quand on change 
 test('avis de réécriture : un script d’aucune demande connue n’accuse pas la demande', () => {
   assert.equal(rewriteText({ script: 'x', known: keptBrief('?', 'x') }), 'Un nouveau script remplacera l’actuel.')
   assert.match(rewriteText({ script: 'x', known: keptBrief('autre', 'x') }), /^Ta demande a changé/)
+})
+
+test('« @ » propose les animateurs, les personnages et les décors par leur nom, avec leur image', () => {
+  const asset = { id: 'a1', kind: 'image' }
+  const hosts = hostCites({ hosts: [{ id: 'host-1', name: ' Aminata ', image: 'a1' }, { id: 'host-2', name: '', voice: '' }] })
+  assert.deepEqual(citeItems(hosts, [{ ref: 'hosts:host-1', asset }]), [{ key: 'hosts-host-1', token: 'Aminata', label: 'Aminata', sub: 'Animateur', asset }])
+  assert.deepEqual(citeItems([{ ref: 'hosts:h', name: 'Animateur 1', noun: 'Animateur' }]), [{ key: 'hosts-h', token: 'Animateur 1', label: 'Animateur 1', asset: null }])
+  const drama = citeItems(dramaCites({ cast: [{ id: 'c1', name: 'Karim 01' }], sets: [{ id: 's1', name: 'Marché @Treichville' }] }))
+  assert.deepEqual(drama.map((x) => [x.key, x.token, x.sub]), [['cast-c1', 'Karim 01', 'Personnage'], ['sets-s1', 'Marché Treichville', 'Décor']])
+})
+
+test('un nom cité est reconnu en entier : espaces, accents, signes, et le plus long d’abord', () => {
+  const found = (names, text) => text.match(new RegExp(`(@${citePattern(names)})`, 'g')) ?? []
+  assert.deepEqual(found(['Karim', 'Karim 2'], '@Karim 2 salue @Karim, puis @Karima et @Karimé.'), ['@Karim 2', '@Karim'])
+  assert.deepEqual(found(['Awa (mère)', 'Zoé'], '@Awa (mère) et @Zoé'), ['@Awa (mère)', '@Zoé'])
+  assert.deepEqual(found([], '@Karim et @'), [])
 })

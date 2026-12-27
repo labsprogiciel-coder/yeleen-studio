@@ -593,9 +593,14 @@ dialog.pk-msheet{scroll-padding-top:64px}
 .pk-fp-box:has(.ep-ai:focus-visible){border-color:var(--line-strong);outline:0}
 .pk-fp-ask textarea{box-sizing:border-box;field-sizing:content;width:100%;min-height:92px;max-height:260px;margin:0;padding:10px 12px;border:0;outline:0;border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:15px;line-height:1.45;resize:none}
 .pk-fp-ask textarea::placeholder{color:var(--ink-4);opacity:1}
+/* Podcast et série : le même champ, avec les noms cités surlignés (MentionTextarea) ; le texte se dessine dans la couche derrière. Mêmes
+   mesures pour les deux couches, et plus précis que mention.css : l'ordre des feuilles change entre le développement et la production. */
+.pk-fp-ask{--mt-min:92px;--mt-max:260px;--mt-fade:var(--field)}
+.pk-fp-ask textarea.mt-ta{field-sizing:fixed;min-height:var(--mt-min);max-height:var(--mt-max);color:transparent}
+.pk-fp-ask :is(textarea.mt-ta,div.mt-back){padding:10px 12px;border-radius:12px;font-size:15px;line-height:1.45}
 .pk-fp-boxf{display:flex;justify-content:flex-end;padding:0 6px 6px}
 .pk-fp-boxf:empty{display:none}
-@media (max-width:900px){.pk-fp-ask textarea{font-size:16px}}
+@media (max-width:900px){.pk-fp-ask :is(textarea,textarea.mt-ta,div.mt-back){font-size:16px}}
 .pk-fp .pk-tx{display:flex;flex-direction:column;gap:1px;min-width:0;text-align:left}
 .pk-fp .pk-tx b{font-size:14.5px;font-weight:700}
 .pk-fp .pk-tx small{font-size:13px;line-height:1.35;color:var(--ink-3)}

@@ -1,4 +1,4 @@
-import { PODCAST_FORMAT, PODCAST_LIMITS, hostImages, hostTiles, podcastStudio, showName, studioThumb, swapHostImages, withHostImages, withoutHost } from '../../lib/podcastData.js'
+import { PODCAST_FORMAT, PODCAST_LIMITS, hostCites, hostImages, hostTiles, podcastStudio, showName, studioThumb, swapHostImages, withHostImages, withoutHost } from '../../lib/podcastData.js'
 import Icon from '../../lib/icons.jsx'
 import useListbox from '../../lib/useListbox.js'
 import { PODCAST } from './examples.js'
@@ -66,7 +66,7 @@ function Sheets({ prod, d, setData, open, onOpen, season }) {
 const DATA = {
   format: PODCAST_FORMAT, limits: L, name: showName, stage: (d) => podcastStudio(d.studio).stage,
   picture: (d) => podcastStudio(d.studio).image, thumb: (d) => studioThumb(d.studio),
-  show: { label: TEXT.title, images: hostImages, swapImages: swapHostImages, Blocks: Hosts, Sheets },
+  show: { label: TEXT.title, images: hostImages, cites: hostCites, citeHint: 'Ajoute une image dans Animateurs, plus bas\u00a0: tu pourras la citer ici.', swapImages: swapHostImages, Blocks: Hosts, Sheets },
 }
 
 /** Panneau d'un épisode de podcast (voir NarratedPanel). */
