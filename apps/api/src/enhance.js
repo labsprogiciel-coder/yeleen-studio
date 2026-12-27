@@ -76,7 +76,7 @@ Règles :
 const ENGLISH_RULES = `La traduction est fidèle et naturelle, sans rien ajouter ni retirer. Elle garde tels quels, sans les traduire :
 - les mots commençant par @, les noms propres et les marques ;
 - les mots exacts que quelqu'un dit ou chante, et ceux à montrer à l'image, entre « et », même si l'utilisateur n'a pas mis de guillemets.
-Si quelqu'un parle ou chante, ou si une voix est entendue, elle précise la langue parlée, celle de l'utilisateur : « speaking in French » pour le français.`
+Si quelqu'un parle ou chante, ou si une voix est entendue, elle précise la langue parlée, celle de l'utilisateur (speaking in French, pour le français). Cette précision n'est écrite que dans la traduction, jamais dans ta réponse d'origine.`
 
 // Découpage en plans (Kling 3.0) : une réponse JSON, une instruction et une durée par plan, dans la durée totale du modèle.
 const SYSTEM_SHOTS = `Tu découpes l'idée d'un utilisateur en plans successifs pour un modèle de génération vidéo multi-plans.
@@ -139,10 +139,11 @@ export function parseShots(output, original, model) {
   try { list = JSON.parse(raw.slice(start, end + 1)) } catch { return null }
   if (!Array.isArray(list)) return null
   const snap = (d) => SHOT_DURS.reduce((a, b) => (Math.abs(b - d) < Math.abs(a - d) ? b : a))
+  const own = (t) => t.replace(/^\s*(?:plan|shot)\s*\d+\s*[:.–—-]\s*/i, '') // « Plan 1 : » : l'éditeur numérote déjà les plans
   let plans = list
     .map((p) => {
-      const text = typeof p?.text === 'string' ? cleanOutput(p.text, '') : null
-      const english = text && typeof p.english === 'string' ? cleanOutput(ofVideo(p.english), text) : null
+      const text = typeof p?.text === 'string' ? cleanOutput(own(p.text).replace(/,?\s*speaking in French\b/gi, ''), '') : null
+      const english = text && typeof p.english === 'string' ? cleanOutput(own(ofVideo(p.english)), text) : null
       return { text, dur: snap(Number(p?.dur) || 5), ...(english ? { english } : {}) }
     })
     .filter((p) => p.text)

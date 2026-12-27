@@ -132,3 +132,21 @@ test('consigne : ce qui est dit ou écrit à l’image reste mot pour mot dans l
     assert.match(p, /même si l'utilisateur n'a pas mis de guillemets/)
   }
 })
+
+// Réponses réelles du modèle par défaut (27 décembre 2026).
+test('réponse réelle : le français amélioré, puis l’anglais, la réplique gardée', () => {
+  const fr = 'La vendeuse de @Image 1, souriante, présente un savon à la caméra et dit « Achetez mon savon, il est doux comme le karité ».'
+  const en = 'The female vendor from @Image 1, smiling, presents a soap to the camera and says in French « Achetez mon savon, il est doux comme le karité ».'
+  assert.deepEqual(splitEnglish(`${fr}\n===ENGLISH===\n${en}`), { text: fr, english: en })
+})
+
+test('réponse réelle, découpage : ni « Plan 1 : » ni « speaking in French » dans le texte français', () => {
+  const plans = parseShots(JSON.stringify([
+    { text: 'Plan 1 : Une vendeuse souriante plonge des boules de pâte dans l’huile.', english: 'Shot 1: A smiling vendor drops balls of dough into the oil.', dur: 5 },
+    { text: 'Plan 2 : Gros plan sur un client qui dit en souriant « c’est trop bon tantie », speaking in French. Cadrage serré.', english: 'Shot 2: Close-up on a customer who says smiling « c’est trop bon tantie », speaking in French. Tight framing.', dur: 5 },
+  ]), 'x', shotModel('kling-3-pro'))
+  assert.deepEqual(plans, [
+    { text: 'Une vendeuse souriante plonge des boules de pâte dans l’huile.', dur: 5, english: 'A smiling vendor drops balls of dough into the oil.' },
+    { text: 'Gros plan sur un client qui dit en souriant « c’est trop bon tantie ». Cadrage serré.', dur: 5, english: 'Close-up on a customer who says smiling « c’est trop bon tantie », speaking in French. Tight framing.' },
+  ])
+})
