@@ -401,10 +401,10 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
    * Lance (ou relance) la génération : { model, resolution, expectedCost, fresh } ; le script en attente est enregistré d'abord. Rend
    * { ok: true, mode, cost } ou { ok: false, error } (ApiError). Les réglages identiques réutilisent la même demande tant qu'elle n'a pas
    * été acceptée : un nouvel essai après une coupure ne facture pas deux fois. `files` : fichiers joints ([{ kind, url }], faceless) ; `asked` :
-   * ce qui est demandé (texte, script, style…), pour qu'une autre demande aux mêmes réglages ne passe pas pour la même.
+   * ce qui est demandé (texte, script, style…) ; `redo` : le rang d'une séquence à refaire, seule ; pour qu'une autre demande aux mêmes réglages ne passe pas pour la même.
    */
   const busyLaunch = useRef(false)
-  const generate = useCallback(async (ep, { model, resolution, expectedCost, fresh = false, files = [], english, asked, since = prodRef.current.conflicts?.() ?? 0 }) => {
+  const generate = useCallback(async (ep, { model, resolution, expectedCost, fresh = false, redo = null, files = [], english, asked, since = prodRef.current.conflicts?.() ?? 0 }) => {
     if (busyLaunch.current) return { ok: false, error: 'busy_local' }
     if (!loadedRef.current) return { ok: false, error: 'busy_local' } // épisodes pas encore lus : l'action est éteinte, rien n'est lancé
     busyLaunch.current = true
@@ -413,7 +413,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
       const saved = await saver.flush(ep)
       if (saved.state === 'error') throw saved.error ?? new ApiError(0, { error: 'not_saved' })
       const id = await settled(since)
-      const spec = { model, resolution, expectedCost, ...(fresh ? { fresh: true } : {}), ...(files.length ? { files } : {}) }
+      const spec = { model, resolution, expectedCost, ...(fresh ? { fresh: true } : {}), ...(redo != null ? { redo } : {}), ...(files.length ? { files } : {}) }
       const requestId = ids.current.take({ id, ep, asked, ...spec })
       const r = await generateEpisode(id, ep, { requestId, ...spec, ...(english ? { english } : {}) })
       ids.current.settle()

@@ -43,6 +43,7 @@ const P = {
   cutout: <><rect x="4" y="4" width="16" height="16" rx="2" /><rect x="9" y="9" width="6" height="6" /></>,
   hdr: <><ellipse cx="12" cy="12" rx="9" ry="5.5" /><circle cx="12" cy="12" r="2.5" /></>,
   gauge: <><circle cx="12" cy="12" r="8" /><path d="M12 12l4-3" /></>,
+  stack: <path d="M4 9h12v10H4zM8 5h12v10" />,
   layers: <path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" />,
   motion: <path d="M5 12a7 7 0 0114 0M5 12a7 7 0 0014 0M9 12h6" />,
   bars: <path d="M5 19V9M10 19V5M15 19v-7M20 19V8" />,

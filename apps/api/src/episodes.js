@@ -16,10 +16,14 @@
  * tentative ne part jamais deux fois. Toute écriture d'état est conditionnée à `run_id` et `request_id` (la demande qui a lancé ou repris
  * l'exécution) : une lecture en retard n'écrase jamais une reprise. Après un échec, une reprise (même modèle, résolution et durée) ne
  * paie que les clips échoués, annulés ou absents de R2, et les fusions à refaire ; les clips réussis restent payés et visibles.
+ *
+ * Podcast en plusieurs séquences (`format.sequences`) : autant de clips. Une fois prêt, une seule séquence peut être refaite (`redo`) :
+ * nouvelle tentative de son clip et nouvelle fusion, dans la même exécution. La vidéo d'avant reste sur la ligne (`video_job_id`) et
+ * l'épisode y revient si le clip échoue (voir redoing).
  */
 import {
   EPISODE_DEFAULT_MODEL, EPISODE_KINDS, EPISODE_LIMITS, MERGE_TOOL, allowedSeconds, defaultResolution, episodeModelView, episodeModelsFor,
-  EPISODE_FILES_MAX, episodePlan, episodeSeconds, fileCaps, findEpisodeModel, isDirect, isNarrated, mergeCost, promptLimit, scriptMax, stillsSecondsFor, isOwnRequest, isToldScript,
+  EPISODE_FILES_MAX, PODCAST_SEQUENCES, episodePlan, episodeSeconds, sequencesOf, fileCaps, findEpisodeModel, isDirect, isNarrated, mergeCost, promptLimit, scriptMax, stillsSecondsFor, isOwnRequest, isToldScript,
 } from '@studio/catalog/episodes'
 import {
   STILLS_CHARS_PER_SEC, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_NARRATION_MAX, STILLS_NARRATION_TARGET, STILLS_PART_SECS, clipStyleText,
@@ -649,14 +653,15 @@ const RUN_FIELDS = ['run_id', 'request_id', 'status', 'model', 'resolution', 'ra
  * comparaison atomique dans l'UPDATE) et que la production existe encore (sa suppression, conditionnée à l'absence d'exécution en
  * cours, voir removeProduction, ne peut donc jamais passer entre les deux). La vidéo d'une exécution précédente (épisode prêt, relancé
  * en entier) quitte la vue de l'épisode : elle reste dans Créations. Rend la ligne écrite, ou null si une autre demande est passée
- * entre-temps ou si la production a été supprimée.
+ * entre-temps ou si la production a été supprimée. `next.keep` (reprise, séquence refaite) : la vidéo déjà là reste sur la ligne.
  */
 export async function startRun(db, prev, next, now = Date.now()) {
   return db.prepare(`UPDATE episodes SET run_id = ?4, request_id = ?5, status = 'busy', model = ?6, resolution = ?7, ratio = ?8, seconds = ?9, source_hash = ?10,
-      failure = NULL, failed_part = NULL, video_job_id = NULL, video_key = NULL, video_url = NULL, cost = 0, polled_at = ?11, updated_at = ?11
+      failure = NULL, failed_part = NULL, video_job_id = CASE WHEN ?15 = 1 THEN video_job_id END, video_key = CASE WHEN ?15 = 1 THEN video_key END,
+      video_url = CASE WHEN ?15 = 1 THEN video_url END, cost = CASE WHEN ?15 = 1 THEN cost ELSE 0 END, polled_at = ?11, updated_at = ?11
     WHERE production_id = ?1 AND ep_id = ?2 AND user_id = ?3 AND status = ?12 AND run_id IS ?13 AND request_id IS ?14
       AND EXISTS (SELECT 1 FROM productions WHERE id = ?1 AND user_id = ?3) RETURNING *`)
-    .bind(prev.production_id, prev.ep_id, prev.user_id, next.run, next.request, next.model, next.resolution, next.ratio, next.seconds, next.hash, now, prev.status, prev.run_id, prev.request_id)
+    .bind(prev.production_id, prev.ep_id, prev.user_id, next.run, next.request, next.model, next.resolution, next.ratio, next.seconds, next.hash, now, prev.status, prev.run_id, prev.request_id, next.keep ? 1 : 0)
     .first()
 }
 /**
@@ -813,6 +818,14 @@ export async function showResumeHash(ep, script, row, kept, redone = null) {
  * la vidéo vient d'une version précédente (`stale`). null si l'épisode n'est plus dans la saison.
  */
 export const currentHash = (row, ep) => (!ep ? null : String(row?.source_hash ?? '').startsWith(SOURCE_V3) ? showHash(ep, row.script) : String(row?.source_hash ?? '').startsWith(SOURCE_V2) ? scriptedHash(ep, row.script) : sourceHash(ep))
+/**
+ * Séquence refaite : la ligne garde deux empreintes, « nouvelle<ancienne ». La nouvelle devient celle de l'épisode une fois la vidéo prête ;
+ * l'ancienne revient si le clip échoue, avec la vidéo d'avant.
+ */
+const REDO = '<'
+const hashOf = (stored) => (stored ? String(stored).split(REDO)[0] : stored)
+/** Une séquence est-elle en train d'être refaite, avec une vidéo à laquelle revenir ? */
+const redoing = (row) => Boolean(row.video_job_id) && String(row.source_hash ?? '').includes(REDO)
 /** Empreinte de la partie du script d'un clip (gardée avec sa tentative). */
 export const textHash = (text) => digest(String(text ?? ''))
 
@@ -841,12 +854,16 @@ export const present = async (env, o) => !o?.key || !env.FILES?.head || Boolean(
  * avec leur génération lue dans le Durable Object, ce qui a été payé et remboursé. `poll` : les générations actives sont relues chez
  * le fournisseur (advanceJob) ; `files` : les sorties terminées sont cherchées dans R2 (`missing` si elles n'y sont plus).
  * Exécution « Images + voix off » (`stills:<voix>`) : voir stillsRunState (`production` et `ep` servent à repérer les refus).
+ * Le nombre de clips est celui des tentatives écrites (la ligne ne garde que la durée totale) ; aucune (lancement coupé avant la première) :
+ * `clips`, celui demandé, sinon le moins possible.
  */
-async function runState(ctx, db, row, { poll = false, files = false, production = null, ep = null } = {}) {
+async function runState(ctx, db, row, { poll = false, files = false, production = null, ep = null, clips: asked } = {}) {
   if (isStills(row.model)) return stillsRunState(ctx, db, row, { poll, files: files ? 'view' : null, production, ep })
   const now = Date.now()
-  const plan = episodePlan({ modelId: row.model, resolution: row.resolution, seconds: row.seconds })
   const rows = await partsOf(db, row)
+  const planned = (clips) => episodePlan({ modelId: row.model, resolution: row.resolution, seconds: row.seconds, clips })
+  const written = planned(clipCount(rows) ?? asked)
+  const plan = written.ok ? written : planned()
   const jobs = new Map(await Promise.all(rows.map(async (r) => [r.job_id, await readJob(ctx, r.job_id)])))
   if (poll) {
     for (const [id, job] of jobs) {
@@ -859,10 +876,17 @@ async function runState(ctx, db, row, { poll = false, files = false, production 
     }
   }
   const latest = (slot, pick = () => true) => rows.filter((r) => r.slot === slot && pick(r)).at(-1) ?? null
+  // Dernière tentative d'un clip. Une séquence refaite sans succès, lors d'une demande passée, laisse la place à celle d'avant.
+  const clipRow = (slot) => {
+    const at = (r) => stateOf(r, jobs.get(r.job_id) ?? null, now)
+    const r = latest(slot)
+    const past = r && (row.status === 'ready' || r.request_id !== row.request_id)
+    return (past && ['failed', 'lost'].includes(at(r)) && latest(slot, (x) => at(x) === 'done')) || r
+  }
   const attempts = (slot) => rows.filter((r) => r.slot === slot).reduce((n, r) => Math.max(n, r.attempt), 0)
   const clips = []
   for (const [index, p] of (plan.ok ? plan.parts : []).entries()) {
-    const r = latest(`p${index}`)
+    const r = clipRow(`p${index}`)
     const job = r ? jobs.get(r.job_id) ?? null : null
     let status = stateOf(r, job, now)
     if (status === 'done' && files && !(await present(ctx.env, output(job)))) status = 'missing'
@@ -901,6 +925,27 @@ async function runState(ctx, db, row, { poll = false, files = false, production 
   return { plan, clips, merges, final, paid: round(paid), refunded: round(refunded), refused }
 }
 
+/** Nombre de clips d'une exécution, d'après ses tentatives (`p0`, `p1`…) ; undefined sans aucune. */
+export const clipCount = (rows) => rows.reduce((n, r) => (/^p\d+$/.test(r.slot) ? Math.max(n, Number(r.slot.slice(1)) + 1) : n), 0) || undefined
+
+/**
+ * Séquences des podcasts prêts, pour les montrer et en refaire une : Map ep_id → [{ index, secs }] (`epId` : celui-là seul). Une lecture
+ * de D1, sans relire les générations. Un seul clip, ou une vidéo d'avant au découpage inconnu aujourd'hui : absent.
+ */
+async function readySequences(db, uid, productionId, epId = null) {
+  const { results } = await db.prepare(`SELECT p.ep_id, p.slot, MAX(p.secs) AS secs FROM episode_parts p
+      JOIN episodes e ON e.production_id = p.production_id AND e.ep_id = p.ep_id AND e.run_id = p.run_id AND e.user_id = p.user_id
+    WHERE p.production_id = ?1 AND p.user_id = ?2 AND e.status = 'ready' AND p.slot LIKE 'p%' AND (?3 IS NULL OR p.ep_id = ?3)
+    GROUP BY p.ep_id, p.slot`).bind(productionId, uid, epId).all()
+  const byEp = new Map()
+  for (const r of results) byEp.set(r.ep_id, [...(byEp.get(r.ep_id) ?? []), { index: Number(r.slot.slice(1)), secs: r.secs }])
+  for (const [id, parts] of byEp) {
+    if (parts.length < 2 || !PODCAST_SEQUENCES.includes(parts.length)) byEp.delete(id)
+    else parts.sort((a, b) => a.index - b.index)
+  }
+  return byEp
+}
+
 // Fusion encore utilisable telle quelle : terminée, ou en cours avec les entrées actuelles (elle se terminera sans être relancée).
 const KEPT = ['done', 'pending', 'queued', 'running']
 const IN_FLIGHT = ['pending', 'queued', 'running']
@@ -930,27 +975,33 @@ function leftToDo(st) {
 /**
  * Ce que l'API rend d'un épisode (voir le README). `st` : l'état de l'exécution, quand il a été lu. `extra` : vidéo « Images + voix
  * off » prête (images remplacées, voir stillsDone). `hash` : l'empreinte actuelle (currentHash) ; différente de celle gardée au
- * lancement, ou épisode retiré de la saison : `stale`.
+ * lancement, ou épisode retiré de la saison : `stale`. `parts` : les séquences d'un podcast prêt (readySequences). `redo` : le rang de
+ * celle qui est en train d'être refaite.
  */
-function viewOf(row, { st = null, ep = null, hash = null, extra = null } = {}) {
+function viewOf(row, { st = null, ep = null, hash = null, extra = null, parts = null } = {}) {
   const run = row.run_id ? { id: row.run_id, model: row.model, resolution: row.resolution, ratio: row.ratio, seconds: row.seconds } : null
   const v = {
     id: row.ep_id, status: row.status, script: row.script ?? '', scriptAt: row.script_at ?? null, run, requestId: row.request_id ?? null,
     video: row.video_url ? { url: row.video_url, key: row.video_key, jobId: row.video_job_id } : null,
     failure: row.failure ?? null, failedPart: row.failed_part ?? null, cost: row.cost ?? 0,
-    stale: Boolean(row.source_hash && (!ep || (hash && hash !== row.source_hash))), updatedAt: row.updated_at,
+    stale: Boolean(row.source_hash && (!ep || (hash && hash !== hashOf(row.source_hash)))), updatedAt: row.updated_at,
   }
   if (isStills(row.model)) return stillsViewOf(v, row, st, extra)
   if (st) {
     const item = (x) => ({ index: x.index, status: x.status, jobId: x.job?.id ?? x.row?.job_id ?? null, failure: x.status === 'failed' ? failureOf(x.job) : null, ...(x.secs ? { secs: x.secs } : {}), ...ageOf(x) })
     v.parts = st.clips.map(item)
     v.merges = st.merges.map(item)
+    if (st.clips.length > 1) v.run.sequences = st.clips.length
+    if (ACTIVE.includes(row.status) && redoing(row)) v.redo = st.clips.find((c) => c.row?.request_id === row.request_id)?.index ?? null
     v.paid = st.paid
     v.refunded = st.refunded
     if (row.status === 'failed') {
       const left = leftToDo(st)
       v.resume = { cost: left.cost, parts: left.clips.length, merges: left.merges, ...(left.inflight ? { inflight: left.inflight } : {}), ...(st.refused?.length ? { refused: st.refused } : {}) }
     }
+  } else if (parts && row.status === 'ready') {
+    v.parts = parts.map((p) => ({ ...p, status: 'done' }))
+    v.run.sequences = parts.length
   }
   return v
 }
@@ -980,7 +1031,8 @@ export function label(production, row) {
  * un clip échoué, annulé ou perdu → épisode `failed` (les autres clips continuent et restent payés) ; entrées d'une fusion prêtes et
  * présentes dans R2 → fusion lancée (tentative écrite dans D1 d'abord, clé de demande propre, réservation prise) ; dernière génération
  * terminée et copiée dans R2 → `ready`. L'exécution arrêtée (échec ou vidéo prête) rend ses fusions réservées jamais lancées. Rend la
- * ligne à jour. `own` : passage de la demande qui vient de lancer ou reprendre l'exécution, après sa réservation (generateEpisode).
+ * ligne à jour. Séquence refaite dont le clip échoue : l'épisode revient à sa vidéo d'avant (`ready`, avec `failure` et `failed_part`) ;
+ * une fusion qui échoue ensuite le laisse en échec, le nouveau clip étant payé : la reprise ne refait qu'elle. `own` : passage de la demande qui vient de lancer ou reprendre l'exécution, après sa réservation (generateEpisode).
  */
 export async function advanceEpisode(ctx, db, row, { poll = false, production = null, own = false } = {}) {
   if (!row || !ACTIVE.includes(row.status)) return row
@@ -994,6 +1046,13 @@ export async function advanceEpisode(ctx, db, row, { poll = false, production = 
   // que la reprise réserve et envoie ses clips.
   const fresh = row.status === 'busy' && Date.now() - row.updated_at < LOST_AFTER
   const waits = (c) => c.status === 'todo' || (fresh && ['failed', 'lost', 'missing'].includes(c.status) && c.row?.request_id !== row.request_id)
+  // Séquence refaite : rien n'est encore parti tant que la dernière génération est celle de la vidéo d'avant.
+  const back = (failure, part) => stop({ status: 'ready', failure, failed_part: part, source_hash: row.source_hash.split(REDO)[1] || null })
+  if (redoing(row) && st.final?.status === 'done' && st.final.job.id === row.video_job_id) return fresh ? row : back('lost', null)
+  // Son nouveau clip d'abord : échoué, retour à la vidéo d'avant ; en cours, on l'attend, même si une autre séquence n'est plus dans R2.
+  const mine = redoing(row) ? st.clips.find((c) => c.row?.request_id === row.request_id) : null
+  if (mine && ['failed', 'lost'].includes(mine.status)) return back(mine.status === 'failed' ? 'part_failed' : 'lost', mine.index)
+  if (mine && ['pending', 'queued', 'running'].includes(mine.status)) return row
   const bad = st.clips.find((c) => (waits(c) ? !fresh : ['failed', 'lost', 'missing'].includes(c.status)))
   if (bad) return fail(bad.status === 'failed' ? 'part_failed' : bad.status === 'missing' ? 'missing' : 'lost', bad.index)
   if (st.clips.some(waits)) return row
@@ -1080,7 +1139,7 @@ export async function finishRun(ctx, row, final, paid, { poll, stop, fail }) {
     if (Date.now() - since > STORE_GIVE_UP) return fail('store_failed', final.secs ? final.index : null)
     return row
   }
-  return stop({ status: 'ready', video_job_id: final.job.id, video_key: o.key, video_url: o.url, cost: paid, failure: null, failed_part: null })
+  return stop({ status: 'ready', video_job_id: final.job.id, video_key: o.key, video_url: o.url, cost: paid, failure: null, failed_part: null, source_hash: hashOf(row.source_hash) ?? null })
 }
 
 /** Webhook de fal : une génération d'épisode vient de se terminer ; l'épisode avance (fusion suivante, vidéo prête, échec). */
@@ -1092,20 +1151,29 @@ export async function episodeHook(ctx, db, job) {
   await advanceEpisode(ctx, db, row)
 }
 
+/** Séquences demandées pour cette exécution, tant que le podcast a gardé sa durée ; undefined : une seule, ou on ne sait pas (voir runState). */
+function askedClips({ kind, data }, row) {
+  const n = sequencesOf(kind, data)
+  return n > 1 && episodeSeconds(kind, data, row.model) === row.seconds ? n : undefined
+}
+
 /* Routes (appelées par index.js, qui a vérifié la production) -------------------------------------------------------------- */
 
 /**
- * Durée d'une vidéo faite avec ce modèle, un seul clip (voir episodeSeconds). `CLIP_SECONDS_OF` : une fonction que seuls les tests donnent, pour
+ * Durée d'une vidéo faite avec ce modèle (voir episodeSeconds) et nombre de clips : un seul, ou les séquences d'un podcast. `CLIP_SECONDS_OF` : une fonction que seuls les tests donnent, pour
  * lancer une vidéo d'avant, en plusieurs clips : celles déjà lancées se terminent encore ici (fusions, reprises, remboursements).
  */
-const secondsOf = (env, ...run) => env.CLIP_SECONDS_OF?.(...run) ?? episodeSeconds(...run)
+function lengthOf(env, kind, data, modelId) {
+  const seconds = env.CLIP_SECONDS_OF?.(kind, data, modelId)
+  return seconds == null ? { seconds: episodeSeconds(kind, data, modelId), clips: sequencesOf(kind, data) } : { seconds }
+}
 
 /** Devis de chaque modèle et résolution, chacun pour la durée qu'il ferait (`seconds`, voir episodeSeconds), avec ce qui l'empêcherait (plafonds, fournisseur). */
 function quotes(env, kind, data) {
   const limits = episodeLimits(env)
   return Object.fromEntries(episodeModelsFor(kind).map((m) => [m.id, Object.fromEntries(m.caps.resolutions.map((res) => {
-    const seconds = secondsOf(env, kind, data, m.id)
-    const p = episodePlan({ modelId: m.id, resolution: res, seconds })
+    const { seconds, clips } = lengthOf(env, kind, data, m.id)
+    const p = episodePlan({ modelId: m.id, resolution: res, seconds, clips })
     if (!p.ok) return [res, { seconds, cost: null, parts: 0, merges: 0, ok: false, error: p.error }]
     const error = !providerReady(env, m) ? 'provider_unavailable'
       : p.parts.length > limits.parts ? 'too_many_parts' : p.parts.some((x) => x.cost > limits.job) ? 'clip_too_expensive' : p.cost > limits.cost ? 'too_expensive' : null
@@ -1122,6 +1190,7 @@ export async function listEpisodesView(ctx, db, production) {
   const rows = await listEpisodes(db, ctx.uid, production.id)
   const season = new Map(production.data.season.map((e) => [e.id, e]))
   const episodes = []
+  const sequences = production.kind === 'podcast' && rows.length ? await readySequences(db, ctx.uid, production.id) : new Map()
   for (let row of rows) {
     let st = null
     let extra = null
@@ -1133,9 +1202,12 @@ export async function listEpisodesView(ctx, db, production) {
     // Exécution arrêtée (en échec, ou prête dans les HOLD_REPLAY_MS qui suivent) : ses fusions réservées sont rendues — déjà fait à
     // l'arrêt, rejoué ici si cet appel avait échoué ; sans effet la seconde fois.
     if (row.run_id && (row.status === 'failed' || (row.status === 'ready' && Date.now() - row.updated_at < HOLD_REPLAY_MS))) await releaseHolds(ctx, row)
-    if (ACTIVE.includes(row.status) || row.status === 'failed') st = row.run_id ? await runState(ctx, db, row, { files: row.status === 'failed', production, ep }) : null
+    if (ACTIVE.includes(row.status) || row.status === 'failed') st = row.run_id ? await runState(ctx, db, row, { files: row.status === 'failed', production, ep, clips: askedClips(production, row) }) : null
     else if (row.status === 'ready' && isStills(row.model)) extra = await stillsDone(db, row) // images remplacées (lecture D1 seule)
-    episodes.push(viewOf(row, { st, ep, hash: await currentHash(row, ep), extra }))
+    // Prêt à l'instant, par cette lecture : ses séquences n'étaient pas encore dans la première requête.
+    const parts = production.kind !== 'podcast' || row.status !== 'ready' ? null
+      : sequences.get(row.ep_id) ?? (rows.find((r) => r.ep_id === row.ep_id).status === 'ready' ? null : (await readySequences(db, ctx.uid, production.id, row.ep_id)).get(row.ep_id) ?? null)
+    episodes.push(viewOf(row, { st, ep, hash: await currentHash(row, ep), extra, parts }))
   }
   const kind = production.kind
   const limits = episodeLimits(ctx.env)
@@ -1176,7 +1248,7 @@ export async function putScript(ctx, db, production, epId, body) {
 
 /**
  * Durée du clip pour lequel l'IA écrit (modèle demandé, ou celui par défaut) et le moteur : { parts, engine } ; { error } si
- * la durée n'est pas autorisée. Vidéo faceless ou conte animé « Images + voix off » (`stills`, seul ou `stills:<voix>`) : une partie par minute.
+ * la durée n'est pas autorisée. Podcast : une partie par séquence. Vidéo faceless ou conte animé « Images + voix off » (`stills`, seul ou `stills:<voix>`) : une partie par minute.
  */
 export function scriptParts(production, modelId) {
   const seconds = episodeSeconds(production.kind, production.data, modelId)
@@ -1184,7 +1256,8 @@ export function scriptParts(production, modelId) {
     if (!allowedSeconds(production.kind, seconds, STILLS_ENGINE.id)) return { error: out(400, { error: 'duration_not_allowed', allowed: stillsSecondsFor(production.kind) }) }
     return { parts: Array.from({ length: seconds / STILLS_PART_SECS }, () => STILLS_PART_SECS), engine: STILLS_ENGINE.id }
   }
-  return { parts: [seconds], engine: 'clips' }
+  const n = sequencesOf(production.kind, production.data)
+  return { parts: Array.from({ length: n }, () => seconds / n), engine: 'clips' }
 }
 
 /**
@@ -1263,7 +1336,8 @@ export const isRunningRow = (row) => Boolean(row) && ACTIVE.includes(row.status)
 /**
  * POST /productions/:id/episodes/:ep { requestId, model, resolution, expectedCost, fresh?, files? } : lance (ou reprend) la génération de
  * l'épisode. `files` : voir launchFiles. Contrôles, devis, prise de l'épisode, tentatives écrites, réservation tout ou rien de tous les clips, envoi de tous les
- * clips. Rend { status, body } (voir le README pour les codes).
+ * clips. `redo` : le rang d'une séquence à refaire dans un podcast prêt, avec le modèle, la qualité et la durée de sa vidéo (voir redoing).
+ * Rend { status, body } (voir le README pour les codes).
  */
 export async function generateEpisode(ctx, db, production, epId, body) {
   const env = ctx.env
@@ -1272,13 +1346,25 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   const requestId = body?.requestId
   if (typeof requestId !== 'string' || !REQUEST_KEY.test(requestId)) return out(400, { error: 'invalid_request_id' })
   const row = await getEpisode(db, ctx.uid, production.id, epId)
-  const show = async (r, st) => viewOf(r, { st: st ?? (r.run_id && r.status !== 'ready' && r.status !== 'idle' ? await runState(ctx, db, r) : null), ep, hash: await currentHash(r, ep) })
+  const show = async (r, st) => viewOf(r, { parts: production.kind === 'podcast' && r.status === 'ready' ? (await readySequences(db, ctx.uid, production.id, epId)).get(epId) : null, st: st ?? (r.run_id && r.status !== 'ready' && r.status !== 'idle' ? await runState(ctx, db, r, { clips: askedClips(production, r) }) : null), ep, hash: await currentHash(r, ep) })
   const replay = async (r) => out(ACTIVE.includes(r.status) ? 202 : 200, { episode: await show(r), balance: (await ctx.acct('/balance')).balance, replay: true })
   // Même demande (double clic, nouvel essai après une coupure) : l'exécution qu'elle a lancée, sans rien relancer ni débiter.
   if (row?.request_id === requestId) return replay(row)
   if (row && ACTIVE.includes(row.status)) return out(409, { error: 'running', episode: await show(row) })
   // Vidéo faceless ou conte animé « Images + voix off » : son propre moteur (stills.js), mêmes règles de demande, de reprise et de réservation.
   if (isNarrated(production.kind) && isStills(body?.model)) return generateStills(ctx, db, production, ep, row, body, { requestId, show, replay })
+
+  // Nombre de clips de l'exécution que porte la ligne, pour la reprendre ou en refaire un.
+  const had = row?.run_id && !isStills(row.model) ? clipCount(await partsOf(db, row)) : undefined
+  const redo = body.redo ?? null
+  if (redo != null) {
+    if (production.kind !== 'podcast' || !Number.isInteger(redo) || redo < 0) return out(400, { error: 'bad_request' })
+    if (row?.status !== 'ready' || !row.video_job_id || !(had > 1) || redo >= had) return out(409, { error: 'run_mismatch', ...(row ? { episode: await show(row) } : {}) })
+    // Les réglages de la vidéo prête, même si ceux du podcast ont changé depuis.
+    const format = { ...production.data.format, ratio: row.ratio, seconds: row.seconds / had, sequences: had }
+    production = { ...production, data: { ...production.data, format } }
+    body = { ...body, model: row.model, resolution: row.resolution, fresh: false }
+  }
 
   const model = episodeModelsFor(production.kind).find((m) => m.id === (body.model ?? EPISODE_DEFAULT_MODEL))
   if (!model) return out(400, { error: 'unknown_model' })
@@ -1287,14 +1373,14 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   if (!model.caps.resolutions.includes(resolution)) return out(400, { error: 'unsupported_resolution', resolutions: model.caps.resolutions })
   const ratio = production.data.format.ratio
   if (!model.caps.ratios.includes(ratio)) return out(400, { error: 'unsupported_ratio' })
-  const seconds = secondsOf(env, production.kind, production.data, model.id)
+  const { seconds, clips } = redo == null ? lengthOf(env, production.kind, production.data, model.id) : { seconds: row.seconds, clips: had }
   // La vidéo finale n'est prête qu'une fois copiée dans R2, et les fusions lisent les clips dans R2 : sans bucket, rien n'est lancé.
   if (!env.FILES) return out(503, { error: 'storage_unavailable' })
-  const plan = episodePlan({ modelId: model.id, resolution, seconds })
+  const plan = episodePlan({ modelId: model.id, resolution, seconds, clips })
   if (!plan.ok) return out(400, { error: plan.error })
   const limits = episodeLimits(env)
   if (plan.parts.length > limits.parts) return out(400, { error: 'too_many_parts', max: limits.parts })
-  if (plan.cost > limits.cost) return out(400, { error: 'too_expensive', max: limits.cost, cost: plan.cost })
+  if (redo == null && plan.cost > limits.cost) return out(400, { error: 'too_expensive', max: limits.cost, cost: plan.cost })
 
   const script = row?.script ?? ''
   if (!script.trim()) return out(400, { error: 'empty_script' })
@@ -1315,16 +1401,22 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   if (isBlocked([...prompts, ...write(english)].join('\n'))) return out(422, { error: 'moderation' })
 
   // Reprise (après un échec, mêmes réglages) ou nouvelle exécution (`fresh`, ou première fois).
-  const same = row.run_id && row.model === model.id && row.resolution === resolution && row.ratio === ratio && row.seconds === seconds
+  const same = row.run_id && row.model === model.id && row.resolution === resolution && row.ratio === ratio && row.seconds === seconds && (had == null || had === plan.parts.length)
   let mode = 'fresh'
-  if (body.fresh !== true) {
+  if (redo != null) mode = 'redo'
+  else if (body.fresh !== true) {
     if (row.status === 'ready') return out(409, { error: 'already_ready', episode: await show(row) })
     if (row.status === 'failed' && row.run_id) {
       if (!same) return out(409, { error: 'run_mismatch', episode: await show(row) })
       mode = 'resume'
     }
   }
-  const st = mode === 'resume' ? await runState(ctx, db, row, { files: true }) : null
+  const st = mode === 'fresh' ? null : await runState(ctx, db, row, { files: true, clips: plan.parts.length })
+  if (mode === 'redo') {
+    // Les autres séquences sont recollées telles quelles : toutes doivent encore être là, dans R2 (l'adresse du fournisseur ne dure pas).
+    if (st.clips.some((c) => c.index !== redo && !(c.status === 'done' && output(c.job)?.stored))) return out(409, { error: 'parts_missing', episode: await show(row) })
+    st.clips[redo].status = 'todo'
+  }
   // Clip refusé par le modèle pour son contenu : la même partie du script serait refusée de nouveau. Rien n'est débité tant qu'elle
   // n'a pas été modifiée (le site pointe la partie).
   if (st?.refused.length) return out(422, { error: 'part_refused', part: st.refused[0], parts: st.refused, count: plan.parts.length })
@@ -1355,11 +1447,12 @@ export async function generateEpisode(ctx, db, production, epId, body) {
 
   // Empreinte de ce qui est lancé (voir launchHash). Reprise : décidée sur les clips gardés (terminés ou en cours), voir resumeHash et showResumeHash. Tous faits de la partie
   // actuelle du script (empreinte de leur tentative), titre et résumé inchangés : à jour ; sinon la vidéo mêle deux versions (`stale`).
-  const kept = mode === 'resume'
+  const kept = st
     ? await Promise.all(st.clips.filter((c) => !left.clips.includes(c.index)).map(async (c) => Boolean(c.row?.text_hash) && c.row.text_hash === (await textHash(texts[c.index]))))
     : null
-  const hash = kept ? await (isDirect(production.kind) ? resumeHash(production.kind, ep, script, row, kept, left.clips.length) : showResumeHash(ep, script, row, kept, left.clips.length)) : await launchHash(production.kind, ep, script)
-  const started = await startRun(db, row, { run: runId, request: requestId, model: model.id, resolution, ratio, seconds, hash })
+  const hashed = kept ? await (isDirect(production.kind) ? resumeHash(production.kind, ep, script, row, kept, left.clips.length) : showResumeHash(ep, script, { ...row, source_hash: hashOf(row.source_hash) }, kept, left.clips.length)) : await launchHash(production.kind, ep, script)
+  const hash = mode === 'redo' ? `${hashed}${REDO}${row.source_hash ?? ''}` : hashed
+  const started = await startRun(db, row, { run: runId, request: requestId, model: model.id, resolution, ratio, seconds, hash, keep: mode !== 'fresh' })
   if (!started) {
     const now = await getEpisode(db, ctx.uid, production.id, epId)
     if (!now) return out(404, { error: 'not_found' })
@@ -1369,9 +1462,10 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // Fusions réservées par cette demande : celles qui partiront sous la reprise et celles encore en cours (voir leftToDo), marquées de
   // l'épisode et de l'heure de la prise (la demande la plus récente de l'épisode, voir `/job/hold-release`).
   const holds = left.holdSlots.map((k) => ({ key: holdKey(runId, `m${k}`, requestId), amount: mergeCost(), run: runId, request: requestId, episode: holdEpisode(started), since: started.updated_at }))
-  // Tentatives écrites avant la réservation, avec l'identifiant de leur génération.
+  // Tentatives écrites avant la réservation, avec l'identifiant de leur génération. La dernière d'abord : dès la première écrite, on
+  // sait en combien de clips est la vidéo (clipCount).
   const items = []
-  for (const t of todo) {
+  for (const t of [...todo].reverse()) {
     const jobId = crypto.randomUUID()
     if (!(await insertPart(db, started, { run: runId, slot: `p${t.i}`, attempt: t.attempt, jobId, secs: t.secs, cost: t.prepared.price.cost, textHash: await textHash(texts[t.i]) }))) {
       await dropParts(db, started, runId, items.map((it) => it.job.id))
@@ -1379,7 +1473,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
       return out(409, { error: 'running' })
     }
     const job = draftOf(ctx, t.prepared, { id: jobId, episode: { production: production.id, ep: epId, run: runId, slot: `p${t.i}` } })
-    items.push({ key: t.key, job, prepared: t.prepared })
+    items.unshift({ key: t.key, job, prepared: t.prepared })
   }
   if (items.length || holds.length) {
     // Clips et fusions réservés ensemble, tout ou rien (les fusions prendront leur réservation à leur lancement).

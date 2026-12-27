@@ -84,6 +84,9 @@ test('seasonInput : nom, concept, nombre d’épisodes, durée d’un clip, dér
     `Concept :\n${CONCEPT}`,
     'Écris les 8 épisodes de la saison.',
   ].join('\n'))
+  // Plusieurs séquences : la durée de l'épisode entier.
+  const long = seasonInput({ title: '', data: { ...data, format: { ...data.format, sequences: 4 } } }, 'm').prompt
+  assert.match(long, /8 épisodes d'environ 180 secondes chacun/)
   // Sans prénoms, sans déroulé, sans nom.
   const bare = seasonInput({ title: '', data: normalizePodcast({ concept: CONCEPT, outline: [] }) }, 'm').prompt
   // Épisodes déjà faits : d'une demande de 5 000 caractères, le début seulement (la réponse doit tenir dans ses jetons).

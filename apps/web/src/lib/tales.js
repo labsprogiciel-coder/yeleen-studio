@@ -208,7 +208,7 @@ export function keptText(e) {
   }
   const p = Array.isArray(e.parts) ? e.parts : []
   const done = p.filter((x) => x.status === 'done').length
-  return p.length > 1 && done > 0 ? `Gardé\u00a0: ${done} clip${done > 1 ? 's' : ''} sur ${p.length}.` : ''
+  return p.length > 1 && done > 0 ? `Gardé\u00a0: ${done} ${e.run?.sequences > 1 ? 'séquence' : 'clip'}${done > 1 ? 's' : ''} sur ${p.length}.` : ''
 }
 
 /** Vidéo en création : générée, ou dont le script s'écrit ou le lancement part. Sans identifiant (projet pas encore chargé), jamais. */

@@ -10,7 +10,7 @@ import {
 
 const EMPTY = {
   concept: '',
-  format: { episodes: 12, seconds: 45, ratio: '16:9' },
+  format: { episodes: 12, seconds: 45, sequences: 1, ratio: '16:9' },
   outline: [
     { id: 'the', title: 'Le thé', duration: '5 s' },
     { id: 'sujet', title: 'Le sujet', duration: '25 s' },
@@ -39,7 +39,7 @@ test('podcast vide : défauts du contrat, libellés et plateaux du podcast d’e
   assert.deepEqual(PODCAST_OUTLINE.map((o) => [o.title, o.duration]), PODCAST.concept.outline.map((o) => [o.title, o.meta]))
   assert.deepEqual(PODCAST_STUDIOS, PODCAST.studios.map((s) => s.id))
   assert.deepEqual(PODCAST_SUBTITLES, PODCAST.subtitles.options.map((o) => o.id))
-  assert.deepEqual(PODCAST_FORMAT, { episodes: [6, 8, 10, 12, 20, 24], seconds: [10, 15, 20, 30, 45], ratio: ['16:9', '9:16'] })
+  assert.deepEqual(PODCAST_FORMAT, { episodes: [6, 8, 10, 12, 20, 24], seconds: [10, 15, 20, 30, 45], sequences: [1, 2, 4, 6], ratio: ['16:9', '9:16'] })
   // Les défauts ne sont pas partagés : modifier un podcast ne change pas le suivant.
   const a = normalizePodcast()
   a.outline[0].title = 'x'
@@ -49,9 +49,11 @@ test('podcast vide : défauts du contrat, libellés et plateaux du podcast d’e
 })
 
 test('format : valeurs de la liste seulement (nombre en texte accepté), sinon le défaut', () => {
-  assert.deepEqual(normalizePodcast({ format: { episodes: 24, seconds: 20, ratio: '9:16' } }).format, { episodes: 24, seconds: 20, ratio: '9:16' })
-  assert.deepEqual(normalizePodcast({ format: { episodes: '6', seconds: '30' } }).format, { episodes: 6, seconds: 30, ratio: '16:9' })
-  assert.deepEqual(normalizePodcast({ format: { episodes: 6, minutes: 20 } }).format, { episodes: 6, seconds: 45, ratio: '16:9' }) // projet d'avant : en minutes
+  assert.deepEqual(normalizePodcast({ format: { episodes: 24, seconds: 20, sequences: 4, ratio: '9:16' } }).format, { episodes: 24, seconds: 20, sequences: 4, ratio: '9:16' })
+  assert.equal(normalizePodcast({ format: { sequences: 3 } }).format.sequences, 1) // hors de la liste
+  assert.equal(normalizePodcast({ format: { sequences: '6' } }).format.sequences, 6)
+  assert.deepEqual(normalizePodcast({ format: { episodes: '6', seconds: '30' } }).format, { episodes: 6, seconds: 30, sequences: 1, ratio: '16:9' })
+  assert.deepEqual(normalizePodcast({ format: { episodes: 6, minutes: 20 } }).format, { episodes: 6, seconds: 45, sequences: 1, ratio: '16:9' }) // projet d'avant : en minutes
   assert.deepEqual(normalizePodcast({ format: { episodes: 7, seconds: 4, ratio: '4:3' } }).format, EMPTY.format)
   assert.deepEqual(normalizePodcast({ format: [12] }).format, EMPTY.format)
   // Seuls un nombre ou un texte se convertissent : un tableau ou un booléen ne passe pas pour un nombre.

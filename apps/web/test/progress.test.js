@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { VIDEO_MODELS } from '@studio/catalog'
-import { episodePercent, estimate, liveProgress, percentText, readEpisode, reportedPercent, typicalMs } from '../src/lib/progress.js'
+import { episodePercent, estimate, liveProgress, partPercent, percentText, readEpisode, reportedPercent, typicalMs } from '../src/lib/progress.js'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} au lieu de ${b}`)
 
@@ -79,4 +79,17 @@ test('épisode : une lecture lente ne fait pas reculer le pourcentage ; une rela
   near(episodePercent(second, 1_018_000), 58.5)
   near(episodePercent(second, 1_030_000), 63)
   near(episodePercent(readEpisode(view(0, 'q2'), second, 1_040_000), 1_040_000), 0)
+})
+
+test('séquences : chacune son pourcentage ; refaire une séquence repart de zéro, sans compter celles gardées', () => {
+  const now = 1_000_000
+  const half = typicalMs('video', 'happy-wan') / 2
+  const parts = [{ index: 0, status: 'done' }, { index: 1, status: 'running', age: half }]
+  const e = { status: 'busy', readAt: now, run: { model: 'happy-wan', sequences: 2 }, parts, merges: [{ index: 0, status: 'waiting' }] }
+  assert.equal(partPercent(e, parts[0], now), '')
+  assert.equal(partPercent(e, { ...parts[1], age: null }, now), '')
+  assert.equal(partPercent(e, parts[1], now), percentText(estimate(half, half * 2)))
+  const fresh = [parts[0], { index: 1, status: 'running', age: 0 }]
+  assert.ok(episodePercent({ ...e, parts: fresh }, now) >= 40)
+  assert.equal(episodePercent({ ...e, parts: fresh, redo: 1 }, now), 0)
 })

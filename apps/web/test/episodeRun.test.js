@@ -12,7 +12,7 @@ import {
   partsWord, pollEvery, progressShort, progressText, refusedText, randomRequestId, requestIds, savedFields, scriptErrorText, scriptFields, scriptStateText,
   scriptWrittenText, secsText, settledText, stageMeta, videoAsset, videoRatio, quoteErrorText, unitOf, STILLS, assemblingLabel, engineOf,
   episodeDefaultModel, isStillsRun, launchModelId, narratorVoiceId, replacedText, resolutionLabel, runModelId, runVoice, scriptMax, noApiText, nativeSound,
-  runDuration,
+  runDuration, sequenceRows, redoFailedText, sameLength,
 } from '../src/lib/episodeRun.js'
 
 const drama = (format = {}) => normalizeDrama({ format: { ratio: '9:16', episodes: 6, seconds: 30, ...format } })
@@ -645,4 +645,25 @@ test('épisodes pas encore lus : rien ne se lance, et le champ du script reste f
   assert.equal(loadRetryDelay(-1), LOAD_RETRY[0])
   assert.equal(loadRetryDelay(undefined), LOAD_RETRY[0])
   assert.match(scriptErrorText('not_loaded'), /pas encore chargé/)
+})
+
+test('séquences d’un podcast prêt : moment, prix de chacune ; une seule vidéo n’en a pas', () => {
+  const run = (o) => ({ id: 'r', model: 'happy-wan', resolution: '480p', ratio: '16:9', seconds: 180, sequences: 4, ...o })
+  const e = { status: 'ready', video: { url: '/v.mp4' }, run: run(), parts: [0, 1, 2, 3].map((index) => ({ index, status: 'done' })) }
+  assert.deepEqual(sequenceRows(e).map((r) => r.time), ['0:00', '0:45', '1:30', '2:15'])
+  assert.deepEqual(new Set(sequenceRows(e).map((r) => r.cost)), new Set([81.3]))
+  assert.deepEqual(sequenceRows({ ...e, run: run({ sequences: undefined, seconds: 45 }), parts: [{ index: 0, status: 'done' }] }), [])
+  assert.deepEqual(sequenceRows({ ...e, status: 'busy' }), [])
+  assert.deepEqual(sequenceRows({ ...e, run: run({ model: 'disparu' }) }), [])
+  assert.match(redoFailedText({ ...e, failure: 'part_failed', failedPart: 1 }), /^La séquence 2 n’a pas pu être refaite/)
+  assert.equal(redoFailedText(e), '')
+  assert.match(settledText({ ...e, failure: 'part_failed', failedPart: 1 }, 1, 'podcast'), /séquence 2/)
+  assert.match(episodeErrorText({ status: 409, body: { error: 'parts_missing' } }, { kind: 'podcast' }), /refaire tout l’épisode\. Rien n’a été facturé/)
+})
+
+test('devis d’un podcast : 2 × 20 s et 1 × 40 s ne se confondent pas', () => {
+  assert.equal(sameLength('podcast', { seconds: 40, sequences: 2 }, { seconds: 40, parts: 2 }), true)
+  assert.equal(sameLength('podcast', { seconds: 40, sequences: 4 }, { seconds: 40, parts: 2 }), false)
+  assert.equal(sameLength('podcast', { seconds: 45 }, { seconds: 45, parts: 1 }), true)
+  assert.equal(sameLength('drama', { seconds: 45 }, { seconds: 45, parts: 2 }), true)
 })

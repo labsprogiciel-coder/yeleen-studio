@@ -449,7 +449,7 @@ function baseInput({ text, kind, modelId, language, workflowId, field, minutes, 
     return {
       model,
       system_prompt: longBrief(text, show) ? keepAll(systemShow(showOf(show))) : systemShow(showOf(show)),
-      prompt: `${n ? `Épisode de ${n < 120 ? `${n} s` : `${Math.round(n / 60)} min`}.` : 'Épisode court.'}${names.length ? `\nNoms à recopier à l'identique, avec leur « @ » : ${names.map((x) => `@${x}`).join(', ')}.` : ''}\nDemande à préciser :\n${text}`,
+      prompt: `${n ? `Épisode de ${n < 120 || n % 60 ? `${n} s` : `${Math.round(n / 60)} min`}.` : 'Épisode court.'}${names.length ? `\nNoms à recopier à l'identique, avec leur « @ » : ${names.map((x) => `@${x}`).join(', ')}.` : ''}\nDemande à préciser :\n${text}`,
       temperature: 0.7,
       max_tokens: longBrief(text, show) ? longTokens(text) : 300,
     }
