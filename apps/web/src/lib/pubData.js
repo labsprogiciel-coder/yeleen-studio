@@ -4,6 +4,7 @@
  * (apps/api/src/productions.js), voulue : les deux doivent rester d'accord, à l'octet près (le test les compare).
  */
 import { CLIP_SECONDS, clipSeconds } from '@studio/catalog/episodes'
+import { PUB_STYLES, pubStyleId } from '@studio/catalog/stills'
 import { PUB } from '../components/project/examples.js'
 import { FACELESS_LIMITS, fileIds } from './facelessData.js'
 import { ids, isObject, oneOf, text } from './productionShape.js'
@@ -12,7 +13,6 @@ import { ids, isObject, oneOf, text } from './productionShape.js'
 export const PUB_LIMITS = FACELESS_LIMITS
 /** Durées d'un clip et cadres, le premier par défaut : vertical, pour le téléphone. */
 export const PUB_FORMAT = { seconds: CLIP_SECONDS, ratio: ['9:16', '1:1', '16:9'] }
-export const PUB_STYLES = PUB.styles.map((s) => s.id)
 
 /**
  * { format: { seconds, ratio }, style, season: [{ id, title ≤ 70, summary ≤ BRIEF_CHARS (la demande), files? (les photos du produit), carried?
@@ -23,10 +23,10 @@ export function normalizePub(v) {
   const f = isObject(d.format) ? d.format : {}
   return {
     format: { seconds: clipSeconds(f.seconds, 'pub'), ratio: oneOf(f.ratio, PUB_FORMAT.ratio, PUB_FORMAT.ratio[0]) },
-    style: oneOf(d.style, PUB_STYLES, PUB_STYLES[0]),
+    style: pubStyleId(d.style) ?? PUB_STYLES[0],
     season: ids((Array.isArray(d.season) ? d.season.filter(isObject).slice(0, PUB_LIMITS.season) : []).map((e) => {
       const files = fileIds(e.files, PUB_LIMITS.files) // gardés seulement s'il y en a
-      return { id: e.id, title: text(e.title, PUB_LIMITS.episodeTitle), summary: text(e.summary, PUB_LIMITS.episodeSummary, { lines: true }), ...(files.length ? { files, ...(e.carried === true ? { carried: true } : {}) } : {}), ...(PUB_STYLES.includes(e.style) ? { style: e.style } : {}) }
+      return { id: e.id, title: text(e.title, PUB_LIMITS.episodeTitle), summary: text(e.summary, PUB_LIMITS.episodeSummary, { lines: true }), ...(files.length ? { files, ...(e.carried === true ? { carried: true } : {}) } : {}), ...(pubStyleId(e.style) ? { style: pubStyleId(e.style) } : {}) }
     }), 24, (i) => `ep${i + 1}`),
   }
 }

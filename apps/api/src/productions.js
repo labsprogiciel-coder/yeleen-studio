@@ -15,6 +15,7 @@
  * Toutes les lectures et écritures sont bornées au compte : la production d'un autre compte est « introuvable », jamais « interdite ».
  */
 import { CLIP_SECONDS, EPISODE_FILES_MAX, clipSeconds } from '@studio/catalog/episodes'
+import { PUB_STYLES, pubStyleId } from '@studio/catalog/stills'
 import { BRIEF_CHARS } from '@studio/catalog/text'
 import { VOICES } from '@studio/catalog/voices'
 
@@ -287,10 +288,9 @@ export const normalizeConte = narratedShape({
 
 /* Pub produit (`kind: 'pub'`) ----------------------------------------------------------------------------------------------- */
 
-// Une pub de quelques secondes, en un seul clip, refaite en plusieurs versions. Styles : identifiants de PUB.styles (examples.js), le
-// premier par défaut. Cadres : le premier par défaut (vertical, pour le téléphone).
+// Une pub de quelques secondes, en un seul clip, refaite en plusieurs versions. Styles : PUB_STYLES (@studio/catalog/stills), le
+// premier par défaut ; un style d'avant devient le plus proche (pubStyleId). Cadres : le premier par défaut (vertical, pour le téléphone).
 export const PUB_FORMAT = { seconds: CLIP_SECONDS, ratio: ['9:16', '1:1', '16:9'] }
-export const PUB_STYLES = ['ugc', 'tele', 'studio', 'rue', 'anim']
 export const PUB_LIMITS = FACELESS_SEASON_LIMITS
 
 /**
@@ -303,10 +303,10 @@ export function normalizePub(v) {
   const f = isObject(d.format) ? d.format : {}
   return {
     format: { seconds: clipSeconds(f.seconds, 'pub'), ratio: oneOf(f.ratio, PUB_FORMAT.ratio, PUB_FORMAT.ratio[0]) },
-    style: oneOf(d.style, PUB_STYLES, PUB_STYLES[0]),
+    style: pubStyleId(d.style) ?? PUB_STYLES[0],
     season: ids((Array.isArray(d.season) ? d.season.filter(isObject).slice(0, PUB_LIMITS.episodes) : []).map((e) => {
       const files = fileIds(e.files, PUB_LIMITS.files) // gardés seulement s'il y en a
-      return { id: e.id, title: text(e.title, PUB_LIMITS.title), summary: text(e.summary, PUB_LIMITS.summary, { lines: true }), ...(files.length ? { files, ...(e.carried === true ? { carried: true } : {}) } : {}), ...(PUB_STYLES.includes(e.style) ? { style: e.style } : {}) }
+      return { id: e.id, title: text(e.title, PUB_LIMITS.title), summary: text(e.summary, PUB_LIMITS.summary, { lines: true }), ...(files.length ? { files, ...(e.carried === true ? { carried: true } : {}) } : {}), ...(pubStyleId(e.style) ? { style: pubStyleId(e.style) } : {}) }
     }), 24, (i) => `ep${i + 1}`),
   }
 }

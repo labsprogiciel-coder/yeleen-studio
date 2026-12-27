@@ -126,23 +126,30 @@ export const CONTE_STILLS_STYLE_TEXT = {
   ombres: 'théâtre d’ombres : silhouettes découpées en noir devant un ciel orangé, lueur d’un feu de veillée',
 }
 
-/** Style d'une pub produit, par identifiant de PUB_STYLES (libellés de PUB.styles dans apps/web/src/components/project/examples.js). */
+/** Style d'une pub produit, par identifiant (libellés : PUB.styles dans apps/web/src/components/project/examples.js), le premier par défaut. */
 export const PUB_STYLE_TEXT = {
-  ugc: 'vidéo filmée au téléphone par un vrai client : caméra à la main, lumière naturelle, ton spontané',
-  tele: 'publicité télévisée : image léchée, lumière soignée, mouvements de caméra fluides',
-  studio: 'produit filmé en studio : fond uni, lumière douce, gros plans sur les matières et l’étiquette',
-  rue: 'ambiance de rue en Afrique de l’Ouest : marché, passants, vie du quartier, sons de la rue',
-  anim: 'publicité animée très colorée : formes et objets qui bougent en rythme autour du produit',
+  spot: 'spot publicitaire classique : rythme serré, accroche dès la première seconde, image léchée, lumière soignée, le bénéfice du produit bien visible, plan final sur le produit',
+  ugc: 'vidéo filmée au téléphone, comme sur les réseaux sociaux : caméra à la main, lumière naturelle, produit essayé en situation réelle, ton spontané, coupes rapides',
+  demo: 'démonstration du produit : le problème d’abord, puis le produit utilisé en gros plan, enfin le résultat ; l’avant et l’après sous le même cadrage',
+  motion: 'motion design : animation graphique en aplats de couleurs vives, formes et icônes qui bougent en rythme autour du produit, transitions fluides',
+  temoin: 'témoignage : une personne parle du produit comme en interview, chez elle ou à son travail, lumière douce, avec des plans du produit utilisé',
+  coulisses: 'coulisses de fabrication, façon documentaire : l’atelier, les matières, les mains au travail, les gestes du métier, lumière naturelle, caméra proche',
+  histoire: 'court-métrage de marque : des personnages, une émotion, un petit récit en images, lumière de cinéma ; le produit y a sa place naturelle',
 }
+export const PUB_STYLES = Object.keys(PUB_STYLE_TEXT)
+// Les styles d'avant, encore notés dans des pubs enregistrées : chacun devient le plus proche.
+const PUB_STYLES_BEFORE = { tele: 'spot', studio: 'spot', rue: 'ugc', anim: 'motion' }
+/** Identifiant d'aujourd'hui d'un style de pub, celui d'avant compris ; undefined s'il est inconnu. */
+export const pubStyleId = (id) => (PUB_STYLES.includes(id) ? id : typeof id === 'string' && Object.hasOwn(PUB_STYLES_BEFORE, id) ? PUB_STYLES_BEFORE[id] : undefined)
 
 /** Styles d'animation « en volume » (3D, pâte à modeler) : leurs personnages ne sont pas « dessinés », et les prompts ne le disent pas. */
 export const isVolumeStyle = (id) => id === 'dessin3d' || id === 'pate'
 
 const own = (map, id, fallback) => (typeof id === 'string' && Object.hasOwn(map, id) ? map[id] : map[fallback])
-/** Texte du style d'un clip animé : celui du conte (style inconnu : aquarelle, le style d'origine), de la pub (repli UGC) ou de la vidéo faceless (repli peinture). */
+/** Texte du style d'un clip animé : celui du conte (style inconnu : aquarelle, le style d'origine), de la pub (repli : le premier) ou de la vidéo faceless (repli peinture). */
 export const clipStyleText = (kind, id) => (kind === 'conte'
   ? own(CONTE_STYLE_TEXT, id, 'aquarelle')
-  : kind === 'pub' ? own(PUB_STYLE_TEXT, id, 'ugc')
+  : kind === 'pub' ? own(PUB_STYLE_TEXT, pubStyleId(id), PUB_STYLES[0])
   : FACELESS_STYLE_TEXT[id] ?? FACELESS_STYLE_TEXT.peinture)
 /** Texte du style d'une image fixe : celui du conte (repli aquarelle) ou de la vidéo faceless (repli peinture). */
 export const stillsStyleText = (kind, id) => (kind === 'conte'
