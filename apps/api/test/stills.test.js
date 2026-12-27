@@ -9,7 +9,7 @@ import { createProduction } from '../src/productions.js'
 import { clipPrompt, label, launchFiles, SCRIPT_TOKENS_STILLS, SYSTEM_CONTE_STILLS_SCRIPT, SYSTEM_FACELESS_STILLS_SCRIPT, parseScript, scriptChars, scriptInput } from '../src/episodes.js'
 import { POLL_MAX, stillsLeftToDo, stillsTexts } from '../src/stills.js'
 import { episodePlan, readBrief, scriptBrief } from '@studio/catalog/episodes'
-import { STILLS_NARRATION_MAX, composePayload, stillsPlan, stillsSeed } from '@studio/catalog/stills'
+import { PUB_STYLE_TEXT, STILLS_NARRATION_MAX, composePayload, stillsPlan, stillsSeed } from '@studio/catalog/stills'
 import { normalizeConte, normalizeFaceless, normalizePub } from '../src/productions.js'
 import { resetUserCache } from '../src/users.js'
 import { testD1 } from './d1.js'
@@ -1127,8 +1127,8 @@ const photo = (k) => ({ kind: 'image', url: `https://v3.fal.media/files/b/x/${k}
 
 test('pub, texte envoyé : la demande d’abord, le style, le vrai produit des photos, et rien d’autre d’imposé', () => {
   const ask = 'Une vendeuse à Abidjan sort une bouteille de bissap de la glacière et la tend à un client.'
-  assert.equal(pubText(ask, { style: 'rue' }, [photo(1), photo(2)]), [
-    ask, '', 'Publicité pour un produit.', 'Style visuel : ambiance de rue en Afrique de l’Ouest : marché, passants, vie du quartier, sons de la rue.',
+  assert.equal(pubText(ask, { style: 'coulisses' }, [photo(1), photo(2)]), [
+    ask, '', 'Publicité pour un produit.', `Style visuel : ${PUB_STYLE_TEXT.coulisses}.`,
     'Le produit est celui des photos fournies (@Image1, @Image2) : même forme, mêmes couleurs, même étiquette, sans rien y changer.',
     'Toute parole est en français, synchronisée aux lèvres.', "Aucun texte ni sous-titre ajouté à l'écran, en dehors de ce qui est écrit sur le produit.",
   ].join('\n'))
@@ -1177,7 +1177,7 @@ test('pub en un clic : un seul clip de 15 s à 27 cauris, sans IA de script ; sa
     assert.deepEqual([r.body.write.launch.ok, r.body.write.launch.cost, r.body.write.script], [true, 27, ask], JSON.stringify(r.body.write))
     const sent = t.sent('alibaba/happy-wan').map((x) => x.input)
     assert.equal(sent.length, 1)
-    assert.ok(sent[0].prompt.startsWith(`${ask}\n\nPublicité pour un produit.\nStyle visuel : publicité télévisée`), sent[0].prompt)
+    assert.ok(sent[0].prompt.startsWith(`${ask}\n\nPublicité pour un produit.\nStyle visuel : spot publicitaire classique`), sent[0].prompt)
     assert.equal(sent[0].aspect_ratio, '9:16')
     // L'empreinte est celle du site ; titre et style notés ensuite : la pub reste à jour.
     const { production } = (await t.req(`/productions/${id}`)).body

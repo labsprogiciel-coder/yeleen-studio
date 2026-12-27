@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { episodeModelsFor } from '@studio/catalog/episodes'
+import { PUB_STYLES } from '@studio/catalog/stills'
 import { normalizePub, pubName, pubStyle } from '../src/lib/pubData.js'
 import { PUB } from '../src/components/project/examples.js'
 import { episodeModels, episodeQuote, isAsked, noApiText, settledText, unitName } from '../src/lib/episodeRun.js'
@@ -11,11 +13,14 @@ const BASE = normalizePub()
 const happy = episodeModels(null, 'pub')[0]
 const image = (id) => ({ id, kind: 'image', name: `${id}.jpg`, asset: { id } })
 
-test('pub neuve : 15 s en vertical, style UGC, aucune version', () => {
-  assert.deepEqual(BASE, { format: { seconds: 15, ratio: '9:16' }, style: 'ugc', season: [] })
-  assert.deepEqual(PUB.styles.map((s) => s.name), ['UGC', 'Pub télé', 'Produit en studio', 'Ambiance de rue', 'Animation'])
-  for (const s of PUB.styles) assert.ok(s.swatch && s.stage && pubStyle(s.id) === s)
-  assert.deepEqual([pubStyle('x').id, pubName(''), pubName(' Bissap ')], ['ugc', 'Pub', 'Bissap'])
+test('pub neuve : 15 s en vertical, style « Spot classique », aucune version', () => {
+  assert.deepEqual(BASE, { format: { seconds: 15, ratio: '9:16' }, style: 'spot', season: [] })
+  assert.deepEqual(PUB.styles.map((s) => s.name), ['Spot classique', 'UGC', 'Démonstration', 'Motion design', 'Témoignage', 'Coulisses', 'Storytelling'])
+  for (const s of PUB.styles) {
+    assert.ok(s.swatch && s.stage && pubStyle(s.id) === s)
+    assert.ok(existsSync(new URL(`../public${s.image}`, import.meta.url)), s.image)
+  }
+  assert.deepEqual([pubStyle('x').id, pubName(''), pubName(' Bissap ')], ['spot', 'Pub', 'Bissap'])
 })
 
 test('même normalisation que l’API (apps/api/src/productions.js)', async () => {
@@ -25,8 +30,14 @@ test('même normalisation que l’API (apps/api/src/productions.js)', async () =
     { season: Array.from({ length: 30 }, (_, i) => ({ id: `v${i}`, summary: 'é'.repeat(6000), files: Array.from({ length: 40 }, (_, k) => `f${k}`) })) }]
   for (const c of cases) assert.equal(JSON.stringify(normalizePub(c)), JSON.stringify(server.normalizePub(c)), JSON.stringify(c)?.slice(0, 80))
   const d = normalizePub(cases[7])
-  assert.deepEqual([d.season.length, d.season[0].files, d.season[0].style, 'files' in d.season[1], 'style' in d.season[1]], [3, ['p1'], 'tele', false, false])
-  assert.deepEqual([server.PUB_STYLES, server.PUB_FORMAT.ratio], [PUB.styles.map((s) => s.id), PUB.ratios.map((r) => r.id)])
+  assert.deepEqual([d.season.length, d.season[0].files, d.season[0].style, 'files' in d.season[1], 'style' in d.season[1]], [3, ['p1'], 'spot', false, false])
+  assert.deepEqual([PUB_STYLES, server.PUB_FORMAT.ratio], [PUB.styles.map((s) => s.id), PUB.ratios.map((r) => r.id)])
+})
+
+test('styles d’avant : une pub enregistrée garde le plus proche, comme style courant et par version', () => {
+  const of = (style) => normalizePub({ style, season: [{ id: 'a', style }] })
+  for (const [was, now] of Object.entries({ ugc: 'ugc', tele: 'spot', studio: 'spot', rue: 'ugc', anim: 'motion', demo: 'demo' })) assert.deepEqual([of(was).style, of(was).season[0].style], [now, now], was)
+  for (const bad of ['peinture', 'constructor', 3, null]) assert.deepEqual([of(bad).style, 'style' in of(bad).season[0]], ['spot', false], String(bad))
 })
 
 test('modèles : ceux qui prennent des photos, sans « Images + voix off » ; 27 cauris pour 15 s avec Happy Wan', () => {
@@ -72,14 +83,14 @@ test('nouvelle version : photos, style et format de celle d’où on vient, dema
   const run = { seconds: 15, ratio: '1:1' }
   const byId = { a: { status: 'ready', run, video: { url: 'https://x/a.mp4' } } }
   const listOf = (d) => taleList(d.season, byId, {}, 'pub')
-  const data = normalizePub({ style: 'tele', season: [{ id: 'a', summary: 'Le bissap', files: ['p1', 'p2'], style: 'rue' }] })
+  const data = normalizePub({ style: 'spot', season: [{ id: 'a', summary: 'Le bissap', files: ['p1', 'p2'], style: 'coulisses' }] })
   const tales = listOf(data)
-  assert.deepEqual([tales[0].style, readyLabel(tales, 'pub'), readyLabel([], 'pub')], ['rue', '1 prête', 'Aucune version prête'])
+  assert.deepEqual([tales[0].style, readyLabel(tales, 'pub'), readyLabel([], 'pub')], ['coulisses', '1 prête', 'Aucune version prête'])
   const next = newTale(tales, 1000)
   const format = { seconds: 15, ratio: '1:1' }
   const after = normalizePub(nextVersion(data, tales[0], next.id, { format }))
-  assert.deepEqual([after.style, after.format], ['rue', format])
-  assert.deepEqual(after.season[1], { id: next.id, title: '', summary: '', files: ['p1', 'p2'], carried: true, style: 'rue' })
+  assert.deepEqual([after.style, after.format], ['coulisses', format])
+  assert.deepEqual(after.season[1], { id: next.id, title: '', summary: '', files: ['p1', 'p2'], carried: true, style: 'coulisses' })
   // Des photos seulement reprises : pas commencée, la même est rouverte, avec les photos d'aujourd'hui.
   const two = listOf(after)
   assert.equal(two[1].started, false)

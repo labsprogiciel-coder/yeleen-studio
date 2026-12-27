@@ -493,12 +493,15 @@ export const PUB = {
   photos: { title: PROJECT_HEADS.pub.cast, add: 'Ajouter des photos', addLabel: 'Ajouter des photos du produit' },
   plain: true,
   ratios: ['9:16', '1:1', '16:9'].map((r) => ({ id: r, label: r })),
+  // Le premier par défaut. `image` : l'aperçu (public/styles), `swatch` le dégradé qui l'attend, `stage` le décor du lecteur.
   styles: [
-    { id: 'ugc', name: 'UGC', desc: 'Filmé au téléphone, comme un vrai client', swatch: 'linear-gradient(135deg, #ffb347, #e0602a)', stage: 'linear-gradient(170deg, #f0a050 0%, #c0502a 50%, #4a1a10 100%)' },
-    { id: 'tele', name: 'Pub télé', desc: 'Image léchée, lumière soignée', swatch: 'linear-gradient(135deg, #2b3bff, #3a1456)', stage: 'linear-gradient(170deg, #3a4ad0 0%, #3a1456 60%, #12081c 100%)' },
-    { id: 'studio', name: 'Produit en studio', desc: 'Le produit seul, fond uni, gros plans', swatch: 'linear-gradient(135deg, #ffe9df, #ff5a1f)', stage: 'linear-gradient(170deg, #d9622f 0%, #a83a18 55%, #4a1608 100%)' },
-    { id: 'rue', name: 'Ambiance de rue', desc: 'Marché, klaxons, vie du quartier', swatch: 'linear-gradient(135deg, #c9a36a, #3a2a18)', stage: 'linear-gradient(170deg, #b08a55 0%, #5a3f22 55%, #1e140b 100%)' },
-    { id: 'anim', name: 'Animation', desc: 'Formes qui bougent, très coloré', swatch: 'linear-gradient(135deg, #7ad36b, #2b3bff)', stage: 'linear-gradient(170deg, #4ac06b 0%, #2b3bff 60%, #1a1060 100%)' },
+    { id: 'spot', name: 'Spot classique', desc: 'Rythme serré, image léchée', image: '/styles/pub-spot.webp', swatch: 'linear-gradient(135deg, #e0261b, #3a0a12)', stage: 'linear-gradient(170deg, #c0302a 0%, #6a141c 55%, #1e0508 100%)' },
+    { id: 'ugc', name: 'UGC', desc: 'Filmé au téléphone, comme un vrai client', image: '/styles/pub-ugc.webp', swatch: 'linear-gradient(135deg, #ffb347, #e0602a)', stage: 'linear-gradient(170deg, #f0a050 0%, #c0502a 50%, #4a1a10 100%)' },
+    { id: 'demo', name: 'Démonstration', desc: 'Le problème, le produit, le résultat', image: '/styles/pub-demo.webp', swatch: 'linear-gradient(135deg, #cfe6f5, #2b7fb8)', stage: 'linear-gradient(170deg, #5aa6d0 0%, #2a628c 55%, #0e2436 100%)' },
+    { id: 'motion', name: 'Motion design', desc: 'Formes et icônes qui bougent, sans tournage', image: '/styles/pub-motion.webp', swatch: 'linear-gradient(135deg, #7ad36b, #2b3bff)', stage: 'linear-gradient(170deg, #4ac06b 0%, #2b3bff 60%, #1a1060 100%)' },
+    { id: 'temoin', name: 'Témoignage', desc: 'Une personne raconte, face caméra', image: '/styles/pub-temoin.webp', swatch: 'linear-gradient(135deg, #e8c48a, #7a4a2a)', stage: 'linear-gradient(170deg, #c0905a 0%, #6a4026 55%, #22130a 100%)' },
+    { id: 'coulisses', name: 'Coulisses', desc: 'L’atelier, les mains, le savoir-faire', image: '/styles/pub-coulisses.webp', swatch: 'linear-gradient(135deg, #c9a36a, #3a2a18)', stage: 'linear-gradient(170deg, #b08a55 0%, #5a3f22 55%, #1e140b 100%)' },
+    { id: 'histoire', name: 'Storytelling', desc: 'Des personnages, une émotion', image: '/styles/pub-histoire.webp', swatch: 'linear-gradient(135deg, #ff9a3c, #5a2350)', stage: 'linear-gradient(170deg, #e0803a 0%, #7a3450 55%, #22102a 100%)' },
   ],
   player: { noun: 'la pub' },
   // Les phrases du parcours sont dans lib/tales.js (`taleWords`). `{n}` : la lettre de la version.

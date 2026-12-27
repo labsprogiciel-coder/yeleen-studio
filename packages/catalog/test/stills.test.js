@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { findTool, toolCost, toolInput, toolCheck } from '../src/tools.js'
 import { VOICES, CONTE_VOICE_DEFAULT, FACELESS_VOICE_DEFAULT, voiceDefaultFor } from '../src/voices.js'
 import {
-  CONTE_STILLS_STYLE_TEXT, CONTE_STYLE_TEXT, clipStyleText, isVolumeStyle, stillsStyleText,
+  CONTE_STILLS_STYLE_TEXT, CONTE_STYLE_TEXT, clipStyleText, isVolumeStyle, stillsStyleText, PUB_STYLES, PUB_STYLE_TEXT, pubStyleId,
   FACELESS_STYLE_TEXT, STILLS_ENGINE, STILLS_GAP_MS, STILLS_IMAGES_PER_PART, STILLS_MIN_IMAGE_MS, STILLS_NARRATION_MAX, STILLS_SECONDS,
   STILLS_SHOTS, STILLS_STYLE_TEXT, STILLS_TAIL_MS, composeCost, composeInputs, composePayload, imagePrompt, imageSlots, imageSubstitutes, legacyImagePrompt, legacyStillsScene,
   isStills, narrationLength, narrationOf, parseStillsModel, partBlocks, stillsImageCost, stillsImageJob, stillsModelId, stillsModelView,
@@ -329,6 +329,15 @@ test('styles du conte animé : mêmes identifiants en clips et en images fixes, 
     assert.equal(clipStyleText('conte', id), CONTE_STYLE_TEXT.aquarelle, String(id))
     assert.equal(stillsStyleText('conte', id), CONTE_STILLS_STYLE_TEXT.aquarelle, String(id))
   }
+  // Pub : sept styles, le premier par défaut ; ceux d'avant deviennent le plus proche. Aucun ne demande de texte à l'écran.
+  assert.deepEqual(PUB_STYLES, ['spot', 'ugc', 'demo', 'motion', 'temoin', 'coulisses', 'histoire'])
+  for (const id of PUB_STYLES) {
+    assert.deepEqual([pubStyleId(id), clipStyleText('pub', id)], [id, PUB_STYLE_TEXT[id]])
+    assert.doesNotMatch(PUB_STYLE_TEXT[id], /texte|titre|typographie/i, id)
+  }
+  assert.deepEqual(['tele', 'studio', 'rue', 'anim'].map(pubStyleId), ['spot', 'spot', 'ugc', 'motion'])
+  assert.equal(clipStyleText('pub', 'tele'), PUB_STYLE_TEXT.spot)
+  for (const id of ['inconnu', 'constructor', undefined, null, 3]) assert.deepEqual([pubStyleId(id), clipStyleText('pub', id)], [undefined, PUB_STYLE_TEXT.spot], String(id))
   // Vidéo faceless : les textes et le repli peinture d'avant.
   for (const id of Object.keys(FACELESS_STYLE_TEXT)) {
     assert.equal(clipStyleText('faceless', id), FACELESS_STYLE_TEXT[id])
