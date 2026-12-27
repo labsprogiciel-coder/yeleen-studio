@@ -11,7 +11,7 @@ import { slotTokens } from '@studio/catalog/template-slots'
 import { englishPairs, englishRequest } from './english.js'
 import { falClient } from './fal.js'
 import { higgsfieldClient } from './higgsfield.js'
-import { buildInput, endpointFor, runwareInput } from './inputs.js'
+import { buildInput, endpointFor, runwareInput, shotsFit } from './inputs.js'
 import { advanceJob, isActive, providerCancel, sealWebhook } from './jobs.js'
 import { templateSource, videoTemplate } from './library.js'
 import { mediaInfo } from './media.js'
@@ -263,10 +263,12 @@ export async function prepareJob(ctx, input, { trusted: serverTrusted = [] } = {
   // Ce que reçoit le modèle : le texte en anglais, contrôlé comme l'autre. Trop long pour le modèle : le texte de l'utilisateur part.
   // Outils : ceux d'image seulement (les autres disent leur texte à voix haute, voir « Parler »). Le prix est celui du texte de l'utilisateur : une
   // traduction qui coûterait autre chose (prix au caractère) ne part pas.
-  const keys = tpl ? [] : req.kind === 'tool' ? (price.model.output === 'image' ? price.model.inputs.filter((f) => f.type === 'text').map((f) => f.key) : []) : req.kind === 'workflow' ? Object.keys(req.inputs ?? {}) : []
+  // Champs : les textes que l'on peut améliorer, jamais un fichier ni un texte à garder tel quel (`enhance: false`).
+  const fields = !tpl && (req.kind === 'workflow' || (req.kind === 'tool' && price.model.output === 'image')) ? price.model.inputs : []
+  const keys = fields.filter((f) => f.type === 'text' && f.enhance !== false).map((f) => f.key)
   const translated = tpl || req.kind === 'audio' ? null : englishRequest(req, englishPairs(english), keys)
   const inEn = translated ? priceJob(translated, priced) : null
-  const sent = inEn?.ok && inEn.cost === price.cost ? translated : req
+  const sent = inEn?.ok && inEn.cost === price.cost && shotsFit(price.model, translated) ? translated : req // un plan traduit serait coupé : l'original
   if (sent !== req && isBlocked([sent.prompt, ...(sent.plans ?? []).map((p) => p.text), ...keys.map((k) => sent.inputs?.[k])].filter((t) => typeof t === 'string').join('\n'))) return { error: out(422, { error: 'moderation' }) }
   // Garde-fou tant qu'il n'y a ni connexion ni plafond par compte : on refuse une seule demande très coûteuse.
   const cap = Number(env.MAX_JOB_COST ?? 600) // 600 : une vidéo Genjutsu de 20 s en 720p (environ 490 cauris) passe

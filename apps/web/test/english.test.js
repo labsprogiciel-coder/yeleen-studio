@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 const box = new Map()
-globalThis.sessionStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { box.set(k, v) } }
-const { carryEnglish, englishFor, englishOf, englishPairs, rememberEnglish } = await import('../src/lib/english.js')
+globalThis.sessionStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { box.set(k, v) }, removeItem: (k) => { box.delete(k) } }
+const { carryEnglish, englishFor, englishOf, englishPairs, forgetEnglish, rememberEnglish } = await import('../src/lib/english.js')
 const { renumber } = await import('../src/lib/attachments.js')
 const { resolveAttachments } = await import('../src/lib/mentions.js')
 
@@ -42,4 +42,11 @@ test('pièce retirée : l’anglais suit la renumérotation du texte', () => {
   const next = carryEnglish('@Image 1 puis @Image 2.', (t) => renumber(t, [{ id: 'a', token: 'Image 1' }, { id: 'b', token: 'Image 2' }], [{ id: 'b', token: 'Image 1' }]))
   assert.equal(next, 'puis @Image 1.')
   assert.equal(englishOf(next), 'then @Image 1.')
+})
+
+test('changement de compte : plus aucune traduction, ni en mémoire ni dans l’onglet', () => {
+  rememberEnglish('Texte de A.', 'Text of A.')
+  forgetEnglish()
+  assert.equal(englishOf('Texte de A.'), null)
+  assert.equal(box.has('qreativ.english'), false)
 })

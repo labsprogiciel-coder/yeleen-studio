@@ -116,6 +116,20 @@ export function splitEnglish(output, partial = false) {
   return { text: raw.slice(0, m.index).trim().replace(/^1[.)]\s+/, ''), english: partial || !english ? null : english }
 }
 
+// Texte gardé en entier par le nettoyage (références oubliées rajoutées à la fin, rien de coupé).
+const whole = (raw, kept) => { const t = cleanOutput(raw, ''); return Boolean(t && kept) && raw.trim().length <= MAX_CHARS && kept.startsWith(t) }
+/**
+ * La version anglaise nettoyée de `raw` devenu `shown` à l'écran, ou null si l'un des deux a été coupé : le modèle recevrait une traduction
+ * incomplète, ou un passage que l'utilisateur ne voit pas.
+ */
+export function cleanEnglish(english, raw, shown) {
+  if (typeof english !== 'string' || !whole(raw, shown)) return null
+  const en = cleanOutput(english, shown)
+  return whole(english, en) ? en : null
+}
+// La langue parlée se précise dans la traduction seulement ; la même expression entre guillemets est dite ou montrée à l'image, elle reste.
+const unspoken = (t) => t.replace(/«[^»]*»|“[^”]*”|"[^"]*"|,?\s*\bspeaking in French\b/gi, (m) => (/^[«“"]/.test(m) ? m : ''))
+
 export const MAX_SHOTS = 4
 export const SHOT_DURS = [2, 3, 5, 8, 10] // les durées d'un plan proposées par l'éditeur (DURATIONS de apps/web/src/lib/useGenSettings.js)
 
@@ -142,8 +156,9 @@ export function parseShots(output, original, model) {
   const own = (t) => t.replace(/^\s*(?:plan|shot)\s*\d+\s*[:.–—-]\s*/i, '') // « Plan 1 : » : l'éditeur numérote déjà les plans
   let plans = list
     .map((p) => {
-      const text = typeof p?.text === 'string' ? cleanOutput(own(p.text).replace(/,?\s*speaking in French\b/gi, ''), '') : null
-      const english = text && typeof p.english === 'string' ? cleanOutput(own(ofVideo(p.english)), text) : null
+      const raw = typeof p?.text === 'string' ? unspoken(own(p.text)) : ''
+      const text = cleanOutput(raw, '')
+      const english = typeof p?.english === 'string' ? cleanEnglish(own(ofVideo(p.english)), raw, text) : null
       return { text, dur: snap(Number(p?.dur) || 5), ...(english ? { english } : {}) }
     })
     .filter((p) => p.text)
@@ -160,8 +175,10 @@ export function parseShots(output, original, model) {
   const kept = new Set(plans.flatMap((p) => tokensOf(p.text)))
   const missing = tokensOf(original).filter((t) => !kept.has(t))
   if (missing.length) {
-    plans[0].text = cleanOutput(plans[0].text, `${plans[0].text} ${missing.join(' ')}`)
-    if (plans[0].english) plans[0].english = cleanOutput(plans[0].english, plans[0].text)
+    const { english, ...first } = plans[0]
+    const text = cleanOutput(first.text, `${first.text} ${missing.join(' ')}`)
+    const en = cleanEnglish(english, first.text, text)
+    plans[0] = { ...first, text, ...(en ? { english: en } : {}) }
   }
   return plans
 }

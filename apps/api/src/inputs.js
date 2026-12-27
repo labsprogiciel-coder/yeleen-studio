@@ -17,6 +17,12 @@ const shotText = (req, t, max = Infinity) => {
   const style = styleText(req.style)
   return style ? `${t.trim().slice(0, Math.max(0, max - style.length - 2))}, ${style}` : t.trim().slice(0, max)
 }
+const KLING4_SHOT = 512 // longueur au plus d'un plan de Kling 4.0, style compris
+/** Vrai si aucun plan de la demande ne serait coupé à l'envoi (voir shotText). */
+export function shotsFit(model, req) {
+  const shots = model.id === 'kling-4' ? (req.plans ?? []).filter((p) => p.text?.trim()) : []
+  return shots.length < 2 || shots.every((p) => shotText(req, p.text).length <= KLING4_SHOT)
+}
 const ratio = (r) => (!r || r === 'Auto' ? 'auto' : r)
 
 /** Les champs d'un workflow : textes nettoyés, et chaque champ `lines` réparti sur les entrées que fal attend. */
@@ -218,7 +224,7 @@ function videoInput(model, req) {
       start_image_url: req.startImageUrl,
       end_image_url: req.startImageUrl ? req.endImageUrl : undefined,
       prompt: multi ? undefined : text,
-      multi_prompt: multi ? shots.map((p) => ({ prompt: shotText(req, p.text, 512), duration: Math.round(p.dur) })) : undefined,
+      multi_prompt: multi ? shots.map((p) => ({ prompt: shotText(req, p.text, KLING4_SHOT), duration: Math.round(p.dur) })) : undefined,
       duration: multi ? undefined : Math.round(secs),
       resolution: res,
       aspect_ratio: req.startImageUrl ? undefined : req.ratio, // avec une image, le format suit l'image

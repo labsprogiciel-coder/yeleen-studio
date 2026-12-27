@@ -28,6 +28,12 @@ export function rememberEnglish(text, english) {
   try { store()?.setItem(KEY, JSON.stringify([...map])) } catch { /* stockage plein ou refusé : gardée en mémoire */ }
 }
 
+/** Changement de compte (lib/auth.jsx) : les traductions de l'un ne servent jamais à l'autre. */
+export function forgetEnglish() {
+  known = null
+  try { store()?.removeItem(KEY) } catch { /* rien à effacer */ }
+}
+
 export const englishOf = (text) => all().get(norm(text)) ?? null
 
 /** Texte réécrit par l'application (`fn` : citations renumérotées), et sa version anglaise avec lui. */

@@ -7,8 +7,10 @@ import { MAX_CHARS, tokensOf } from './enhance.js'
 
 const MAX_PAIRS = 10
 const norm = (t) => t.normalize('NFC').replace(/\s+/g, ' ').trim()
+// Les fichiers cités, dans notre écriture et dans celle que Happy Wan reconnaît aussi (« <<<image_1>>> », voir citeHappyWan).
+const cited = (t) => [...tokensOf(t), ...new Set((t.match(/<<<\w+>>>/g) ?? []).map((m) => m.toLowerCase()))]
 const sameTokens = (a, b) => {
-  const x = tokensOf(a), y = tokensOf(b)
+  const x = cited(a), y = cited(b)
   return x.length === y.length && x.every((t) => y.includes(t))
 }
 

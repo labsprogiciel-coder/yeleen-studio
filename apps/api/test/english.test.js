@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
 import { englishPairs, englishRequest, inEnglish } from '../src/english.js'
-import { enhanceInput, parseShots, shotModel, splitEnglish, wantsEnglish } from '../src/enhance.js'
+import { MAX_CHARS, cleanEnglish, enhanceInput, parseShots, shotModel, splitEnglish, wantsEnglish } from '../src/enhance.js'
+import { findWorkflow } from '@studio/catalog/workflows'
 import { prepareJob } from '../src/createJob.js'
 import { clipPrompt } from '../src/episodes.js'
 import { normalizeFaceless } from '../src/productions.js'
@@ -149,4 +150,56 @@ test('réponse réelle, découpage : ni « Plan 1 : » ni « speaking in French 
     { text: 'Une vendeuse souriante plonge des boules de pâte dans l’huile.', dur: 5, english: 'A smiling vendor drops balls of dough into the oil.' },
     { text: 'Gros plan sur un client qui dit en souriant « c’est trop bon tantie ». Cadrage serré.', dur: 5, english: 'Close-up on a customer who says smiling « c’est trop bon tantie », speaking in French. Tight framing.' },
   ])
+})
+
+test('traduction écartée si elle, ou le texte affiché, a été coupée', async () => {
+  assert.equal(cleanEnglish('A market.', 'Un marché.', 'Un marché.'), 'A market.')
+  assert.equal(cleanEnglish('A market.', 'Un marché.', 'Un marché. @Image 1'), 'A market. @Image 1')
+  assert.equal(cleanEnglish('a'.repeat(MAX_CHARS + 1), 'Un marché.', 'Un marché.'), null)
+  assert.equal(cleanEnglish('a'.repeat(MAX_CHARS - 3), 'Un marché.', 'Un marché. @Image 1'), null) // la référence rajoutée la couperait
+  assert.equal(cleanEnglish('A market.', 'é'.repeat(MAX_CHARS + 1), 'é'.repeat(MAX_CHARS)), null)
+  assert.equal(cleanEnglish(null, 'Un marché.', 'Un marché.'), null)
+  // Demande d'un clip ramenée à BRIEF_CHARS : son anglais, entier, dirait plus que ce que l'utilisateur lit.
+  const long = 'Une phrase sur le marché. '.repeat(60)
+  for (const [text, kept] of [[long, false], [FR, true]]) {
+    const t = setup(() => ({ output: `${text}\n===ENGLISH===\n${EN}` }))
+    try {
+      const out = await (await t.post('/enhance', { text: 'un marché', kind: 'brief', seconds: 10 })).json()
+      assert.ok(out.text && text.startsWith(out.text))
+      assert.equal('english' in out, kept)
+    } finally { t.restore() }
+  }
+})
+
+test('plans : « speaking in French » entre guillemets reste, la précision seule s’en va', () => {
+  const texts = ['Un panneau affiche « Speaking in French ».', 'Il dit "speaking in French" à Awa, speaking in French.']
+  const plans = parseShots(JSON.stringify(texts.map((text) => ({ text, dur: 5 }))), 'x', shotModel('kling-3-pro'))
+  assert.deepEqual(plans.map((p) => p.text), [texts[0], 'Il dit "speaking in French" à Awa.'])
+})
+
+test('Kling 4.0 : un plan traduit trop long serait coupé, le texte de l’utilisateur part', async () => {
+  const ctx = { env: {}, uid: 'u', origin: 'http://api', admin: false, read: async () => null, acct: async () => ({}) }
+  const fr = 'é'.repeat(480)
+  for (const [size, english] of [[500, true], [600, false]]) {
+    const to = 'e'.repeat(size)
+    const r = await prepareJob(ctx, { kind: 'video', modelId: 'kling-4', plans: [{ text: fr, dur: 5 }, { text: FR, dur: 5 }], secs: 10, resolution: '1080p', ratio: '16:9', english: [{ from: fr, to }] })
+    assert.equal(r.error, undefined, JSON.stringify(r.error))
+    assert.equal(r.sent.plans[0].text, english ? to : fr)
+  }
+})
+
+test('modèle : ni un fichier ni un texte à garder tel quel ne sont remplacés', async () => {
+  const ctx = { env: {}, uid: 'u', origin: 'http://api', admin: false, read: async () => null, acct: async () => ({}) }
+  const image = 'https://v3.fal.media/files/a/x.png'
+  const w = findWorkflow('replace-anything')
+  const inputs = Object.fromEntries(w.inputs.map((f) => [f.key, f.type === 'text' ? 'le sac sur la table' : image]))
+  const r = await prepareJob(ctx, { kind: 'workflow', modelId: w.id, inputs, english: [{ from: 'le sac sur la table', to: 'the bag on the table' }, { from: image, to: 'https://v3.fal.media/files/b/y.png' }] })
+  assert.equal(r.error, undefined, JSON.stringify(r.error))
+  assert.equal(r.sent.inputs.text_prompt, 'le sac sur la table')
+  for (const f of w.inputs.filter((f) => f.type !== 'text')) assert.equal(r.sent.inputs[f.key], image)
+})
+
+test('paires : la citation « <<<image_1>>> » de Happy Wan compte aussi', () => {
+  assert.equal(englishPairs([{ from: 'avec <<<image_1>>>', to: 'with <<<image_2>>>' }]).length, 0)
+  assert.equal(englishPairs([{ from: 'avec <<<image_1>>>', to: 'with <<<Image_1>>>' }]).length, 1)
 })

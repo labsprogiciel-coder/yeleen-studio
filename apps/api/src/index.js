@@ -11,7 +11,7 @@ import { allowedSeconds, assumedBrief, episodeSeconds, isNarrated, scriptBrief }
 import { isStills } from '@studio/catalog/stills'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
-import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, briefChars, cleanExisting, cleanOutput, enhanceInput, fitBrief, parseRefs, parseShots, splitEnglish, wantsEnglish, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today, textInput } from './enhance.js'
+import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, briefChars, cleanExisting, cleanEnglish, cleanOutput, enhanceInput, fitBrief, parseRefs, parseShots, splitEnglish, wantsEnglish, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today, textInput } from './enhance.js'
 import { ledgerOf } from './mirror.js'
 import { isBlocked } from './moderation.js'
 import { PaygateError, paygateClient, verifySignature } from './paygate.js'
@@ -715,7 +715,7 @@ app.post('/enhance', notBlocked, async (c) => {
       const two = wantsEnglish({ ...req, kind }) ? splitEnglish(r.output, r.partial === true) : { text: r.output, english: null }
       out = cleanOutput(two.text, text)
       if (kind === 'brief') out = fitBrief(out, briefChars(req.show))
-      if (out && two.english) english = cleanOutput(two.english, out)
+      english = cleanEnglish(two.english, two.text, out)
     }
   } catch (e) {
     console.error('améliorer', e.message)
