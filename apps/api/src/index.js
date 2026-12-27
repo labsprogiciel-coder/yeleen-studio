@@ -29,7 +29,7 @@ import { templateUploadApp } from './adminTemplates.js'
 import { englishPairs } from './english.js'
 import { REQUEST_KEY, createJob, jobView, refreshJob } from './createJob.js'
 import {
-  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isMultiPart, isRunningRow, askedFor, askedText, launchFiles, listEpisodes, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
+  SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isMultiPart, isRunningRow, askedFor, askedText, directTooLong, launchFiles, listEpisodes, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
   scriptParts, scriptScreened,
 } from './episodes.js'
 
@@ -636,6 +636,9 @@ app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db
     if (!Number.isFinite(l.expectedCost)) return c.json({ error: 'bad_request' }, 400)
     const { files, error: badFiles } = launchFiles(production, modelId, l.files)
     if (badFiles) return reply(c, badFiles)
+    // Demande envoyée telle quelle, trop longue pour ce modèle : dit tout de suite, avant de l'enregistrer comme script.
+    const over = direct && directTooLong(production, ep, n, modelId, files)
+    if (over) return reply(c, over)
     const row = await getEpisode(db, accountId(c), production.id, epId)
     if (isRunningRow(row)) return c.json({ error: 'running' }, 409)
     const { balance } = await readAccount(c, '/balance')
@@ -716,8 +719,9 @@ app.post('/enhance', notBlocked, async (c) => {
     else {
       const two = wantsEnglish({ ...req, kind }) ? splitEnglish(r.output, r.partial === true) : { text: r.output, english: null }
       out = cleanOutput(two.text, text, kind === 'brief' ? max * 2 : max)
-      // Une longue demande dont la réponse est coupée (jetons épuisés, ou plus longue que le champ) perdrait sa fin : elle reste telle quelle.
-      if (long && ((r.partial === true && two.text === r.output) || out?.length > max)) throw new Error('longue demande coupée')
+      // Une longue demande n'est jamais remplacée par une réponse coupée (jetons épuisés), résumée, ou plus longue que le champ : elle reste telle quelle.
+      if (long && ((r.partial === true && two.text === r.output) || out?.length < text.length * 0.7)) throw new Error('longue demande raccourcie')
+      if (long && out?.length > max) { await undo(); return c.json({ error: 'brief_full', max }, 422) }
       if (kind === 'brief') out = fitBrief(out)
       english = cleanEnglish(two.english, two.text, out, max)
     }

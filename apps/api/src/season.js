@@ -32,11 +32,11 @@ function hostsLine(hosts = []) {
   return 'Deux animateurs.'
 }
 
-/** « Épisodes déjà faits » (`made` : [{ n, title, summary }]), à garder à leur place dans la saison ; rien sans eux. */
+/** « Épisodes déjà faits » (`made` : [{ n, title, summary }]), à garder à leur place dans la saison ; rien sans eux. D'une longue demande, le début suffit : le site garde ces épisodes entiers (applySeason). */
 const madeLines = (made, n) => {
   const kept = (made ?? []).filter((e) => e.n <= n && (e.title.trim() || e.summary.trim()))
   return kept.length
-    ? ['Épisodes déjà faits, à reprendre tels quels à leur numéro ; les autres s’accordent avec eux sans les répéter :', ...kept.map((e) => `Épisode ${e.n} : ${[e.title.trim(), e.summary.trim()].filter(Boolean).join(' — ')}`)]
+    ? ['Épisodes déjà faits, à reprendre tels quels à leur numéro ; les autres s’accordent avec eux sans les répéter :', ...kept.map((e) => `Épisode ${e.n} : ${[e.title.trim(), cut(line(e.summary), PODCAST_WRITTEN.summary)].filter(Boolean).join(' — ')}`)]
     : []
 }
 

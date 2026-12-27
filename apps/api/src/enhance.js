@@ -117,7 +117,7 @@ export function splitEnglish(output, partial = false) {
 }
 
 // Texte gardé en entier par le nettoyage (références oubliées rajoutées à la fin, rien de coupé).
-const whole = (raw, kept, max) => { const t = cleanOutput(raw, '', max); return Boolean(t && kept) && raw.trim().length <= max && kept.startsWith(t) }
+const whole = (raw, kept, max) => { const t = cleanOutput(raw, PREFIX.test(kept ?? '') ? 'Texte :' : '', max); return Boolean(t && kept) && raw.trim().length <= max && kept.startsWith(t) }
 /**
  * La version anglaise nettoyée de `raw` devenu `shown` à l'écran, ou null si l'un des deux a été coupé : le modèle recevrait une traduction
  * incomplète, ou un passage que l'utilisateur ne voit pas.
@@ -234,6 +234,8 @@ La demande est déjà détaillée. Ces règles passent avant les précédentes :
 - Garde tout ce qu'elle contient, dans le même ordre : chaque scène, chaque plan, chaque durée, chaque réplique, chaque consigne. Ne résume rien, ne retire rien.
 - Garde ses paragraphes et son découpage. Clarifie les phrases et ajoute seulement ce qui manque vraiment, en peu de mots.
 - Ta réponse est au moins aussi longue que la demande, et fait ${BRIEF_CHARS} caractères au plus.`
+// La consigne sans sa dernière règle (« 40 à 110 mots… », « Une ou deux phrases… »), qui ferait résumer.
+const keepAll = (system) => system.slice(0, system.lastIndexOf('\n- ')) + LONG_RULES
 /** Demande (`kind: 'brief'`) à garder en entier : au-delà de 600 caractères, ou de la longueur demandée pour un épisode de podcast ou de série. */
 export const longBrief = (text, show) => typeof text === 'string' && text.length > (showOf(show)?.max ?? 600)
 // Jetons pour réécrire `text` en entier : environ 3 caractères par jeton en français, avec une marge.
@@ -432,7 +434,7 @@ function baseInput({ text, kind, modelId, language, workflowId, field, minutes, 
     const n = Number.isInteger(seconds) && seconds > 0 && seconds <= 3600 ? seconds : null
     return {
       model,
-      system_prompt: systemShow(showOf(show)) + (longBrief(text, show) ? LONG_RULES : ''),
+      system_prompt: longBrief(text, show) ? keepAll(systemShow(showOf(show))) : systemShow(showOf(show)),
       prompt: `${n ? `Épisode de ${n < 120 ? `${n} s` : `${Math.round(n / 60)} min`}.` : 'Épisode court.'}\nDemande à préciser :\n${text}`,
       temperature: 0.7,
       max_tokens: longBrief(text, show) ? longTokens(text) : 300,
@@ -440,10 +442,11 @@ function baseInput({ text, kind, modelId, language, workflowId, field, minutes, 
   }
   if (kind === 'brief') {
     const secs = clipSecs(seconds) // clip animé
+    const system = secs ? SYSTEM_BRIEF_CLIP : SYSTEM_BRIEF
     const n = Number.isInteger(minutes) && minutes > 0 && minutes <= 60 ? minutes : null
     return {
       model,
-      system_prompt: (secs ? SYSTEM_BRIEF_CLIP : SYSTEM_BRIEF) + (longBrief(text) ? LONG_RULES : ''),
+      system_prompt: longBrief(text) ? keepAll(system) : system,
       prompt: `${secs ? `Vidéo de ${secs} s, une seule séquence.` : n ? `Vidéo d'environ ${n} min.` : 'Vidéo de quelques minutes.'}\nDemande à préciser :\n${text}`,
       temperature: 0.7,
       max_tokens: longBrief(text) ? longTokens(text) : 500,
@@ -487,13 +490,15 @@ function unquoted(t) {
   return t
 }
 
+// Annonce ajoutée par le modèle, sur la première ligne seulement : « Texte : », « Voici la version améliorée : ».
+const PREFIX = /^(instruction( réécrite)?|prompt|script|texte|voix off|voici[^:\n]{0,80})[^\S\n]*:\s*/i
 /**
  * Texte final : sans guillemets ni préfixe ajoutés par le modèle ; les références « @mot » oubliées sont rajoutées à la fin.
  * Rend null si la réponse est vide. `max` : longueur au plus (enhanceMax).
  */
 export function cleanOutput(output, original, max = MAX_CHARS) {
   let t = String(output ?? '').trim()
-    .replace(/^(instruction( réécrite)?|prompt|script|texte|voix off|voici[^:]*)\s*:\s*/i, '')
+  if (!PREFIX.test(String(original ?? '').trim())) t = t.replace(PREFIX, '') // « Voici l'histoire d'Awa : … » écrit par l'utilisateur reste
   t = unquoted(t).trim()
   if (!t) return null
   const wanted = tokensOf(original)

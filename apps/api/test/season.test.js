@@ -86,6 +86,10 @@ test('seasonInput : nom, concept, nombre d’épisodes, durée d’un clip, dér
   ].join('\n'))
   // Sans prénoms, sans déroulé, sans nom.
   const bare = seasonInput({ title: '', data: normalizePodcast({ concept: CONCEPT, outline: [] }) }, 'm').prompt
+  // Épisodes déjà faits : d'une demande de 5 000 caractères, le début seulement (la réponse doit tenir dans ses jetons).
+  const made = Array.from({ length: 6 }, (_, k) => ({ n: k + 1, title: `T${k}`, summary: 'mot\n'.repeat(1250) }))
+  const redo = seasonInput({ title: '', data: normalizePodcast({ concept: CONCEPT, outline: [] }), made }, 'm').prompt
+  assert.ok(redo.length < bare.length + 1700 && /Épisode 6 : T5 — (mot )+mot…/.test(redo), String(redo.length - bare.length))
   assert.match(bare, /^Émission : sans nom pour l’instant\./)
   assert.match(bare, /\nDeux animateurs\.\n/)
   assert.match(bare, /Déroulé de chaque épisode : libre\./)

@@ -189,10 +189,21 @@ test('demande longue (brief) : gardée en entier avec son anglais, jamais refus�
     assert.equal((await ask()).status, 502)
     partial = false
     output = 'Trop long. '.repeat(600)
+    assert.deepEqual([(await ask()).status, (await (await ask()).json()).error], [422, 'brief_full'])
+    output = 'La reine lève les bras, puis l’arbre tombe.' // résumée malgré la consigne
     assert.equal((await ask()).status, 502)
     output = text
-    assert.equal((await (await ask({ show: 'drama', seconds: 30 })).json()).remaining, 27) // les deux échecs n'ont rien coûté
+    assert.equal((await (await ask({ show: 'drama', seconds: 30 })).json()).remaining, 27) // les échecs n'ont rien coûté
     assert.equal((await ask({ text: 'x'.repeat(5001) })).status, 400)
+    // « Voici … : » écrit par l'utilisateur, le premier « : » loin plus bas : rien ne disparaît.
+    for (const start of ['Voici une vidéo en trois scènes sur le fleuve.\n\n', 'Voici l’histoire d’Awa : ']) {
+      const own = `${start}${text}`
+      output = `${own}\n===ENGLISH===\n${en}`
+      const kept = await (await ask({ text: own })).json()
+      assert.deepEqual([kept.text, kept.english], [own, en])
+    }
+    output = `Voici la version améliorée :\n${text}`
+    assert.equal((await (await ask()).json()).text, text)
   } finally { t.restore() }
   assert.equal(englishPairs([{ from: text, to: en }]).length, 0) // hors épisodes : la limite d'avant
   assert.equal(englishPairs([{ from: text, to: en }], BRIEF_CHARS).length, 1)

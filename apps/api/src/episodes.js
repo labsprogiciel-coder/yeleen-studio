@@ -510,7 +510,7 @@ export function scriptInput(production, ep, epNumber, parts, model, { engine = '
   const lines = []
   // Tout se fait aussi épisode par épisode, à partir d'une idée seule (le résumé), sans nom de série, sans titre ni concept. Rien de
   // vide ne part dans le prompt : ni « Recueil : », ni guillemets vides, ni « Concept : » sans texte.
-  const what = [one(ep.title) && `« ${one(ep.title)} ».`, one(ep.summary)].filter(Boolean).join(' ')
+  const what = [one(ep.title) && `« ${one(ep.title)} ».`, body(ep.summary)].filter(Boolean).join(' ')
   const concept = body(d.concept)
   if (told) {
     if (name) lines.push(`${told.series} : ${name}.`)
@@ -1173,6 +1173,14 @@ export async function savedScript(ctx, db, production, epId, script, title = '')
   const ep = findEp(production, epId)
   const row = await saveScript(db, ctx.uid, production.id, epId, script)
   return { episode: viewOf(row, { ep, hash: await currentHash(row, ep) }), script, ...(title ? { title } : {}) }
+}
+
+/** Demande envoyée telle quelle (askedPrompt), réglages compris : le refus si elle dépasse ce que ce modèle accepte, sinon null. */
+export function directTooLong(production, ep, epNumber, modelId, files) {
+  const model = findEpisodeModel(modelId)
+  if (!model) return null
+  const { length } = clipPrompt({ production, ep, epNumber, index: 0, count: 1, secs: 0, text: askedText(ep), files })
+  return length > promptLimit(model) ? out(400, { error: 'script_too_long', part: 0, count: 1, max: promptLimit(model) }) : null
 }
 
 // Ce qui porte une image dans une série ou un podcast : les listes de la production citées par `ref`.

@@ -1913,6 +1913,19 @@ test('POST script faceless en un clip : la demande est gardée telle quelle, san
   } finally { t.restore() }
 })
 
+test('« Générer la vidéo » en un clip : une demande trop longue pour ce modèle est refusée tout de suite, sans devenir le script', async () => {
+  const t = setup({}, { writer: true, long: false })
+  try {
+    const id = await t.faceless({ season: [{ id: 'ep1', title: '', summary: 'Un griot marche au bord du fleuve.\n'.repeat(85) }] }) // 3 000 caractères
+    const go = (model) => t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', { async: true, model, launch: { requestId: `essai-${model}-1`, resolution: '720p', expectedCost: 1 } }))
+    const r = await go('seedance-2-5')
+    assert.deepEqual([r.status, r.body], [400, { error: 'script_too_long', part: 0, count: 1, max: 2500 }])
+    const { episodes } = (await t.req(`/productions/${id}/episodes`)).body
+    assert.ok(!episodes.some((e) => e.script), JSON.stringify(episodes))
+    assert.notEqual((await go('happy-wan')).body.error, 'script_too_long')
+  } finally { t.restore() }
+})
+
 test('demande sans script : envoyée telle quelle d’abord, puis les réglages dont elle ne parle pas ; un personnage garde ses répliques', () => {
   const prod = (kind, data = {}) => ({ kind, title: 'Ma série', data: (kind === 'conte' ? normalizeConte : normalizeFaceless)({ music: 'none', ...data }) })
   const of = (production, text, extra = {}) => clipPrompt({ production, ep: { title: 'Un titre' }, epNumber: 1, index: 0, count: 1, secs: 10, text, ...extra })

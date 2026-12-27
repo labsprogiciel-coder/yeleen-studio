@@ -596,6 +596,7 @@ test('demande d’un épisode de podcast ou de série (brief, show) : consigne d
   for (const spec of [{ show: 'drama' }, { show: 'podcast' }, { seconds: 30 }, { minutes: 5 }]) {
     const input = enhanceInput({ text: 'mot '.repeat(1200), kind: 'brief', ...spec })
     assert.match(input.system_prompt, /Ne résume rien/)
+    assert.doesNotMatch(input.system_prompt, /110 mots|deux phrases/)
     assert.ok(input.max_tokens >= 2300, String(input.max_tokens))
   }
 })

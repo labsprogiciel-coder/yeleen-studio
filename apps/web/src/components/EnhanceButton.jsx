@@ -18,6 +18,7 @@ const ENHANCE_ERRORS_TU = {
   account_blocked: () => 'Ton compte est suspendu. Contacte le support.',
   daily_limit: (e) => `Limite du jour atteinte : ${e.body.max} améliorations. Reviens demain.`,
   invalid_text: () => 'Écris d’abord quelques mots.',
+  brief_full: () => 'Ton texte est trop proche de la limite pour être amélioré. Raccourcis-le un peu, puis réessaie.',
 }
 
 /**
