@@ -2,7 +2,7 @@ import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
-import { ENHANCE_MODEL, REFS_TIMEOUT, today } from '../src/enhance.js'
+import { ENHANCE_MODEL, REFS_TIMEOUT, textInput, today } from '../src/enhance.js'
 import { META_KEEP } from '../src/meta.js'
 import { SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, getEpisode } from '../src/episodes.js'
 import { createProduction } from '../src/productions.js'
@@ -140,7 +140,7 @@ test('succès : le réveil appelle fal (même point d’accès, même entrée, m
     assert.equal(t.fal.calls.length, 1)
     assert.equal(t.fal.calls[0].url, 'https://fal.run/openrouter/router')
     const production = (await t.req(`/productions/${id}`)).body.production
-    assert.deepEqual(t.fal.calls[0].body, SEASON_WRITERS.podcast.input(production, ENHANCE_MODEL))
+    assert.deepEqual(t.fal.calls[0].body, textInput(SEASON_WRITERS.podcast.input(production, ENHANCE_MODEL)))
     assert.deepEqual(t.timeouts, [SEASON_TIMEOUT])
     const r = await t.follow(id, write.id)
     assert.equal(r.status, 200)
@@ -419,7 +419,7 @@ test('règlement sur le jour de la fiche : terminée après minuit, elle rend le
     await t.wake()
     assert.deepEqual([t.mem.store.get('quota:season:2020-01-01'), t.mem.store.get('quota:season-fail:2020-01-01')], [1, 0])
     assert.deepEqual(t.quotas('season'), [0, 0]) // ceux d'aujourd'hui ne sont pas touchés
-    assert.deepEqual(t.fal.calls[0].body, task.input)
+    assert.deepEqual(t.fal.calls[0].body, textInput(task.input))
     // Demande mal formée : refusée, rien n'est écrit.
     for (const bad of [{}, { name: 'refs', production: id, day: 'x', max: 1, failures: 1, task }, { name: 'season', production: id, day: 'x', max: 1, failures: 1, task: { input: {} } }]) {
       assert.deepEqual(await t.acct('/write/start', bad), { status: 400, body: { ok: false, status: 400, error: 'invalid_write' } })
