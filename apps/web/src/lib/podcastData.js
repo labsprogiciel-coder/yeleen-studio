@@ -8,14 +8,14 @@
  * Le site s'en sert pour l'état initial d'un podcast neuf, pour relire ce qui vient du serveur ou du stockage local, et dans le
  * repli simulé (sans API). Elle ne rogne ni ne met en forme le texte : l'enregistrement suit la frappe sans déplacer le curseur.
  *
- * { concept ≤ 600, format: { episodes, seconds, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
+ * { concept ≤ 600, format: { episodes, seconds, sequences, ratio }, outline: [{ id, title ≤ 60, duration ≤ 12 }] (8 au plus),
  *   hosts: [{ id, name ≤ 40, voice ≤ 40, image? }] (exactement 2 ; `image` : son visage, un identifiant de la bibliothèque ; `voice` : celle
  *   des émissions d'avant les images ; sans nom ni image, la place est libre), studio (plateau d'examples.js), subtitles (sous-titres incrustés de
  *   PODCAST.subtitles, « Aucun » par défaut comme la maquette), options: { id: booléen } (20 au plus),
  *   exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ BRIEF_CHARS }] (24 au plus ; vide : saison pas encore écrite) } ;
  *   le nom de l'émission est le `title` de la production (80 au plus).
  */
-import { CLIP_SECONDS, clipSeconds } from '@studio/catalog/episodes'
+import { CLIP_SECONDS, PODCAST_SEQUENCES, clipSeconds } from '@studio/catalog/episodes'
 import { BRIEF_CHARS } from '@studio/catalog/text'
 import { PODCAST } from '../components/project/examples.js'
 import { freeName } from './dramaData.js'
@@ -29,9 +29,9 @@ export const PODCAST_LIMITS = {
   title: 80, concept: 600, outline: 8, segmentId: 24, segmentTitle: 60, segmentDuration: 12, hostName: 40, hostVoice: 40, options: 20, exports: 10,
   season: 24, episodeTitle: 70, episodeSummary: BRIEF_CHARS,
 }
-/** Choix du format : nombre d'épisodes, durée d'un épisode (`seconds`, voir clipSeconds), cadre. Défauts : 12, 45 s, 16:9. */
-export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], seconds: CLIP_SECONDS, ratio: ['16:9', '9:16'] }
-export const PODCAST_FORMAT_DEFAULT = { episodes: 12, seconds: 45, ratio: '16:9' }
+/** Choix du format : nombre d'épisodes, durée d'une séquence (`seconds`, voir clipSeconds), séquences, cadre. Défauts : 12, 45 s, une seule, 16:9. */
+export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], seconds: CLIP_SECONDS, sequences: PODCAST_SEQUENCES, ratio: ['16:9', '9:16'] }
+export const PODCAST_FORMAT_DEFAULT = { episodes: 12, seconds: 45, sequences: 1, ratio: '16:9' }
 /** Plateaux : ceux du podcast d'exemple, le premier par défaut (l'API garde la même liste). */
 export const PODCAST_STUDIOS = PODCAST.studios.map((s) => s.id)
 /** Sous-titres incrustés : ceux du podcast d'exemple, « Aucun » par défaut (l'API garde la même liste et le même défaut). */
@@ -62,7 +62,7 @@ export function normalizePodcast(v) {
     : []
   return {
     concept: text(d.concept, 600, { lines: true }),
-    format: { episodes: oneOf(f.episodes, PODCAST_FORMAT.episodes, 12), seconds: clipSeconds(f.seconds, 'podcast'), ratio: oneOf(f.ratio, PODCAST_FORMAT.ratio, '16:9') },
+    format: { episodes: oneOf(f.episodes, PODCAST_FORMAT.episodes, 12), seconds: clipSeconds(f.seconds, 'podcast'), sequences: oneOf(f.sequences, PODCAST_FORMAT.sequences, 1), ratio: oneOf(f.ratio, PODCAST_FORMAT.ratio, '16:9') },
     outline,
     hosts,
     studio: oneOf(d.studio, PODCAST_STUDIOS, PODCAST_STUDIOS[0]),

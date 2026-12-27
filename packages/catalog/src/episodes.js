@@ -112,13 +112,23 @@ export function defaultResolution(kind, m) {
 /**
  * Durée d'un épisode avec ce modèle, en secondes. « Images + voix off » : les minutes du format (`format.minutes`). Clip animé : la durée
  * choisie (`format.seconds`), ramenée à la plus longue que le modèle fait en un clip ; le choix, lui, reste enregistré tel quel et
- * revient avec un modèle qui va plus loin. null pour une production qui ne se génère pas.
+ * revient avec un modèle qui va plus loin. Podcast : cette durée, autant de fois que de séquences (`format.sequences`). null pour une
+ * production qui ne se génère pas.
  */
 export function episodeSeconds(kind, data, modelId) {
   if (!EPISODE_KINDS.includes(kind)) return null
   const f = data?.format ?? {}
   if (isNarrated(kind) && isStills(modelId)) return Number(f.minutes) > 0 ? Math.round(Number(f.minutes) * 60) : null
-  const wanted = clipSeconds(f.seconds, kind)
+  return sequenceSeconds(kind, data, modelId) * sequencesOf(kind, data)
+}
+
+/** Nombre de séquences d'un podcast : autant de clips de la même durée, faits en même temps puis collés. Une seule par défaut. */
+export const PODCAST_SEQUENCES = [1, 2, 4, 6]
+/** Séquences choisies pour cette production ; toujours une seule hors podcast. */
+export const sequencesOf = (kind, data) => (kind === 'podcast' && PODCAST_SEQUENCES.includes(data?.format?.sequences) ? data.format.sequences : 1)
+/** Durée d'une séquence, donc d'un clip : la durée choisie, ramenée à la plus longue que ce modèle fait en un clip. */
+export function sequenceSeconds(kind, data, modelId) {
+  const wanted = clipSeconds(data?.format?.seconds, kind)
   return clipSecondsFor(modelId).filter((s) => s <= wanted).at(-1)
 }
 
@@ -129,10 +139,11 @@ export const allowedSeconds = (kind, secs, modelId) =>
 /**
  * Découpe `total` secondes en clips entiers, aussi égaux que possible, chacun dans [min, max] : le moins de clips possible
  * (ceil(total / max)), les secondes en trop sur les premiers. 300 s avec 45 s au plus : six de 43 et un de 42. null si c'est impossible.
+ * `clips` : le nombre de clips voulu (séquences d'un podcast : 2 × 20 s restent deux clips, même si le modèle en fait 40 d'un coup).
  */
-export function splitSecs(total, { min, max }) {
+export function splitSecs(total, { min, max }, clips) {
   if (!Number.isInteger(total) || total <= 0 || !(max >= 1)) return null
-  const n = Math.ceil(total / Math.floor(max))
+  const n = clips ?? Math.ceil(total / Math.floor(max))
   const base = Math.floor(total / n)
   const extra = total % n
   const parts = Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0))
@@ -166,13 +177,13 @@ export const clipCost = (m, secs, resolution) => videoCost(m, secs, resolution, 
 
 /**
  * Plan et devis d'un épisode : { ok: true, modelId, resolution, seconds, parts: [{ secs, cost }], merges: [{ clips, previous, cost }],
- * cost } ou { ok: false, error } (`unknown_model`, `unsupported_resolution`, `invalid_duration`).
+ * cost } ou { ok: false, error } (`unknown_model`, `unsupported_resolution`, `invalid_duration`). `clips` : voir splitSecs.
  */
-export function episodePlan({ modelId, resolution, seconds }) {
+export function episodePlan({ modelId, resolution, seconds, clips }) {
   const m = findEpisodeModel(modelId)
   if (!m) return { ok: false, error: 'unknown_model' }
   if (!m.caps.resolutions.includes(resolution)) return { ok: false, error: 'unsupported_resolution' }
-  const secs = splitSecs(seconds, m.caps.duration)
+  const secs = splitSecs(seconds, m.caps.duration, clips)
   if (!secs) return { ok: false, error: 'invalid_duration' }
   const parts = secs.map((s) => ({ secs: s, cost: clipCost(m, s, resolution) }))
   const merges = mergeStages(parts.length).map((s) => ({ ...s, cost: mergeCost() }))
@@ -239,8 +250,7 @@ export function scriptBrief({ kind, data, ep, modelId }) {
   const flat = (v) => String(v ?? '').replace(/\s+/g, ' ').trim()
   const seconds = episodeSeconds(kind, data, modelId)
   const stills = isStills(modelId)
-  const m = stills ? null : findEpisodeModel(modelId) ?? findEpisodeModel(EPISODE_DEFAULT_MODEL)
-  const parts = stills ? Math.round((seconds ?? 0) / STILLS_PART_SECS) : splitSecs(seconds, m.caps.duration)?.length ?? 0
+  const parts = stills ? Math.round((seconds ?? 0) / STILLS_PART_SECS) : sequencesOf(kind, data)
   const outline = (data?.outline ?? []).map((o) => [flat(o.title), flat(o.duration)])
   if (!isDirect(kind)) {
     const shared = kind === 'podcast' ? [(data?.hosts ?? []).map((h) => flat(h.name))]

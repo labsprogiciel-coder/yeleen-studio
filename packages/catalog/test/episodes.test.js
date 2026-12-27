@@ -5,7 +5,7 @@ import { findTool, toolCost } from '../src/tools.js'
 import {
   scriptBrief,
   EPISODE_DEFAULT_MODEL, CLIP_SECONDS, EPISODE_LIMITS, EPISODE_MODELS, EPISODE_PROMPT_MAX, MERGE_MAX, MERGE_TOOL, allowedSeconds, clipCost, clipSeconds, clipSecondsFor,
-  defaultResolution, episodeModelView, episodePlan, episodeQuotes, episodeSeconds, findEpisodeModel, isEpisodeModel, mergeCost, mergeStages,
+  defaultResolution, episodeModelView, episodePlan, episodeQuotes, episodeSeconds, findEpisodeModel, isEpisodeModel, mergeCost, mergeStages, PODCAST_SEQUENCES, sequenceSeconds, sequencesOf,
   NARRATED_KINDS, promptLimit, SCRIPT_MAX_BY_KIND, STILLS_SECONDS, isNarrated, scriptMax, splitSecs, stillsSecondsFor, fileCaps, sortFiles,
 } from '../src/episodes.js'
 import { photoSlots, stillsQuote } from '../src/stills.js'
@@ -221,4 +221,26 @@ test('empreinte de la demande : le récit d’une animation en fait partie ; san
   assert.notEqual(of('conte', { recit: 'conte' }), of('conte', { recit: 'libre' }))
   assert.equal(of('conte', { recit: 'conte' }), of('conte', { recit: 'conte' }))
   assert.equal(of('faceless', {}), of('faceless', { recit: undefined }))
+})
+
+test('podcast en séquences : une par défaut, autant de clips que demandé, une seule fusion, prix du tout', () => {
+  assert.deepEqual(PODCAST_SEQUENCES, [1, 2, 4, 6])
+  const d = (sequences, seconds = 45) => ({ format: { seconds, sequences } })
+  assert.equal(sequencesOf('podcast', {}), 1)
+  for (const bad of [0, 3, '4', 8, null]) assert.equal(sequencesOf('podcast', d(bad)), 1, String(bad))
+  for (const kind of ['drama', 'faceless', 'conte', 'pub']) assert.equal(sequencesOf(kind, d(4)), 1, kind)
+  assert.equal(sequencesOf('podcast', d(4)), 4)
+  // Chaque séquence garde la durée que le modèle fait d'une traite ; l'épisode en a autant de fois.
+  assert.equal(sequenceSeconds('podcast', d(4), 'happy-wan'), 45)
+  assert.equal(episodeSeconds('podcast', d(4), 'happy-wan'), 180)
+  assert.equal(episodeSeconds('podcast', d(1), 'happy-wan'), 45)
+  for (const n of PODCAST_SEQUENCES) {
+    const p = episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds: 45 * n, clips: n })
+    const one = clipCost(m('happy-wan'), 45, '480p')
+    assert.ok(p.ok)
+    assert.deepEqual(p.parts.map((x) => x.secs), Array(n).fill(45))
+    assert.ok(Math.abs(p.cost - (one * n + (n > 1 ? mergeCost() : 0))) < 0.05, `${n} : ${p.cost}`)
+  }
+  // Le nombre demandé l'emporte sur le découpage habituel : 2 × 20 s, pas 40 s d'un coup.
+  assert.deepEqual(episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds: 40, clips: 2 }).parts.map((x) => x.secs), [20, 20])
 })

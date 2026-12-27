@@ -14,7 +14,7 @@
  *   pas la limite.
  * Toutes les lectures et écritures sont bornées au compte : la production d'un autre compte est « introuvable », jamais « interdite ».
  */
-import { CLIP_SECONDS, EPISODE_FILES_MAX, clipSeconds } from '@studio/catalog/episodes'
+import { CLIP_SECONDS, EPISODE_FILES_MAX, PODCAST_SEQUENCES, clipSeconds } from '@studio/catalog/episodes'
 import { PUB_STYLES, pubStyleId } from '@studio/catalog/stills'
 import { BRIEF_CHARS } from '@studio/catalog/text'
 import { VOICES } from '@studio/catalog/voices'
@@ -59,7 +59,7 @@ export const PODCAST_STUDIOS = ['salon', 'radio', 'maquis', 'bureau', 'tv', 'sce
 // Sous-titres incrustés : les identifiants de PODCAST.subtitles (examples.js), « Aucun » par défaut comme la maquette.
 export const PODCAST_SUBTITLES = ['outline', 'bold', 'none']
 export const PODCAST_SUBTITLES_DEFAULT = 'none'
-export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], seconds: CLIP_SECONDS, ratio: ['16:9', '9:16'] }
+export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], seconds: CLIP_SECONDS, sequences: PODCAST_SEQUENCES, ratio: ['16:9', '9:16'] }
 // Déroulé par défaut : celui de PODCAST.concept.outline (examples.js).
 export const PODCAST_OUTLINE = [
   { id: 'the', title: 'Le thé', duration: '5 s' },
@@ -80,7 +80,7 @@ const FILE_ID = /^[\w:.-]{1,80}$/
 const imageOf = (it) => (typeof it.image === 'string' && FILE_ID.test(it.image) ? { image: it.image } : {})
 
 /**
- * { concept, format: { episodes, seconds (voir clipSeconds), ratio }, outline: [{ id, title, duration }] (8 au plus), hosts: [{ id, name, voice, image? }] (exactement 2 ;
+ * { concept, format: { episodes, seconds (voir clipSeconds), sequences (1, 2, 4 ou 6 clips de cette durée), ratio }, outline: [{ id, title, duration }] (8 au plus), hosts: [{ id, name, voice, image? }] (exactement 2 ;
  * `image` : son visage, un fichier de la bibliothèque ; sans nom ni image, sa place est libre),
  * studio, subtitles, options: { id: booléen } (20 au plus), exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ BRIEF_CHARS }]
  * (24 au plus) }. Un déroulé absent (pas une liste) prend celui par défaut ; une liste vide reste vide (l'utilisateur a tout retiré).
@@ -100,7 +100,7 @@ export function normalizePodcast(v) {
     : []
   return {
     concept: text(d.concept, 600, { lines: true }),
-    format: { episodes: oneOf(f.episodes, PODCAST_FORMAT.episodes, 12), seconds: clipSeconds(f.seconds, 'podcast'), ratio: oneOf(f.ratio, PODCAST_FORMAT.ratio, '16:9') },
+    format: { episodes: oneOf(f.episodes, PODCAST_FORMAT.episodes, 12), seconds: clipSeconds(f.seconds, 'podcast'), sequences: oneOf(f.sequences, PODCAST_FORMAT.sequences, 1), ratio: oneOf(f.ratio, PODCAST_FORMAT.ratio, '16:9') },
     outline,
     hosts,
     studio: oneOf(d.studio, PODCAST_STUDIOS, PODCAST_STUDIOS[0]),
@@ -383,6 +383,10 @@ export async function updateProduction(db, account, id, { rev, title, data } = {
   const f = kept?.format
   if (f && typeof f === 'object' && !Array.isArray(f) && !CLIP_SECONDS.includes(Number(f.seconds)) && current.data?.format?.seconds) {
     kept = { ...kept, format: { ...f, seconds: current.data.format.seconds } }
+  }
+  // De même pour les séquences d'un podcast : un onglet d'avant l'enregistre sans elles, le nombre choisi reste.
+  if (current.kind === 'podcast' && f && typeof f === 'object' && !Array.isArray(f) && !('sequences' in f) && current.data?.format?.sequences) {
+    kept = { ...kept, format: { ...kept.format, sequences: current.data.format.sequences } }
   }
   const norm = normalizeProduction(current.kind, title, kept)
   if (data != null && dataBytes(norm.data) > maxBytes) return { error: 'too_large' }

@@ -4,36 +4,44 @@
  * 'conte', 'podcast' ou 'drama' (durées, prix et textes en dépendent). Sans React ni DOM (testé sous `node --test`, test/narratedPanel.test.js). Les prix sont ceux
  * de lib/episodeRun.js (`episodeQuote`) ; ce que prend chaque modèle vient du catalogue (`fileCaps`, `sortFiles`).
  */
-import { EPISODE_FILES_MAX, clipSeconds, episodeSeconds, fileCaps, isDirect, isNarrated, ownBrief, readBrief, scriptBrief, sortFiles } from '@studio/catalog/episodes'
+import {
+  EPISODE_FILES_MAX, EPISODE_LIMITS, PODCAST_SEQUENCES, clipSeconds, episodePlan, episodeSeconds, fileCaps, isDirect, isNarrated, ownBrief, readBrief, scriptBrief, sequenceSeconds, sequencesOf, sortFiles,
+} from '@studio/catalog/episodes'
 import { stillsQuote } from '@studio/catalog/stills'
 import { BRIEF_CHARS } from '@studio/catalog/text'
 import { isPending } from './aiWrites.js'
 import { ApiError } from './api.js'
 import {
-  REFUSED_ASK_TEXT, STILLS, cauris, caurisWord, engineOf, episodeErrorText, episodeQuote, isReady, isRunning, isStillsRun, nativeSound, resolutionLabel, runDuration, runModelId, scriptErrorText,
+  REFUSED_ASK_TEXT, STILLS, cauris, caurisWord, engineOf, episodeErrorText, episodeQuote, isReady, isRunning, isStillsRun, nativeSound, resolutionLabel, runDuration, runModelId, runSequences, scriptErrorText,
 } from './episodeRun.js'
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`
 const orList = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ou ${names.at(-1)}`)
 
 /* Durée, en secondes : un clip de 45 s au plus, ou plusieurs minutes pour « Images + voix off ». Les deux choix sont gardés à part. */
-/** Durée de la vidéo avec ce modèle : celle choisie, ramenée à la plus longue qu'il fait (episodeSeconds). */
+/** Durée de la vidéo avec ce modèle : celle choisie, ramenée à la plus longue qu'il fait (episodeSeconds) ; podcast : autant de fois que de séquences. */
 export const secondsOf = (kind, data, model) => episodeSeconds(kind, data, model?.id)
+/** Durée d'un clip : la valeur du réglage « Durée ». Podcast : celle d'une séquence. */
+export const clipOf = (kind, data, model) => secondsOf(kind, data, model) / sequencesOf(kind, data)
 const patchFormat = (data, patch) => (Object.entries(patch).every(([k, v]) => data.format[k] === v) ? data : { ...data, format: { ...data.format, ...patch } })
 /** Les données avec cette durée, choisie pour ce modèle (les mêmes données si rien ne change). */
 export const withDuration = (data, seconds, model) => patchFormat(data, engineOf(model) === STILLS ? { minutes: seconds / 60 } : { seconds })
 /** « 30 s », « 3 min ». */
 export const durationText = (seconds) => runDuration(seconds, 'podcast')
+/** « 45 s », ou « 4 × 45 s » pour un podcast en plusieurs séquences. */
+export const lengthText = (kind, data, model) => (sequencesOf(kind, data) > 1 ? `${sequencesOf(kind, data)}\u00a0×\u00a0${durationText(clipOf(kind, data, model))}` : durationText(secondsOf(kind, data, model)))
 
 /**
  * Les données avec le format d'une vidéo déjà lancée : sa durée et son cadre (les mêmes données si rien ne change). Un clip fait à la
  * durée que son modèle donne au choix actuel (45 s choisies, 30 s faites) laisse ce choix tel quel : il revient avec un autre modèle.
+ * Podcast : ses séquences aussi.
  */
 export function withRun(kind, data, run) {
   const { model, seconds, ratio } = run ?? {}
-  const clip = seconds && clipSeconds(seconds, kind)
+  const n = kind === 'podcast' ? runSequences(run) : 1
+  const clip = seconds && clipSeconds(seconds / n, kind)
   return patchFormat(data, {
-    ...(!seconds ? {} : isStillsRun({ run }) ? { minutes: seconds / 60 } : episodeSeconds(kind, data, model) === clip ? {} : { seconds: clip }), ...(['16:9', '9:16', ...(kind === 'pub' ? ['1:1'] : [])].includes(ratio) ? { ratio } : {}),
+    ...(!seconds ? {} : isStillsRun({ run }) ? { minutes: seconds / 60 } : sequenceSeconds(kind, data, model) === clip ? {} : { seconds: clip }), ...(seconds && kind === 'podcast' ? { sequences: n } : {}), ...(['16:9', '9:16', ...(kind === 'pub' ? ['1:1'] : [])].includes(ratio) ? { ratio } : {}),
   })
 }
 
@@ -49,9 +57,12 @@ export function quoteAt({ kind, view = null, data, model, resolution, photos = 0
   return { ...q, cost: stillsQuote({ seconds: q.seconds, resolution, photos }).cost }
 }
 
-/** Qualités de ce modèle pour sa durée (prix sous le plafond, fournisseur disponible) ; [] : modèle indisponible. */
+/**
+ * Qualités de ce modèle pour sa durée (prix sous le plafond, fournisseur disponible) ; [] : modèle indisponible. Trop chère pour les séquences
+ * d'un podcast, une qualité reste proposée si elle tient avec moins (fitSequences).
+ */
 export const qualitiesAt = ({ kind, view, data, model }) =>
-  (!model || model.available === false ? [] : model.resolutions.filter((r) => quoteAt({ kind, view, data, model, resolution: r }).ok))
+  (!model || model.available === false ? [] : model.resolutions.filter((r) => quoteAt({ kind, view, data: fitSequences({ kind, view, data, model, resolution: r }), model, resolution: r }).ok))
 
 /** Qualité sans choix : la moins chère, ou celle par défaut du modèle pour un podcast ou une série (720p en vertical). */
 const defaultQuality = (kind, model, all) => (!isNarrated(kind) && all.includes(model.defaultResolution) ? model.defaultResolution : all[0])
@@ -89,15 +100,36 @@ export function modelRows({ kind, view, data, models, choice, photosFor = () => 
     const all = qualitiesAt({ kind, view, data, model: m })
     const off = !all.length
     const resolution = m.id === choice.model?.id && all.includes(choice.resolution) ? choice.resolution : defaultQuality(kind, m, all)
+    const own = fitSequences({ kind, view, data, model: m, resolution })
     return {
-      id: m.id, name: m.name, text: off ? 'Indisponible pour l’instant' : reachText(m), off, length: off ? '' : durationText(secondsOf(kind, data, m)),
-      cost: off ? null : quoteAt({ kind, view, data, model: m, resolution, photos: photosFor(m) }).cost,
+      id: m.id, name: m.name, text: off ? 'Indisponible pour l’instant' : reachText(m), off, length: off ? '' : lengthText(kind, own, m),
+      cost: off ? null : quoteAt({ kind, view, data: own, model: m, resolution, photos: photosFor(m) }).cost,
     }
   })
 }
 
 /** Durées que fait ce modèle : [{ id (secondes), label, aria }]. */
 export const durationRows = (model) => (model?.seconds ?? []).map((s) => ({ id: s, label: durationText(s), aria: s < 60 ? `${s} secondes` : `${s / 60} minutes` }))
+/**
+ * Séquences d'un podcast : [{ id, label (« 4 séquences »), note (« 3 min »), off }], avec ce modèle, cette qualité et cette durée. Au-dessus du
+ * plafond d'un épisode : « Trop cher ».
+ */
+export function sequenceChoices({ kind, view, data, model, resolution }) {
+  const clip = sequenceSeconds(kind, data, model.id)
+  const max = view?.limits?.cost ?? EPISODE_LIMITS.cost
+  return PODCAST_SEQUENCES.map((n) => {
+    const plan = episodePlan({ modelId: model.id, resolution, seconds: clip * n, clips: n })
+    const off = n > 1 && plan.ok && plan.cost > max
+    return { id: n, label: plural(n, 'séquence'), off, note: off ? 'Trop cher' : durationText(clip * n) }
+  })
+}
+/** Autre modèle, qualité ou durée : le nombre de séquences choisi, ramené au plus grand qui reste sous le plafond. Rend `data`, ou une copie. */
+export function fitSequences({ kind, view, data, model, resolution }) {
+  const now = sequencesOf(kind, data)
+  if (now < 2 || !model || !resolution) return data
+  const n = sequenceChoices({ kind, view, data, model, resolution }).filter((c) => c.id <= now && !c.off).at(-1).id
+  return n === now ? data : { ...data, format: { ...data.format, sequences: n } }
+}
 /** Qualités du modèle pour cette durée : « Standard », « HD », ou « 480p », « 720p », « 1080p ». */
 export const qualityRows = ({ kind, view, data, model }) => qualitiesAt({ kind, view, data, model }).map((r) => ({ id: r, label: resolutionLabel(model, r) || r, aria: resolutionLabel(model, r) || r }))
 
@@ -231,8 +263,10 @@ const task = (id, name, state, t = null) => ({ id, name, state, count: state ===
  * Les étapes d'une vidéo en préparation : [{ id, name, state: 'done' | 'on' | 'todo', count }]. `scripting` : le script s'écrit (ou les
  * fichiers partent) ; `stills` : moteur choisi, tant que la génération n'est pas lue. Images et voix se font en même temps. Un clip animé
  * est toute la vidéo : ni compte ni montage, sauf pour une vidéo d'avant, faite de plusieurs clips. `asked` : la demande part sans script.
+ * Podcast en plusieurs séquences (`sequences`, tant que la génération n'est pas lue) : une ligne par séquence, avec son avancement
+ * (`percent(clip)`), puis le collage ; `redo` : le rang de la seule qui est refaite.
  */
-export function taskRows({ e = null, scripting = false, stills = true, asked = false }) {
+export function taskRows({ e = null, scripting = false, stills = true, asked = false, sequences = 1, redo = null, percent = () => '' }) {
   const run = !scripting && isRunning(e)
   const joined = run && e.status === 'assembling'
   const fixed = run && (e.run?.id || e.images || e.parts?.length) ? isStillsRun(e) : stills
@@ -245,6 +279,15 @@ export function taskRows({ e = null, scripting = false, stills = true, asked = f
     return [head, task('images', 'Images', state(images), images), task('voices', 'Voix off', state(voices), voices), end]
   }
   const parts = run && Array.isArray(e.parts) ? e.parts : []
+  if (sequences > 1) {
+    const only = run ? e.redo ?? null : redo
+    const rows = Array.from({ length: sequences }, (_, i) => {
+      const p = parts.find((x) => x.index === i)
+      const over = joined || p?.status === 'done' || (only != null && only !== i)
+      return { id: `p${i}`, name: `Séquence ${i + 1}`, state: over ? 'done' : scripting ? 'todo' : 'on', count: !over && p ? percent(p) : '' }
+    })
+    return [head, ...rows, { ...end, name: 'Collage' }]
+  }
   if (parts.length < 2) return asked ? [task('clips', 'Clip animé', 'on')] : [head, task('clips', 'Clip animé', scripting ? 'todo' : 'on')]
   const clips = tally({ done: parts.filter((p) => p.status === 'done').length, total: parts.length })
   return [head, task('clips', 'Clips animés', state(clips), clips), end]

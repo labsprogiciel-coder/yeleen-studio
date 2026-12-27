@@ -46,8 +46,8 @@ const mean = (xs, f) => xs.reduce((n, x) => n + f(x), 0) / xs.length
 
 /**
  * Avancement (0 à 99) d'un épisode en cours : ses clips, ou ses images et ses voix, comptent pour 90 % et l'assemblage pour le reste ; un
- * clip seul, sans assemblage, compte pour tout. null hors génération, ou tant que le serveur n'a pas dit où elle en est (`readAt` :
- * moment de la lecture, posé par `readEpisode`). `floor` : ce qui a déjà été montré.
+ * clip seul, sans assemblage, compte pour tout. Une séquence refaite (`redo`) : elle seule compte. null hors génération, ou tant que le
+ * serveur n'a pas dit où elle en est (`readAt` : moment de la lecture, posé par `readEpisode`). `floor` : ce qui a déjà été montré.
  */
 export function episodePercent(e, now = Date.now()) {
   if (!['busy', 'assembling'].includes(e?.status) || !e.readAt) return null
@@ -55,14 +55,19 @@ export function episodePercent(e, now = Date.now()) {
   const merges = e.merges ?? []
   const { images, voices, parts } = e
   let made
+  const shown = parts?.filter((x) => e.redo == null || x.index === e.redo)
   if (images?.total > 0 && voices?.total > 0) made = Math.min(1, (images.done + (images.replaced ?? 0) + voices.done) / (images.total + voices.total))
   else if (parts?.some((x) => ACTIVE.includes(x.status) && x.age == null)) return null // API d'avant : âge inconnu
-  else if (parts?.length) made = mean(parts, (x) => share(x, typicalMs('video', e.run?.model), since))
+  else if (shown?.length) made = mean(shown, (x) => share(x, typicalMs('video', e.run?.model), since))
   else return null
   if (e.status === 'assembling') made = 1
   const p = merges.length ? 90 * made + 10 * mean(merges, (x) => share(x, MERGE_MS, since)) : 100 * made
   return Math.min(99, Math.max(e.floor ?? 0, p))
 }
+
+/** « 64 % » d'un clip en cours (une séquence), estimé comme `episodePercent` ; '' s'il ne l'est pas, ou d'âge inconnu. */
+export const partPercent = (e, part, now = Date.now()) => (!e?.readAt || !ACTIVE.includes(part.status) || part.age == null ? ''
+  : percentText(100 * share(part, typicalMs('video', e.run?.model), Math.max(0, now - e.readAt))))
 
 const sameRun = (a, b) => a?.run?.id === b?.run?.id && a?.requestId === b?.requestId
 /**

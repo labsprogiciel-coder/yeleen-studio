@@ -523,7 +523,7 @@ test('génération complète : clips réservés ensemble et envoyés, webhook �
     assert.equal(r.body.mode, 'fresh')
     const ep = r.body.episode
     assert.equal(ep.status, 'busy')
-    assert.deepEqual(ep.run, { id: ep.run.id, model: 'happy-wan', resolution: '480p', ratio: '9:16', seconds: 60 })
+    assert.deepEqual(ep.run, { id: ep.run.id, model: 'happy-wan', resolution: '480p', ratio: '9:16', seconds: 60, sequences: 2 })
     assert.deepEqual(ep.parts.map((p) => [p.index, p.status, p.secs]), [[0, 'queued', 30], [1, 'queued', 30]])
     assert.deepEqual(ep.merges.map((m) => m.status), ['waiting'])
     // Âge des envois en cours seulement : le site en tire le pourcentage affiché.
@@ -2634,5 +2634,217 @@ test('fichiers joints en clips (vidéo faceless, animation) : références de ch
     const show = await t.podcast({ format: { episodes: 6, minutes: 3 } })
     await t.setScript(show, secs.map((s, k) => facelessPart(k + 1, 300)).join('\n\n'))
     assert.equal((await t.generate(show, { ...go, requestId: 'fichiers-0003', model: 'happy-wan' })).body.error, 'invalid_references') // seulement les images de ses animateurs
+  } finally { t.restore() }
+})
+
+/* Podcast en plusieurs séquences ----------------------------------------------------------------------------------------------- */
+
+const SEQ = (n) => Array.from({ length: n }, (_, i) => `[Partie ${i + 1}]\nAwa : Réplique numéro ${i + 1}.`).join('\n\n')
+// Des séquences de 20 s : le solde offert (240) suffit à l'épisode et à deux séquences refaites. Le modèle ferait 40 s en un clip.
+const seqCost = (n) => episodePlan({ modelId: 'happy-wan', resolution: '480p', seconds: 20 * n, clips: n }).cost
+/** Un podcast de `n` séquences, prêt : { id, run, jobs } (`jobs` : un clip par séquence). */
+async function readyPodcast(t, n, format = {}) {
+  const id = await t.podcast({ format: { episodes: 6, seconds: 20, sequences: n, ...format } })
+  await t.setScript(id, SEQ(n))
+  const r = await t.generate(id, { requestId: `seq-${n}-0001`, model: 'happy-wan', resolution: '480p', expectedCost: seqCost(n) })
+  assert.equal(r.status, 202, JSON.stringify(r.body))
+  const jobs = r.body.episode.parts.map((p) => p.jobId)
+  for (const j of jobs) await t.finish(j)
+  await t.finish((await t.episode(id)).merges[0].jobId)
+  const ep = await t.episode(id)
+  assert.equal(ep.status, 'ready')
+  return { id, jobs, ep }
+}
+const REDO = Math.round((seqCost(1) + 0.4) * 10) / 10 // un clip et la fusion
+
+test('séquences : devis, script en autant de parties, un clip chacune puis une fusion ; une seule séquence reste un clip seul', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const one = await t.podcast({ format: { seconds: 45 } })
+    const alone = (await t.episodes(one)).body.quotes['happy-wan']['480p']
+    assert.deepEqual([alone.seconds, alone.parts, alone.merges, alone.cost], [45, 1, 0, 80.9])
+    const id = await t.podcast({ format: { seconds: 45, sequences: 2 } })
+    const q = (await t.episodes(id)).body.quotes
+    assert.deepEqual(q['happy-wan']['480p'], { seconds: 90, cost: 162.2, parts: 2, merges: 1, ok: true })
+    assert.deepEqual([q['kling-4']['720p'].seconds, q['kling-4']['720p'].parts], [60, 2]) // 30 s par clip au plus
+    // 2 × 20 s : deux clips, même si le modèle ferait 40 s d'un coup.
+    const short = (await t.episodes(await t.podcast({ format: { seconds: 20, sequences: 2 } }))).body.quotes['happy-wan']['480p']
+    assert.deepEqual([short.seconds, short.parts, short.merges], [40, 2, 1])
+    const dear = (await t.episodes(await t.podcast({ format: { seconds: 45, sequences: 6 } }))).body.quotes['kling-4-5']['1080p']
+    assert.equal(dear.error, 'too_expensive')
+    const p = { kind: 'podcast', title: 'Le Grin', data: normalizePodcast({ format: { seconds: 45, sequences: 4 } }) }
+    assert.deepEqual(scriptParts(p, 'happy-wan'), { parts: [45, 45, 45, 45], engine: 'clips' })
+    assert.deepEqual(scriptParts({ ...p, data: normalizePodcast({}) }, 'happy-wan').parts, [45])
+    // Changer le nombre de séquences demande un autre script ; une seule garde l'empreinte d'avant.
+    const brief = (format) => scriptBrief({ kind: 'podcast', data: normalizePodcast({ format }), ep: { summary: 'x' }, modelId: 'happy-wan' })
+    assert.notEqual(brief({ sequences: 2 }), brief({}))
+    assert.equal(brief({ sequences: 1 }), brief({}))
+  } finally { t.restore() }
+})
+
+test('séquences : épisode prêt, ses séquences rendues avec leur durée ; un script en autant de parties reste valable', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const { id, ep } = await readyPodcast(t, 2)
+    assert.deepEqual(ep.parts, [{ index: 0, secs: 20, status: 'done' }, { index: 1, secs: 20, status: 'done' }])
+    assert.deepEqual([ep.run.seconds, ep.run.sequences, ep.stale], [40, 2, false])
+    const [a, b] = t.clips().map((c) => c.input.prompt).sort((x, y) => /partie 2/.test(x) - /partie 2/.test(y))
+    assert.match(a, /partie 1 sur 2[\s\S]*Réplique numéro 1/)
+    assert.match(b, /partie 2 sur 2[\s\S]*Réplique numéro 2/)
+    const { body } = await t.episodes(id)
+    assert.notEqual(readBrief(body.briefs.ep1, body.episodes[0].script).brief, '?')
+  } finally { t.restore() }
+})
+
+test('séquence refaite : un clip et la fusion, l’ancienne vidéo gardée jusqu’à la nouvelle ; les autres clips ne sont pas repayés', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const { id, jobs, ep } = await readyPodcast(t, 2)
+    const before = await t.balance()
+    // Refus sans débit : prix changé, rang inconnu, demande mal formée.
+    assert.deepEqual([(await t.generate(id, { requestId: 'redo-00001', redo: 1, expectedCost: seqCost(2) })).body.error, (await t.generate(id, { requestId: 'redo-00002', redo: 2, expectedCost: REDO })).body.error,
+      (await t.generate(id, { requestId: 'redo-00003', redo: 'x', expectedCost: REDO })).body.error], ['price_changed', 'run_mismatch', 'bad_request'])
+    assert.equal(await t.balance(), before)
+    // Réglages du podcast changés depuis : la séquence garde ceux de sa vidéo.
+    const now = (await t.req(`/productions/${id}`)).body.production
+    await t.req(`/productions/${id}`, t.json('PATCH', { rev: now.rev, data: { ...now.data, format: { ...now.data.format, sequences: 4, seconds: 45, ratio: '9:16' } } }))
+    await t.setScript(id, SEQ(2).replace('numéro 2', 'toute neuve'))
+    assert.equal((await t.episode(id)).stale, true)
+    const r = await t.generate(id, { requestId: 'redo-00004', redo: 1, expectedCost: REDO })
+    assert.equal(r.status, 202, JSON.stringify(r.body))
+    assert.deepEqual([r.body.mode, r.body.cost, r.body.episode.status, r.body.episode.redo, r.body.episode.video.url], ['redo', REDO, 'busy', 1, ep.video.url])
+    assert.equal(Math.round((before - (await t.balance())) * 10) / 10, REDO)
+    assert.deepEqual(r.body.episode.parts.map((p) => p.status), ['done', 'queued'])
+    assert.deepEqual([r.body.episode.run.id, r.body.episode.run.seconds, r.body.episode.run.ratio], [ep.run.id, 40, '16:9'])
+    const sent = t.clips().at(-1).input
+    assert.match(sent.prompt, /partie 2 sur 2[\s\S]*toute neuve/)
+    assert.match(sent.prompt, /format horizontal/)
+    // Une lecture pendant la génération ne rend pas l'épisode prêt avec l'ancienne vidéo.
+    assert.equal((await t.episode(id)).status, 'busy')
+    await t.finish(r.body.episode.parts[1].jobId)
+    assert.deepEqual(t.merges().at(-1).input.video_urls, [jobs[0], r.body.episode.parts[1].jobId].map((j) => `http://api/files/outputs/demo/${j}/0.mp4`))
+    await t.finish((await t.episode(id)).merges[0].jobId)
+    const done = await t.episode(id)
+    assert.deepEqual([done.status, done.stale, done.failure, 'redo' in done], ['ready', false, null, false])
+    assert.notEqual(done.video.url, ep.video.url)
+    assert.equal(done.cost, Math.round((seqCost(2) + REDO) * 10) / 10)
+    assert.equal(Math.round((before - (await t.balance())) * 10) / 10, REDO)
+  } finally { t.restore() }
+})
+
+test('séquence refaite sans succès : remboursée, l’épisode revient à sa vidéo ; un nouvel essai repart de zéro', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const { id, jobs, ep } = await readyPodcast(t, 2)
+    const before = await t.balance()
+    const go = (n, redo) => t.generate(id, { requestId: `redo-1000${n}`, redo, expectedCost: REDO })
+    const r = await go(1, 0)
+    await t.finish(r.body.episode.parts[0].jobId, 'FAILED')
+    const back = await t.episode(id)
+    assert.deepEqual([back.status, back.failure, back.failedPart, back.video.url, back.stale, back.cost], ['ready', 'part_failed', 0, ep.video.url, false, seqCost(2)])
+    assert.equal(await t.balance(), before) // clip et fusion réservée rendus
+    // Une autre séquence : le clip raté n'est ni repris ni bloquant, c'est celui d'avant qui est recollé.
+    const other = await go(2, 1)
+    assert.equal(other.status, 202, JSON.stringify(other.body))
+    assert.deepEqual(other.body.episode.parts.map((p) => p.status), ['done', 'queued'])
+    await t.finish(other.body.episode.parts[1].jobId)
+    assert.equal(t.merges().at(-1).input.video_urls[0], `http://api/files/outputs/demo/${jobs[0]}/0.mp4`)
+    await t.finish((await t.episode(id)).merges[0].jobId)
+    assert.deepEqual([(await t.episode(id)).status, (await t.episode(id)).failure], ['ready', null])
+    // La même encore : une nouvelle tentative part vraiment.
+    const n = t.clips().length
+    const again = await go(3, 0)
+    assert.deepEqual([again.status, t.clips().length], [202, n + 1])
+  } finally { t.restore() }
+})
+
+test('séquence refaite, collage en échec : seule la fusion est à reprendre, le nouveau clip est gardé', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const { id } = await readyPodcast(t, 2)
+    const r = await t.generate(id, { requestId: 'redo-20001', redo: 1, expectedCost: REDO })
+    const clip = r.body.episode.parts[1].jobId
+    await t.finish(clip)
+    await t.finish((await t.episode(id)).merges[0].jobId, 'FAILED')
+    const failed = await t.episode(id)
+    assert.deepEqual([failed.status, failed.failure, failed.resume.cost, failed.resume.parts], ['failed', 'merge_failed', 0.4, 0])
+    const again = await t.generate(id, { requestId: 'redo-20002', model: 'happy-wan', resolution: '480p', expectedCost: 0.4 })
+    assert.deepEqual([again.status, again.body.mode], [202, 'resume'], JSON.stringify(again.body))
+    assert.equal(t.merges().at(-1).input.video_urls[1], `http://api/files/outputs/demo/${clip}/0.mp4`)
+    await t.finish(again.body.episode.merges[0].jobId)
+    const done = await t.episode(id)
+    assert.deepEqual([done.status, done.stale], ['ready', false])
+  } finally { t.restore() }
+})
+
+test('séquence refaite : refusée si une autre n’est plus dans R2, si l’épisode n’a qu’un clip, ou n’est pas prêt ; solde trop court : rien ne change', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const { id, jobs, ep } = await readyPodcast(t, 2)
+    const redo = (body) => t.generate(id, { requestId: 'redo-30001', redo: 1, expectedCost: REDO, ...body })
+    t.objects.delete(`outputs/demo/${jobs[0]}/0.mp4`)
+    assert.equal((await redo()).body.error, 'parts_missing')
+    const same = await t.episode(id)
+    assert.deepEqual([same.status, same.video.url], ['ready', ep.video.url])
+    const solo = await t.podcast({ format: { seconds: 45 } })
+    await t.setScript(solo, 'Awa : Bonjour.')
+    assert.equal((await t.generate(solo, { requestId: 'redo-30002', redo: 0, expectedCost: REDO })).body.error, 'run_mismatch')
+  } finally { t.restore() }
+})
+
+test('séquence refaite, une autre disparue de R2 pendant ce temps : on attend le nouveau clip ; raté, l’épisode garde sa vidéo', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const { id, jobs, ep } = await readyPodcast(t, 2)
+    const before = await t.balance()
+    const r = await t.generate(id, { requestId: 'redo-40001', redo: 1, expectedCost: REDO })
+    t.objects.delete(`outputs/demo/${jobs[0]}/0.mp4`)
+    t.db.raw.prepare('UPDATE episodes SET updated_at = updated_at - 3600000 WHERE production_id = ?').run(id)
+    assert.equal((await t.episode(id)).status, 'busy')
+    await t.finish(r.body.episode.parts[1].jobId, 'FAILED')
+    const back = await t.episode(id)
+    assert.deepEqual([back.status, back.failure, back.failedPart, back.video.url], ['ready', 'part_failed', 1, ep.video.url])
+    assert.equal(await t.balance(), before)
+  } finally { t.restore() }
+})
+
+test('séquence refaite : refusée avant tout débit si une autre n’a jamais été copiée dans R2', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const { id, jobs } = await readyPodcast(t, 2)
+    const before = await t.balance()
+    const key = `job:${jobs[0]}`
+    const job = structuredClone(t.store.get(key))
+    job.outputs[0] = { ...job.outputs[0], stored: false, key: undefined, url: 'https://fal.media/r1.mp4' }
+    t.store.set(key, job)
+    assert.equal((await t.generate(id, { requestId: 'redo-50001', redo: 1, expectedCost: REDO })).body.error, 'parts_missing')
+    assert.equal(await t.balance(), before)
+  } finally { t.restore() }
+})
+
+test('lancement coupé avant le premier clip : la reprise fait toutes les séquences demandées, jamais une vidéo tronquée', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const id = await t.podcast({ format: { episodes: 6, seconds: 20, sequences: 2 } })
+    await t.setScript(id, SEQ(2))
+    t.db.raw.prepare(`UPDATE episodes SET status = 'failed', failure = 'lost', run_id = 'run-coupe', request_id = 'coupe-0002', model = 'happy-wan', resolution = '480p', ratio = '16:9', seconds = 40, updated_at = ? WHERE production_id = ?`).run(Date.now() - 3600000, id)
+    const lost = await t.episode(id)
+    assert.deepEqual([lost.status, lost.run.sequences, lost.resume.parts, lost.resume.cost], ['failed', 2, 2, seqCost(2)])
+    const r = await t.generate(id, { requestId: 'coupe-0003', model: 'happy-wan', resolution: '480p', expectedCost: seqCost(2) })
+    assert.deepEqual([r.status, r.body.mode, r.body.episode.parts.length, t.clips().length], [202, 'resume', 2, 2], JSON.stringify(r.body))
+  } finally { t.restore() }
+})
+
+test('séquence refaite, Worker arrêté avant l’envoi : la lecture attend, puis l’épisode revient à sa vidéo', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const { id, ep } = await readyPodcast(t, 2)
+    const row = t.db.raw.prepare('SELECT * FROM episodes WHERE production_id = ?').get(id)
+    t.db.raw.prepare(`UPDATE episodes SET status = 'busy', request_id = 'coupe-0001', source_hash = 'v3:neuve<' || source_hash, updated_at = ? WHERE production_id = ?`).run(Date.now(), id)
+    assert.equal((await t.episode(id)).status, 'busy')
+    t.db.raw.prepare('UPDATE episodes SET updated_at = 1 WHERE production_id = ?').run(id)
+    const back = await t.episode(id)
+    assert.deepEqual([back.status, back.failure, back.video.url], ['ready', 'lost', ep.video.url])
+    assert.equal(t.db.raw.prepare('SELECT source_hash AS h FROM episodes WHERE production_id = ?').get(id).h, row.source_hash)
   } finally { t.restore() }
 })
