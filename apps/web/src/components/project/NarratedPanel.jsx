@@ -227,12 +227,13 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const ran = e?.run && !edit ? e.run : null
   const known = eps.view?.briefs?.[cur.id]
   const own = kit.photos && cur.style ? { ...all, style: cur.style } : all // pub : chaque version garde son style
-  const d = ran ? withRunRecit({ kind, data: withRun(kind, own, ran), recits: kit.recits, withRecit: data.recit, known, script: cur.script, summary: cur.summary, modelId: runModelId(ran.model) }) : own
+  const chosen = ran ? withRunRecit({ kind, data: withRun(kind, own, ran), recits: kit.recits, withRecit: data.recit, known, script: cur.script, summary: cur.summary, modelId: runModelId(ran.model) }) : own
   // Pose dans la série le format et le récit donnés (ceux de cette vidéo, que le serveur lit dans la production).
   const adopt = (x, from) => ({ ...(kit.recits && x.recit !== from.recit ? data.recit(x, from.recit) : x), format: from.format, ...(kit.photos ? { style: from.style } : {}) })
   const models = episodeModels(eps.view, kind)
-  const choice = panelChoice({ kind, view: eps.view, data: d, models, picked: ran ? null : eps.picked, run: e?.run, defaultModel: episodeDefaultModel(eps.view, kind) })
+  const choice = panelChoice({ kind, view: eps.view, data: chosen, models, picked: ran ? null : eps.picked, run: e?.run, defaultModel: episodeDefaultModel(eps.view, kind) })
   const { model, resolution } = choice
+  const d = ran ? chosen : fitSequences({ kind, view: eps.view, data: chosen, model, resolution }) // trop de séquences pour ce modèle : moins
   const at = { kind, view: eps.view, data: d, model }
   const seconds = secondsOf(kind, d, model)
   const { pool, synced, getFile, addUpload } = useAssets()
@@ -491,7 +492,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const shown = e?.run?.id && !scripting && !mine ? { model: models.find((m) => m.id === runModelId(e.run.model))?.name, seconds: e.run.seconds, cost: done ? e.cost : null } : { model: model?.name, seconds, cost: quote.cost }
   const requestCard = <Card title="Ta demande" text={requestLine({ text: cur.summary || cur.title, files: show || kit.photos ? 0 : files.length, ...(kit.photos ? { style: data.style(d.style).name, photos: files.length } : {}), ...shown })} icon="pencil" disabled={view === 'running'} onClick={startEdit} />
   const scriptCard = scripted && <Card title="Le script" text={show ? taleName(kind, cur.title, cur.n) : 'Écrit par l’IA, à relire si tu veux'} icon="chevR" aria-haspopup="dialog" onClick={() => onOpen?.('script')} />
-  const items = modelRows({ kind, view: eps.view, data: d, models, choice, photosFor }).map((r) => ({
+  const items = modelRows({ kind, view: eps.view, data: chosen, models, choice, photosFor }).map((r) => ({
     id: r.id, title: r.name, desc: r.text, logo: modelLogo(models.find((m) => m.id === r.id)), cauris: r.cost, per: r.length, disabled: r.off,
   }))
   const locked = !ready || full || seasonal
@@ -500,11 +501,6 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const names = cites.map((c) => c.token)
   const asking = {
     ref: field, id: `${id ?? kind}-texte`, rows: 4, value: cur.summary, maxLength: data.limits.episodeSummary, readOnly: full || seasonal || undefined, placeholder: tw.askPlaceholder,
-  }
-  // Modèle, qualité : le nombre de séquences baisse s'il devenait trop cher avec eux.
-  const pick = (picked) => {
-    eps.setPicked(picked)
-    if (kind === 'podcast') setData((x) => fitSequences({ kind, view: eps.view, data: x, ...panelChoice({ kind, view: eps.view, data: x, models, picked, run: e?.run, defaultModel: episodeDefaultModel(eps.view, kind) }) }))
   }
   // Barre de réglages. Le son (série) : `format.sound: false` quand il est coupé, sans effet sur le prix.
   const fixedSound = soundFixed(model)
@@ -515,8 +511,8 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   }
   const ratios = show?.ratios ?? kit.ratios
   const sets = ready && view === 'input' && model ? [
-    { label: 'Qualité', icon: 'display', items: qualityRows(at), value: resolution, onChange: (v) => pick({ model: model.id, resolution: v }) },
-    { label: 'Durée', icon: 'clock', items: durationRows(model), value: clipOf(kind, d, model), onChange: (v) => setData((x) => fitSequences({ kind, view: eps.view, data: withDuration(x, v, model), model, resolution })) },
+    { label: 'Qualité', icon: 'display', items: qualityRows(at), value: resolution, onChange: (v) => eps.setPicked({ model: model.id, resolution: v }) },
+    { label: 'Durée', icon: 'clock', items: durationRows(model), value: clipOf(kind, d, model), onChange: (v) => setData((x) => withDuration(x, v, model)) },
     ...(ratios ? [{ label: show ? 'Cadre' : 'Format', icon: frameIcon(d.format.ratio), items: ratios, value: d.format.ratio, onChange: (v) => setData((x) => ({ ...x, format: { ...x.format, ratio: v } })) }] : []),
     ...(show?.sound ? [{ label: 'Son', icon: sound ? 'sound' : 'mute', text: sound ? 'Son' : 'Muet', on: sound, fixed: fixedSound, onToggle: setSound }] : []),
     ...(kind === 'podcast' ? [{ label: 'Séquences', icon: 'stack', wide: true, items: sequenceChoices({ ...at, resolution }), value: sequencesOf(kind, d), onChange: (v) => setData((x) => ({ ...x, format: { ...x.format, sequences: v } })) }] : []),
@@ -549,7 +545,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
         <>
           <div className="pk-fp-model">
             <div className="pk-fp-modelh"><b>Modèle</b>{compact && settings}</div>
-            <Menu items={items} value={model.id} onChange={(v) => pick({ model: v, resolution: null })} menuWidth={330} className="ep-msel" listClass="pk-fp-list"
+            <Menu items={items} value={model.id} onChange={(v) => eps.setPicked({ model: v, resolution: null })} menuWidth={330} className="ep-msel" listClass="pk-fp-list"
               label={`Modèle\u00a0: ${[model.name, quote.ok ? caurisWord(quote.cost) : null].filter(Boolean).join(', ')}`}>
               <ModelLogo logo={modelLogo(model)} size={20} /><span className="ep-ell">{model.name}</span>{quote.ok && <span className="pk-fp-price"><Amount n={quote.cost} size={16} /></span>}
             </Menu>

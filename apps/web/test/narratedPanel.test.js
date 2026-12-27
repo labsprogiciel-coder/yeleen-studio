@@ -324,6 +324,13 @@ test('podcast : un modèle ou une qualité trop chers ramènent au plus grand no
   assert.equal(fit(same, 'happy-wan', '480p'), same)
   const one = pod(1)
   assert.equal(fit(one, 'kling-4-5', '1080p'), one)
+  // La qualité trop chère à 6 reste donc au menu, et le choix la garde ; la liste des modèles montre ce qui serait lancé.
+  const at = { kind: 'podcast', view, data: pod(6), models: podModels }
+  assert.deepEqual(qualityRows({ ...at, model: podModel('kling-4-5') }).map((r) => r.id), ['480p', '1080p'])
+  const choice = panelChoice({ ...at, picked: { model: 'kling-4-5', resolution: '1080p' } })
+  assert.deepEqual([choice.model.id, choice.resolution], ['kling-4-5', '1080p'])
+  const row = modelRows({ ...at, choice }).find((r) => r.id === 'kling-4-5')
+  assert.deepEqual([row.off, plain(row.length), row.cost], [false, '4 × 45 s', 1593.2])
 })
 
 test('podcast : « 4 × 45 s » par modèle, durée d’une séquence au réglage, prix du total', () => {

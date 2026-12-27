@@ -2792,6 +2792,49 @@ test('séquence refaite : refusée si une autre n’est plus dans R2, si l’ép
   } finally { t.restore() }
 })
 
+test('séquence refaite, une autre disparue de R2 pendant ce temps : on attend le nouveau clip ; raté, l’épisode garde sa vidéo', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const { id, jobs, ep } = await readyPodcast(t, 2)
+    const before = await t.balance()
+    const r = await t.generate(id, { requestId: 'redo-40001', redo: 1, expectedCost: REDO })
+    t.objects.delete(`outputs/demo/${jobs[0]}/0.mp4`)
+    t.db.raw.prepare('UPDATE episodes SET updated_at = updated_at - 3600000 WHERE production_id = ?').run(id)
+    assert.equal((await t.episode(id)).status, 'busy')
+    await t.finish(r.body.episode.parts[1].jobId, 'FAILED')
+    const back = await t.episode(id)
+    assert.deepEqual([back.status, back.failure, back.failedPart, back.video.url], ['ready', 'part_failed', 1, ep.video.url])
+    assert.equal(await t.balance(), before)
+  } finally { t.restore() }
+})
+
+test('séquence refaite : refusée avant tout débit si une autre n’a jamais été copiée dans R2', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const { id, jobs } = await readyPodcast(t, 2)
+    const before = await t.balance()
+    const key = `job:${jobs[0]}`
+    const job = structuredClone(t.store.get(key))
+    job.outputs[0] = { ...job.outputs[0], stored: false, key: undefined, url: 'https://fal.media/r1.mp4' }
+    t.store.set(key, job)
+    assert.equal((await t.generate(id, { requestId: 'redo-50001', redo: 1, expectedCost: REDO })).body.error, 'parts_missing')
+    assert.equal(await t.balance(), before)
+  } finally { t.restore() }
+})
+
+test('lancement coupé avant le premier clip : la reprise fait toutes les séquences demandées, jamais une vidéo tronquée', async () => {
+  const t = setup({}, { long: false })
+  try {
+    const id = await t.podcast({ format: { episodes: 6, seconds: 20, sequences: 2 } })
+    await t.setScript(id, SEQ(2))
+    t.db.raw.prepare(`UPDATE episodes SET status = 'failed', failure = 'lost', run_id = 'run-coupe', request_id = 'coupe-0002', model = 'happy-wan', resolution = '480p', ratio = '16:9', seconds = 40, updated_at = ? WHERE production_id = ?`).run(Date.now() - 3600000, id)
+    const lost = await t.episode(id)
+    assert.deepEqual([lost.status, lost.run.sequences, lost.resume.parts, lost.resume.cost], ['failed', 2, 2, seqCost(2)])
+    const r = await t.generate(id, { requestId: 'coupe-0003', model: 'happy-wan', resolution: '480p', expectedCost: seqCost(2) })
+    assert.deepEqual([r.status, r.body.mode, r.body.episode.parts.length, t.clips().length], [202, 'resume', 2, 2], JSON.stringify(r.body))
+  } finally { t.restore() }
+})
+
 test('séquence refaite, Worker arrêté avant l’envoi : la lecture attend, puis l’épisode revient à sa vidéo', async () => {
   const t = setup({}, { long: false })
   try {

@@ -57,9 +57,12 @@ export function quoteAt({ kind, view = null, data, model, resolution, photos = 0
   return { ...q, cost: stillsQuote({ seconds: q.seconds, resolution, photos }).cost }
 }
 
-/** Qualités de ce modèle pour sa durée (prix sous le plafond, fournisseur disponible) ; [] : modèle indisponible. */
+/**
+ * Qualités de ce modèle pour sa durée (prix sous le plafond, fournisseur disponible) ; [] : modèle indisponible. Trop chère pour les séquences
+ * d'un podcast, une qualité reste proposée si elle tient avec moins (fitSequences).
+ */
 export const qualitiesAt = ({ kind, view, data, model }) =>
-  (!model || model.available === false ? [] : model.resolutions.filter((r) => quoteAt({ kind, view, data, model, resolution: r }).ok))
+  (!model || model.available === false ? [] : model.resolutions.filter((r) => quoteAt({ kind, view, data: fitSequences({ kind, view, data, model, resolution: r }), model, resolution: r }).ok))
 
 /** Qualité sans choix : la moins chère, ou celle par défaut du modèle pour un podcast ou une série (720p en vertical). */
 const defaultQuality = (kind, model, all) => (!isNarrated(kind) && all.includes(model.defaultResolution) ? model.defaultResolution : all[0])
@@ -97,9 +100,10 @@ export function modelRows({ kind, view, data, models, choice, photosFor = () => 
     const all = qualitiesAt({ kind, view, data, model: m })
     const off = !all.length
     const resolution = m.id === choice.model?.id && all.includes(choice.resolution) ? choice.resolution : defaultQuality(kind, m, all)
+    const own = fitSequences({ kind, view, data, model: m, resolution })
     return {
-      id: m.id, name: m.name, text: off ? 'Indisponible pour l’instant' : reachText(m), off, length: off ? '' : lengthText(kind, data, m),
-      cost: off ? null : quoteAt({ kind, view, data, model: m, resolution, photos: photosFor(m) }).cost,
+      id: m.id, name: m.name, text: off ? 'Indisponible pour l’instant' : reachText(m), off, length: off ? '' : lengthText(kind, own, m),
+      cost: off ? null : quoteAt({ kind, view, data: own, model: m, resolution, photos: photosFor(m) }).cost,
     }
   })
 }
