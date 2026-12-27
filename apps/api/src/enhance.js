@@ -13,7 +13,12 @@ import { DRAMA_SEASON_LIMITS, SEASON_LIMITS } from './productions.js'
  * Les références « @mot » de l'utilisateur doivent survivre telles quelles : sans elles, la génération perdrait ses images.
  */
 export const ENHANCE_ENDPOINT = 'openrouter/router'
-export const ENHANCE_MODEL = 'google/gemini-2.5-flash'
+export const ENHANCE_MODEL = 'google/gemini-3.5-flash-lite'
+// Ce modèle refuse un appel sans réflexion (« Reasoning is mandatory for this endpoint and cannot be disabled »). Ce qu'il réfléchit compte
+// dans `max_tokens` : la marge évite de couper sa réponse, et n'est facturée que si elle sert.
+const REASONING_TOKENS = 1000
+/** L'entrée envoyée au modèle de texte, pour tous les appels à ENHANCE_ENDPOINT. */
+export const textInput = (input) => ({ ...input, reasoning: true, ...(input.max_tokens ? { max_tokens: input.max_tokens + REASONING_TOKENS } : {}) })
 export const MIN_CHARS = ENHANCE_CHARS.min // partagés avec l'application, qui éteint l'étincelle hors de ces limites
 export const MAX_CHARS = ENHANCE_CHARS.max
 

@@ -16,7 +16,7 @@
   // un déploiement d'effacer ce qui est réglé dans le tableau de bord (sauf les variables écrites ici, qui l'emportent).
   // FAL_KEY est un secret : `wrangler secret put FAL_KEY` ou le tableau de bord, jamais ici.
   // « Améliorer » (texte réécrit par fal, openrouter/router) : MAX_ENHANCE_PER_DAY (30 par défaut, par compte) et ENHANCE_MODEL
-  // (google/gemini-2.5-flash par défaut), à régler dans le tableau de bord si besoin ; la clé est FAL_KEY.
+  // (google/gemini-3.5-flash-lite par défaut), à régler dans le tableau de bord si besoin ; la clé est FAL_KEY.
   // « Créer les références avec l’IA » (même appel, kind: 'refs') : MAX_REFS_PER_DAY (10 propositions par jour et par compte par
   // défaut, distinct de MAX_ENHANCE_PER_DAY) et MAX_REFS_FAILURES_PER_DAY (5 échecs par jour par défaut : un échec rend la proposition,
   // mais fal l'a facturé ; au-delà, 429 daily_failures sans appel). REFS_ALLOW : comptes de l'essai, identifiants `user_…` séparés par

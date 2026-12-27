@@ -11,7 +11,7 @@ import { allowedSeconds, assumedBrief, episodeSeconds, isNarrated, scriptBrief }
 import { isStills } from '@studio/catalog/stills'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
-import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, briefChars, cleanExisting, cleanOutput, enhanceInput, fitBrief, parseRefs, parseShots, splitEnglish, wantsEnglish, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today } from './enhance.js'
+import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, briefChars, cleanExisting, cleanOutput, enhanceInput, fitBrief, parseRefs, parseShots, splitEnglish, wantsEnglish, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today, textInput } from './enhance.js'
 import { ledgerOf } from './mirror.js'
 import { isBlocked } from './moderation.js'
 import { PaygateError, paygateClient, verifySignature } from './paygate.js'
@@ -520,7 +520,7 @@ app.post('/productions/:id/idea', notBlocked, withDb(async (c, db) => {
     name: 'idea', label: 'idée', max: Number(c.env.MAX_IDEA_PER_DAY ?? 30), failures: Number(c.env.MAX_IDEA_FAILURES_PER_DAY ?? 5),
     ttl: IDEA_TIMEOUT + LEASE_MARGIN,
     async ask() {
-      const r = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: IDEA_TIMEOUT })
+      const r = await fal(c).run(ENHANCE_ENDPOINT, textInput(input), { timeout: IDEA_TIMEOUT })
       if (r.error) throw new Error(String(r.error))
       return parseIdea(r.output, { partial: r.partial === true, limits: writer.limits, numbered: writer.numbered }) // `partial` : sortie coupée
     },
@@ -708,7 +708,7 @@ app.post('/enhance', notBlocked, async (c) => {
   let out
   let english = null // la même réponse en anglais, pour le modèle d'image ou de vidéo ; absente, le texte part tel quel
   try {
-    const r = await fal(c).run(ENHANCE_ENDPOINT, input)
+    const r = await fal(c).run(ENHANCE_ENDPOINT, textInput(input))
     if (r.error) throw new Error(String(r.error))
     if (kind === 'shots') out = parseShots(r.output, text, shotModel(req.modelId))
     else {
@@ -751,7 +751,7 @@ async function proposeRefs(c, req) {
     name: 'refs', label: 'références', max: Number(c.env.MAX_REFS_PER_DAY ?? 10), failures: Number(c.env.MAX_REFS_FAILURES_PER_DAY ?? 5),
     ttl: REFS_TIMEOUT + LEASE_MARGIN,
     async ask() {
-      const r = await fal(c).run(ENHANCE_ENDPOINT, input, { timeout: REFS_TIMEOUT })
+      const r = await fal(c).run(ENHANCE_ENDPOINT, textInput(input), { timeout: REFS_TIMEOUT })
       if (r.error) throw new Error(String(r.error))
       return parseRefs(r.output, { room, existing, partial: r.partial === true }) // `partial` : sortie coupée à max_tokens, JSON tronqué
     },
