@@ -482,6 +482,16 @@ test('D1 : un onglet d’avant les durées d’un clip ne ramène pas la durée 
   }
 })
 
+test('D1 : un onglet d’avant les séquences garde le nombre choisi ; un nouveau choix, même d’une seule, est suivi', async () => {
+  const db = testD1()
+  const { production: p } = await createProduction(db, 'user_a', { kind: 'podcast', data: { format: { sequences: 4 } } })
+  const { sequences, ...rest } = p.data.format
+  const old = await updateProduction(db, 'user_a', p.id, { rev: 1, data: { ...p.data, format: rest } })
+  assert.deepEqual([sequences, old.production.data.format.sequences], [4, 4])
+  const one = await updateProduction(db, 'user_a', p.id, { rev: 2, data: { ...p.data, format: { ...rest, sequences: 1 } } })
+  assert.equal(one.production.data.format.sequences, 1)
+})
+
 test('D1 : série faceless rangée à part (liste par kind), data normalisée et gardée à la modification', async () => {
   const db = testD1()
   await createProduction(db, 'user_a', { kind: 'drama', title: 'Feu Ami' }, { now: 1000 })

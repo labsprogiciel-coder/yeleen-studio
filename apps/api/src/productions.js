@@ -384,6 +384,10 @@ export async function updateProduction(db, account, id, { rev, title, data } = {
   if (f && typeof f === 'object' && !Array.isArray(f) && !CLIP_SECONDS.includes(Number(f.seconds)) && current.data?.format?.seconds) {
     kept = { ...kept, format: { ...f, seconds: current.data.format.seconds } }
   }
+  // De même pour les séquences d'un podcast : un onglet d'avant l'enregistre sans elles, le nombre choisi reste.
+  if (current.kind === 'podcast' && f && typeof f === 'object' && !Array.isArray(f) && !('sequences' in f) && current.data?.format?.sequences) {
+    kept = { ...kept, format: { ...kept.format, sequences: current.data.format.sequences } }
+  }
   const norm = normalizeProduction(current.kind, title, kept)
   if (data != null && dataBytes(norm.data) > maxBytes) return { error: 'too_large' }
   const row = await db.prepare(`UPDATE productions SET title = COALESCE(?4, title), data = COALESCE(?5, data), rev = rev + 1, updated_at = MAX(?6, updated_at)
