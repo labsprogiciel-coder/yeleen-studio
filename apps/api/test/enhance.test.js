@@ -34,6 +34,7 @@ test('améliorer : appel direct au modèle de texte, texte nettoyé, quota déco
     assert.equal(out.remaining, 29)
     assert.equal(t.calls[0].url, 'https://fal.run/openrouter/router')
     assert.equal(t.calls[0].body.model, ENHANCE_MODEL)
+    assert.equal(t.calls[0].body.reasoning, true) // sans elle, le modèle refuse l'appel (422)
     assert.match(t.calls[0].body.prompt, /Kling 3\.0 Pro/)
   } finally { t.restore() }
 })
@@ -209,7 +210,7 @@ test('refs : appel avec SYSTEM_REFS, place = 50 − have (6 au plus), noms joint
     assert.equal(body.system_prompt, SYSTEM_REFS.replace('{room}', '6'))
     assert.doesNotMatch(body.system_prompt, /\{room\}|shots/)
     assert.equal(body.temperature, 0.4)
-    assert.equal(body.max_tokens, 2500)
+    assert.equal(body.max_tokens, 3500) // 2500 pour la réponse, 1000 pour la réflexion
     assert.match(body.prompt, /^Modèle vidéo Happy Wan\. Au plus 6 références/)
     assert.match(body.prompt, /Déjà jointes \(à ignorer\) : Moussa, Marché central\./)
     assert.ok(body.prompt.endsWith(`Scénario :\n${SCRIPT}`))

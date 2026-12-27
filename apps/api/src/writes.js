@@ -1,5 +1,5 @@
 import { keptBrief, readBrief, scriptMax } from '@studio/catalog/episodes'
-import { ENHANCE_ENDPOINT } from './enhance.js'
+import { ENHANCE_ENDPOINT, textInput } from './enhance.js'
 import { episodeOf, getEpisode, parseScript, savedScript, scriptTitleMax } from './episodes.js'
 import { falClient } from './fal.js'
 import { isBlocked } from './moderation.js'
@@ -239,7 +239,7 @@ export function createWrites({ storage, env, account, wake, launch = null }) {
       return failure('provider', 502, { called: false })
     }
     try {
-      const r = await client.run(ENHANCE_ENDPOINT, task.input, { timeout: task.timeout })
+      const r = await client.run(ENHANCE_ENDPOINT, textInput(task.input), { timeout: task.timeout })
       if (r.error) throw new Error(String(r.error))
       if (rec.name === 'season') {
         const writer = Object.hasOwn(SEASON_WRITERS, task.kind) ? SEASON_WRITERS[task.kind] : {}

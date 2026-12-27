@@ -230,14 +230,14 @@ test('POST script avec `stills` : une partie par minute, prompt et temps du mote
     const r = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', { model: 'stills' }))
     assert.equal(r.status, 200)
     assert.equal(t.fal.runs[0].system_prompt, SYSTEM_FACELESS_STILLS_SCRIPT)
-    assert.equal(t.fal.runs[0].max_tokens, SCRIPT_TOKENS_STILLS)
+    assert.equal(t.fal.runs[0].max_tokens, SCRIPT_TOKENS_STILLS + 1000)
     assert.match(t.fal.runs[0].prompt, /en 3 parties/)
     assert.equal(r.body.episode.script.match(/\[Partie \d+\]/g).length, 3)
     // Sans modèle : le script des clips, comme avant.
     t.fal.runs.length = 0
     await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', {}))
     assert.notEqual(t.fal.runs[0].system_prompt, SYSTEM_FACELESS_STILLS_SCRIPT)
-    assert.equal(t.fal.runs[0].max_tokens, 4000)
+    assert.equal(t.fal.runs[0].max_tokens, 5000)
   } finally { t.restore() }
 })
 
