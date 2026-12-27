@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 
 const box = new Map()
 globalThis.sessionStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { box.set(k, v) } }
-const { englishFor, englishOf, englishPairs, rememberEnglish } = await import('../src/lib/english.js')
+const { carryEnglish, englishFor, englishOf, englishPairs, rememberEnglish } = await import('../src/lib/english.js')
+const { renumber } = await import('../src/lib/attachments.js')
 const { resolveAttachments } = await import('../src/lib/mentions.js')
 
 test('version anglaise retrouvée par le texte exact, perdue dès qu’il change', () => {
@@ -34,4 +35,11 @@ test('au plus 40 traductions gardées, dans l’onglet', () => {
   assert.equal(englishOf('texte 0'), null)
   assert.equal(englishOf('texte 44'), 'text 44')
   assert.equal(JSON.parse(box.get('qreativ.english')).length, 40)
+})
+
+test('pièce retirée : l’anglais suit la renumérotation du texte', () => {
+  rememberEnglish('@Image 1 puis @Image 2.', '@Image 1 then @Image 2.')
+  const next = carryEnglish('@Image 1 puis @Image 2.', (t) => renumber(t, [{ id: 'a', token: 'Image 1' }, { id: 'b', token: 'Image 2' }], [{ id: 'b', token: 'Image 1' }]))
+  assert.equal(next, 'puis @Image 1.')
+  assert.equal(englishOf(next), 'then @Image 1.')
 })

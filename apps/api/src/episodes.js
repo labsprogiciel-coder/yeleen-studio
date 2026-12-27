@@ -1276,13 +1276,12 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // Le son : celui choisi pour la série (`format.sound`) ; toujours là pour un modèle qui ne sait pas s'en passer.
   const native = model.caps.audio === 'always'
   let sound = native || production.data.format.sound !== false
-  let english = englishPairs(body.english) // la demande améliorée, en anglais pour le modèle (un seul clip, voir askedPrompt)
-  const write = () => texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text, files, sound, english }))
+  const english = englishPairs(body.english) // la demande améliorée, en anglais pour le modèle (un seul clip, voir askedPrompt)
+  const write = (pairs) => texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text, files, sound, english: pairs }))
   let prompts = write()
-  if (english.length && prompts.some((p) => p.length > promptLimit(model))) { english = []; prompts = write() } // l'anglais ne tient pas : le texte d'origine
   const over = prompts.findIndex((p) => p.length > promptLimit(model))
   if (over >= 0) return out(400, { error: 'script_too_long', part: over, count: texts.length, max: promptLimit(model) })
-  if (isBlocked(prompts.join('\n'))) return out(422, { error: 'moderation' })
+  if (isBlocked([...prompts, ...write(english)].join('\n'))) return out(422, { error: 'moderation' })
 
   // Reprise (après un échec, mêmes réglages) ou nouvelle exécution (`fresh`, ou première fois).
   const same = row.run_id && row.model === model.id && row.resolution === resolution && row.ratio === ratio && row.seconds === seconds
@@ -1306,6 +1305,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // Clips à lancer, préparés comme une génération ordinaire (prix serveur, contrôles), sans effet tant qu'ils ne sont pas réservés.
   const runId = mode === 'fresh' ? crypto.randomUUID() : row.run_id
   const todo = []
+  const translated = write(english) // ce que reçoit le modèle ; l'historique garde `prompts`, le texte de l'utilisateur
   for (const i of left.clips) {
     const attempt = (st?.clips[i].attempts ?? 0) + 1
     const key = `ep.${runId}.p${i}.a${attempt}`
@@ -1314,6 +1314,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
     const req = { kind: 'video', modelId: model.id, plans: [{ text: prompts[i], dur: secs }], secs, resolution, ratio, sound, ...(files.length ? { references: files.map(({ kind, url }) => ({ kind, url })) } : {}), requestId: key, production: { id: production.id, ep: epId, part: i } }
     const prepared = await prepareJob(ctx, req)
     if (prepared.error) return prepared.error.body.error === 'too_expensive' ? out(400, { error: 'clip_too_expensive', max: prepared.error.body.max }) : prepared.error
+    if (translated[i] !== prompts[i] && translated[i].length <= promptLimit(model)) prepared.sent = { ...prepared.sent, plans: [{ ...prepared.sent.plans[0], text: translated[i] }] }
     todo.push({ i, attempt, key, secs, prepared })
   }
   const remaining = round(todo.reduce((s, t) => s + t.prepared.price.cost, 0) + left.holdSlots.length * mergeCost())

@@ -30,6 +30,14 @@ export function rememberEnglish(text, english) {
 
 export const englishOf = (text) => all().get(norm(text)) ?? null
 
+/** Texte réécrit par l'application (`fn` : citations renumérotées), et sa version anglaise avec lui. */
+export function carryEnglish(text, fn) {
+  const next = fn(text)
+  const english = next === text ? null : englishOf(text)
+  if (english) rememberEnglish(next, fn(english))
+  return next
+}
+
 /**
  * Paires { from, to } des textes d'une demande, ou undefined. `sent` : ces textes tels qu'ils partent (« @Image 1 » devenu « @Image1 »), et
  * `rewrite` : la même réécriture, pour l'anglais (voir lib/mentions.js).

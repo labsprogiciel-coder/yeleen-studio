@@ -4,6 +4,7 @@ import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
 import { englishPairs, englishRequest, inEnglish } from '../src/english.js'
 import { enhanceInput, parseShots, shotModel, splitEnglish, wantsEnglish } from '../src/enhance.js'
+import { prepareJob } from '../src/createJob.js'
 import { clipPrompt } from '../src/episodes.js'
 import { normalizeFaceless } from '../src/productions.js'
 
@@ -54,7 +55,9 @@ test('améliorer : sans version anglaise, ou coupée, le texte seul ; un refus d
 })
 
 test('séparateur : ses variantes sur une ligne à part ; le mot « english » dans une phrase n’en est pas un', () => {
-  for (const line of ['===ENGLISH===', '**English:**', 'ENGLISH', '=== English ===']) assert.deepEqual([splitEnglish(`a\n${line}\nb`).text.trim(), splitEnglish(`a\n${line}\nb`).english], ['a', 'b'])
+  for (const line of ['===ENGLISH===', '**English:**', 'ENGLISH', '=== English ===', '===ANGLAIS===', '2. ===ENGLISH===']) assert.deepEqual([splitEnglish(`a\n${line}\nb`).text.trim(), splitEnglish(`a\n${line}\nb`).english], ['a', 'b'])
+  assert.deepEqual(splitEnglish('1. Une femme marche.\n2. ===ENGLISH===\n3. A woman walks.'), { text: 'Une femme marche.', english: 'A woman walks.' })
+  assert.deepEqual(splitEnglish('Une femme.\n===ENGLISH=== A woman.'), { text: 'Une femme.', english: 'A woman.' })
   assert.equal(splitEnglish('Un panneau « English school » au loin.').english, null)
   assert.equal(splitEnglish('Avec @Vidéo 1.\n===ENGLISH===\nWith @Video 1.').english, 'With @Vidéo 1.')
 })
@@ -109,4 +112,23 @@ test('clip faceless sans script : la demande en anglais, les réglages décidés
   const en = of([{ from: ask, to: 'A deep narration tells of Mali’s gold, speaking in French.' }])
   assert.ok(en.startsWith('A deep narration'))
   assert.equal(en.split('\n').slice(1).join('\n'), of([]).split('\n').slice(1).join('\n'))
+})
+
+test('outil « Parler » : payé au texte et dit à voix haute, jamais traduit ; un outil d’image, si', async () => {
+  const ctx = { env: {}, uid: 'u', origin: 'http://api', admin: false, read: async () => null, acct: async () => ({}) }
+  const image = 'https://v3.fal.media/files/a/x.png'
+  const said = await prepareJob(ctx, { kind: 'tool', modelId: 'speak-text', inputs: { image, text: 'Oui', resolution: '720p' }, english: [{ from: 'Oui', to: 'yes '.repeat(90) }] })
+  assert.equal(said.error, undefined, JSON.stringify(said.error))
+  assert.equal(said.sent.inputs.text, 'Oui')
+  const made = await prepareJob(ctx, { kind: 'tool', modelId: 'template-image', inputs: { model: 'krea-3', images: [image], prompt: FR, ratio: '1:1' }, english: [{ from: FR, to: EN }] })
+  assert.equal(made.error, undefined, JSON.stringify(made.error))
+  assert.deepEqual([made.req.inputs.prompt, made.sent.inputs.prompt], [FR, EN])
+})
+
+test('consigne : ce qui est dit ou écrit à l’image reste mot pour mot dans la langue de l’utilisateur', () => {
+  for (const s of [{ kind: 'video' }, { kind: 'edit' }, { kind: 'shots', modelId: 'kling-3-pro' }, { kind: 'brief', seconds: 10 }]) {
+    const { system_prompt: p } = enhanceInput({ text: 'x', ...s })
+    assert.match(p, /mots exacts que quelqu'un dit ou chante/)
+    assert.match(p, /même si l'utilisateur n'a pas mis de guillemets/)
+  }
 })

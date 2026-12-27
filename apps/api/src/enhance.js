@@ -67,13 +67,20 @@ Règles :
 - Recopie à l'identique chaque mot commençant par @.
 - Texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
 
+// Traduction : ce qui s'entend ou se lit dans l'image reste dans la langue de l'utilisateur, avec ou sans guillemets.
+const ENGLISH_RULES = `La traduction est fidèle et naturelle, sans rien ajouter ni retirer. Elle garde tels quels, sans les traduire :
+- les mots commençant par @, les noms propres et les marques ;
+- les mots exacts que quelqu'un dit ou chante, et ceux à montrer à l'image, entre « et », même si l'utilisateur n'a pas mis de guillemets.
+Si quelqu'un parle ou chante, ou si une voix est entendue, elle précise la langue parlée, celle de l'utilisateur : « speaking in French » pour le français.`
+
 // Découpage en plans (Kling 3.0) : une réponse JSON, une instruction et une durée par plan, dans la durée totale du modèle.
 const SYSTEM_SHOTS = `Tu découpes l'idée d'un utilisateur en plans successifs pour un modèle de génération vidéo multi-plans.
 Règles :
 - Garde la langue de l'utilisateur (français par défaut) et son idée : même sujet, mêmes personnages, même lieu, une histoire qui se suit.
 - 2 à 4 plans. Chaque plan : une instruction autonome de 25 à 60 mots (sujet, action, cadrage, mouvement de caméra, lumière, sons) et une durée en secondes.
 - Recopie à l'identique chaque mot commençant par @ (des références à des fichiers), numéro compris (« @Image 1 »), dans les plans où ils apparaissent.
-- "english" : pour chaque plan, une traduction anglaise fidèle et naturelle de "text". N'y traduis pas : les mots commençant par @, les noms propres et les marques, les répliques entre guillemets, le texte à écrire dans l'image. Si quelqu'un parle ou chante, précise en anglais la langue parlée : celle de l'utilisateur, « speaking in French » pour le français.
+- Garde mot pour mot, entre « et », ce que l'utilisateur fait dire ou montrer à l'image.
+- "english" : pour chaque plan, la traduction anglaise de "text". ${ENGLISH_RULES}
 - Réponds uniquement par un tableau JSON, sans texte autour : [{"text": "…", "english": "…", "dur": 5}, …]`
 
 /**
@@ -82,22 +89,26 @@ Règles :
  */
 const clipSecs = (s) => (Number.isInteger(s) && s > 0 && s < 60 ? s : null)
 export const wantsEnglish = ({ kind, show, seconds }) => (kind === 'brief' ? !showOf(show) && clipSecs(seconds) != null : ['video', 'image', 'edit', 'template', 'shots'].includes(kind ?? 'video'))
-const ENGLISH_RULES = `traduction anglaise fidèle et naturelle de ta réponse, sans rien ajouter ni retirer, pour un modèle qui comprend mieux l'anglais. N'y traduis pas : les mots commençant par @, les noms propres et les marques, les répliques entre guillemets, le texte à écrire dans l'image. Si quelqu'un parle ou chante, ou si une voix est entendue, précise en anglais la langue parlée : celle de l'utilisateur, « speaking in French » pour le français.`
 const ENGLISH_FORMAT = `
+- S'il écrit ce que quelqu'un dit ou chante, ou un texte à montrer à l'image, garde ces mots exacts, entre « et ». C'est la seule exception à « pas de guillemets ».
 
-Format de la réponse, dans cet ordre :
-1. Ta réponse, en suivant les règles ci-dessus.
-2. Une ligne qui contient seulement ===ENGLISH===
-3. La ${ENGLISH_RULES}`
-const ENGLISH_LINE = /^[\s=*#_-]*english[\s=*#_:-]*$/im
+Réponds deux fois, d'abord dans la langue de l'utilisateur, puis en anglais, avec cette ligne entre les deux et rien d'autre :
+<ta réponse, selon les règles ci-dessus>
+===ENGLISH===
+<sa traduction anglaise>
 
+${ENGLISH_RULES}`
+// La ligne de séparation, telle que demandée (où qu'elle tombe) ou à peu près (« **English:** » seul sur sa ligne), numérotée ou non.
+const ENGLISH_LINE = /(?:^[ \t]*\d[.)][ \t]*)?={2,}[ \t]*(?:english|anglais)[ \t]*={2,}|^[ \t]*(?:\d[.)])?[ \t=*#_-]*(?:english|anglais)[ \t=*#_:-]*$/im
+
+const ofVideo = (t) => t.replace(/@Video (\d)/g, '@Vidéo $1') // citation traduite par erreur
 /** Réponse à deux langues : { text, english } bruts ; `english` null si le modèle ne l'a pas donné, ou si sa réponse a été coupée (`partial`). */
 export function splitEnglish(output, partial = false) {
   const raw = String(output ?? '')
   const m = ENGLISH_LINE.exec(raw)
   if (!m) return { text: raw, english: null }
-  const english = raw.slice(m.index + m[0].length).trim().replace(/@Video (\d)/g, '@Vidéo $1') // citation traduite par erreur
-  return { text: raw.slice(0, m.index), english: partial || !english ? null : english }
+  const english = ofVideo(raw.slice(m.index + m[0].length).trim().replace(/^[23][.)]\s+/, ''))
+  return { text: raw.slice(0, m.index).trim().replace(/^1[.)]\s+/, ''), english: partial || !english ? null : english }
 }
 
 export const MAX_SHOTS = 4
@@ -126,7 +137,7 @@ export function parseShots(output, original, model) {
   let plans = list
     .map((p) => {
       const text = typeof p?.text === 'string' ? cleanOutput(p.text, '') : null
-      const english = text && typeof p.english === 'string' ? cleanOutput(p.english.replace(/@Video (\d)/g, '@Vidéo $1'), text) : null
+      const english = text && typeof p.english === 'string' ? cleanOutput(ofVideo(p.english), text) : null
       return { text, dur: snap(Number(p?.dur) || 5), ...(english ? { english } : {}) }
     })
     .filter((p) => p.text)

@@ -1004,6 +1004,8 @@ for (const [kind, to] of [['faceless'], ['conte'], ['conte', 'A market seller sa
     const sent = t.sent('alibaba/happy-wan').map((x) => x.input.prompt)
     assert.equal(sent.length, 1)
     assert.ok(sent[0].startsWith(`${to ?? ask}\n\n`), sent[0])
+    const kept = [...t.store.values()].filter((v) => v?.kind === 'video' && v.prompt)
+    assert.deepEqual([kept.length, kept.every((v) => v.prompt.startsWith(ask))], [1, true]) // l'historique garde le texte de l'utilisateur, même traduit
     assert.doesNotMatch(sent[0], /Voix (?:off|du)|documentaire|Script :/i)
     // L'empreinte est celle du site : la même demande ne repart pas d'un nouveau texte, et le titre posé ensuite ne périme rien.
     const production = (await t.req(`/productions/${id}`)).body.production
