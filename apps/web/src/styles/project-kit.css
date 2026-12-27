@@ -551,6 +551,7 @@ dialog.pk-msheet{scroll-padding-top:64px}
 .pk-fp-list .mn-tx{flex:1}
 /* Barre de réglages (SettingsBar.jsx) : des cases égales, icône et valeur, sur une ligne ; la liste s'ouvre sous sa case. */
 .pk-fp-sets{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.pk-fp-sets.wide{grid-auto-columns:auto;grid-template-columns:minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.25fr)}
 .pk-fp .mn-btn.pk-fp-set1{justify-content:center;gap:5px;min-width:0;padding:0 4px;border-color:var(--line);border-radius:10px;font-size:13px;white-space:nowrap}
 .pk-fp .mn-btn.pk-fp-set1:hover:not(:disabled,.open){border-color:var(--line-strong)}
 .pk-fp .mn-btn.pk-fp-set1.open{border-color:var(--focus)}
@@ -561,6 +562,7 @@ dialog.pk-msheet{scroll-padding-top:64px}
 @media (max-width:340px){.pk-fp .mn-btn.pk-fp-set1{gap:3px;padding:0 2px;font-size:12.5px}}
 .pk-fp-setl .mn-head{padding:6px 10px 4px;font-size:12.5px;letter-spacing:0;text-transform:none}
 .pk-fp-setl .mn-opt{align-items:center;min-height:44px;padding:4px 10px;font-size:14.5px}
+.pk-fp-setl .mn-aside{align-self:center;font-weight:400;font-size:13px;color:var(--ink-3)}
 .pk-fp-set{display:flex;align-items:center;gap:8px;min-height:50px}
 .pk-fp-set+.pk-fp-set{border-top:1px solid var(--line-soft)}
 .pk-fp-set>b{flex:1;font-size:14px;font-weight:600}
@@ -648,6 +650,19 @@ dialog.pk-msheet{scroll-padding-top:64px}
 .pk-fp-okrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pk-fp .pk-fp-share{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border:0;border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .pk-fp .pk-fp-share:hover{background:var(--fill)}
+/* Séquences d'un podcast prêt : une vignette chacune, puis « Refaire la séquence 2 ». */
+.pk-fp-seqs{display:flex;flex-direction:column;gap:8px}
+.pk-fp-seqs>b{font-size:15px}
+.pk-fp-seqs ul{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.pk-fp-seqs ul[data-n="6"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pk-fp-seqs li button{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;min-height:44px;padding:3px 3px 5px;border:2px solid transparent;border-radius:11px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer}
+.pk-fp-seqs li button:hover{background:var(--wash)}
+.pk-fp-seqs li button[aria-pressed="true"]{border-color:var(--focus)}
+.pk-fp-seqs li span{display:block;width:100%;aspect-ratio:16/9;border-radius:7px;overflow:hidden}
+.pk-fp-seqs video{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.pk-fp-redo{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:14.5px;font-weight:600;cursor:pointer}
+.pk-fp-redo:hover:not(:disabled){border-color:var(--line-strong)}
+.pk-fp-redo:disabled{color:var(--ink-3);cursor:not-allowed}
 .pk-fp-tasks{margin:0;padding:0 12px;border-radius:12px;background:var(--surface);list-style:none}
 .pk-fp-tasks li{display:flex;align-items:center;gap:12px;min-height:46px;font-size:14.5px}
 .pk-fp-tasks li+li{border-top:1px solid var(--line-soft)}

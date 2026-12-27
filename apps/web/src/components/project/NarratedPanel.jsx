@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { sequencesOf } from '@studio/catalog/episodes'
 import useMedia from '../../lib/useMedia.js'
 import Icon from '../../lib/icons.jsx'
 import { PHONE_MAX } from '../../lib/accountMenu.js'
@@ -7,18 +8,18 @@ import { useAssets } from '../../lib/assets.jsx'
 import { useRecharge } from '../../lib/rechargeDialog.jsx'
 import { shortfall } from '../../lib/topups.js'
 import { englishPairs } from '../../lib/english.js'
-import { episodePercent, percentText } from '../../lib/progress.js'
+import { episodePercent, partPercent, percentText } from '../../lib/progress.js'
 import { fill } from '../../lib/projectKit.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
 import useNow from '../../lib/useNow.js'
 import {
   EPISODES_LOADING_TEXT, EPISODES_LOAD_FAILED_TEXT, STILLS, caurisWord, engineOf, episodeCta, episodeDefaultModel, episodeModels, failureHead, isAsked, isReady, isRunning, isStillsRun, launchModelId, narratorVoiceId,
-  noApiText, quoteErrorText, replacedText, runDuration, runModelId, runVoice, scriptErrorText, scriptMax, scriptStateText, settledText, soundFixed, unitTag, videoRatio,
+  noApiText, quoteErrorText, redoFailedText, replacedText, runDuration, runModelId, runSequences, runVoice, sameLength, scriptErrorText, scriptMax, scriptStateText, sequenceRows, settledText, soundFixed, unitTag, videoRatio,
 } from '../../lib/episodeRun.js'
 import { applyTitle, counterText, currentTale, isFullDraft, keptText, newTale, nextTale, nextVersion, noticeShown, taleList, taleName, taleWords, talesMax, upsertTale } from '../../lib/tales.js'
 import {
-  briefOf, citeItems, citePattern, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualityRows, quoteAt,
-  requestLine, resolveFiles, resolveImages, rewriteText, secondsOf, shortText, splitFiles, taskRows, unknownOutcome, withDuration, withRun, withRunRecit,
+  briefOf, citeItems, citePattern, cleanRequest, clipOf, durationRows, fileId, filesAccept, filesHint, fitSequences, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualityRows, quoteAt,
+  requestLine, resolveFiles, resolveImages, rewriteText, secondsOf, sequenceChoices, shortText, splitFiles, taskRows, unknownOutcome, withDuration, withRun, withRunRecit,
 } from '../../lib/narratedPanel.js'
 import { frameIcon } from '../../lib/settingsChoices.js'
 import { FileError, fileErrorText, sendFiles } from '../../lib/launchFiles.js'
@@ -111,6 +112,27 @@ function Tasks({ rows }) {
   )
 }
 
+/** Les séquences d'un épisode prêt : une vignette chacune, à son moment ; en toucher une propose de la refaire, elle seule, à son prix. */
+function Sequences({ rows, url, background, disabled, onRedo }) {
+  const [picked, setPicked] = useState(null)
+  const row = rows.find((r) => r.index === picked)
+  return (
+    <div className="pk-fp-seqs">
+      <b>Séquences</b>
+      <ul data-n={rows.length}>
+        {rows.map((r) => (
+          <li key={r.index}>
+            <button type="button" aria-pressed={r.index === picked} aria-label={`Séquence ${r.index + 1}, à ${r.time}`} onClick={() => setPicked(r.index === picked ? null : r.index)}>
+              <span style={{ background }}><video src={`${url}#t=${r.start + 0.5}`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden="true" /></span>{r.time}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {row && <button type="button" className="pk-fp-redo" disabled={disabled} onClick={() => onRedo(row)}>{`Refaire la séquence ${row.index + 1}`}<Amount n={row.cost} size={16} /></button>}
+    </div>
+  )
+}
+
 /** Carte à toucher : un titre, une ligne dessous, une icône à droite. */
 function Card({ title, text, icon, disabled, onClick, ...rest }) {
   return (
@@ -189,7 +211,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const full = isFullDraft(tales, cur, max)
   const tw = taleWords(kind, cur.n)
   const e = cur.e
-  const now = useNow(phone && isRunning(e))
+  const now = useNow((phone || runSequences(e?.run) > 1) && isRunning(e))
   const percent = percentText(episodePercent(e, now)) // sur téléphone, le lecteur n'est pas sous les yeux
   const patch = (tale, p) => setData((x) => ({ ...x, season: upsertTale(x.season, tale, p, max) }))
   const epNow = useRef(ep)
@@ -306,39 +328,40 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     else patch(cur.id, { files: files.map((f) => (f.asset ? fileId(f.asset) : f.id)) })
   }, [swap, going]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // « Générer la vidéo » : fichiers envoyés, script écrit s'il le faut, puis génération ; `resume` : seulement ce qui manque après un échec.
-  async function launch({ cost, resume = false }) {
+  // « Générer la vidéo » : fichiers envoyés, script écrit s'il le faut, puis génération ; `resume` : seulement ce qui manque après un échec ; `redo` : le rang
+  // d'une séquence à refaire, seule, avec les réglages de la vidéo prête.
+  async function launch({ cost, resume = false, redo: seq = null }) {
     if (goingNow.current) return
     goingNow.current = true
     const since = prod.conflicts()
     const tale = cur.id
     const n = cur.n
-    const write = rewrite && !resume
+    const write = rewrite && !resume && seq == null
     const tell = (text) => { if (alive.current) say(epNow.current === tale ? text : `${taleName(kind, '', n)}\u00a0: ${text}`) }
     // Une reprise « Images + voix off » garde les photos du lancement ; des clips refaits ont besoin de leurs références.
     const send = resume && voice ? [] : used
     // Autre demande : l'ancien titre, tiré de l'ancien texte, laisse la place à celui du nouveau script.
     const retitle = write && cur.title && cur.summary.trim() && (show ? typed.current.text.get(tale) === cur.summary && !typed.current.title.has(tale) : cur.summary !== opened.current[tale]?.summary || e?.stale)
-    setGoing({ id: tale, sending: send.length > 0, scripting: write })
+    setGoing({ id: tale, sending: send.length > 0, scripting: write, redo: seq })
     say('')
     try {
       const sent = send.length ? await sendFiles(send, { getFile, stills: Boolean(voice), ratio: d.format.ratio }) : []
       if (!alive.current) return // page quittée pendant l'envoi : rien n'est lancé
       if (prod.conflicts() !== since) { tell(launchErrorText('changed_elsewhere', { kind })); return }
-      setGoing({ id: tale, sending: false, scripting: write })
-      if (d !== all) setData((x) => adopt(x, d))
-      if (!resume) patch(tale, { ...(show ? {} : { files: files.map((f) => (f.asset ? fileId(f.asset) : f.id)) }), ...(kit.photos ? { style: d.style } : {}), ...(retitle ? { title: '' } : {}) })
+      setGoing({ id: tale, sending: false, scripting: write, redo: seq })
+      if (d !== all && seq == null) setData((x) => adopt(x, d))
+      if (!resume && seq == null) patch(tale, { ...(show ? {} : { files: files.map((f) => (f.asset ? fileId(f.asset) : f.id)) }), ...(kit.photos ? { style: d.style } : {}), ...(retitle ? { title: '' } : {}) })
       const unnumbered = (list) => list?.map(({ image: _, ...it }) => it) // l'image compte par son fichier envoyé : son identifiant peut changer
       const spec = { model: launchModelId(model, voice), resolution, expectedCost: cost, since, asked: JSON.stringify([cur.summary, write ? null : cur.script, d.style, d.format, d.recit, ...(show ? [unnumbered(d.cast), unnumbered(d.sets), unnumbered(d.hosts), d.studio] : [])]) }
       const english = show || voice ? undefined : englishPairs([cur.summary]) // la demande part telle quelle (un seul clip) : en anglais au modèle
       const r = write
         ? await eps.writeScript(tale, { model: spec.model, since, asked: spec.asked, launch: { resolution, expectedCost: cost, ...(sent.length ? { files: sent } : {}), ...(english ? { english } : {}) } })
-        : await eps.generate(tale, { ...spec, english, files: sent, fresh: !resume && Boolean(e?.run) })
+        : await eps.generate(tale, { ...spec, english, files: sent, ...(seq != null ? { redo: seq } : { fresh: !resume && Boolean(e?.run) }) })
       if (!alive.current) return
       if (r.ok) {
         endEdit(tale)
         typed.current.text.delete(tale)
-        opened.current[tale] = { brief, summary: cur.summary }
+        if (seq == null) opened.current[tale] = { brief, summary: cur.summary }
         if (r.episode?.status === 'failed') tell(settledText(r.episode, n, kind))
         return
       }
@@ -437,7 +460,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
     // Mêmes réglages et même texte : la relance ne paie que ce qui manque. Sinon la vidéo est refaite.
     const cta = episodeCta({ n: cur.n, kind, limits: eps.view?.limits, episode: e, quote, choice, ratio: d.format.ratio, script: cur.script, balance, voice, loaded: eps.loaded, asked: asIs })
     // `price` seul ne suffit pas : après un échec complet, reprendre coûte autant que refaire, et le serveur refuserait une reprise d'autres réglages.
-    const same = d.format.ratio === e.run?.ratio && seconds === e.run?.seconds && model?.id === runModelId(e.run?.model) && resolution === e.run?.resolution
+    const same = d.format.ratio === e.run?.ratio && sameLength(kind, e.run, quote) && model?.id === runModelId(e.run?.model) && resolution === e.run?.resolution
     const resumes = !rewrite && same && Number.isFinite(e.resume?.cost)
     // La relance renvoie les fichiers joints (sauf « Images + voix off », qui les garde) : pas avant de les avoir retrouvés, ni sans dire ce qui manque.
     const hold = wait ?? (voice ? undefined : unread)
@@ -478,6 +501,11 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   const asking = {
     ref: field, id: `${id ?? kind}-texte`, rows: 4, value: cur.summary, maxLength: data.limits.episodeSummary, readOnly: full || seasonal || undefined, placeholder: tw.askPlaceholder,
   }
+  // Modèle, qualité : le nombre de séquences baisse s'il devenait trop cher avec eux.
+  const pick = (picked) => {
+    eps.setPicked(picked)
+    if (kind === 'podcast') setData((x) => fitSequences({ kind, view: eps.view, data: x, ...panelChoice({ kind, view: eps.view, data: x, models, picked, run: e?.run, defaultModel: episodeDefaultModel(eps.view, kind) }) }))
+  }
   // Barre de réglages. Le son (série) : `format.sound: false` quand il est coupé, sans effet sur le prix.
   const fixedSound = soundFixed(model)
   const sound = fixedSound || d.format.sound !== false
@@ -487,14 +515,22 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
   }
   const ratios = show?.ratios ?? kit.ratios
   const sets = ready && view === 'input' && model ? [
-    { label: 'Qualité', icon: 'display', items: qualityRows(at), value: resolution, onChange: (v) => eps.setPicked({ model: model.id, resolution: v }) },
-    { label: 'Durée', icon: 'clock', items: durationRows(model), value: seconds, onChange: (v) => setData((x) => withDuration(x, v, model)) },
+    { label: 'Qualité', icon: 'display', items: qualityRows(at), value: resolution, onChange: (v) => pick({ model: model.id, resolution: v }) },
+    { label: 'Durée', icon: 'clock', items: durationRows(model), value: clipOf(kind, d, model), onChange: (v) => setData((x) => fitSequences({ kind, view: eps.view, data: withDuration(x, v, model), model, resolution })) },
     ...(ratios ? [{ label: show ? 'Cadre' : 'Format', icon: frameIcon(d.format.ratio), items: ratios, value: d.format.ratio, onChange: (v) => setData((x) => ({ ...x, format: { ...x.format, ratio: v } })) }] : []),
     ...(show?.sound ? [{ label: 'Son', icon: sound ? 'sound' : 'mute', text: sound ? 'Son' : 'Muet', on: sound, fixed: fixedSound, onToggle: setSound }] : []),
+    ...(kind === 'podcast' ? [{ label: 'Séquences', icon: 'stack', wide: true, items: sequenceChoices({ ...at, resolution }), value: sequencesOf(kind, d), onChange: (v) => setData((x) => ({ ...x, format: { ...x.format, sequences: v } })) }] : []),
     ...(kit.recits ? [{ label: kit.recitTitle, icon: 'book', items: kit.recits, value: d.recit, onChange: (v) => setData((x) => data.recit(x, v)) }] : []),
   ] : []
   // Animation : le style se choisit dans le panneau, avant la description ; « Tout voir » ouvre les familles. Faceless : dans « Style et voix ».
   const setStyle = (v) => setData((x) => ({ ...x, style: v, ...(kit.photos ? { season: upsertTale(x.season, cur.id, { style: v, ...TOUCHED }, max) } : {}) }))
+  // Podcast prêt en plusieurs séquences : en refaire une, elle seule.
+  const sequences = kind === 'podcast' && view === 'ready' ? sequenceRows(e) : []
+  const redoSequence = (row) => {
+    const missing = shortfall(balance, row.cost)
+    if (missing) { say(shortText(missing.missing)); openRecharge({ pack: missing.pack.id }); return }
+    launch({ cost: row.cost, redo: row.index })
+  }
   const stage = data.stage ? data.stage(d) : data.style(d.style).stage
   return (
     <ProjectPanel id={id} tabIndex={tabIndex} className={`pk-narrated pk-${kind} pk-fp${compact ? ' pk-compact' : ''}${arrive ? ' pk-arrive' : ''}${className ? ` ${className}` : ''}`} title={kit.panelTitle} label={kit.title} icon={kit.icon}
@@ -513,7 +549,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
         <>
           <div className="pk-fp-model">
             <div className="pk-fp-modelh"><b>Modèle</b>{compact && settings}</div>
-            <Menu items={items} value={model.id} onChange={(v) => eps.setPicked({ model: v, resolution: null })} menuWidth={330} className="ep-msel" listClass="pk-fp-list"
+            <Menu items={items} value={model.id} onChange={(v) => pick({ model: v, resolution: null })} menuWidth={330} className="ep-msel" listClass="pk-fp-list"
               label={`Modèle\u00a0: ${[model.name, quote.ok ? caurisWord(quote.cost) : null].filter(Boolean).join(', ')}`}>
               <ModelLogo logo={modelLogo(model)} size={20} /><span className="ep-ell">{model.name}</span>{quote.ok && <span className="pk-fp-price"><Amount n={quote.cost} size={16} /></span>}
             </Menu>
@@ -546,7 +582,7 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
         <>
           <div className="pk-fp-state">
             <div className="pk-fp-head"><div role="status"><b>{tw.preparing}</b><p>{mine?.sending ? `Tes ${things} partent\u00a0: garde la page ouverte.` : 'Tu peux quitter la page.'}</p></div>{phone && percent && <span className="pk-fp-pct">{percent}</span>}</div>
-            <Tasks rows={taskRows({ e, scripting: scripting || Boolean(mine?.sending), stills: engineOf(model) === STILLS, asked: asIs })} />
+            <Tasks rows={taskRows({ e, scripting: scripting || Boolean(mine?.sending), stills: engineOf(model) === STILLS, asked: asIs, sequences: sequencesOf(kind, d), redo: mine?.redo, percent: (p) => partPercent(e, p, now) })} />
           </div>
           {requestCard}
         </>
@@ -565,7 +601,9 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
             </div>
             {replacedText(e) && <p>{replacedText(e)}</p>}
             {stale && <p>{tw.staleTitle}</p>}
+            {redoFailedText(e) && <p>{redoFailedText(e)}</p>}
           </div>
+          {sequences.length > 0 && <Sequences key={`${cur.id}-${e.video.url}`} rows={sequences} url={e.video.url} background={stage} disabled={Boolean(wait ?? unread)} onRedo={redoSequence} />}
           {requestCard}
           {scriptCard}
         </>

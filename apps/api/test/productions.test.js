@@ -16,7 +16,7 @@ import { testD1 } from './d1.js'
 beforeEach(() => resetUserCache())
 
 const DEFAULTS = {
-  concept: '', format: { episodes: 12, seconds: 45, ratio: '16:9' }, outline: PODCAST_OUTLINE, hosts: PODCAST_HOSTS, studio: 'salon', subtitles: 'none', options: {}, exports: {}, season: [],
+  concept: '', format: { episodes: 12, seconds: 45, sequences: 1, ratio: '16:9' }, outline: PODCAST_OUTLINE, hosts: PODCAST_HOSTS, studio: 'salon', subtitles: 'none', options: {}, exports: {}, season: [],
 }
 
 const sqlOf = (f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8')
@@ -62,7 +62,7 @@ test('normalisation : bornes, types forcés, champs inconnus retirés', () => {
   assert.ok(d.concept.startsWith('Deux amis,\nun thé\t😀')) // retour à la ligne et tabulation gardés dans le concept, \u0007 retiré
   assert.equal([...d.concept].length, 600)
   assert.ok(!/[\ud800-\udbff]$/.test(d.concept)) // jamais une moitié d'emoji
-  assert.deepEqual(d.format, { episodes: 20, seconds: 45, ratio: '16:9' })
+  assert.deepEqual(d.format, { episodes: 20, seconds: 45, sequences: 1, ratio: '16:9' })
   assert.equal(d.outline.length, 8)
   assert.deepEqual(d.outline[0], { id: 'ab', title: 'T'.repeat(60), duration: 'd'.repeat(12) })
   assert.deepEqual(d.outline[1], { id: 'a', title: '42', duration: '' })
@@ -82,7 +82,7 @@ test('normalisation : bornes, types forcés, champs inconnus retirés', () => {
 })
 
 test('normalisation : liste vide gardée, animateurs complétés, valeurs valides intactes', () => {
-  const good = { concept: 'x', format: { episodes: 24, seconds: 20, ratio: '9:16' }, outline: [], hosts: [{ id: 'k', name: 'Koffi', voice: 'grave', image: 'f-1' }], studio: 'maquis', subtitles: 'bold', options: { a: true }, exports: { b: false }, season: [{ id: 'ep1', title: 'Le prix du riz', summary: 'Awa et Koffi parlent du marché.' }] }
+  const good = { concept: 'x', format: { episodes: 24, seconds: 20, sequences: 2, ratio: '9:16' }, outline: [], hosts: [{ id: 'k', name: 'Koffi', voice: 'grave', image: 'f-1' }], studio: 'maquis', subtitles: 'bold', options: { a: true }, exports: { b: false }, season: [{ id: 'ep1', title: 'Le prix du riz', summary: 'Awa et Koffi parlent du marché.' }] }
   const d = normalizePodcast(good)
   assert.deepEqual(d.outline, [])
   assert.deepEqual(d.hosts, [{ id: 'k', name: 'Koffi', voice: 'grave', image: 'f-1' }, PODCAST_HOSTS[1]])

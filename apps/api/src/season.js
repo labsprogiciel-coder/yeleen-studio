@@ -57,7 +57,9 @@ export function seasonInput(production, model) {
     system_prompt: SYSTEM_SEASON,
     prompt: [
       `Émission : ${name || 'sans nom pour l’instant'}.`,
-      `${n} épisodes très courts, ${d.format.seconds} secondes au plus chacun : une seule question ou une seule idée par épisode.`,
+      d.format.sequences > 1
+        ? `${n} épisodes d'environ ${d.format.seconds * d.format.sequences} secondes chacun : une seule question par épisode, assez riche pour tenir cette durée.`
+        : `${n} épisodes très courts, ${d.format.seconds} secondes au plus chacun : une seule question ou une seule idée par épisode.`,
       hostsLine(d.hosts),
       `Déroulé de chaque épisode : ${outline.length ? outline.join(' ; ') : 'libre'}.`,
       `Concept :\n${d.concept.trim()}`,

@@ -15,7 +15,7 @@
  */
 import {
   EPISODE_DEFAULT_MODEL, CLIP_SECONDS, EPISODE_LIMITS, allowedSeconds, defaultResolution, episodeModelsFor, episodeModelView, episodePlan,
-  episodeSeconds, findEpisodeModel, isOwnRequest, isToldScript, scriptMax,
+  PODCAST_SEQUENCES, episodeSeconds, findEpisodeModel, isOwnRequest, isToldScript, mergeCost, scriptMax, sequencesOf,
 } from '@studio/catalog/episodes'
 import {
   STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_PART_SECS, STILLS_RESOLUTION_LABELS, isDirect, isNarrated, isStills, parseStillsModel, stillsModelId,
@@ -143,9 +143,10 @@ export function episodeModels(view, kind) {
 export function episodeQuote({ view = null, kind, data, model, resolution }) {
   const seconds = episodeSeconds(kind, data, model?.id)
   if (model && engineOf(model) === STILLS) return stillsEpisodeQuote({ view, kind, model, resolution, seconds })
-  const plan = model ? episodePlan({ modelId: model.id, resolution, seconds }) : { ok: false, error: 'unknown_model' }
+  const clips = sequencesOf(kind, data)
+  const plan = model ? episodePlan({ modelId: model.id, resolution, seconds, clips }) : { ok: false, error: 'unknown_model' }
   const secs = plan.ok ? plan.parts.map((p) => p.secs) : []
-  const server = quoted(view, model, resolution, seconds)
+  const server = quoted(view, model, resolution, seconds, kind === 'podcast' ? clips : null)
   if (server) return { cost: server.cost ?? null, parts: server.parts ?? secs.length, merges: server.merges ?? 0, ok: Boolean(server.ok), error: server.ok ? null : server.error ?? 'unknown_model', secs, seconds, local: false }
   if (!plan.ok) return { cost: null, parts: 0, merges: 0, ok: false, error: plan.error, secs, seconds, local: true }
   const limits = { cost: EPISODE_LIMITS.cost, parts: EPISODE_LIMITS.parts, clip: 600, ...(view?.limits ?? {}) }
@@ -156,11 +157,35 @@ export function episodeQuote({ view = null, kind, data, model, resolution }) {
   return { cost: plan.cost, parts: plan.parts.length, merges: plan.merges.length, ok: !error, error, secs, seconds, local: true }
 }
 
-// Le devis du serveur pour ce modèle et cette résolution, s'il porte sur la même durée.
-function quoted(view, model, resolution, seconds) {
+// Le devis du serveur pour ce modèle et cette résolution, s'il porte sur la même durée (podcast : et sur autant de séquences).
+function quoted(view, model, resolution, seconds, clips = null) {
   const q = view?.quotes?.[model?.id]?.[resolution]
-  return q?.seconds === seconds ? q : null
+  return q?.seconds === seconds && (clips == null || q.parts === clips) ? q : null
 }
+
+/** Séquences d'une génération de podcast (`run.sequences`), une seule par défaut. */
+export const runSequences = (run) => (PODCAST_SEQUENCES.includes(run?.sequences) ? run.sequences : 1)
+/** Même durée et, pour un podcast, même nombre de séquences : ce que la génération passée partage avec les réglages du moment. */
+export const sameLength = (kind, run, quote) => run?.seconds === quote?.seconds && (kind !== 'podcast' || runSequences(run) === quote.parts)
+/**
+ * Les séquences d'un podcast prêt : [{ index, start (secondes), time (« 1:30 »), cost }] ; `cost` : la refaire, son clip et le collage, au
+ * prix de sa génération. [] : un seul clip, ou un modèle qui n'est plus proposé.
+ */
+export function sequenceRows(e) {
+  const n = runSequences(e?.run)
+  if (!isReady(e) || n < 2 || e.parts?.length !== n) return []
+  const plan = episodePlan({ modelId: e.run.model, resolution: e.run.resolution, seconds: e.run.seconds, clips: n })
+  if (!plan.ok) return []
+  let at = 0
+  return plan.parts.map((p, index) => {
+    const start = at
+    at += p.secs
+    return { index, start, time: `${Math.floor(start / 60)}:${String(start % 60).padStart(2, '0')}`, cost: Math.round((p.cost + mergeCost()) * 10) / 10 }
+  })
+}
+/** Séquence qui n'a pas pu être refaite : l'épisode est resté comme avant ('' sinon). */
+export const redoFailedText = (e) => (!isReady(e) || !e.failure ? ''
+  : `${Number.isInteger(e.failedPart) ? `La séquence ${e.failedPart + 1}` : 'La séquence'} n’a pas pu être refaite\u00a0: tu es remboursé, ton épisode n’a pas changé.`)
 
 // Devis « Images + voix off » (voir episodeQuote) : celui du serveur pour la même durée, sinon celui du catalogue et les plafonds
 // connus (`limits.stills` : générations actives à la fois, `limits.cost` : devis maximal).
@@ -329,7 +354,8 @@ export const failureHead = (e) => (isStillsRun(e) ? stillsFailureWhat(e) : clips
 function clipsFailureWhat(e) {
   const part = Number.isInteger(e?.failedPart) ? e.failedPart : null
   const one = oneClip(e)
-  const clip = one ? 'le clip' : part != null ? `le clip ${part + 1}` : 'un clip'
+  const seq = e?.run?.sequences > 1
+  const clip = one ? 'le clip' : part != null ? `${seq ? 'la séquence' : 'le clip'} ${part + 1}` : seq ? 'une séquence' : 'un clip'
   const why = part != null ? e.parts?.find((p) => p.index === part)?.failure : null
   const what = {
     part_failed: `${cap(clip)} n’a pas abouti${one && why === 'moderation' ? '\u00a0: refusé par le modèle pour son contenu' : PART_FAILURE[why]?.(part) ?? ''}.`,
@@ -419,7 +445,7 @@ export function episodeCta({ n, kind = 'drama', limits = null, available = true,
   // Mêmes réglages : même modèle (`stills:Brian` est le choix `stills`), et pour « Images + voix off », même voix (`voice` : celle du
   // narrateur, Brian par défaut) ; une autre voix refait toute la vidéo.
   const sameModel = Boolean(run) && runModelId(run.model) === choice.model.id && (engineOf(choice.model) !== STILLS || runVoice(run) === stillsVoice(voice))
-  const same = sameModel && run.resolution === choice.resolution && run.seconds === quote.seconds && (!ratio || run.ratio === ratio)
+  const same = sameModel && run.resolution === choice.resolution && sameLength(kind, run, quote) && (!ratio || run.ratio === ratio)
   let action = 'generate'
   let label = gen
   let price = quote.cost
@@ -490,6 +516,7 @@ export function stageMeta(e, fallback = '', kind = 'drama', { by = null, voices 
  */
 export function settledText(e, n, kind = 'drama') {
   const w = episodeWords(kind)
+  if (redoFailedText(e)) return redoFailedText(e)
   if (isReady(e)) return `${unitName(kind, n)} ${w.ready}\u00a0: ${w.he} est dans le lecteur et dans Mes générations.`
   if (e?.status === 'failed') return isDirect(kind) ? `${kind === 'pub' ? `La version ${unitTag(kind, n)}` : `${w.The} ${n}`} n’a pas abouti.` : `${w.The} ${n} n’a pas abouti. ${failureText(e)}`
   return ''
@@ -553,6 +580,7 @@ export function episodeErrorText(err, { kind = 'drama' } = {}) {
     case 'references_unsupported': return `Ce modèle ne prend pas ces fichiers\u00a0: retire-les ou choisis un autre modèle.${none}`
     case 'too_many_references': return `Trop de fichiers pour ce modèle${Number.isFinite(b.max) ? ` (${b.max} au plus)` : ''}\u00a0: retires-en.${none}`
     case 'invalid_references': return `Un de tes fichiers n’est pas bien arrivé. Réessaie.${none}`
+    case 'parts_missing': return `Une autre séquence n’est plus disponible\u00a0: il faut refaire tout l’épisode.${none}`
     case 'already_ready': return `${w.This} est déjà ${w.ready}.`
     case 'episode_not_found': return `${w.This} n’est pas encore enregistré${w.e}. Attends un instant, puis réessaie.`
     case 'run_mismatch': return 'Les réglages ont changé depuis l’essai précédent\u00a0: clique encore pour tout refaire.'

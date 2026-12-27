@@ -6,13 +6,13 @@ import { episodeModels, isAsked } from '../src/lib/episodeRun.js'
 import { normalizeConte, withRecit } from '../src/lib/conteData.js'
 import { normalizeFaceless } from '../src/lib/facelessData.js'
 import { placement } from '../src/lib/launchFiles.js'
-import { hostCites } from '../src/lib/podcastData.js'
+import { hostCites, normalizePodcast } from '../src/lib/podcastData.js'
 import { dramaCites } from '../src/lib/dramaData.js'
 import {
   citeItems, citePattern,
   briefOf, cleanRequest, durationRows, fileId, filesAccept, filesHint, filesMax, filesNotice, handWritten, launchErrorText, modelRows, needsScript, panelChoice, panelView, qualitiesAt,
   qualityRows, quoteAt, requestLine, resolveFiles, resolveImages, rewriteText, shortText, splitFiles, subjectOf, taskRows, unknownOutcome, withRun, withRunRecit,
-  secondsOf, withDuration, durationText,
+  secondsOf, withDuration, durationText, clipOf, fitSequences, lengthText, sequenceChoices,
 } from '../src/lib/narratedPanel.js'
 
 const view = null // sans API : les prix du catalogue
@@ -303,4 +303,52 @@ test('un nom cité est reconnu en entier : espaces, accents, signes, et le plus 
   assert.deepEqual(found(['Karim', 'Karim 2'], '@Karim 2 salue @Karim, puis @Karima et @Karimé.'), ['@Karim 2', '@Karim'])
   assert.deepEqual(found(['Awa (mère)', 'Zoé'], '@Awa (mère) et @Zoé'), ['@Awa (mère)', '@Zoé'])
   assert.deepEqual(found([], '@Karim et @'), [])
+})
+
+const pod = (sequences = 1, seconds = 45) => { const d = normalizePodcast({}); return { ...d, format: { ...d.format, seconds, sequences } } }
+const podModels = episodeModels(null, 'podcast')
+const podModel = (id) => podModels.find((m) => m.id === id)
+
+test('podcast : séquences proposées avec leur durée totale, « Trop cher » au-dessus du plafond', () => {
+  const rows = (o) => sequenceChoices({ kind: 'podcast', view, data: pod(), ...o }).map((r) => [plain(r.label), plain(r.note), r.off])
+  assert.deepEqual(rows({ model: podModel('happy-wan'), resolution: '480p' }), [['1 séquence', '45 s', false], ['2 séquences', '1 min 30', false], ['4 séquences', '3 min', false], ['6 séquences', '4 min 30', false]])
+  assert.deepEqual(rows({ model: podModel('kling-4-5'), resolution: '1080p' }).at(-1), ['6 séquences', 'Trop cher', true])
+  // Le plafond du serveur l'emporte ; une séquence reste toujours possible.
+  assert.deepEqual(rows({ model: podModel('happy-wan'), resolution: '480p', view: { limits: { cost: 100 } } }).map((r) => r[2]), [false, true, true, true])
+})
+
+test('podcast : un modèle ou une qualité trop chers ramènent au plus grand nombre possible, sans jamais l’augmenter', () => {
+  const fit = (data, id, resolution) => fitSequences({ kind: 'podcast', view, data, model: podModel(id), resolution })
+  assert.equal(fit(pod(6), 'kling-4-5', '1080p').format.sequences, 4)
+  const same = pod(6)
+  assert.equal(fit(same, 'happy-wan', '480p'), same)
+  const one = pod(1)
+  assert.equal(fit(one, 'kling-4-5', '1080p'), one)
+})
+
+test('podcast : « 4 × 45 s » par modèle, durée d’une séquence au réglage, prix du total', () => {
+  const m = podModel('happy-wan')
+  assert.equal(plain(lengthText('podcast', pod(4), m)), '4 × 45 s')
+  assert.equal(plain(lengthText('podcast', pod(1), m)), '45 s')
+  assert.equal(clipOf('podcast', pod(4), m), 45)
+  assert.equal(secondsOf('podcast', pod(4), m), 180)
+  assert.equal(quoteAt({ kind: 'podcast', view, data: pod(2), model: m, resolution: '480p' }).cost, 162.2)
+  assert.equal(quoteAt({ kind: 'podcast', view, data: pod(1), model: m, resolution: '480p' }).cost, 80.9)
+})
+
+test('podcast : la vidéo faite revient avec ses séquences', () => {
+  const back = (run) => withRun('podcast', pod(1), { model: 'happy-wan', resolution: '480p', ratio: '16:9', ...run }).format
+  assert.deepEqual([back({ seconds: 180, sequences: 4 }).sequences, back({ seconds: 180, sequences: 4 }).seconds], [4, 45])
+  assert.deepEqual([back({ seconds: 40, sequences: 2 }).sequences, back({ seconds: 40, sequences: 2 }).seconds], [2, 20])
+  assert.equal(back({ seconds: 45 }).sequences, 1)
+})
+
+test('avancement d’un podcast : une ligne par séquence puis le collage ; refaire n’en rallume qu’une', () => {
+  const list = (o) => taskRows({ stills: false, sequences: 2, percent: () => '12 %', ...o }).map((r) => [r.name, r.state, r.count ?? ''])
+  const run = { id: 'r1', model: 'happy-wan', sequences: 2 }
+  const e = { status: 'busy', run, parts: [{ index: 0, status: 'done' }, { index: 1, status: 'running' }] }
+  assert.deepEqual(list({ e }).slice(1), [['Séquence 1', 'done', ''], ['Séquence 2', 'on', '12 %'], ['Collage', 'todo', '']])
+  assert.deepEqual(list({ e: { ...e, redo: 1 } }).slice(1).map((r) => r[1]), ['done', 'on', 'todo'])
+  assert.deepEqual(list({ e: { ...e, status: 'assembling', parts: e.parts.map((p) => ({ ...p, status: 'done' })) } }).slice(1).map((r) => r[1]), ['done', 'done', 'on'])
+  assert.deepEqual(list({ e: null, scripting: true }).slice(1).map((r) => r[1]), ['todo', 'todo', 'todo'])
 })

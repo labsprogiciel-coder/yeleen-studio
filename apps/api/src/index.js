@@ -7,7 +7,7 @@ import { legacyOpen } from './legacy.js'
 import { STORING, advanceJob, isActive, openWebhook, providerCancel, sameToken, webhookToken } from './jobs.js'
 import { TOPUP_COUNTRIES, findPack, toE164 } from '@studio/catalog/packs'
 import { BRIEF_CHARS, REFS_CHARS, enhanceMax } from '@studio/catalog/text'
-import { allowedSeconds, assumedBrief, episodeSeconds, isDirect, isNarrated, scriptBrief } from '@studio/catalog/episodes'
+import { allowedSeconds, assumedBrief, episodeSeconds, isDirect, isNarrated, scriptBrief, sequencesOf } from '@studio/catalog/episodes'
 import { isStills } from '@studio/catalog/stills'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
@@ -556,7 +556,7 @@ const EP_ID = /^[\w-]{1,40}$/
  * qu'elle est à cette première lecture (durée et modèle de sa dernière génération, s'il y en a une), et c'est gardé : une demande changée
  * ensuite, puis rouverte plus tard, appelle bien un nouveau script. Podcast et série : une vidéo déjà « à régénérer » à cette première
  * lecture a un script d'avant sa description actuelle ; il n'est tenu pour tiré d'aucune demande, la refaire en écrit un nouveau. De même
- * un script écrit pour plusieurs clips (une à plusieurs minutes) : trop long pour le clip unique d'aujourd'hui.
+ * un script écrit pour plusieurs clips (une à plusieurs minutes), sauf podcast en autant de séquences : trop long pour un clip unique.
  */
 const CLIP_CHARS_MAX = 20 // par seconde : un script de clip en demande 10 à 13, tout compris (scriptChars)
 async function scriptBriefs(c, production, view) {
@@ -571,8 +571,9 @@ async function scriptBriefs(c, production, view) {
     if (e.stale && !isDirect(kind)) { assumed[e.id] = assumedBrief('?', e.script); continue }
     const secs = e.run?.seconds ?? episodeSeconds(kind, data, modelId)
     const stills = isStills(modelId)
-    if (!stills && (!allowedSeconds(kind, secs, modelId) || isMultiPart(e.script) || e.script.length > secs * CLIP_CHARS_MAX)) { assumed[e.id] = assumedBrief('?', e.script); continue }
-    const at = { ...data, format: { ...data.format, ...(stills ? { minutes: secs / 60 } : { seconds: secs }) } }
+    const n = sequencesOf(kind, e.run?.seconds ? { format: { sequences: e.run.sequences } } : data)
+    if (!stills && (!allowedSeconds(kind, secs / n, modelId) || (n === 1 && isMultiPart(e.script)) || e.script.length > secs * CLIP_CHARS_MAX)) { assumed[e.id] = assumedBrief('?', e.script); continue }
+    const at = { ...data, format: { ...data.format, ...(stills ? { minutes: secs / 60 } : { seconds: secs / n, ...(kind === 'podcast' ? { sequences: n } : {}) }) } }
     assumed[e.id] = assumedBrief(scriptBrief({ kind, data: at, ep, modelId }), e.script)
   }
   if (!Object.keys(assumed).length) return kept
