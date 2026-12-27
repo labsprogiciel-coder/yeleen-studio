@@ -12,6 +12,7 @@ import { useToast } from '../lib/toasts.jsx'
 import { api, apiEnabled, uploadPercent } from '../lib/api.js'
 import MentionTextarea from './MentionTextarea.jsx'
 import PlanTabs from './PlanTabs.jsx'
+import { englishPairs } from '../lib/english.js'
 import { ATTACH_PATTERN, ROLE_LABEL, resolveMentions, tokenFor, tokensIn } from '../lib/mentions.js'
 import { citedTokens } from '../lib/attachments.js'
 import { KINDS } from '../lib/assets.jsx'
@@ -487,6 +488,7 @@ export function GenerateBar({ s, title, meta, blocker, cost = s.cost, needsText 
     const references = [...(live?.source ? [{ kind: 'video', file: live.source }] : []), ...(extra.references ?? [])]
     const liveSpec = live && {
       kind: 'video', modelId: live.model?.id, plans: s.plans.map(({ dur }, i) => ({ text: ref ? ref.texts[i] : s.plans[i].text, dur })), secs: Math.round(secs * 10) / 10,
+      english: ref ? englishPairs(s.plans.map((p) => p.text), { sent: ref.texts, rewrite: ref.send }) : undefined,
       resolution: s.resolutions ? s.res : undefined, ratio: s.ratios ? s.ratio : undefined, fps: c?.fps ? s.fps : undefined, sound: s.sound, camera: s.camera,
       style: live?.style,
       brandStyle: styled ? style : undefined,

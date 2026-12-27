@@ -985,7 +985,7 @@ for (const [kind, seconds, ratio] of [['podcast', 45, '16:9'], ['drama', 30, '9:
   } finally { t.restore() }
 })
 
-for (const kind of ['faceless', 'conte']) test(`un clic (${kind}), un seul clip : la demande part telle quelle, aucune IA de texte, titre tiré d’elle`, async () => {
+for (const [kind, to] of [['faceless'], ['conte'], ['conte', 'A market seller says: « Le riz a doublé ! » in French. The crowd stops.']]) test(`un clic (${kind}${to ? ', demande améliorée : en anglais au modèle' : ''}), un seul clip : la demande part telle quelle, aucune IA de texte, titre tiré d’elle`, async () => {
   const t = setup({ MAX_SCRIPT_PER_DAY: '0' }, { writer: 'launch' }) // aucun quota d'écriture en jeu
   try {
     const ask = 'Une vendeuse au marché dit : « Le riz a doublé ! » La foule s’arrête.\nPartie 2 :\nNarrateur : le marché reprend.'
@@ -995,7 +995,7 @@ for (const kind of ['faceless', 'conte']) test(`un clic (${kind}), un seul clip 
     t.fal.script = () => { throw new Error('aucun appel attendu') }
     await t.balance()
     t.store.set('wallet', { ...t.store.get('wallet'), balance: 500 })
-    const r = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', { model: 'happy-wan', async: true, launch: { requestId: `clip-${kind}-001`, resolution: '480p', expectedCost: cost } }))
+    const r = await t.req(`/productions/${id}/episodes/ep1/script`, t.json('POST', { model: 'happy-wan', async: true, launch: { requestId: `clip-${kind}-001`, resolution: '480p', expectedCost: cost, ...(to ? { english: [{ from: ask, to }] } : {}) } }))
     assert.equal(r.status, 202, JSON.stringify(r.body))
     const w = r.body.write
     assert.deepEqual([w.status, w.script, w.launch.ok, w.launch.cost], ['done', ask, true, cost], JSON.stringify(w))
@@ -1003,7 +1003,7 @@ for (const kind of ['faceless', 'conte']) test(`un clic (${kind}), un seul clip 
     assert.equal(t.fal.runs.length, 0)
     const sent = t.sent('alibaba/happy-wan').map((x) => x.input.prompt)
     assert.equal(sent.length, 1)
-    assert.ok(sent[0].startsWith(`${ask}\n\n`), sent[0])
+    assert.ok(sent[0].startsWith(`${to ?? ask}\n\n`), sent[0])
     assert.doesNotMatch(sent[0], /Voix (?:off|du)|documentaire|Script :/i)
     // L'empreinte est celle du site : la même demande ne repart pas d'un nouveau texte, et le titre posé ensuite ne périme rien.
     const production = (await t.req(`/productions/${id}`)).body.production

@@ -1,0 +1,112 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Account } from '../src/account-do.js'
+import app from '../src/index.js'
+import { englishPairs, englishRequest, inEnglish } from '../src/english.js'
+import { enhanceInput, parseShots, shotModel, splitEnglish, wantsEnglish } from '../src/enhance.js'
+import { clipPrompt } from '../src/episodes.js'
+import { normalizeFaceless } from '../src/productions.js'
+
+/** L'API entière, avec le vrai Account et un faux fal ; `sent` : ce que fal reçoit. */
+function setup(answer, vars = {}) {
+  const store = new Map()
+  const storage = { get: async (k) => structuredClone(store.get(k)), put: async (k, v) => { store.set(k, structuredClone(v)) } }
+  const account = new Account({ storage }, { ENV: 'dev' })
+  const env = {
+    FAL_KEY: 'test', ENV: 'dev', ALLOWED_ORIGINS: 'http://localhost:5174', ...vars,
+    ACCOUNT: { idFromName: (n) => n, get: () => ({ fetch: (url, init) => account.fetch(new Request(url, init)) }) },
+  }
+  const sent = []
+  const real = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    sent.push(JSON.parse(init.body))
+    return new Response(JSON.stringify(answer(String(url))), { status: 200 })
+  }
+  const post = (path, body) => app.fetch(new Request(`http://api${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), env)
+  return { post, sent, store, restore: () => { globalThis.fetch = real } }
+}
+const queued = () => ({ request_id: 'r1', status_url: 'https://queue.fal.run/x/requests/r1/status', response_url: 'https://queue.fal.run/x/requests/r1', cancel_url: 'https://queue.fal.run/x/requests/r1/cancel' })
+const FR = 'Un marché à Abidjan au lever du jour, lumière dorée.'
+const EN = 'A market in Abidjan at sunrise, golden light.'
+
+test('améliorer : le texte de l’utilisateur et sa version anglaise, sans le séparateur', async () => {
+  const t = setup(() => ({ output: `${FR}\n===ENGLISH===\n${EN}` }))
+  try {
+    const out = await (await t.post('/enhance', { text: 'un marché', kind: 'video', modelId: 'kling-3-pro' })).json()
+    assert.equal(out.text, FR)
+    assert.equal(out.english, EN)
+    assert.match(t.sent[0].system_prompt, /===ENGLISH===/)
+    assert.match(t.sent[0].system_prompt, /speaking in French/)
+  } finally { t.restore() }
+})
+
+test('améliorer : sans version anglaise, ou coupée, le texte seul ; un refus dans l’anglais refuse tout', async () => {
+  for (const [answer, status, text] of [[{ output: FR }, 200, FR], [{ output: `${FR}\n===ENGLISH===\nA mark`, partial: true }, 200, FR], [{ output: `${FR}\n===ENGLISH===\nnsfw market` }, 422, undefined]]) {
+    const t = setup(() => answer)
+    try {
+      const res = await t.post('/enhance', { text: 'un marché', kind: 'image' })
+      const out = await res.json()
+      assert.equal(res.status, status)
+      assert.equal(out.text, text)
+      assert.equal('english' in out, false)
+    } finally { t.restore() }
+  }
+})
+
+test('séparateur : ses variantes sur une ligne à part ; le mot « english » dans une phrase n’en est pas un', () => {
+  for (const line of ['===ENGLISH===', '**English:**', 'ENGLISH', '=== English ===']) assert.deepEqual([splitEnglish(`a\n${line}\nb`).text.trim(), splitEnglish(`a\n${line}\nb`).english], ['a', 'b'])
+  assert.equal(splitEnglish('Un panneau « English school » au loin.').english, null)
+  assert.equal(splitEnglish('Avec @Vidéo 1.\n===ENGLISH===\nWith @Video 1.').english, 'With @Vidéo 1.')
+})
+
+test('anglais demandé seulement pour un texte qui part tel quel à un modèle d’image ou de vidéo', () => {
+  for (const s of [{ kind: 'video' }, { kind: 'image' }, { kind: 'edit' }, { kind: 'template' }, { kind: 'shots' }, { kind: 'brief', seconds: 10 }]) assert.equal(wantsEnglish(s), true, JSON.stringify(s))
+  for (const s of [{ kind: 'voice' }, { kind: 'refs' }, { kind: 'brief', minutes: 5 }, { kind: 'brief', show: 'podcast', seconds: 30 }]) assert.equal(wantsEnglish(s), false, JSON.stringify(s))
+  assert.doesNotMatch(enhanceInput({ text: 'x', kind: 'voice' }).system_prompt, /ENGLISH/)
+  assert.doesNotMatch(enhanceInput({ text: 'x', kind: 'brief', minutes: 5 }).system_prompt, /ENGLISH/)
+})
+
+test('plans : chaque plan porte son anglais, références comprises', () => {
+  const ps = parseShots(JSON.stringify([{ text: 'Awa ouvre.', english: 'Awa opens.', dur: 5 }, { text: 'Gros plan.', dur: 3 }]), 'avec @Image 1', shotModel('kling-3-pro'))
+  assert.deepEqual(ps, [{ text: 'Awa ouvre. @Image 1', dur: 5, english: 'Awa opens. @Image 1' }, { text: 'Gros plan.', dur: 3 }])
+})
+
+test('paires : même texte aux espaces près, mêmes fichiers cités, sinon écartées', () => {
+  const pairs = englishPairs([{ from: `  ${FR}\n`, to: EN }, { from: 'avec @Image1', to: 'without it' }, { from: 'x', to: 'y'.repeat(2001) }, null, { from: 3, to: 'z' }])
+  assert.deepEqual(pairs, [{ from: FR, to: EN }])
+  assert.equal(inEnglish(FR, pairs), EN)
+  assert.equal(inEnglish(`${FR} Et la pluie.`, pairs), `${FR} Et la pluie.`)
+  assert.equal(englishRequest({ prompt: 'autre' }, pairs), null)
+  assert.deepEqual(englishRequest({ inputs: { a: FR, b: FR } }, pairs, ['a']), { inputs: { a: EN, b: FR } })
+  assert.deepEqual(englishPairs('non'), [])
+})
+
+test('génération : le modèle reçoit l’anglais, l’historique garde le texte de l’utilisateur', async () => {
+  const image = { kind: 'image', modelId: 'nano-banana-pro', prompt: FR, resolution: '1K', count: 1 }
+  for (const [body, status, prompt] of [
+    [{ ...image, english: [{ from: FR, to: EN }] }, 202, EN],
+    [{ ...image, prompt: `${FR} Modifié.`, english: [{ from: FR, to: EN }] }, 202, `${FR} Modifié.`],
+    [{ ...image, english: 'n’importe quoi' }, 202, FR],
+    [{ ...image, english: [{ from: FR, to: 'nsfw' }] }, 422, null],
+  ]) {
+    const t = setup(queued)
+    try {
+      const res = await t.post('/jobs', body)
+      assert.equal(res.status, status)
+      if (!prompt) { assert.equal(t.sent.length, 0); continue } // refusée avant tout envoi
+      assert.equal(t.sent[0].prompt, prompt)
+      assert.ok(!('english' in t.sent[0]))
+      const kept = JSON.stringify([...t.store.values()])
+      assert.ok(kept.includes(body.prompt) && !kept.includes(EN) && !kept.includes('"english"') && !kept.includes('\\"english\\"'))
+    } finally { t.restore() }
+  }
+})
+
+test('clip faceless sans script : la demande en anglais, les réglages décidés sur le texte de l’utilisateur', () => {
+  const production = { kind: 'faceless', title: 'T', data: normalizeFaceless({}) }
+  const ask = 'Une voix grave raconte l’or du Mali, musique de kora.'
+  const of = (english) => clipPrompt({ production, ep: { title: 'T', summary: ask }, epNumber: 1, index: 0, count: 1, secs: 10, text: ask, english })
+  const en = of([{ from: ask, to: 'A deep narration tells of Mali’s gold, speaking in French.' }])
+  assert.ok(en.startsWith('A deep narration'))
+  assert.equal(en.split('\n').slice(1).join('\n'), of([]).split('\n').slice(1).join('\n'))
+})

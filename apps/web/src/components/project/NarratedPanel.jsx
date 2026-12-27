@@ -6,6 +6,7 @@ import { useJobs } from '../../lib/jobs.jsx'
 import { useAssets } from '../../lib/assets.jsx'
 import { useRecharge } from '../../lib/rechargeDialog.jsx'
 import { shortfall } from '../../lib/topups.js'
+import { englishPairs } from '../../lib/english.js'
 import { episodePercent, percentText } from '../../lib/progress.js'
 import { fill } from '../../lib/projectKit.js'
 import { NO_EPISODES } from '../../lib/useEpisodes.js'
@@ -299,9 +300,10 @@ export default function NarratedPanel({ kind, kit, data, season = null, prod, ep
       if (!resume) patch(tale, { ...(show ? {} : { files: files.map((f) => (f.asset ? fileId(f.asset) : f.id)) }), ...(retitle ? { title: '' } : {}) })
       const unnumbered = (list) => list?.map(({ image: _, ...it }) => it) // l'image compte par son fichier envoyé : son identifiant peut changer
       const spec = { model: launchModelId(model, voice), resolution, expectedCost: cost, since, asked: JSON.stringify([cur.summary, write ? null : cur.script, d.style, d.format, d.recit, ...(show ? [unnumbered(d.cast), unnumbered(d.sets), unnumbered(d.hosts), d.studio] : [])]) }
+      const english = show || voice ? undefined : englishPairs([cur.summary]) // la demande part telle quelle (un seul clip) : en anglais au modèle
       const r = write
-        ? await eps.writeScript(tale, { model: spec.model, since, asked: spec.asked, launch: { resolution, expectedCost: cost, ...(sent.length ? { files: sent } : {}) } })
-        : await eps.generate(tale, { ...spec, files: sent, fresh: !resume && Boolean(e?.run) })
+        ? await eps.writeScript(tale, { model: spec.model, since, asked: spec.asked, launch: { resolution, expectedCost: cost, ...(sent.length ? { files: sent } : {}), ...(english ? { english } : {}) } })
+        : await eps.generate(tale, { ...spec, english, files: sent, fresh: !resume && Boolean(e?.run) })
       if (!alive.current) return
       if (r.ok) {
         endEdit(tale)

@@ -25,6 +25,7 @@ import {
   STILLS_CHARS_PER_SEC, STILLS_ENGINE, STILLS_IMAGES_PER_PART, STILLS_NARRATION_MAX, STILLS_NARRATION_TARGET, STILLS_PART_SECS, clipStyleText,
   isStills, isVolumeStyle, stillsStyleText,
 } from '@studio/catalog/stills'
+import { englishPairs, inEnglish } from './english.js'
 import { REQUEST_KEY, createJob, draftOf, prepareJob, providerReady, settled, submitJob } from './createJob.js'
 import { SUBMIT_DEADLINE, advanceJob, isActive } from './jobs.js'
 import { isBlocked } from './moderation.js'
@@ -179,8 +180,8 @@ function filesLines(files, images) {
  * « hosts:<id> »), citées avec leur nom. `sound` : faux
  * pour une série muette. Vidéo faceless ou animation dont le texte est la demande (`isOwnRequest`) ou n'est pas un script raconté (`isToldScript`) : voir askedPrompt.
  */
-export function clipPrompt({ production, ep, epNumber, index, count, secs, text, files = [], sound = true }) {
-  if (count === 1 && isDirectText(production, ep, text)) return askedPrompt({ production, text, files })
+export function clipPrompt({ production, ep, epNumber, index, count, secs, text, files = [], sound = true, english = [] }) {
+  if (count === 1 && isDirectText(production, ep, text)) return askedPrompt({ production, text, files, english })
   const d = production.data
   const name = one(production.title)
   const title = one(ep.title)
@@ -288,13 +289,13 @@ function askedBody(text, files) {
  * du panneau dont elle ne parle pas (concept de la série, style, voix off d'une vidéo faceless ou d'un conte, musique). Un personnage
  * qui parle garde ses répliques : aucun narrateur n'est ajouté. Une animation au récit « Libre » n'a de narrateur que si sa voix est décrite.
  */
-function askedPrompt({ production, text, files }) {
+function askedPrompt({ production, text, files, english = [] }) {
   const d = production.data
   const faceless = production.kind === 'faceless'
   const libre = toldOf(production) === NARRATED_LIBRE
   const sent = askedBody(text, files)
-  const ask = sent.normalize('NFC')
-  const lines = [sent, '']
+  const ask = sent.normalize('NFC') // ce dont parle la demande se lit dans le texte de l'utilisateur, même quand le modèle reçoit l'anglais
+  const lines = [askedBody(inEnglish(text, english), files), '']
   const concept = one(d.concept)
   if (concept) lines.push(`Contexte de la série : ${concept}`)
   if (!faceless || !SAYS.style.test(ask)) lines.push(`Style visuel : ${clipStyleText(production.kind, d.style)}.`)
@@ -1275,8 +1276,10 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // Le son : celui choisi pour la série (`format.sound`) ; toujours là pour un modèle qui ne sait pas s'en passer.
   const native = model.caps.audio === 'always'
   let sound = native || production.data.format.sound !== false
-  const write = () => texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text, files, sound }))
+  let english = englishPairs(body.english) // la demande améliorée, en anglais pour le modèle (un seul clip, voir askedPrompt)
+  const write = () => texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text, files, sound, english }))
   let prompts = write()
+  if (english.length && prompts.some((p) => p.length > promptLimit(model))) { english = []; prompts = write() } // l'anglais ne tient pas : le texte d'origine
   const over = prompts.findIndex((p) => p.length > promptLimit(model))
   if (over >= 0) return out(400, { error: 'script_too_long', part: over, count: texts.length, max: promptLimit(model) })
   if (isBlocked(prompts.join('\n'))) return out(422, { error: 'moderation' })

@@ -73,7 +73,32 @@ Règles :
 - Garde la langue de l'utilisateur (français par défaut) et son idée : même sujet, mêmes personnages, même lieu, une histoire qui se suit.
 - 2 à 4 plans. Chaque plan : une instruction autonome de 25 à 60 mots (sujet, action, cadrage, mouvement de caméra, lumière, sons) et une durée en secondes.
 - Recopie à l'identique chaque mot commençant par @ (des références à des fichiers), numéro compris (« @Image 1 »), dans les plans où ils apparaissent.
-- Réponds uniquement par un tableau JSON, sans texte autour : [{"text": "…", "dur": 5}, …]`
+- "english" : pour chaque plan, une traduction anglaise fidèle et naturelle de "text". N'y traduis pas : les mots commençant par @, les noms propres et les marques, les répliques entre guillemets, le texte à écrire dans l'image. Si quelqu'un parle ou chante, précise en anglais la langue parlée : celle de l'utilisateur, « speaking in French » pour le français.
+- Réponds uniquement par un tableau JSON, sans texte autour : [{"text": "…", "english": "…", "dur": 5}, …]`
+
+/**
+ * Version anglaise : les textes qui partent tels quels à un modèle d'image ou de vidéo reviennent aussi en anglais (voir english.js).
+ * Une voix off, la demande d'un script ou d'un épisode n'en ont pas : l'anglais s'entendrait, ou serait relu par une autre IA.
+ */
+const clipSecs = (s) => (Number.isInteger(s) && s > 0 && s < 60 ? s : null)
+export const wantsEnglish = ({ kind, show, seconds }) => (kind === 'brief' ? !showOf(show) && clipSecs(seconds) != null : ['video', 'image', 'edit', 'template', 'shots'].includes(kind ?? 'video'))
+const ENGLISH_RULES = `traduction anglaise fidèle et naturelle de ta réponse, sans rien ajouter ni retirer, pour un modèle qui comprend mieux l'anglais. N'y traduis pas : les mots commençant par @, les noms propres et les marques, les répliques entre guillemets, le texte à écrire dans l'image. Si quelqu'un parle ou chante, ou si une voix est entendue, précise en anglais la langue parlée : celle de l'utilisateur, « speaking in French » pour le français.`
+const ENGLISH_FORMAT = `
+
+Format de la réponse, dans cet ordre :
+1. Ta réponse, en suivant les règles ci-dessus.
+2. Une ligne qui contient seulement ===ENGLISH===
+3. La ${ENGLISH_RULES}`
+const ENGLISH_LINE = /^[\s=*#_-]*english[\s=*#_:-]*$/im
+
+/** Réponse à deux langues : { text, english } bruts ; `english` null si le modèle ne l'a pas donné, ou si sa réponse a été coupée (`partial`). */
+export function splitEnglish(output, partial = false) {
+  const raw = String(output ?? '')
+  const m = ENGLISH_LINE.exec(raw)
+  if (!m) return { text: raw, english: null }
+  const english = raw.slice(m.index + m[0].length).trim().replace(/@Video (\d)/g, '@Vidéo $1') // citation traduite par erreur
+  return { text: raw.slice(0, m.index), english: partial || !english ? null : english }
+}
 
 export const MAX_SHOTS = 4
 export const SHOT_DURS = [2, 3, 5, 8, 10] // les durées d'un plan proposées par l'éditeur (DURATIONS de apps/web/src/lib/useGenSettings.js)
@@ -99,7 +124,11 @@ export function parseShots(output, original, model) {
   if (!Array.isArray(list)) return null
   const snap = (d) => SHOT_DURS.reduce((a, b) => (Math.abs(b - d) < Math.abs(a - d) ? b : a))
   let plans = list
-    .map((p) => ({ text: typeof p?.text === 'string' ? cleanOutput(p.text, '') : null, dur: snap(Number(p?.dur) || 5) }))
+    .map((p) => {
+      const text = typeof p?.text === 'string' ? cleanOutput(p.text, '') : null
+      const english = text && typeof p.english === 'string' ? cleanOutput(p.english.replace(/@Video (\d)/g, '@Vidéo $1'), text) : null
+      return { text, dur: snap(Number(p?.dur) || 5), ...(english ? { english } : {}) }
+    })
     .filter((p) => p.text)
     .slice(0, MAX_SHOTS)
   const max = model.caps.duration.max
@@ -113,7 +142,10 @@ export function parseShots(output, original, model) {
   if (plans.length < 2) return null
   const kept = new Set(plans.flatMap((p) => tokensOf(p.text)))
   const missing = tokensOf(original).filter((t) => !kept.has(t))
-  if (missing.length) plans[0].text = cleanOutput(plans[0].text, `${plans[0].text} ${missing.join(' ')}`)
+  if (missing.length) {
+    plans[0].text = cleanOutput(plans[0].text, `${plans[0].text} ${missing.join(' ')}`)
+    if (plans[0].english) plans[0].english = cleanOutput(plans[0].english, plans[0].text)
+  }
   return plans
 }
 
@@ -296,7 +328,14 @@ export function templateField(workflowId, key) {
  * Entrée du point d'accès fal : réécrire `text` (vidéo, image), en tirer un script de voix off (voice), des plans (shots) ou les
  * références à créer (refs : `room` places au plus, `existing` noms déjà joints), ou préciser le texte d'un modèle (template).
  */
-export function enhanceInput({ text, kind, modelId, language, workflowId, field, minutes, show, seconds, room, existing = [] }, model = ENHANCE_MODEL) {
+export function enhanceInput(spec, model = ENHANCE_MODEL) {
+  const input = baseInput(spec, model)
+  // Les plans portent leur anglais dans leur JSON. Deux textes au lieu d'un : la place en sortie suit.
+  if (!input || spec.kind === 'shots' || !wantsEnglish(spec)) return input
+  return { ...input, system_prompt: input.system_prompt + ENGLISH_FORMAT, max_tokens: input.max_tokens * 2 + 100 }
+}
+
+function baseInput({ text, kind, modelId, language, workflowId, field, minutes, show, seconds, room, existing = [] }, model) {
   if (kind === 'refs') {
     const m = refsModel(modelId)
     if (!m) return null
@@ -318,7 +357,7 @@ export function enhanceInput({ text, kind, modelId, language, workflowId, field,
       system_prompt: SYSTEM_SHOTS,
       prompt: `Modèle ${m.name}${sound}. Durées possibles d'un plan : ${SHOT_DURS.join(', ')} s ; ${m.caps.duration.max} s au plus en tout.\nIdée à découper :\n${text}`,
       temperature: 0.7,
-      max_tokens: 900,
+      max_tokens: 1900,
     }
   }
   if (kind === 'template') {
@@ -356,7 +395,7 @@ export function enhanceInput({ text, kind, modelId, language, workflowId, field,
     }
   }
   if (kind === 'brief') {
-    const secs = Number.isInteger(seconds) && seconds > 0 && seconds < 60 ? seconds : null // clip animé
+    const secs = clipSecs(seconds) // clip animé
     const n = Number.isInteger(minutes) && minutes > 0 && minutes <= 60 ? minutes : null
     return {
       model,

@@ -46,6 +46,7 @@ import { useBrand } from '../lib/brand.jsx'
 import { useHandoff } from '../lib/handoff.jsx'
 import { taskPlaceholder, videoAction } from '../lib/videoActions.js'
 import { jetons, useJobs } from '../lib/jobs.jsx'
+import { englishPairs } from '../lib/english.js'
 import { ATTACH_PATTERN } from '../lib/mentions.js'
 import { lostCitedText } from '../lib/attachments.js'
 import { logoFor } from '../lib/modelLogos.js'
@@ -471,6 +472,7 @@ export default function Cinema() {
     const total = Math.round(secs * 10) / 10
     const live = {
       kind: 'video', modelId: vmodel.id, plans: s.plans.map((p, i) => ({ text: ref.texts[i], dur: p.dur })), secs: total,
+      english: englishPairs(s.plans.map((p) => p.text), { sent: ref.texts, rewrite: ref.send }),
       resolution: s.resolutions ? s.res : undefined, ratio: s.ratios ? s.ratio : undefined, fps: caps.fps ? s.fps : undefined, sound: s.sound, camera: 'none',
       style: look?.id,
       brandStyle: styled ? style : undefined,

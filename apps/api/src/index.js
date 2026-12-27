@@ -11,7 +11,7 @@ import { allowedSeconds, assumedBrief, episodeSeconds, isNarrated, scriptBrief }
 import { isStills } from '@studio/catalog/stills'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
-import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, briefChars, cleanExisting, cleanOutput, enhanceInput, fitBrief, parseRefs, parseShots, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today } from './enhance.js'
+import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MAX_CHARS, MIN_CHARS, REFS_TIMEOUT, briefChars, cleanExisting, cleanOutput, enhanceInput, fitBrief, parseRefs, parseShots, splitEnglish, wantsEnglish, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today } from './enhance.js'
 import { ledgerOf } from './mirror.js'
 import { isBlocked } from './moderation.js'
 import { PaygateError, paygateClient, verifySignature } from './paygate.js'
@@ -26,6 +26,7 @@ import { adminApp, admins, isAdmin } from './admin.js'
 import { emitMeta, markRegistration, metaConfig, metaConsent, metaContext, registrationEvent, topupEvent } from './meta.js'
 import { handleUserCreated, verifySvix } from './clerk.js'
 import { templateUploadApp } from './adminTemplates.js'
+import { englishPairs } from './english.js'
 import { REQUEST_KEY, createJob, jobView, refreshJob } from './createJob.js'
 import {
   SCRIPT_TIMEOUT, SCRIPT_TIMEOUT_STILLS, episodeHook, episodeOf, generable, generateEpisode, getEpisode, isMultiPart, isRunningRow, askedFor, askedText, launchFiles, listEpisodes, listEpisodesView, putScript, removeProduction, runningIn, scriptInput,
@@ -640,7 +641,7 @@ app.post('/productions/:id/episodes/:ep/script', notBlocked, withDb(async (c, db
     const { balance } = await readAccount(c, '/balance')
     if (Number.isFinite(balance) && balance < l.expectedCost) return c.json({ error: 'insufficient', balance, cost: l.expectedCost }, 402)
     const { origin, admin } = jobCtx(c)
-    launch = { requestId: l.requestId, model: modelId, resolution: typeof l.resolution === 'string' ? l.resolution : undefined, expectedCost: l.expectedCost, fresh: true, files, origin, admin, asked: askedFor(production, ep) }
+    launch = { requestId: l.requestId, model: modelId, resolution: typeof l.resolution === 'string' ? l.resolution : undefined, expectedCost: l.expectedCost, fresh: true, files, english: englishPairs(l.english), origin, admin, asked: askedFor(production, ep) }
   }
   const input = direct ? null : scriptInput(production, ep, n, parts, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL, { engine })
   return startWrite(c, {
@@ -687,6 +688,8 @@ app.get('/ledger', async (c) => {
 // (kind: 'voice', dans la langue choisie) ou précise le texte d'un modèle de la page Modèles (kind: 'template', workflowId + field).
 // La demande d'une vidéo faceless ou d'une animation (kind: 'brief', minutes, ou seconds pour un clip animé), ou celle d'un épisode de podcast ou de série (`show`,
 // seconds : plus courte), est précisée pour l'IA qui en écrira le script.
+// Un texte qui part tel quel à un modèle d'image ou de vidéo revient aussi en anglais (`english`, ou par plan) : l'application le rend avec
+// la génération, et c'est lui que le modèle reçoit (voir english.js).
 // Gratuit, MAX_ENHANCE_PER_DAY fois par jour et par compte (30 par défaut, partagé) ; un échec ne compte pas. Le texte est contrôlé
 // avant et après, comme une génération. La proposition de références (kind: 'refs') a ses bornes et ses quotas : voir proposeRefs.
 app.post('/enhance', notBlocked, async (c) => {
@@ -703,19 +706,25 @@ app.post('/enhance', notBlocked, async (c) => {
   if (!quota.ok) return c.json(quota, 429) // { error: 'daily_limit', max }
   const undo = () => call(c, '/quota/use', { name: 'enhance', day, undo: true })
   let out
+  let english = null // la même réponse en anglais, pour le modèle d'image ou de vidéo ; absente, le texte part tel quel
   try {
     const r = await fal(c).run(ENHANCE_ENDPOINT, input)
     if (r.error) throw new Error(String(r.error))
-    out = kind === 'shots' ? parseShots(r.output, text, shotModel(req.modelId)) : cleanOutput(r.output, text)
-    if (kind === 'brief') out = fitBrief(out, briefChars(req.show))
+    if (kind === 'shots') out = parseShots(r.output, text, shotModel(req.modelId))
+    else {
+      const two = wantsEnglish({ ...req, kind }) ? splitEnglish(r.output, r.partial === true) : { text: r.output, english: null }
+      out = cleanOutput(two.text, text)
+      if (kind === 'brief') out = fitBrief(out, briefChars(req.show))
+      if (out && two.english) english = cleanOutput(two.english, out)
+    }
   } catch (e) {
     console.error('améliorer', e.message)
     await undo()
     return c.json({ error: 'provider' }, 502)
   }
   if (!out) { await undo(); return c.json({ error: 'provider' }, 502) }
-  if (isBlocked(kind === 'shots' ? out.map((p) => p.text).join('\n') : out)) { await undo(); return c.json({ error: 'moderation' }, 422) }
-  return c.json({ ...(kind === 'shots' ? { plans: out } : { text: out }), remaining: quota.remaining })
+  if (isBlocked(kind === 'shots' ? out.flatMap((p) => [p.text, p.english ?? '']).join('\n') : `${out}\n${english ?? ''}`)) { await undo(); return c.json({ error: 'moderation' }, 422) }
+  return c.json({ ...(kind === 'shots' ? { plans: out } : { text: out, ...(english ? { english } : {}) }), remaining: quota.remaining })
 })
 
 /**

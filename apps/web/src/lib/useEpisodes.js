@@ -387,7 +387,8 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
     const r = await trackWrite(ep, async (onWrite) => {
       const id = await settled(launch ? since : prodRef.current.conflicts?.() ?? 0)
       // Même demande tant qu'elle n'a pas été acceptée : un nouvel essai après une coupure ne lance pas deux vidéos.
-      const ask = launch && { requestId: ids.current.take({ id, ep, model, by: 'script', asked, ...launch }), ...launch }
+      const { english: _, ...same } = launch ?? {}
+      const ask = launch && { requestId: ids.current.take({ id, ep, model, by: 'script', asked, ...same }), ...launch }
       return followWrite({ start: () => writeEpisodeScript(id, ep, { model, ...(ask ? { launch: ask } : {}) }), onWrite, ...writeIo(id) })
     })
     const no = refusal(r.launch)
@@ -403,7 +404,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
    * ce qui est demandé (texte, script, style…), pour qu'une autre demande aux mêmes réglages ne passe pas pour la même.
    */
   const busyLaunch = useRef(false)
-  const generate = useCallback(async (ep, { model, resolution, expectedCost, fresh = false, files = [], asked, since = prodRef.current.conflicts?.() ?? 0 }) => {
+  const generate = useCallback(async (ep, { model, resolution, expectedCost, fresh = false, files = [], english, asked, since = prodRef.current.conflicts?.() ?? 0 }) => {
     if (busyLaunch.current) return { ok: false, error: 'busy_local' }
     if (!loadedRef.current) return { ok: false, error: 'busy_local' } // épisodes pas encore lus : l'action est éteinte, rien n'est lancé
     busyLaunch.current = true
@@ -414,7 +415,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
       const id = await settled(since)
       const spec = { model, resolution, expectedCost, ...(fresh ? { fresh: true } : {}), ...(files.length ? { files } : {}) }
       const requestId = ids.current.take({ id, ep, asked, ...spec })
-      const r = await generateEpisode(id, ep, { requestId, ...spec })
+      const r = await generateEpisode(id, ep, { requestId, ...spec, ...(english ? { english } : {}) })
       ids.current.settle()
       if (alive.current) {
         put(r.episode)
