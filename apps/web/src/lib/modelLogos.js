@@ -9,6 +9,7 @@ import deepmind from '../assets/logos/deepmind-color.svg'
 import krea from '../assets/logos/krea.svg'
 import qwen from '../assets/logos/qwen-color.svg'
 import alibaba from '../assets/logos/alibaba-color.svg'
+import higgsfield from '../assets/logos/higgsfield-color.svg'
 
 /**
  * Logo de la marque d'un modèle, d'après son identifiant. `color: true` : le logo a ses propres couleurs ;
@@ -28,5 +29,7 @@ const BY_PREFIX = [
   ['wan-', { src: alibaba, color: true, brand: 'Alibaba' }], // pas de logo « Wan » dans la collection : celui d'Alibaba, son éditeur
   ['happy-wan', { src: alibaba, color: true, brand: 'Alibaba' }], // Happy Wan : publié par Alibaba (fal), même logo que Wan
   ['veo', { src: deepmind, color: true, brand: 'Google DeepMind' }], // pas de logo « Veo » dans la collection : celui de Google DeepMind, son éditeur
+  ['soul-', { src: higgsfield, color: true, brand: 'Higgsfield' }],
+  ['cinema-studio', { src: higgsfield, color: true, brand: 'Higgsfield' }],
 ]
 export const logoFor = (modelId) => BY_PREFIX.find(([p]) => modelId?.startsWith(p))?.[1] ?? null

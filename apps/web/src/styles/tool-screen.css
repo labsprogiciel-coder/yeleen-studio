@@ -108,6 +108,7 @@
 .ot-list .mn-ic{display:grid;place-items:center;width:40px;height:40px;margin:0;border-radius:10px;background:var(--fill)}
 .ot-list .mn-tx{flex:1}
 .ot-list .mn-tx b{font-size:15px}
+.ot-list .mn-tx small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 dialog.pk-msheet.ot-sheet{max-height:78vh;max-height:78dvh}
 .ot-sheet .ot-list{display:flex;flex-direction:column;gap:2px;padding-top:4px}
 .ot-sheet .mn-opt{padding:8px;border-radius:12px}

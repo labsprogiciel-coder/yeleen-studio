@@ -31,7 +31,7 @@ export const EDIT_MODELS = [
   {
     id: 'krea-3',
     name: 'Krea 3',
-    tagline: 'Garde le produit intact : photo produit, porté, matières',
+    tagline: 'Garde le produit intact',
     endpoint: 'krea/v3/edit',
     sizes: ['1K', '2K', '4K'],
     maxImages: 8,
@@ -45,7 +45,7 @@ export const EDIT_MODELS = [
   {
     id: 'nano-banana-pro',
     name: 'Nano Banana Pro',
-    tagline: 'Retouches fidèles et texte lisible, jusqu’en 4K',
+    tagline: 'Texte lisible, jusqu’en 4K',
     endpoint: 'fal-ai/nano-banana-pro/edit',
     sizes: ['1K', '2K', '4K'],
     maxImages: 8,
@@ -56,7 +56,7 @@ export const EDIT_MODELS = [
   {
     id: 'nano-banana-2',
     name: 'Nano Banana 2',
-    tagline: 'Rapide et deux fois moins cher',
+    tagline: 'Rapide, deux fois moins cher',
     endpoint: 'fal-ai/nano-banana-2/edit',
     sizes: ['1K', '2K', '4K'],
     maxImages: 8,
@@ -67,7 +67,7 @@ export const EDIT_MODELS = [
   {
     id: 'seedream-5-pro',
     name: 'Seedream 5 Pro',
-    tagline: 'Plusieurs références, rendu photo détaillé',
+    tagline: 'Plusieurs photos de référence',
     endpoint: 'bytedance/seedream/v5/pro/edit',
     sizes: ['1K', '2K'],
     maxImages: 8,

@@ -28,7 +28,7 @@ export const VIDEO_MODELS = [
     provider: 'runware',
     air: 'klingai:kling-video@3-pro',
     name: 'Kling 3.0 Pro',
-    tagline: 'Mouvement fluide, rendu cinéma 1080p, voix et sons intégrés',
+    tagline: 'Rendu cinéma 1080p, avec le son',
     badge: 'TOP',
     tags: ['Audio natif', 'Multi-plans', 'Image de fin', 'Personnages'],
     // Runware : 0,168 $/s avec le son, 0,112 $/s sans (1080p). fal facture les mêmes tarifs ; le catalogue disait 0,14 $ dans les deux cas.
@@ -54,7 +54,7 @@ export const VIDEO_MODELS = [
     provider: 'runware',
     air: 'klingai:kling-video@3-standard',
     name: 'Kling 3.0 Standard',
-    tagline: 'Le même Kling 3.0 en 720p, un tiers moins cher',
+    tagline: 'Kling 3.0 en 720p, moins cher',
     tags: ['Audio natif', 'Multi-plans', 'Image de fin', 'Personnages'],
     price: { usd: 0.126, silentUsd: 0.084, per: 's' }, // Runware, 720p
     verified: true,
@@ -77,7 +77,7 @@ export const VIDEO_MODELS = [
     provider: 'runware',
     air: 'bytedance:seedance@2.5',
     name: 'Seedance 2.5',
-    tagline: 'Références d’images, de vidéos et d’audio, durées jusqu’à 30 s',
+    tagline: 'Avec références, jusqu’à 30 s',
     badge: 'TOP',
     tags: ['Références', 'Audio natif', 'Jusqu’à 30 s', 'Prolonger et modifier une vidéo'],
     // Runware : 0,102 / 0,23 / 0,614 $ par seconde générée en 480p / 720p / 1080p ; avec une vidéo en entrée (référence, modification,
@@ -108,7 +108,7 @@ export const VIDEO_MODELS = [
     provider: 'runware',
     air: 'google:veo@3.1-lite',
     name: 'Veo 3.1 Lite',
-    tagline: 'Google Veo à petit prix : idéal pour essayer une idée',
+    tagline: 'Google Veo à petit prix',
     badge: 'ÉCO',
     tags: ['Petit prix', 'Audio natif', 'Image de fin'],
     // Runware : 720p 0,05 $/s avec le son, 0,03 $/s sans ; 1080p 0,08 / 0,05 $/s.
@@ -133,7 +133,7 @@ export const VIDEO_MODELS = [
     provider: 'higgsfield', // API Higgsfield (apps/api/src/higgsfield.js) ; `endpoint` est son chemin
     endpoint: 'higgsfield/cinema-studio/4.0',
     name: 'Cinema Studio 4.0',
-    tagline: 'Le réalisateur de Higgsfield : il choisit cadrage, lumière et rythme, jusqu’à 25 s',
+    tagline: 'Choisit ses plans, jusqu’à 25 s',
     badge: 'NOUVEAU',
     tags: ['Rendu cinéma', 'Références', 'Audio natif', 'Jusqu’à 25 s'],
     // Higgsfield facture au jeton vidéo (description rendue par POST /estimate/higgsfield/cinema-studio/4.0) : jetons = durée produite
@@ -175,7 +175,7 @@ export const VIDEO_MODELS = [
     textEndpoint: 'kling/v4.5-preview/text-to-video', // sans image (voir endpointFor dans apps/api/src/inputs.js)
     refEndpoint: 'kling/v4.5-preview/reference-to-video', // avec des images de référence
     name: 'Kling 4.5',
-    tagline: 'Jusqu’à 45 s en 1080p, son natif, 9 images de référence',
+    tagline: 'Jusqu’à 45 s en 1080p, avec son',
     badge: 'NOUVEAU',
     tags: ['Jusqu’à 45 s', 'Références', 'Son natif', 'Images clés'],
     // fal (https://fal.ai/models/kling/v4.5-preview/text-to-video/llms.txt), version « Preview » du 14/12/2026 : 0,066 $/s en 480p,
@@ -207,7 +207,7 @@ export const VIDEO_MODELS = [
     endpoint: 'kling/v4/image-to-video', // avec une image de départ
     textEndpoint: 'kling/v4/text-to-video', // sans image (voir endpointFor dans apps/api/src/inputs.js)
     name: 'Kling 4.0',
-    tagline: 'Jusqu’à 30 s en 1080p, son stéréo, plusieurs plans',
+    tagline: 'Jusqu’à 30 s, plusieurs plans',
     badge: 'NOUVEAU',
     tags: ['Jusqu’à 30 s', 'Son stéréo', 'Multi-plans', 'Images clés'],
     // fal : 0,157 $/s en 720p, 0,235 $/s en 1080p (son compris). Schéma lu : start_image_url, end_image_url, prompt ou multi_prompt
@@ -233,7 +233,7 @@ export const VIDEO_MODELS = [
     endpoint: 'alibaba/wan-3.0/image-to-video',
     textEndpoint: 'alibaba/wan-3.0/text-to-video',
     name: 'Wan 3.0',
-    tagline: 'Jusqu’à 30 s avec le son, le moins cher du catalogue',
+    tagline: 'Le moins cher, jusqu’à 30 s',
     badge: 'ÉCO',
     tags: ['Petit prix', 'Jusqu’à 30 s', 'Audio natif', 'Image de fin'],
     // fal : 0,05 / 0,10 / 0,20 $ la seconde en 480p / 720p / 1080p, son compris (prix « susceptible de changer » selon fal).
@@ -258,7 +258,7 @@ export const VIDEO_MODELS = [
     endpoint: 'alibaba/happy-wan/reference-to-video', // avec au moins une image ou un audio de référence
     textEndpoint: 'alibaba/happy-wan/text-to-video', // sans référence (voir endpointFor dans apps/api/src/inputs.js)
     name: 'Happy Wan',
-    tagline: 'Récits jusqu’à 45 s, audio natif, moins de la moitié du prix de Seedance',
+    tagline: 'Longs récits, jusqu’à 45 s',
     badge: 'NOUVEAU',
     tags: ['Jusqu’à 45 s', 'Références', 'Audio natif', 'Multi-plans'],
     // fal (https://fal.ai/models/alibaba/happy-wan/reference-to-video/llms.txt) : 0,05 / 0,10 / 0,20 $ la seconde en 480p / 720p /
@@ -296,7 +296,7 @@ export const VIDEO_MODELS = [
     endpoint: 'blackforestlabs/flux-3-max/image-to-video',
     textEndpoint: 'blackforestlabs/flux-3-max/text-to-video',
     name: 'Flux 3 Max',
-    tagline: 'Très fidèle au prompt, rendu soigné, son natif',
+    tagline: 'Fidèle au prompt, avec le son',
     badge: 'NOUVEAU',
     tags: ['Fidèle au prompt', 'Jusqu’à 20 s', 'Audio natif', 'Image de fin'],
     // fal : 0,17 $/s en 720p, 0,29 $/s en 1080p. fal fait 75 % de remise jusqu'au 7 novembre 2026 ; on compte le tarif normal
@@ -322,7 +322,7 @@ export const VIDEO_MODELS = [
     input: 'both',
     endpoint: 'minimax/h3-max/image-to-video',
     name: 'MiniMax H3 Max',
-    tagline: 'Fidèle au prompt, texte seul ou image de départ',
+    tagline: 'Texte seul ou image de départ',
     tags: ['Texte seul possible', 'Image de fin', 'Piste audio importable', '1080p'],
     // fal : 0,0325 / 0,052 / 0,104 $ la seconde en 480p / 768p / 1080p (le catalogue comptait 0,0325 partout, donc vendait le 1080p
     // sous son coût). Chaque image fournie (départ, fin) ajoute environ 0,02 $ de jetons de référence, couverts par la marge.
@@ -345,7 +345,7 @@ export const VIDEO_MODELS = [
     input: 'both',
     endpoint: 'minimax/h3-max-turbo/image-to-video',
     name: 'MiniMax H3 Max Turbo',
-    tagline: 'La version rapide et économique pour itérer',
+    tagline: 'Rapide et économique',
     tags: ['Rapide', 'Économique', 'Texte seul possible'],
     price: { per: 's', byRes: { '480p': 0.01625, '768p': 0.026, '1080p': 0.052 } }, // fal, par résolution (comme H3 Max)
     verified: false, // prix lu ; capacités supposées identiques à H3 Max
@@ -366,7 +366,7 @@ export const VIDEO_MODELS = [
     input: 'image',
     endpoint: 'fal-ai/ltx-2.3/image-to-video',
     name: 'LTX 2.3 Pro',
-    tagline: 'Open source, 4K avec audio natif',
+    tagline: '4K avec son, open source',
     tags: ['Open source', '4K', 'Audio natif', 'Image de fin', '48 i/s'],
     // Prix lu sur la page du modèle : 0,08 $/s en 1080p, 0,16 $/s en 1440p, 0,32 $/s en 2160p.
     // (Un tableau de la même page affiche 0,06 / 0,12 / 0,24 : on retient la valeur la plus haute.)
@@ -391,7 +391,7 @@ export const VIDEO_MODELS = [
     input: 'image',
     endpoint: 'lightricks/ltx-2.5/image-to-video/fast',
     name: 'LTX 2.5 Fast',
-    tagline: 'Itérations rapides, jusqu’à 20 s',
+    tagline: 'Rapide, jusqu’à 20 s',
     tags: ['Open source', 'Rapide', 'Jusqu’à 20 s', 'Mouvement de caméra'],
     price: { per: 's', byRes: { '720p': 0.09, '1080p': 0.13, '1440p': 0.19, '2160p': 0.3 } },
     verified: true,
@@ -415,7 +415,7 @@ export const VIDEO_MODELS = [
     input: 'image',
     endpoint: 'lightricks/ltx-2.5/image-to-video/pro',
     name: 'LTX 2.5 Pro',
-    tagline: 'La qualité LTX 2.5, en 720p ou 1080p',
+    tagline: 'Soigné, en 720p ou 1080p',
     tags: ['Open source', 'Audio natif', 'Image de fin', 'Mouvement de caméra'],
     // Page du modèle : 0,12 $/s en 720p, 0,17 $/s en 1080p. Schéma lu : duration 6, 8 ou 10 s, fps 24, 25 ou 50 (pas 48).
     price: { per: 's', byRes: { '720p': 0.12, '1080p': 0.17 } },
@@ -616,7 +616,7 @@ export const IMAGE_MODELS = [
     id: 'nano-banana-pro',
     endpoint: 'fal-ai/nano-banana-pro',
     name: 'Nano Banana Pro',
-    tagline: 'Réalisme, texte lisible dans l’image, jusqu’en 4K',
+    tagline: 'Texte lisible, jusqu’en 4K',
     badge: 'TOP',
     tags: ['Texte lisible', '4K', 'Références'],
     price: { usd: 0.15, per: 'image' },
@@ -627,7 +627,7 @@ export const IMAGE_MODELS = [
     id: 'nano-banana-2',
     endpoint: 'fal-ai/nano-banana-2',
     name: 'Nano Banana 2',
-    tagline: 'Rapide et abordable pour explorer des idées',
+    tagline: 'Rapide et abordable',
     tags: ['Rapide', 'Économique'],
     price: { usd: 0.08, per: 'image' },
     verified: false,
@@ -638,7 +638,7 @@ export const IMAGE_MODELS = [
     id: 'flux-3',
     endpoint: 'blackforestlabs/flux-3/text-to-image', // schéma lu : une image par appel, pas de num_images
     name: 'Flux 3',
-    tagline: 'Facturé au mégapixel : très bon marché en petit format',
+    tagline: 'Très bon marché en petit format',
     tags: ['Ultra économique', 'Facturation au mégapixel'],
     price: { usd: 0.048, per: 'Mpx' }, // fal : 0,048 $/mégapixel (le catalogue disait 0,024 : on vendait au prix coûtant)
     verified: false,
@@ -649,7 +649,7 @@ export const IMAGE_MODELS = [
     provider: 'higgsfield', // API Higgsfield (apps/api/src/higgsfield.js) ; `endpoint` est son chemin
     endpoint: 'higgsfield-ai/soul/v2/standard',
     name: 'Soul 2',
-    tagline: 'Portraits, mode et éditorial au rendu photo, très bon marché',
+    tagline: 'Portraits et mode, rendu photo',
     tags: ['Portraits', 'Mode', 'Économique'],
     price: { usd: 0.004, per: 'image' }, // estimation de l'API Higgsfield : 0,004 $ en 720p, 0,006 $ en 1080p
     verified: false,
@@ -660,7 +660,7 @@ export const IMAGE_MODELS = [
     provider: 'higgsfield',
     endpoint: 'higgsfield-ai/soul/cinema', // absent de GET /models, mais documenté et reconnu par POST /estimate ; accès de la clé à confirmer
     name: 'Soul Cinema',
-    tagline: 'Images au rendu de film, lumière et grain de cinéma, très bon marché',
+    tagline: 'Lumière et grain de film',
     tags: ['Rendu cinéma', 'Style fixe', 'Économique'],
     // Estimation de l'API Higgsfield, quel que soit le format : 0,004 $ en 720p (0,050 crédit), 0,006 $ en 1080p (0,088 crédit). Le prix
     // suit les montants en dollars de l'estimation (arrondis au-dessus des crédits à 0,0625 $), d'où 1,5 pour le 1080p.
@@ -674,7 +674,7 @@ export const IMAGE_MODELS = [
     provider: 'higgsfield',
     endpoint: 'higgsfield-ai/soul/standard',
     name: 'Soul Standard',
-    tagline: 'Le premier Soul : portraits et mode au rendu photo, bien plus cher que Soul 2',
+    tagline: 'Le premier Soul, plus cher',
     tags: ['Portraits', 'Mode', 'Rendu photo'],
     price: { usd: 0.094, per: 'image' }, // estimation de l'API Higgsfield : 0,094 $ en 720p, 0,188 $ en 1080p, quel que soit le format
     verified: false,
@@ -687,7 +687,7 @@ export const IMAGE_MODELS = [
     id: 'krea-3',
     endpoint: 'krea/v3/text-to-image', // une image par appel ; taille exacte envoyée (voir editModels.js, `dims`)
     name: 'Krea 3',
-    tagline: 'Rendu photo naturel, facturé à la surface',
+    tagline: 'Rendu photo naturel',
     tags: ['Photoréaliste', 'Facturation au mégapixel'],
     price: { usd: 0.025, per: 'Mpx' }, // fal : 0,025 $ le mégapixel produit (prix provisoire)
     verified: false,
