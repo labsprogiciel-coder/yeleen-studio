@@ -1,4 +1,4 @@
-import { DRAMA_FORMAT, DRAMA_LIMITS, castTiles, dramaImages, seriesName, setTiles, swapImages, withImages } from '../../lib/dramaData.js'
+import { DRAMA_FORMAT, DRAMA_LIMITS, castTiles, dramaCites, dramaImages, seriesName, setTiles, swapImages, withImages } from '../../lib/dramaData.js'
 import { DRAMA } from './examples.js'
 import ImageCast from './ImageCast.jsx'
 import NarratedPanel from './NarratedPanel.jsx'
@@ -36,7 +36,7 @@ function Sheets({ prod, d, setData, open, onOpen, season }) {
 
 const DATA = {
   format: DRAMA_FORMAT, limits: L, name: seriesName, stage: () => DRAMA.stage,
-  show: { label: TEXT.title, ratios: DRAMA_FORMAT.ratio.map((r) => ({ id: r, label: r })), sound: true, images: dramaImages, swapImages, Blocks: Cast, Sheets },
+  show: { label: TEXT.title, ratios: DRAMA_FORMAT.ratio.map((r) => ({ id: r, label: r })), sound: true, images: dramaImages, cites: dramaCites, citeHint: 'Ajoute une image dans Personnages et décors, plus bas\u00a0: tu pourras la citer ici.', swapImages, Blocks: Cast, Sheets },
 }
 
 /** Panneau d'un épisode de série (voir NarratedPanel). */

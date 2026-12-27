@@ -11,7 +11,7 @@ import { allowedSeconds, assumedBrief, episodeSeconds, isNarrated, scriptBrief }
 import { isStills } from '@studio/catalog/stills'
 import { addFavorite, assetView, catalog, deleteAsset, getAsset, insertUpload, ITEM_ID, listAssets, listFavorites, listTemplates, purgeFile, removeFavorite, reviveUpload, SCOPES } from './library.js'
 import { mediaInfo } from './media.js'
-import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MIN_CHARS, REFS_TIMEOUT, cleanExisting, cleanEnglish, cleanOutput, enhanceInput, fitBrief, longBrief, parseRefs, parseShots, splitEnglish, wantsEnglish, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today, textInput } from './enhance.js'
+import { ENHANCE_ENDPOINT, ENHANCE_MODEL, MIN_CHARS, REFS_TIMEOUT, citedNames, cleanExisting, cleanEnglish, cleanOutput, enhanceInput, fitBrief, longBrief, parseRefs, parseShots, splitEnglish, wantsEnglish, refsAllowed, refsHave, refsModel, refsRoom, shotModel, today, textInput } from './enhance.js'
 import { ledgerOf } from './mirror.js'
 import { isBlocked } from './moderation.js'
 import { PaygateError, paygateClient, verifySignature } from './paygate.js'
@@ -690,7 +690,7 @@ app.get('/ledger', async (c) => {
 // « Améliorer » (bouton étincelle des zones de texte) : réécrit l'instruction pour le modèle choisi, écrit un script de voix off
 // (kind: 'voice', dans la langue choisie) ou précise le texte d'un modèle de la page Modèles (kind: 'template', workflowId + field).
 // La demande d'une vidéo faceless ou d'une animation (kind: 'brief', minutes, ou seconds pour un clip animé), ou celle d'un épisode de podcast ou de série (`show`,
-// seconds), est précisée pour l'IA qui en écrira le script ; déjà longue, elle est gardée en entier (longBrief).
+// seconds ; `cites` : les noms que « @ » y cite), est précisée pour l'IA qui en écrira le script ; déjà longue, elle est gardée en entier (longBrief).
 // Un texte qui part tel quel à un modèle d'image ou de vidéo revient aussi en anglais (`english`, ou par plan) : l'application le rend avec
 // la génération, et c'est lui que le modèle reçoit (voir english.js).
 // Gratuit, MAX_ENHANCE_PER_DAY fois par jour et par compte (30 par défaut, partagé) ; un échec ne compte pas. Le texte est contrôlé
@@ -703,7 +703,7 @@ app.post('/enhance', notBlocked, async (c) => {
   const max = enhanceMax(kind)
   if (text.length < MIN_CHARS || text.length > max) return c.json({ error: 'invalid_text', min: MIN_CHARS, max }, 400)
   const long = kind === 'brief' && longBrief(text, req.show)
-  const input = enhanceInput({ text, kind, modelId: req.modelId, language: req.language, workflowId: req.workflowId, field: req.field, minutes: req.minutes, show: req.show, seconds: req.seconds }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
+  const input = enhanceInput({ text, kind, modelId: req.modelId, language: req.language, workflowId: req.workflowId, field: req.field, minutes: req.minutes, show: req.show, seconds: req.seconds, cites: req.cites }, c.env.ENHANCE_MODEL ?? ENHANCE_MODEL)
   if (!input) return c.json({ error: 'not_enhanceable' }, 400) // champ de modèle inconnu ou à garder tel quel, modèle vidéo sans plans multiples
   if (isBlocked(text)) return c.json({ error: 'moderation' }, 422)
   const day = today()
@@ -718,7 +718,7 @@ app.post('/enhance', notBlocked, async (c) => {
     if (kind === 'shots') out = parseShots(r.output, text, shotModel(req.modelId))
     else {
       const two = wantsEnglish({ ...req, kind }) ? splitEnglish(r.output, r.partial === true) : { text: r.output, english: null }
-      out = cleanOutput(two.text, text, kind === 'brief' ? max * 2 : max)
+      out = cleanOutput(two.text, text, kind === 'brief' ? max * 2 : max, kind === 'brief' ? citedNames(text, req.cites) : [])
       // Une longue demande n'est jamais remplacée par une réponse coupée (jetons épuisés), résumée, ou plus longue que le champ : elle reste telle quelle.
       if (long && ((r.partial === true && two.text === r.output) || out?.length < text.length * 0.7)) throw new Error('longue demande raccourcie')
       if (long && out?.length > max) { await undo(); return c.json({ error: 'brief_full', max }, 422) }

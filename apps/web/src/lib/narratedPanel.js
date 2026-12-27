@@ -103,6 +103,18 @@ export const qualityRows = ({ kind, view, data, model }) => qualitiesAt({ kind, 
 
 /* Fichiers joints ------------------------------------------------------------------------------------------------------------ */
 
+/** Un nom tel qu'il se cite : « @Karim 01 ». Sans « @ » ni espace en trop, comme le serveur le lit. */
+const citeName = (name) => String(name ?? '').replace(/@/g, ' ').replace(/\s+/g, ' ').trim()
+/**
+ * Ce que « @ » propose dans la description d'un épisode : ses animateurs, ou ses personnages et ses décors (`list` : [{ ref, name, noun }]),
+ * avec leur image (`files`, voir resolveImages). Forme de MentionTextarea ; le nom écrit suffit au serveur pour retrouver l'image.
+ */
+export const citeItems = (list, files = []) => list.map(({ ref, name, noun }) => ({ ref, noun, token: citeName(name) })).filter((x) => x.token)
+  .map(({ ref, noun, token }) => ({ key: ref.replace(':', '-'), token, label: token, ...(token.startsWith(noun) ? {} : { sub: noun }), asset: files.find((f) => f.ref === ref)?.asset ?? null }))
+/** Expression (sans « @ ») qui reconnaît ces noms dans le texte, le plus long d'abord : « Karim 2 » n'est pas « Karim ». Aucun nom : rien n'est reconnu. */
+export const citePattern = (names) => (names.length
+  ? `(?:${[...names].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\wÀ-ɏ])` : '(?!)')
+
 /** Identifiant gardé avec la vidéo : celui du compte dès qu'il existe (valable sur tous les appareils), sinon celui du navigateur. */
 export const fileId = (asset) => asset.remoteId ?? asset.id
 /** Les fichiers de la vidéo, dans l'ordre : [{ id, kind, name, asset }] ; `asset` null : plus dans la bibliothèque. */
