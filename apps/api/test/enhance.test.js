@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
-import { cleanExisting, cleanOutput, enhanceInput, ENHANCE_MODEL, briefChars, fitBrief, parseRefs, parseShots, refsAllowed, refsHave, REFS_TIMEOUT, shotModel, SYSTEM_REFS, tokensOf } from '../src/enhance.js'
+import { cleanExisting, cleanOutput, enhanceInput, ENHANCE_MODEL, fitBrief, longBrief, parseRefs, parseShots, refsAllowed, refsHave, REFS_TIMEOUT, shotModel, SYSTEM_REFS, tokensOf } from '../src/enhance.js'
 
 /** L'API avec le vrai Account (stockage en mémoire) et un faux fal (sa réponse peut être une promesse) ; `calls` : les appels faits à fal. */
 function setup(fal, vars = {}) {
@@ -552,13 +552,13 @@ test('refs : entrée du modèle de texte, null pour un modèle sans références
 })
 
 test('demande d’une vidéo faceless (brief) : sa propre consigne, la durée, et un texte qui tient dans la limite', async () => {
-  const long = `${'Une phrase utile pour la vidéo. '.repeat(40)}`
+  const long = `${'Une phrase utile pour la vidéo. '.repeat(200)}`
   const t = setup(() => ({ body: { output: long } }))
   try {
     const res = await t.req({ text: 'l’histoire du café au Kenya', kind: 'brief', minutes: 5 })
     assert.equal(res.status, 200)
     const { text } = await res.json()
-    assert.ok(text.length <= 1000 && text.length > 900)
+    assert.ok(text.length <= 5000 && text.length > 4900)
     assert.ok(text.endsWith('vidéo.'))
     const { system_prompt: system, prompt } = t.calls[0].body
     assert.match(system, /N'écris pas le script/)
@@ -573,23 +573,30 @@ test('demande d’une vidéo faceless (brief) : sa propre consigne, la durée, e
   assert.doesNotMatch(clip, /script|voix off/)
   assert.equal(fitBrief(null), null)
   assert.equal(fitBrief('court'), 'court')
-  assert.ok(!fitBrief('mot '.repeat(400)).endsWith(' '))
+  assert.ok(!fitBrief('mot '.repeat(1400)).endsWith(' '))
 })
 
-test('demande d’un épisode de podcast ou de série (brief, show) : consigne du genre, réponse à la taille du résumé', async () => {
+test('demande d’un épisode de podcast ou de série (brief, show) : consigne du genre, courte ; une demande déjà longue est gardée en entier', async () => {
   for (const [show, max, seconds, about, said] of [['drama', 200, 60, /série courte/, 'Épisode de 60 s.'], ['podcast', 220, 180, /podcast vidéo/, 'Épisode de 3 min.']]) {
-    const t = setup(() => ({ body: { output: 'Karim ouvre la valise et comprend tout. '.repeat(20) } }))
+    const t = setup(() => ({ body: { output: 'Karim ouvre la valise et comprend tout. '.repeat(4) } }))
     try {
       const { text } = await (await t.req({ text: 'karim ouvre la valise', kind: 'brief', show, seconds })).json()
-      assert.ok(text.length <= max && text.length > max / 2, String(text.length))
       assert.ok(text.endsWith('tout.'))
       const { system_prompt: system, prompt } = t.calls[0].body
       assert.match(system, about)
       assert.match(system, new RegExp(`${max - 20} caractères au plus`))
+      assert.doesNotMatch(system, /déjà détaillée/)
       assert.equal(prompt, `${said}\nDemande à préciser :\nkarim ouvre la valise`)
     } finally { t.restore() }
   }
   // Genre inconnu : la consigne et la borne des vidéos racontées.
   assert.match(enhanceInput({ text: 'x', kind: 'brief', show: 'constructor', minutes: 5 }).system_prompt, /voix off/)
-  assert.deepEqual(['drama', 'podcast', 'constructor', undefined].map(briefChars), [200, 220, 1000, 1000])
+  // Déjà plus longue que ce que la consigne fait écrire : tout garder, avec la place de le réécrire.
+  assert.deepEqual([[200, 'drama'], [201, 'drama'], [221, 'podcast'], [600], [601], [601, 'constructor']].map(([n, show]) => longBrief('x'.repeat(n), show)), [false, true, true, false, true, true])
+  for (const spec of [{ show: 'drama' }, { show: 'podcast' }, { seconds: 30 }, { minutes: 5 }]) {
+    const input = enhanceInput({ text: 'mot '.repeat(1200), kind: 'brief', ...spec })
+    assert.match(input.system_prompt, /Ne résume rien/)
+    assert.doesNotMatch(input.system_prompt, /110 mots|deux phrases/)
+    assert.ok(input.max_tokens >= 2300, String(input.max_tokens))
+  }
 })

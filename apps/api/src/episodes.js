@@ -30,6 +30,7 @@ import { REQUEST_KEY, createJob, draftOf, prepareJob, providerReady, settled, su
 import { SUBMIT_DEADLINE, advanceJob, isActive } from './jobs.js'
 import { isBlocked } from './moderation.js'
 import { FAL_FILE } from './pricing.js'
+import { BRIEF_CHARS } from '@studio/catalog/text'
 import { CONTE_SEASON_LIMITS, DRAMA_SEASON_LIMITS, FACELESS_SEASON_LIMITS, SEASON_LIMITS, getProduction } from './productions.js'
 import { cleanTitle } from './season.js'
 import { storeOutputs } from './storage.js'
@@ -509,7 +510,7 @@ export function scriptInput(production, ep, epNumber, parts, model, { engine = '
   const lines = []
   // Tout se fait aussi épisode par épisode, à partir d'une idée seule (le résumé), sans nom de série, sans titre ni concept. Rien de
   // vide ne part dans le prompt : ni « Recueil : », ni guillemets vides, ni « Concept : » sans texte.
-  const what = [one(ep.title) && `« ${one(ep.title)} ».`, one(ep.summary)].filter(Boolean).join(' ')
+  const what = [one(ep.title) && `« ${one(ep.title)} ».`, body(ep.summary)].filter(Boolean).join(' ')
   const concept = body(d.concept)
   if (told) {
     if (name) lines.push(`${told.series} : ${name}.`)
@@ -1174,6 +1175,14 @@ export async function savedScript(ctx, db, production, epId, script, title = '')
   return { episode: viewOf(row, { ep, hash: await currentHash(row, ep) }), script, ...(title ? { title } : {}) }
 }
 
+/** Demande envoyée telle quelle (askedPrompt), réglages compris : le refus si elle dépasse ce que ce modèle accepte, sinon null. */
+export function directTooLong(production, ep, epNumber, modelId, files) {
+  const model = findEpisodeModel(modelId)
+  if (!model) return null
+  const { length } = clipPrompt({ production, ep, epNumber, index: 0, count: 1, secs: 0, text: askedText(ep), files })
+  return length > promptLimit(model) ? out(400, { error: 'script_too_long', part: 0, count: 1, max: promptLimit(model) }) : null
+}
+
 // Ce qui porte une image dans une série ou un podcast : les listes de la production citées par `ref`.
 const IMAGE_LISTS = { drama: ['cast', 'sets'], podcast: ['hosts'] }
 /**
@@ -1276,7 +1285,7 @@ export async function generateEpisode(ctx, db, production, epId, body) {
   // Le son : celui choisi pour la série (`format.sound`) ; toujours là pour un modèle qui ne sait pas s'en passer.
   const native = model.caps.audio === 'always'
   let sound = native || production.data.format.sound !== false
-  const english = englishPairs(body.english) // la demande améliorée, en anglais pour le modèle (un seul clip, voir askedPrompt)
+  const english = englishPairs(body.english, BRIEF_CHARS) // la demande améliorée, en anglais pour le modèle (un seul clip, voir askedPrompt)
   const write = (pairs) => texts.map((text, index) => clipPrompt({ production, ep, epNumber: n, index, count: texts.length, secs: plan.parts[index].secs, text, files, sound, english: pairs }))
   let prompts = write()
   const over = prompts.findIndex((p) => p.length > promptLimit(model))

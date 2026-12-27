@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ApiError, api } from '../src/lib/api.js'
+import { ApiError, api, keepaliveOf } from '../src/lib/api.js'
 import { localProductions } from '../src/lib/productions.js'
 import { PENDING_KEY, contentKey, pendingBackup, productionSaver, shouldRestore } from '../src/lib/productionSaver.js'
 import { applySeason, seasonInbox } from '../src/lib/seasonWriter.js'
@@ -370,6 +370,12 @@ test('création sans réponse puis longue frappe hors ligne : au retour du rése
   const all = await h.server.list('podcast')
   assert.equal(all.length, 1)
   assert.equal((await h.server.get(all[0].id)).data.concept, 'de retour')
+})
+
+test('envoi de fermeture : keepalive jusqu’à 60 Ko, envoi ordinaire au-delà (refusé par les navigateurs)', () => {
+  assert.deepEqual(keepaliveOf('x'.repeat(60_000), true), { keepalive: true })
+  assert.deepEqual(keepaliveOf('é'.repeat(30_001), true), {})
+  assert.deepEqual(keepaliveOf('x', false), {})
 })
 
 test('nouvelle production fermée avant la réponse : la création part en keepalive, jusqu’à fetch', async () => {

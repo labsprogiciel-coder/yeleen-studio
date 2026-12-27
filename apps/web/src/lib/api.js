@@ -41,6 +41,12 @@ async function request(path, init) {
   return body
 }
 
+// Un envoi `keepalive` (page qui se ferme ou passe en arrière-plan) est refusé par les navigateurs au-delà de 64 Ko : plus lourd, il part comme
+// un envoi ordinaire, qui aboutit tant que la page vit ; la copie de secours (productionSaver.js) couvre le reste.
+const KEEPALIVE_MAX = 60_000
+export const keepaliveOf = (body, asked) => (asked && new TextEncoder().encode(body).length <= KEEPALIVE_MAX ? { keepalive: true } : {})
+const sendProduction = (path, method, data, keepalive) => { const body = JSON.stringify(data); return request(path, { method, body, ...keepaliveOf(body, keepalive) }) }
+
 export const api = {
   wallet: () => request('/wallet'),
   createJob: (spec) => request('/jobs', { method: 'POST', body: JSON.stringify(spec) }),
@@ -80,9 +86,9 @@ export const api = {
    * `keepalive` : l'envoi survit à la fermeture de la page (dernier enregistrement à `pagehide`).
    */
   productions: (kind) => request(`/productions${kind ? `?${new URLSearchParams({ kind })}` : ''}`),
-  createProduction: (spec, { keepalive = false } = {}) => request('/productions', { method: 'POST', body: JSON.stringify(spec), ...(keepalive ? { keepalive: true } : {}) }),
+  createProduction: (spec, { keepalive = false } = {}) => sendProduction('/productions', 'POST', spec, keepalive),
   production: (id) => request(`/productions/${enc(id)}`),
-  saveProduction: (id, patch, { keepalive = false } = {}) => request(`/productions/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(patch), ...(keepalive ? { keepalive: true } : {}) }),
+  saveProduction: (id, patch, { keepalive = false } = {}) => sendProduction(`/productions/${enc(id)}`, 'PATCH', patch, keepalive),
   deleteProduction: (id) => request(`/productions/${enc(id)}`, { method: 'DELETE' }),
   /**
    * « Écrire la saison avec l’IA » d'un podcast ou d'une série enregistrés. L'écriture dure une à deux minutes et se fait côté serveur,

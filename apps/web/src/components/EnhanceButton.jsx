@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ENHANCE_CHARS } from '@studio/catalog/text'
+import { ENHANCE_CHARS, enhanceMax } from '@studio/catalog/text'
 import Icon from '../lib/icons.jsx'
 import { api, apiEnabled } from '../lib/api.js'
 import { rememberEnglish } from '../lib/english.js'
@@ -18,6 +18,7 @@ const ENHANCE_ERRORS_TU = {
   account_blocked: () => 'Ton compte est suspendu. Contacte le support.',
   daily_limit: (e) => `Limite du jour atteinte : ${e.body.max} améliorations. Reviens demain.`,
   invalid_text: () => 'Écris d’abord quelques mots.',
+  brief_full: () => 'Ton texte est trop proche de la limite pour être amélioré. Raccourcis-le un peu, puis réessaie.',
 }
 
 /**
@@ -36,10 +37,11 @@ export default function EnhanceButton({ value, onChange, onPlans, kind, text: wo
   if (!apiEnabled) return null
   // Mêmes bornes que l'API (POST /enhance) : hors d'elles, l'étincelle s'éteint et dit pourquoi, au lieu d'un refus mal expliqué.
   const short = value.trim().length < ENHANCE_CHARS.min
-  const long = value.trim().length > ENHANCE_CHARS.max
+  const max = enhanceMax(kind)
+  const long = value.trim().length > max
   const voice = kind === 'voice'
   const label = voice ? 'Écrire le script à partir de cette idée' : kind === 'shots' ? 'Découper cette idée en plans' : 'Améliorer le texte'
-  const why = short ? `${tu ? 'Écris' : 'Écrivez'} d’abord quelques mots` : long ? `Améliorer : ${ENHANCE_CHARS.max.toLocaleString('fr-FR')} caractères au plus` : label
+  const why = short ? `${tu ? 'Écris' : 'Écrivez'} d’abord quelques mots` : long ? `Améliorer : ${max.toLocaleString('fr-FR')} caractères au plus` : label
   const kept = () => toast('Le texte a changé pendant l’amélioration : il est gardé tel quel.')
   const run = async () => {
     const before = value

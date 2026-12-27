@@ -4,6 +4,7 @@ import { Account } from '../src/account-do.js'
 import app from '../src/index.js'
 import { englishPairs, englishRequest, inEnglish } from '../src/english.js'
 import { MAX_CHARS, cleanEnglish, enhanceInput, parseShots, shotModel, splitEnglish, wantsEnglish } from '../src/enhance.js'
+import { BRIEF_CHARS } from '@studio/catalog/text'
 import { findWorkflow } from '@studio/catalog/workflows'
 import { prepareJob } from '../src/createJob.js'
 import { clipPrompt } from '../src/episodes.js'
@@ -160,7 +161,7 @@ test('traduction écartée si elle, ou le texte affiché, a été coupée', asyn
   assert.equal(cleanEnglish('A market.', 'é'.repeat(MAX_CHARS + 1), 'é'.repeat(MAX_CHARS)), null)
   assert.equal(cleanEnglish(null, 'Un marché.', 'Un marché.'), null)
   // Demande d'un clip ramenée à BRIEF_CHARS : son anglais, entier, dirait plus que ce que l'utilisateur lit.
-  const long = 'Une phrase sur le marché. '.repeat(60)
+  const long = 'Une phrase sur le marché. '.repeat(250)
   for (const [text, kept] of [[long, false], [FR, true]]) {
     const t = setup(() => ({ output: `${text}\n===ENGLISH===\n${EN}` }))
     try {
@@ -169,6 +170,43 @@ test('traduction écartée si elle, ou le texte affiché, a été coupée', asyn
       assert.equal('english' in out, kept)
     } finally { t.restore() }
   }
+})
+
+test('demande longue (brief) : gardée en entier avec son anglais, jamais refusée ni résumée ; une réponse coupée est refusée, sans compter', async () => {
+  const text = 'Plan 1 : la reine lève les bras face au fleuve.\n'.repeat(90).trim() // 4 300 caractères
+  const en = 'Shot 1: the queen raises her arms facing the river.\n'.repeat(80).trim()
+  let output = `${text}\n===ENGLISH===\n${en}`, partial
+  const t = setup(() => ({ output, partial }))
+  try {
+    const ask = (body) => t.post('/enhance', { text, kind: 'brief', seconds: 10, ...body })
+    const ok = await (await ask()).json()
+    assert.deepEqual([ok.text, ok.english, ok.remaining], [text, en, 29])
+    // Seul l'anglais est coupé : le texte reste bon.
+    partial = true
+    const half = await (await ask()).json()
+    assert.deepEqual([half.text, 'english' in half, half.remaining], [text, false, 28])
+    output = text.slice(0, 3000)
+    assert.equal((await ask()).status, 502)
+    partial = false
+    output = 'Trop long. '.repeat(600)
+    assert.deepEqual([(await ask()).status, (await (await ask()).json()).error], [422, 'brief_full'])
+    output = 'La reine lève les bras, puis l’arbre tombe.' // résumée malgré la consigne
+    assert.equal((await ask()).status, 502)
+    output = text
+    assert.equal((await (await ask({ show: 'drama', seconds: 30 })).json()).remaining, 27) // les échecs n'ont rien coûté
+    assert.equal((await ask({ text: 'x'.repeat(5001) })).status, 400)
+    // « Voici … : » écrit par l'utilisateur, le premier « : » loin plus bas : rien ne disparaît.
+    for (const start of ['Voici une vidéo en trois scènes sur le fleuve.\n\n', 'Voici l’histoire d’Awa : ']) {
+      const own = `${start}${text}`
+      output = `${own}\n===ENGLISH===\n${en}`
+      const kept = await (await ask({ text: own })).json()
+      assert.deepEqual([kept.text, kept.english], [own, en])
+    }
+    output = `Voici la version améliorée :\n${text}`
+    assert.equal((await (await ask()).json()).text, text)
+  } finally { t.restore() }
+  assert.equal(englishPairs([{ from: text, to: en }]).length, 0) // hors épisodes : la limite d'avant
+  assert.equal(englishPairs([{ from: text, to: en }], BRIEF_CHARS).length, 1)
 })
 
 test('plans : « speaking in French » entre guillemets reste, la précision seule s’en va', () => {

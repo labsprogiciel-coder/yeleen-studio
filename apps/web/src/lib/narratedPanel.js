@@ -174,8 +174,8 @@ export function filesNotice({ kind, files, model, models, view, data }) {
 
 /* Demande, script, états ------------------------------------------------------------------------------------------------------ */
 
-/** La demande telle qu'elle s'enregistre : retours à la ligne gardés (sauf `flat` : podcast, série, sur une ligne et sans caractère de contrôle, comme l'API), `max` caractères au plus. */
-export const cleanRequest = (text, max = BRIEF_CHARS, { flat = false } = {}) => [...(flat ? String(text ?? '').replace(/[\t\r\n]+/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '') : String(text ?? ''))].slice(0, max).join('')
+/** La demande telle qu'elle s'enregistre : retours à la ligne gardés, `max` caractères au plus. */
+export const cleanRequest = (text, max = BRIEF_CHARS) => [...String(text ?? '')].slice(0, max).join('')
 
 /** Empreinte de la demande dont le script serait tiré maintenant (la même que celle du serveur : @studio/catalog/episodes). */
 export const briefOf = ({ kind, data, summary, modelId }) => scriptBrief({ kind, data, ep: { summary }, modelId })

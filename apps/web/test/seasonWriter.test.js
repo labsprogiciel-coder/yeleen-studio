@@ -52,10 +52,10 @@ test('applySeason : la saison reçue est normalisée, le reste des données ne b
   const out = applySeason(data, [
     { id: 'ep1', title: 'Le prix\ndu riz', summary: 'Ils comparent les marchés.', extra: 1 },
     'x',
-    { id: 'ep2', title: 'é'.repeat(90), summary: 's'.repeat(300) },
+    { id: 'ep2', title: 'é'.repeat(90), summary: 's'.repeat(6000) },
   ])
   assert.deepEqual(out.season[0], { id: 'ep1', title: 'Le prixdu riz', summary: 'Ils comparent les marchés.' })
-  assert.deepEqual([out.season.length, [...out.season[1].title].length, out.season[1].summary.length], [2, 70, 220])
+  assert.deepEqual([out.season.length, [...out.season[1].title].length, out.season[1].summary.length], [2, 70, 5000])
   assert.deepEqual({ ...out, season: [] }, data)
   assert.deepEqual(applySeason(data, null).season, [])
   assert.deepEqual(applySeason(data, Array.from({ length: 30 }, () => ({ title: 'T' }))).season.map((e) => e.id).slice(-1), ['ep24'])
@@ -154,11 +154,11 @@ test('série courte : messages qui nomment la série, le reste commun au podcast
   for (const t of ['concept_too_short', 'moderation', 'not_saved'].map((c) => seasonErrorText(c, 'drama'))) { assert.doesNotMatch(t, /'/, t); assert.doesNotMatch(t, / [:;?!]/, t) }
 })
 
-test('série courte : applySeason garde 30 épisodes (titre 60, résumé 200), le reste de la série ne bouge pas', () => {
+test('série courte : applySeason garde 30 épisodes (titre 60, demande 5 000), le reste de la série ne bouge pas', () => {
   const data = normalizeDrama({ concept: 'Le jour de son mariage, Awa découvre un secret.', cast: [{ name: 'Awa', role: 'la mariée' }], format: { episodes: 30 } })
-  const out = applySeason(data, Array.from({ length: 40 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(300) })), 'drama')
+  const out = applySeason(data, Array.from({ length: 40 }, (_, i) => ({ title: `${'T'.repeat(80)}${i}`, summary: 'é'.repeat(6000) })), 'drama')
   assert.equal(out.season.length, 30)
-  assert.deepEqual([out.season[29].id, [...out.season[0].title].length, [...out.season[0].summary].length], ['ep30', 60, 200])
+  assert.deepEqual([out.season[29].id, [...out.season[0].title].length, [...out.season[0].summary].length], ['ep30', 60, 5000])
   assert.deepEqual({ ...out, season: [] }, data)
   assert.equal(applySeason(data, Array.from({ length: 40 }, () => ({ title: 'T' }))).season.length, 24) // sans kind : bornes du podcast
 })

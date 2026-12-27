@@ -97,28 +97,28 @@ test('options et exports : clés valides, `true` strict, 20 et 10 entrées au pl
   assert.deepEqual(normalizePodcast({ options: JSON.parse('{"__proto__": true}') }).options, JSON.parse('{"__proto__": true}'))
 })
 
-test('saison écrite : 24 épisodes au plus, titre 70 et résumé 220 sur une ligne, identifiants uniques, absente → []', () => {
+test('saison écrite : 24 épisodes au plus, titre 70 sur une ligne, demande de 5 000 sur plusieurs, identifiants uniques, absente → []', () => {
   for (const v of [undefined, null, 'x', { ep1: {} }]) assert.deepEqual(normalizePodcast({ season: v }).season, [])
   const d = normalizePodcast({ season: [
     { id: 'ep1', title: 'Le prix\n du riz', summary: 'Ligne 1\nligne 2', extra: true }, 'x', null,
-    { id: 'ep1', title: 42 }, { title: '😀'.repeat(80), summary: 'é'.repeat(300) },
+    { id: 'ep1', title: 42 }, { title: '😀'.repeat(80), summary: 'é'.repeat(6000) },
     ...Array.from({ length: 30 }, (_, i) => ({ id: `s${i}`, title: `T${i}`, summary: `S${i}` })),
   ] })
   assert.equal(d.season.length, PODCAST_LIMITS.season)
-  assert.deepEqual(d.season.slice(0, 2), [{ id: 'ep1', title: 'Le prix du riz', summary: 'Ligne 1ligne 2' }, { id: 'ep2', title: '42', summary: '' }])
+  assert.deepEqual(d.season.slice(0, 2), [{ id: 'ep1', title: 'Le prix du riz', summary: 'Ligne 1\nligne 2' }, { id: 'ep2', title: '42', summary: '' }])
   assert.deepEqual([[...d.season[2].title].length, d.season[2].summary.length], [PODCAST_LIMITS.episodeTitle, PODCAST_LIMITS.episodeSummary])
-  assert.deepEqual([PODCAST_LIMITS.season, PODCAST_LIMITS.episodeTitle, PODCAST_LIMITS.episodeSummary], [24, 70, 220])
+  assert.deepEqual([PODCAST_LIMITS.season, PODCAST_LIMITS.episodeTitle, PODCAST_LIMITS.episodeSummary], [24, 70, 5000])
   assert.deepEqual(normalizePodcast(d), d) // idempotente
 })
 
-test('taille : un podcast plein, saison accentuée de 24 épisodes comprise, reste sous 32 Ko', () => {
+test('taille : un podcast plein, saison accentuée de 24 épisodes comprise, reste sous MAX_DATA_BYTES', () => {
   const big = normalizePodcast({
     concept: '😀'.repeat(600), outline: Array.from({ length: 8 }, (_, i) => ({ id: `${i}`.repeat(24), title: '😀'.repeat(60), duration: '😀'.repeat(12) })),
     hosts: [{ name: '😀'.repeat(40), voice: '😀'.repeat(40) }, { name: '😀'.repeat(40), voice: '😀'.repeat(40) }],
-    season: Array.from({ length: 24 }, (_, i) => ({ id: `ep${i + 1}`, title: 'é'.repeat(70), summary: 'é'.repeat(220) })),
+    season: Array.from({ length: 24 }, (_, i) => ({ id: `ep${i + 1}`, title: 'é'.repeat(70), summary: '😀'.repeat(5000) })),
   })
-  assert.equal(MAX_DATA_BYTES, 128 * 1024)
-  assert.ok(dataBytes(big) > 16 * 1024 && dataBytes(big) < 32 * 1024, String(dataBytes(big)))
+  assert.equal(MAX_DATA_BYTES, 640 * 1024)
+  assert.ok(dataBytes(big) > 400 * 1024 && dataBytes(big) < MAX_DATA_BYTES, String(dataBytes(big)))
 })
 
 // Le site et l'API normalisent chacun de leur côté (pas de paquet partagé) : quand l'API est dans le même dépôt, les deux doivent

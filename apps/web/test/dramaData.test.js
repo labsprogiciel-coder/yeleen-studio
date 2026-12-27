@@ -59,11 +59,11 @@ test('bornes : pitch 600, 12 personnages (nom 40, rôle 50), 6 décors (descript
   assert.deepEqual(normalizeDrama(d), d) // idempotente
 })
 
-test('saison : 30 épisodes au plus, titre 60 et résumé 200 sur une ligne ; pleine, elle tient dans MAX_DATA_BYTES', () => {
-  const d = normalizeDrama({ season: [{ id: 'ep1', title: 'Le\nverre', summary: 'a\nb' }, { id: 'ep1', title: 'T'.repeat(90), summary: 'é'.repeat(250) }, ...Array.from({ length: 40 }, (_, i) => ({ title: `${i}` }))] })
+test('saison : 30 épisodes au plus, titre 60 sur une ligne, demande de 5 000 sur plusieurs ; pleine, elle tient dans MAX_DATA_BYTES', () => {
+  const d = normalizeDrama({ season: [{ id: 'ep1', title: 'Le\nverre', summary: 'a\nb' }, { id: 'ep1', title: 'T'.repeat(90), summary: 'é'.repeat(6000) }, ...Array.from({ length: 40 }, (_, i) => ({ title: `${i}` }))] })
   assert.equal(d.season.length, 30)
-  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Leverre', summary: 'ab' })
-  assert.deepEqual(d.season[1], { id: 'ep2', title: 'T'.repeat(60), summary: 'é'.repeat(200) })
+  assert.deepEqual(d.season[0], { id: 'ep1', title: 'Leverre', summary: 'a\nb' })
+  assert.deepEqual(d.season[1], { id: 'ep2', title: 'T'.repeat(60), summary: 'é'.repeat(5000) })
   assert.equal(new Set(d.season.map((e) => e.id)).size, 30)
   const full = normalizeDrama({
     concept: 'é'.repeat(600),
@@ -71,7 +71,7 @@ test('saison : 30 épisodes au plus, titre 60 et résumé 200 sur une ligne ; pl
     sets: Array.from({ length: 6 }, (_, i) => ({ id: `${i}`.padEnd(24, 's'), name: 'é'.repeat(40), desc: 'é'.repeat(60), image: `${i}`.padEnd(80, 'f') })),
     options: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${'o'.repeat(38)}${i}`.slice(-40), true])),
     exports: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'e'.repeat(38)}${i}`.slice(-40), true])),
-    season: Array.from({ length: 30 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: 'é'.repeat(60), summary: 'é'.repeat(200) })),
+    season: Array.from({ length: 30 }, (_, i) => ({ id: `${i}`.padEnd(24, 'p'), title: 'é'.repeat(60), summary: '😀'.repeat(5000) })),
   })
   assert.ok(dataBytes(full) < MAX_DATA_BYTES, String(dataBytes(full)))
 })

@@ -12,10 +12,11 @@
  *   hosts: [{ id, name ≤ 40, voice ≤ 40, image? }] (exactement 2 ; `image` : son visage, un identifiant de la bibliothèque ; `voice` : celle
  *   des émissions d'avant les images ; sans nom ni image, la place est libre), studio (plateau d'examples.js), subtitles (sous-titres incrustés de
  *   PODCAST.subtitles, « Aucun » par défaut comme la maquette), options: { id: booléen } (20 au plus),
- *   exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ 220 }] (24 au plus ; vide : saison pas encore écrite) } ;
+ *   exports: { id: booléen } (10 au plus), season: [{ id, title ≤ 70, summary ≤ BRIEF_CHARS }] (24 au plus ; vide : saison pas encore écrite) } ;
  *   le nom de l'émission est le `title` de la production (80 au plus).
  */
 import { CLIP_SECONDS, clipSeconds } from '@studio/catalog/episodes'
+import { BRIEF_CHARS } from '@studio/catalog/text'
 import { PODCAST } from '../components/project/examples.js'
 import { freeName } from './dramaData.js'
 import { initials } from './projectKit.js'
@@ -26,7 +27,7 @@ export { MAX_DATA_BYTES, dataBytes, normalizeTitle, text }
 /** Longueurs maximales (attribut maxLength des champs, mêmes bornes que l'API). */
 export const PODCAST_LIMITS = {
   title: 80, concept: 600, outline: 8, segmentId: 24, segmentTitle: 60, segmentDuration: 12, hostName: 40, hostVoice: 40, options: 20, exports: 10,
-  season: 24, episodeTitle: 70, episodeSummary: 220,
+  season: 24, episodeTitle: 70, episodeSummary: BRIEF_CHARS,
 }
 /** Choix du format : nombre d'épisodes, durée d'un épisode (`seconds`, voir clipSeconds), cadre. Défauts : 12, 45 s, 16:9. */
 export const PODCAST_FORMAT = { episodes: [6, 8, 10, 12, 20, 24], seconds: CLIP_SECONDS, ratio: ['16:9', '9:16'] }
@@ -57,7 +58,7 @@ export function normalizePodcast(v) {
   const duo = Array.isArray(d.hosts) ? d.hosts.filter(isObject).slice(0, 2) : []
   const hosts = ids(PODCAST_HOSTS.map((def, i) => (duo[i] ? { id: duo[i].id, name: text(duo[i].name, 40), voice: text(duo[i].voice, 40), ...imageOf(duo[i]) } : { ...def })), 24, (i) => PODCAST_HOSTS[i].id)
   const season = Array.isArray(d.season)
-    ? ids(d.season.filter(isObject).slice(0, 24).map((e) => ({ id: e.id, title: text(e.title, 70), summary: text(e.summary, 220) })), 24, (i) => `ep${i + 1}`)
+    ? ids(d.season.filter(isObject).slice(0, 24).map((e) => ({ id: e.id, title: text(e.title, 70), summary: text(e.summary, PODCAST_LIMITS.episodeSummary, { lines: true }) })), 24, (i) => `ep${i + 1}`)
     : []
   return {
     concept: text(d.concept, 600, { lines: true }),
