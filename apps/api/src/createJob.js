@@ -8,9 +8,10 @@
 import { VIDEO_MODELS, audioBilledSecs, editBilledSecs, editTooLong } from '@studio/catalog'
 import { findTool } from '@studio/catalog/tools'
 import { slotTokens } from '@studio/catalog/template-slots'
+import { englishPairs, englishRequest } from './english.js'
 import { falClient } from './fal.js'
 import { higgsfieldClient } from './higgsfield.js'
-import { buildInput, endpointFor, runwareInput } from './inputs.js'
+import { buildInput, endpointFor, runwareInput, shotsFit } from './inputs.js'
 import { advanceJob, isActive, providerCancel, sealWebhook } from './jobs.js'
 import { templateSource, videoTemplate } from './library.js'
 import { mediaInfo } from './media.js'
@@ -187,12 +188,14 @@ async function falWebhook(ctx, origin, jobId) {
 }
 
 /**
- * Demande lue, prix calculé par le serveur et contrôles faits, avant toute réservation : { req, price, texts, tpl } ou { error:
+ * Demande lue, prix calculé par le serveur et contrôles faits, avant toute réservation : { req, sent, price, texts, tpl } (`sent` : la demande
+ * telle qu'elle part au modèle, textes améliorés en anglais) ou { error:
  * { status, body } } (la réponse à rendre). `trusted` : adresses de fichiers fournies par le serveur lui-même (clips d'un épisode pour
  * sa fusion), acceptées comme des fichiers déposés ; jamais venues du client.
  */
 export async function prepareJob(ctx, input, { trusted: serverTrusted = [] } = {}) {
-  let req = input
+  // `english` : la traduction des textes améliorés (voir english.js), jamais gardée avec la demande : l'historique montre le texte de l'utilisateur.
+  let { english, ...req } = input
   const env = ctx.env
   // Vidéo à refaire par Genjutsu : la source (la vidéo du modèle), sa durée et la consigne viennent de D1 ; l'application ne fournit
   // que les photos (une par rôle, dans l'ordre) et la résolution.
@@ -248,7 +251,8 @@ export async function prepareJob(ctx, input, { trusted: serverTrusted = [] } = {
     if (editTooLong(range, clip.secs)) return { error: out(400, { error: 'invalid_duration' }) }
     req = { ...req, secs: editBilledSecs(range, clip.secs) }
   }
-  const price = priceJob(req, { secs: tpl ? tpl.secs : (src ?? clip)?.secs, trusted })
+  const priced = { secs: tpl ? tpl.secs : (src ?? clip)?.secs, trusted }
+  const price = priceJob(req, priced)
   if (!price.ok) return { error: out(400, { error: price.error }) }
   // Durée illisible ou douteuse (WebM, fichier d'ailleurs, en-tête plus court que les images) : refusée avant le débit, plutôt que facturée au maximum sans que l'écran l'ait dit.
   if (edited && !sure) return { error: out(400, { error: 'unmeasured_media' }) }
@@ -256,6 +260,16 @@ export async function prepareJob(ctx, input, { trusted: serverTrusted = [] } = {
     : req.kind === 'tool' ? price.model.inputs.filter((f) => f.type === 'text').map((f) => req.inputs?.[f.key] ?? '')
       : req.kind === 'workflow' ? Object.values(req.inputs ?? {}).filter((v) => typeof v === 'string') : [req.prompt ?? '']
   if (isBlocked(checkedText(req, texts))) return { error: out(422, { error: 'moderation' }) }
+  // Ce que reçoit le modèle : le texte en anglais, contrôlé comme l'autre. Trop long pour le modèle : le texte de l'utilisateur part.
+  // Outils : ceux d'image seulement (les autres disent leur texte à voix haute, voir « Parler »). Le prix est celui du texte de l'utilisateur : une
+  // traduction qui coûterait autre chose (prix au caractère) ne part pas.
+  // Champs : les textes que l'on peut améliorer, jamais un fichier ni un texte à garder tel quel (`enhance: false`).
+  const fields = !tpl && (req.kind === 'workflow' || (req.kind === 'tool' && price.model.output === 'image')) ? price.model.inputs : []
+  const keys = fields.filter((f) => f.type === 'text' && f.enhance !== false).map((f) => f.key)
+  const translated = tpl || req.kind === 'audio' ? null : englishRequest(req, englishPairs(english), keys)
+  const inEn = translated ? priceJob(translated, priced) : null
+  const sent = inEn?.ok && inEn.cost === price.cost && shotsFit(price.model, translated) ? translated : req // un plan traduit serait coupé : l'original
+  if (sent !== req && isBlocked([sent.prompt, ...(sent.plans ?? []).map((p) => p.text), ...keys.map((k) => sent.inputs?.[k])].filter((t) => typeof t === 'string').join('\n'))) return { error: out(422, { error: 'moderation' }) }
   // Garde-fou tant qu'il n'y a ni connexion ni plafond par compte : on refuse une seule demande très coûteuse.
   const cap = Number(env.MAX_JOB_COST ?? 600) // 600 : une vidéo Genjutsu de 20 s en 720p (environ 490 cauris) passe
   if (price.cost > cap) return { error: out(400, { error: 'too_expensive', max: cap }) }
@@ -266,7 +280,7 @@ export async function prepareJob(ctx, input, { trusted: serverTrusted = [] } = {
     const issue = await mediaIssue(ctx, price.model, req.inputs ?? {})
     if (issue) return { error: out(400, { error: issue }) }
   }
-  return { req, price, texts, tpl }
+  return { req, sent, price, texts, tpl }
 }
 
 /**
@@ -291,11 +305,11 @@ const existing = (job, cost, balance, extra = {}) => out(isActive(job) ? 202 : 2
  * balance } ; 422 moderation ou 502 provider (remboursée) ; la génération enregistrée si elle a été échouée ou annulée entre-temps.
  * Une erreur imprévue (Durable Object injoignable) est levée.
  */
-export async function submitJob(ctx, { req, price }, draft, balance) {
+export async function submitJob(ctx, { req, sent = req, price }, draft, balance) {
   const { id, provider, endpoint } = draft
   let sub
   try {
-    const withUser = { ...req, count: price.count, endUserId: ctx.uid }
+    const withUser = { ...sent, count: price.count, endUserId: ctx.uid }
     sub = provider === 'runware' ? await runwareClient({ key: ctx.env.RUNWARE_KEY }).submit(runwareInput(price.model, withUser))
       : provider === 'higgsfield' ? await higgsfieldClient({ key: ctx.env.HIGGSFIELD_KEY }).submit(endpoint, buildInput(req.kind, price.model, withUser), { idempotencyKey: id })
       : await falClient({ key: ctx.env.FAL_KEY }).submit(endpoint, buildInput(req.kind, price.model, withUser), { webhookUrl: await falWebhook(ctx, draft.origin, id) })

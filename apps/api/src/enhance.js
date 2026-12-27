@@ -72,13 +72,63 @@ Règles :
 - Recopie à l'identique chaque mot commençant par @.
 - Texte continu : pas de titre, pas de liste, pas de guillemets, pas de commentaire.`
 
+// Traduction : ce qui s'entend ou se lit dans l'image reste dans la langue de l'utilisateur, avec ou sans guillemets.
+const ENGLISH_RULES = `La traduction est fidèle et naturelle, sans rien ajouter ni retirer. Elle garde tels quels, sans les traduire :
+- les mots commençant par @, les noms propres et les marques ;
+- les mots exacts que quelqu'un dit ou chante, et ceux à montrer à l'image, entre « et », même si l'utilisateur n'a pas mis de guillemets.
+Si quelqu'un parle ou chante, ou si une voix est entendue, elle précise la langue parlée, celle de l'utilisateur (speaking in French, pour le français). Cette précision n'est écrite que dans la traduction, jamais dans ta réponse d'origine.`
+
 // Découpage en plans (Kling 3.0) : une réponse JSON, une instruction et une durée par plan, dans la durée totale du modèle.
 const SYSTEM_SHOTS = `Tu découpes l'idée d'un utilisateur en plans successifs pour un modèle de génération vidéo multi-plans.
 Règles :
 - Garde la langue de l'utilisateur (français par défaut) et son idée : même sujet, mêmes personnages, même lieu, une histoire qui se suit.
 - 2 à 4 plans. Chaque plan : une instruction autonome de 25 à 60 mots (sujet, action, cadrage, mouvement de caméra, lumière, sons) et une durée en secondes.
 - Recopie à l'identique chaque mot commençant par @ (des références à des fichiers), numéro compris (« @Image 1 »), dans les plans où ils apparaissent.
-- Réponds uniquement par un tableau JSON, sans texte autour : [{"text": "…", "dur": 5}, …]`
+- Garde mot pour mot, entre « et », ce que l'utilisateur fait dire ou montrer à l'image.
+- "english" : pour chaque plan, la traduction anglaise de "text". ${ENGLISH_RULES}
+- Réponds uniquement par un tableau JSON, sans texte autour : [{"text": "…", "english": "…", "dur": 5}, …]`
+
+/**
+ * Version anglaise : les textes qui partent tels quels à un modèle d'image ou de vidéo reviennent aussi en anglais (voir english.js).
+ * Une voix off, la demande d'un script ou d'un épisode n'en ont pas : l'anglais s'entendrait, ou serait relu par une autre IA.
+ */
+const clipSecs = (s) => (Number.isInteger(s) && s > 0 && s < 60 ? s : null)
+export const wantsEnglish = ({ kind, show, seconds }) => (kind === 'brief' ? !showOf(show) && clipSecs(seconds) != null : ['video', 'image', 'edit', 'template', 'shots'].includes(kind ?? 'video'))
+const ENGLISH_FORMAT = `
+- S'il écrit ce que quelqu'un dit ou chante, ou un texte à montrer à l'image, garde ces mots exacts, entre « et ». C'est la seule exception à « pas de guillemets ».
+
+Réponds deux fois, d'abord dans la langue de l'utilisateur, puis en anglais, avec cette ligne entre les deux et rien d'autre :
+<ta réponse, selon les règles ci-dessus>
+===ENGLISH===
+<sa traduction anglaise>
+
+${ENGLISH_RULES}`
+// La ligne de séparation, telle que demandée (où qu'elle tombe) ou à peu près (« **English:** » seul sur sa ligne), numérotée ou non.
+const ENGLISH_LINE = /(?:^[ \t]*\d[.)][ \t]*)?={2,}[ \t]*(?:english|anglais)[ \t]*={2,}|^[ \t]*(?:\d[.)])?[ \t=*#_-]*(?:english|anglais)[ \t=*#_:-]*$/im
+
+const ofVideo = (t) => t.replace(/@Video (\d)/g, '@Vidéo $1') // citation traduite par erreur
+/** Réponse à deux langues : { text, english } bruts ; `english` null si le modèle ne l'a pas donné, ou si sa réponse a été coupée (`partial`). */
+export function splitEnglish(output, partial = false) {
+  const raw = String(output ?? '')
+  const m = ENGLISH_LINE.exec(raw)
+  if (!m) return { text: raw, english: null }
+  const english = ofVideo(raw.slice(m.index + m[0].length).trim().replace(/^[23][.)]\s+/, ''))
+  return { text: raw.slice(0, m.index).trim().replace(/^1[.)]\s+/, ''), english: partial || !english ? null : english }
+}
+
+// Texte gardé en entier par le nettoyage (références oubliées rajoutées à la fin, rien de coupé).
+const whole = (raw, kept) => { const t = cleanOutput(raw, ''); return Boolean(t && kept) && raw.trim().length <= MAX_CHARS && kept.startsWith(t) }
+/**
+ * La version anglaise nettoyée de `raw` devenu `shown` à l'écran, ou null si l'un des deux a été coupé : le modèle recevrait une traduction
+ * incomplète, ou un passage que l'utilisateur ne voit pas.
+ */
+export function cleanEnglish(english, raw, shown) {
+  if (typeof english !== 'string' || !whole(raw, shown)) return null
+  const en = cleanOutput(english, shown)
+  return whole(english, en) ? en : null
+}
+// La langue parlée se précise dans la traduction seulement ; la même expression entre guillemets est dite ou montrée à l'image, elle reste.
+const unspoken = (t) => t.replace(/«[^»]*»|“[^”]*”|"[^"]*"|,?\s*\bspeaking in French\b/gi, (m) => (/^[«“"]/.test(m) ? m : ''))
 
 export const MAX_SHOTS = 4
 export const SHOT_DURS = [2, 3, 5, 8, 10] // les durées d'un plan proposées par l'éditeur (DURATIONS de apps/web/src/lib/useGenSettings.js)
@@ -103,8 +153,14 @@ export function parseShots(output, original, model) {
   try { list = JSON.parse(raw.slice(start, end + 1)) } catch { return null }
   if (!Array.isArray(list)) return null
   const snap = (d) => SHOT_DURS.reduce((a, b) => (Math.abs(b - d) < Math.abs(a - d) ? b : a))
+  const own = (t) => t.replace(/^\s*(?:plan|shot)\s*\d+\s*[:.–—-]\s*/i, '') // « Plan 1 : » : l'éditeur numérote déjà les plans
   let plans = list
-    .map((p) => ({ text: typeof p?.text === 'string' ? cleanOutput(p.text, '') : null, dur: snap(Number(p?.dur) || 5) }))
+    .map((p) => {
+      const raw = typeof p?.text === 'string' ? unspoken(own(p.text)) : ''
+      const text = cleanOutput(raw, '')
+      const english = typeof p?.english === 'string' ? cleanEnglish(own(ofVideo(p.english)), raw, text) : null
+      return { text, dur: snap(Number(p?.dur) || 5), ...(english ? { english } : {}) }
+    })
     .filter((p) => p.text)
     .slice(0, MAX_SHOTS)
   const max = model.caps.duration.max
@@ -118,7 +174,12 @@ export function parseShots(output, original, model) {
   if (plans.length < 2) return null
   const kept = new Set(plans.flatMap((p) => tokensOf(p.text)))
   const missing = tokensOf(original).filter((t) => !kept.has(t))
-  if (missing.length) plans[0].text = cleanOutput(plans[0].text, `${plans[0].text} ${missing.join(' ')}`)
+  if (missing.length) {
+    const { english, ...first } = plans[0]
+    const text = cleanOutput(first.text, `${first.text} ${missing.join(' ')}`)
+    const en = cleanEnglish(english, first.text, text)
+    plans[0] = { ...first, text, ...(en ? { english: en } : {}) }
+  }
   return plans
 }
 
@@ -301,7 +362,14 @@ export function templateField(workflowId, key) {
  * Entrée du point d'accès fal : réécrire `text` (vidéo, image), en tirer un script de voix off (voice), des plans (shots) ou les
  * références à créer (refs : `room` places au plus, `existing` noms déjà joints), ou préciser le texte d'un modèle (template).
  */
-export function enhanceInput({ text, kind, modelId, language, workflowId, field, minutes, show, seconds, room, existing = [] }, model = ENHANCE_MODEL) {
+export function enhanceInput(spec, model = ENHANCE_MODEL) {
+  const input = baseInput(spec, model)
+  // Les plans portent leur anglais dans leur JSON. Deux textes au lieu d'un : la place en sortie suit.
+  if (!input || spec.kind === 'shots' || !wantsEnglish(spec)) return input
+  return { ...input, system_prompt: input.system_prompt + ENGLISH_FORMAT, max_tokens: input.max_tokens * 2 + 100 }
+}
+
+function baseInput({ text, kind, modelId, language, workflowId, field, minutes, show, seconds, room, existing = [] }, model) {
   if (kind === 'refs') {
     const m = refsModel(modelId)
     if (!m) return null
@@ -323,7 +391,7 @@ export function enhanceInput({ text, kind, modelId, language, workflowId, field,
       system_prompt: SYSTEM_SHOTS,
       prompt: `Modèle ${m.name}${sound}. Durées possibles d'un plan : ${SHOT_DURS.join(', ')} s ; ${m.caps.duration.max} s au plus en tout.\nIdée à découper :\n${text}`,
       temperature: 0.7,
-      max_tokens: 900,
+      max_tokens: 1900,
     }
   }
   if (kind === 'template') {
@@ -361,7 +429,7 @@ export function enhanceInput({ text, kind, modelId, language, workflowId, field,
     }
   }
   if (kind === 'brief') {
-    const secs = Number.isInteger(seconds) && seconds > 0 && seconds < 60 ? seconds : null // clip animé
+    const secs = clipSecs(seconds) // clip animé
     const n = Number.isInteger(minutes) && minutes > 0 && minutes <= 60 ? minutes : null
     return {
       model,

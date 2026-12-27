@@ -35,7 +35,7 @@ export function tokensIn(text, refs) {
  * @param assets la bibliothèque
  * @param caps   capacités du modèle (startFrame, endFrame, audioRef, elements)
  * @param files  fichiers déjà posés dans les cases (start, end, audio) : ils gardent leur place
- * @returns { mentions: [{ token, asset, role, n? }], texts: [string], slots: { start, end, audio }, elements: [asset] }
+ * @returns { mentions: [{ token, asset, role, n? }], texts: [string], send (la même réécriture pour un autre texte, l'anglais), slots: { start, end, audio }, elements: [asset] }
  *   role : 'start' | 'end' | 'audio' | 'element' | 'unused'
  */
 export function resolveMentions({ plans, refs, assets, caps, files = {} }) {
@@ -44,8 +44,8 @@ export function resolveMentions({ plans, refs, assets, caps, files = {} }) {
   for (const p of plans) for (const t of tokensIn(p.text, refs)) if (!order.includes(t) && byId.has(refs[t])) order.push(t)
   const { rows, slots, elements, references } = assignRoles(order.map((token) => ({ token, asset: byId.get(refs[token]) })), caps, files)
   const by = Object.fromEntries(rows.map((m) => [m.token, m]))
-  const texts = plans.map((p) => p.text.replace(MENTION, (all, t) => rewrite(by[t], all)))
-  return { mentions: rows, texts, slots, elements, references }
+  const send = (text) => text.replace(MENTION, (all, t) => rewrite(by[t], all))
+  return { mentions: rows, texts: plans.map((p) => send(p.text)), send, slots, elements, references }
 }
 
 const KIND_EN = { image: 'Image', video: 'Video', audio: 'Audio' } // les noms que le modèle attend dans le prompt
@@ -109,7 +109,7 @@ export function labelAttachments(attachments, assets) {
  * est envoyé (c'est ce que l'on voit dans la bande), le texte n'a plus qu'à nommer chaque pièce par « @Image 1 ».
  * `cited` : d'autres numéros citables, hors pièces jointes (Seedance 2.5 : l'image de départ envoyée comme « Image 4 », voir
  * `slotRefs` dans lib/attachments.js) : [{ token, kind, n }]. Ils sont réécrits comme des références (« @Image4 »).
- * @returns { items: [{ token, asset, role, n? }], texts, slots, elements }
+ * @returns { items: [{ token, asset, role, n? }], texts, send, slots, elements }
  */
 export function resolveAttachments({ attached, texts, caps, files = {}, cited = [] }) {
   const { rows, slots, elements, references } = assignRoles(attached.map(({ token, asset }) => ({ token, asset })), caps, files)
@@ -120,7 +120,8 @@ export function resolveAttachments({ attached, texts, caps, files = {}, cited = 
   }
   const by = Object.fromEntries([...cited.map((c) => [c.token, { role: 'reference', asset: { kind: c.kind }, n: c.n }]), ...rows.map((m) => [m.token, m])])
   const re = new RegExp(`@(${ATTACH_PATTERN})`, 'g')
-  return { items: rows, texts: texts.map((t) => t.replace(re, (all, tok) => rewrite(by[tok], all))), slots, elements, references }
+  const send = (text) => text.replace(re, (all, tok) => rewrite(by[tok], all))
+  return { items: rows, texts: texts.map(send), send, slots, elements, references }
 }
 
 export const ROLE_LABEL = { reference: 'Référence', start: 'Image de départ', end: 'Image de fin', audio: 'Piste audio', element: 'Élément', unused: 'Non utilisé par ce modèle' }

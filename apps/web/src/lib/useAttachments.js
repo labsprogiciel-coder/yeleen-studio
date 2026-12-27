@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { carryEnglish } from './english.js'
 import { attachmentTokens, resolveAttachments } from './mentions.js'
 import {
   addAttachments, citableNumbers, lostCitations, missingAssets, numbersChanged, refLimits, refusalText, renumber, replaceAttachment, slotRefs,
@@ -52,7 +53,7 @@ export default function useAttachments({ pool, adopt, caps, texts, onTexts, file
   useLayoutEffect(() => {
     const before = known.current
     known.current = numbers
-    if (before && numbersChanged(before, numbers)) onTexts((t) => renumber(t, before, numbers))
+    if (before && numbersChanged(before, numbers)) onTexts((t) => carryEnglish(t, (x) => renumber(x, before, numbers)))
   })
   const commit = (next) => { cur.current = next; setAtt(next) }
   const drop = (keep) => commit(cur.current.filter(keep))

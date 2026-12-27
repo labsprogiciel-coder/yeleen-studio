@@ -10,6 +10,7 @@ import { syncSignupConsent } from './signupConsent.js'
 import { onAdsConsent } from './consent.js'
 import { displayName } from './accountMenu.js'
 import { rememberBoot } from './boot.js'
+import { forgetEnglish } from './english.js'
 import RouteFallback from '../components/RouteFallback.jsx'
 
 /**
@@ -46,6 +47,7 @@ const appearance = {
 function wipeLocal() {
   try { Object.keys(localStorage).filter((k) => k.startsWith('studio.') && !k.startsWith('studio.cinema.promo')).forEach((k) => localStorage.removeItem(k)) } catch { /* ignoré */ }
   try { indexedDB.deleteDatabase('studio-assets') } catch { /* ignoré */ }
+  forgetEnglish()
 }
 
 /** Donne à l'API le moyen d'obtenir un jeton frais, et publie l'état de la connexion. */

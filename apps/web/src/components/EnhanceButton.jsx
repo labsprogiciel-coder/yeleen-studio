@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { ENHANCE_CHARS } from '@studio/catalog/text'
 import Icon from '../lib/icons.jsx'
 import { api, apiEnabled } from '../lib/api.js'
+import { rememberEnglish } from '../lib/english.js'
 import { useToast } from '../lib/toasts.jsx'
 import '../styles/edit-panel.css' // .ep-ai
 
@@ -44,9 +45,13 @@ export default function EnhanceButton({ value, onChange, onPlans, kind, text: wo
     const before = value
     setBusy(true)
     try {
-      const { text, plans } = await api.enhance({ text: before, kind, ...spec })
+      const { text, english, plans } = await api.enhance({ text: before, kind, ...spec })
       if (current.current !== before) return kept()
-      if (plans) return toast(`Idée découpée en ${plans.length} plans.`, { label: 'Annuler', onClick: onPlans(plans) })
+      if (plans) {
+        for (const p of plans) rememberEnglish(p.text, p.english)
+        return toast(`Idée découpée en ${plans.length} plans.`, { label: 'Annuler', onClick: onPlans(plans.map(({ english: _, ...p }) => p)) })
+      }
+      rememberEnglish(text, english) // le texte affiché reste le sien ; l'anglais part au modèle (lib/english.js)
       if (onChange(text) === false) return kept()
       toast(voice ? 'Script écrit.' : 'Texte amélioré.', { label: 'Annuler', onClick: () => { if (current.current === text) onChange(before) } })
     } catch (e) {

@@ -5,6 +5,7 @@ import { cancelPatch as cancelReply, createPatch, knownFailure, lostPatch } from
 import { createLaunchGuard, launchKey } from './launchGuard.js'
 import { useAuthState } from './auth.jsx'
 import { api, apiEnabled } from './api.js'
+import { englishFor } from './english.js'
 import { track } from './posthog.js'
 import { liveProgress, reportedPercent, typicalMs } from './progress.js'
 
@@ -302,6 +303,7 @@ export function JobsProvider({ children }) {
       const entries = await Promise.all(Object.entries(inputFiles).map(async ([k, v]) => [k, await up(v)]))
       body.inputs = { ...body.inputs, ...Object.fromEntries(entries) }
     }
+    body.english ??= englishFor(body) // le modèle reçoit la version anglaise des textes améliorés
     body.requestId = job.key // même clé = même génération côté serveur : un nouvel essai ne débite pas deux fois
     try {
       return await api.createJob(body)
