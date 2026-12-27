@@ -31,7 +31,7 @@ import { advanceJob, isActive } from './jobs.js'
 import { isBlocked } from './moderation.js'
 import { getProduction } from './productions.js'
 import {
-  LOST_AFTER, SOURCE_V2, dropParts, episodeLimits, failureOf, finishRun, getEpisode, holdEpisode, holdKey, insertPart, label, launchFiles, launchHash, out, output,
+  LOST_AFTER, ageOf, SOURCE_V2, dropParts, episodeLimits, failureOf, finishRun, getEpisode, holdEpisode, holdKey, insertPart, label, launchFiles, launchHash, out, output,
   partInsert, partsOf, present, readJob, releaseHolds, restoreRun, resumeHash, settle, splitScript, startRun, stateOf, stopper, textHash,
 } from './episodes.js'
 
@@ -249,7 +249,7 @@ export function stillsViewOf(v, row, st, extra = null) {
     }
   })
   const c = st.compose
-  v.merges = [{ index: 0, status: c.status, jobId: c.job?.id ?? c.row?.job_id ?? null, failure: c.status === 'failed' ? failureOf(c.job) : null }]
+  v.merges = [{ index: 0, status: c.status, jobId: c.job?.id ?? c.row?.job_id ?? null, failure: c.status === 'failed' ? failureOf(c.job) : null, ...ageOf(c) }]
   // Images remplacées : celles figées dans l'assemblage lancé ; avant lui, celles déjà en échec (elles le seront, dans la tolérance).
   const replaced = Number.isInteger(c.inputs?.replaced) ? c.inputs.replaced : st.images.filter((x) => BAD.includes(x.status)).length
   v.images = { done: st.images.filter((x) => x.status === 'done').length, total: st.images.length, replaced }

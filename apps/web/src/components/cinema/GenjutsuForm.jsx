@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { findTool, toolCost } from '@studio/catalog/tools'
 import Segmented from '../Segmented.jsx'
 import Icon from '../../lib/icons.jsx'
@@ -11,14 +11,19 @@ const RES = [{ id: '480p', title: '480p' }, { id: '720p', title: '720p' }]
  * Vidéo à refaire par Genjutsu (Higgsfield) : la vidéo du modèle est la source. L'utilisateur n'ajoute qu'une photo par rôle (dans
  * l'ordre des rôles) et choisit la résolution ; la source, sa durée et la consigne sont fixées par le serveur (voir apps/api, /jobs
  * avec `template`). Le prix suit la durée de la source. `onClose` : revenir à l'outil sans la vidéo ; `onDone` : après l'envoi.
- * `template.again` (le `live` d'une génération passée) : ses photos et sa résolution sont remises.
+ * `template.again` (le `live` d'une génération passée) : ses photos et sa résolution sont remises. `again` : de même, la vidéo déjà
+ * ouverte, si aucune photo n'est posée.
  */
-export default function GenjutsuForm({ template: t, onClose, onDone }) {
+export default function GenjutsuForm({ template: t, again = null, onClose, onDone }) {
   const tool = findTool(t.genjutsu.tool)
   const roles = t.genjutsu.roles
   const [photos, setPhotos] = useState(() => roles.map((_, i) => t.again?.inputFiles.images[i] ?? null))
   const [resolution, setResolution] = useState(t.again?.inputs.resolution ?? '480p')
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (again?.template !== t.id || photos.some(Boolean)) return
+    setPhotos(roles.map((_, i) => again.inputFiles.images[i] ?? null)); setResolution(again.inputs.resolution ?? '480p'); setError('')
+  }, [again]) // eslint-disable-line react-hooks/exhaustive-deps
   const { submit } = useJobs()
   const cost = toolCost(tool, { resolution }, t.genjutsu.secs)
   const missing = roles.find((_, i) => !photos[i])

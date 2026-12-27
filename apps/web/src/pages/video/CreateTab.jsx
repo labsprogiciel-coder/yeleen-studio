@@ -3,6 +3,7 @@ import Menu from '../../components/Menu.jsx'
 import { Section, DropTile, AddMedia, citeAssets, PlanSection, OptionChips, GenerateBar, StyleSection } from '../../components/GenPanel.jsx'
 import { findStyle } from '@studio/catalog/styles'
 import useGenSettings from '../../lib/useGenSettings.js'
+import useFresh from '../../lib/useFresh.js'
 import useMediaSecs from '../../lib/useMediaSecs.js'
 import { VIDEO_MODELS, editBilledSecs, editTooLong, findModel, priceLabel } from '@studio/catalog'
 import { modelItem } from '../../lib/modelItem.js'
@@ -58,8 +59,9 @@ const modelFor = (slot, current) => {
 }
 
 /** Panneau de création vidéo. `banner` : la carte du preset en tête (l'écran Vidéo) ; Cinéma a son propre en-tête d'outil. `onDone` : après l'envoi.
- * `again` : la demande d'une génération passée (son `draft`), reprise si le formulaire est vide. */
-export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel = 'Plus', again = null, onDone }) {
+ * `again` : la demande d'une génération passée (son `draft`), reprise si le formulaire est vide. `fresh` : compteur de « Nouvelle vidéo »,
+ * qui remet tout à zéro sauf le modèle. */
+export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel = 'Plus', again = null, fresh = 0, onDone }) {
   const cfg = PANEL_MODES[mode]
   const models = useMemo(() => VIDEO_MODELS.filter(cfg.modelFilter ?? (() => true)), [cfg])
 
@@ -68,7 +70,7 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
   const { caps } = model
   const [files, setFiles] = useState({})
   const [styleId, setStyleId] = useState(null) // style choisi dans l'onglet Styles : l'API ajoute sa consigne au texte
-  const setFile = (key) => (f) => setFiles((o) => ({ ...o, [key]: f }))
+  const setFile = (key) => (f) => { if (kept()) setFiles((o) => ({ ...o, [key]: f })) }
 
   const lib = useAssets()
   const toast = useToast()
@@ -105,7 +107,7 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
   }
   const ai = useRefsAI({
     text: s.current.text, setText: (text) => s.patch(s.active, { text }), model, ratio: s.ratios ? s.ratio : undefined,
-    attached: refs.attached, attach: refs.attach, detach: refs.detach, replace: refs.replace, limits: refs.limits, limit: castLimit, toast,
+    attached: refs.attached, attach: refs.attach, detach: refs.detach, replace: refs.replace, limits: refs.limits, limit: castLimit, session: fresh, toast,
   })
   const wasRef = useRef(refMode)
   useEffect(() => { // passage à un modèle sans références : les pièces jointes sont gardées, on le dit une fois
@@ -131,12 +133,13 @@ export function CreateLeft({ mode = 'generate', panel, banner = true, addLabel =
       setModelId(wanted)
       toast(`Modèle changé pour ${findModel(VIDEO_MODELS, wanted).name} : il accepte cette entrée.`)
     }
-    lib.getFile(asset, { frame: h.frame }).then((f) => setFiles((o) => ({ ...o, [h.slot]: f }))).catch(() => toast('Fichier introuvable : réimportez-le dans la bibliothèque.'))
+    lib.getFile(asset, { frame: h.frame }).then(setFile(h.slot)).catch(() => toast('Fichier introuvable : réimportez-le dans la bibliothèque.'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending])
 
   // Reprise en deux temps, comme une vidéo à refaire (pages/Cinema.jsx) : le modèle, puis, une fois en place, ses réglages et ses fichiers.
   const [redraft, setRedraft] = useState(null)
+  const kept = useFresh(fresh, () => { s.reset(); setFiles({}); setStyleId(null); refs.clear(); ai.close(); setRedraft(null) })
   useEffect(() => {
     if (!again || refs.att.length || Object.values(files).some(Boolean) || s.plans.some((p) => p.text.trim())) return
     setModelId(again.modelId); setRedraft(again)

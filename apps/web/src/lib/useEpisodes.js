@@ -9,6 +9,7 @@ import { leaveGate, scriptSaver } from './episodeScripts.js'
 import {
   ackTitles, awaitedScript, followWrite, isFinished, isOutcome, isPending, isStopped, recentIds, refusedWrites, resumeWrite, scriptPlan, settledWrites, writeError,
 } from './aiWrites.js'
+import { readEpisode } from './progress.js'
 
 // Refus du lancement demandé avec un script (`launch` d'une écriture de vidéo faceless), en erreur d'API : même texte qu'un refus direct.
 const refusal = (l) => (l && l.ok === false ? new ApiError(l.status ?? 0, l) : null)
@@ -90,7 +91,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
   // Un épisode reçu : il remplace l'ancien ; `fields` : seulement ces champs (les routes du script ne relisent pas la génération).
   const put = useCallback((e, fields = null) => {
     if (!e?.id) return
-    setEpisodes((m) => ({ ...m, [e.id]: fields ? { ...(m[e.id] ?? { id: e.id, status: e.status ?? 'idle' }), ...fields } : e }))
+    setEpisodes((m) => ({ ...m, [e.id]: fields ? { ...(m[e.id] ?? { id: e.id, status: e.status ?? 'idle' }), ...fields } : readEpisode(e, m[e.id]) }))
   }, [])
 
   const refreshRef = useRef(null) // la relecture (définie plus bas), pour l'enregistrement du script
@@ -125,7 +126,7 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
     else if (launch.ok) wallet.current.reloadWallet?.()
     if (!launch.ok) return
     ids.current?.settle()
-    put({ id: ep, status: 'busy' }, { status: 'busy' })
+    put({ id: ep, status: 'busy' }, { status: 'busy', readAt: null }) // avancement inconnu jusqu'à la relecture
     known.current = { ...known.current, [ep]: { ...known.current[ep], id: ep, status: 'busy' } }
     refreshRef.current?.()
   }, [put])
@@ -269,15 +270,16 @@ export default function useEpisodes(prod, kind, { say, onTitle } = {}) {
       const r = await listEpisodes(id)
       if (!alive.current || my !== seq.current || prodRef.current.id !== id) return
       const { episodes: list, ...rest } = r ?? {}
+      const readAt = Date.now() // l'âge des clips est celui de cette lecture (lib/progress.js)
       const next = byId(list)
       setView(rest)
       // Script tapé, enregistré ou écrit par l'IA pendant la lecture : celui de la réponse est l'ancien (voir keepAcrossRead).
       setEpisodes((m) => {
-        const out = { ...next }
+        const out = {}
         for (const e of Object.values(next)) {
           const was = m[e.id]
-          if (!was || !saver.changedSince(e.id, mark)) continue
-          out[e.id] = keepAcrossRead(was, e)
+          const read = readEpisode(e, was, readAt)
+          out[e.id] = was && saver.changedSince(e.id, mark) ? keepAcrossRead(was, read) : read
         }
         return out
       })
