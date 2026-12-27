@@ -381,3 +381,8 @@ test('editBilledSecs : la durée de la vidéo modifiée, sans seconde de trop po
   // Mesurée au dixième par le serveur, à la milliseconde par le navigateur : même prix.
   for (let ms = 1000; ms < 31000; ms += 7) assert.equal(editBilledSecs(range, ms / 1000), editBilledSecs(range, Math.round(ms / 100) / 10), `${ms}`)
 })
+
+test('description d’un modèle : courte, elle tient sur une ligne dans la liste, même sur téléphone', async () => {
+  const { EDIT_MODELS } = await import('../src/editModels.js')
+  for (const m of [...VIDEO_MODELS, ...IMAGE_MODELS, ...EDIT_MODELS].filter((x) => x.tagline)) assert.ok(m.tagline.length <= 32, `${m.name} : ${m.tagline.length}`)
+})

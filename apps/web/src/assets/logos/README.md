@@ -1,7 +1,8 @@
 # Logos des modèles
 
-Fichiers tirés de [Lobe Icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg` 1.95.1, licence MIT pour la collection).
-Les marques (Google, Google DeepMind, Krea, Qwen (Alibaba), Black Forest Labs, ElevenLabs, Kuaishou, MiniMax, Lightricks, ByteDance) appartiennent à leurs propriétaires ;
+Fichiers tirés de [Lobe Icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg` 1.95.1, licence MIT pour la collection), sauf
+`higgsfield-color.svg`, tiré de [gilbarbara/logos](https://github.com/gilbarbara/logos) (CC0).
+Les marques (Google, Google DeepMind, Krea, Qwen (Alibaba), Black Forest Labs, ElevenLabs, Kuaishou, MiniMax, Lightricks, ByteDance, Higgsfield) appartiennent à leurs propriétaires ;
 elles servent ici à désigner le modèle utilisé, rien d'autre.
 
 | Fichier | Marque | Utilisé pour |
@@ -17,3 +18,4 @@ elles servent ici à désigner le modèle utilisé, rien d'autre.
 | `krea.svg` | Krea | Krea 3 |
 | `qwen-color.svg` | Qwen (Alibaba) | Qwen Image 3 |
 | `alibaba-color.svg` | Alibaba | Wan 3.0 (pas de logo propre au modèle dans la collection) |
+| `higgsfield-color.svg` | Higgsfield | Soul 2, Soul Cinema, Soul Standard, Cinema Studio 4.0 |
