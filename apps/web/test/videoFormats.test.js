@@ -47,7 +47,8 @@ test('chaque entrée ouvre son panneau au clic, sans parcours guidé intermédia
   const src = read('../src/pages/Cinema.jsx')
   assert.doesNotMatch(src, /GuidedPath/)
   assert.doesNotMatch(src, /label="Mode"/) // la suite et la modification partent du menu d'une vidéo (lib/videoActions.js)
-  assert.match(src, /const pickFormat = \(id\) => \{ const f = formatById\(id\); if \(f\?\.tool && \(lent\.current \|\| task !== 'refs'\)\) emptyScene\(\); if \(f\) openTool\(f\.project \?\? f\.tool\) \}/)
+  assert.match(src, /if \(f\?\.tool && \(lent\.current === 'tpl' \|\| \(lent\.current && !written\) \|\| task !== 'refs'\)\) emptyScene\(\)\n\s+if \(f\) openTool\(f\.project \?\? f\.tool\)/)
+  assert.match(src, /lent\.current = d\.tpl \? 'tpl' : null/) // « Ta demande » d'une vidéo à refaire remet aussi son texte
 })
 
 test('« Générer une vidéo » ouvre le générateur sans préréglage, visible sans drapeau, sous le même titre', () => {
