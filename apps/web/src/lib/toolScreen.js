@@ -36,7 +36,7 @@ const CTA = {
   'object-swap': 'Remplacer l’objet',
 }
 
-/** Le bouton orange dit ce qu'il fait : « Générer 4 images », « Générer la suite »… `task` : le mode de « Références et montage ». */
+/** Le bouton orange dit ce qu'il fait : « Générer 4 images », « Générer la suite »… `task` : le mode de « Générer une vidéo ». */
 export function ctaLabel(tool, { count = 1, task = 'refs' } = {}) {
   if (tool === 'image') return count > 1 ? `Générer ${count} images` : 'Générer l’image'
   if (tool === 'video-refs') return task === 'next' ? 'Générer la suite' : task === 'edit' ? 'Modifier la vidéo' : 'Générer la vidéo'

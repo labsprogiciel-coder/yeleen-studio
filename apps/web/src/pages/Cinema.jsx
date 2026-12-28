@@ -22,7 +22,7 @@ import RailDrawer from '../components/cinema/RailDrawer.jsx'
 import { readRail, saveRail } from '../lib/railPrefs.js'
 import ToolPanel from '../components/cinema/ToolPanel.jsx'
 import Showcase from '../components/cinema/Showcase.jsx'
-import { formatById, isLive } from '../lib/videoFormats.js'
+import { formatById } from '../lib/videoFormats.js'
 import { PROJECT_HEADS } from '../lib/projectHeads.js'
 import { TAB_LABEL, TOOLS, tabOf, toolById } from '../components/cinema/tools.js'
 import ProjectPicker from '../components/cinema/ProjectPicker.jsx'
@@ -186,11 +186,11 @@ export default function Cinema() {
   const [task, setTask] = useState('refs') // modèle à références : 'refs' (références), 'next' (prolonger la vidéo jointe), 'edit' (la modifier)
   const vmodel = findModel(VIDEO_LIST, videoId)
   const s = useGenSettings(vmodel)
-  // Vidéos à refaire : un clic ouvre « Références et montage » avec le modèle et les réglages de l'exemple. Ils sont appliqués une
+  // Vidéos à refaire : un clic ouvre « Générer une vidéo » avec le modèle et les réglages de l'exemple. Ils sont appliqués une
   // fois le modèle en place (`tpl`), après que useGenSettings a ramené ses valeurs à celles du modèle (son effet passe avant).
   const { list: templates, loading: templatesLoading } = useTemplates(VIDEO_LIST)
   const [tpl, setTpl] = useState(null)
-  // La vidéo à refaire ouverte (tant que « Références et montage » l'est) et ses entrées (voir lib/templateRun.js) : `tin` les fichiers
+  // La vidéo à refaire ouverte (tant que « Générer une vidéo » l'est) et ses entrées (voir lib/templateRun.js) : `tin` les fichiers
   // remplis { [idx]: asset } ; les images `generated` se font en deux temps, comme chez Krea : Krea 3 les crée (consigne `tprompts`,
   // à partir de la photo de leur entrée `source` s'il y en a une), puis elles remplissent leur case. `tgens` : { [idx]: { jobId, key } }.
   const [startTpl, setStartTpl] = useState(null)
@@ -264,10 +264,12 @@ export default function Cinema() {
   }
   // « Créer les références avec l’IA » : une vidéo à refaire ouverte change de session (ses images en cours n'y sont pas jointes).
   const [refsRun, setRefsRun] = useState(0)
+  const lent = useRef(false) // le formulaire vidéo a été rempli par une vidéo à refaire ou par le menu d'une vidéo, pas par la personne
   const recreate = (t) => {
     setRefsRun((n) => n + 1)
     track('template_used', { template: t.id, genjutsu: Boolean(t.genjutsu), model: t.genjutsu?.tool ?? t.modelId ?? null })
     if (t.genjutsu) { openTool(t.genjutsu.tool); setGenTpl(t); setView('creations'); return } // la vidéo est la source : seulement des photos
+    lent.current = true
     openTool('video-refs'); setTask('refs'); clearAtt(); setStyleId(null); setVideoId(t.modelId); setTpl(t); setView('creations') // la vidéo à refaire a déjà son rendu
   }
   // Lien direct `?tpl=<id>` (« Essayer sur mon compte » de l'administration) : la vidéo à refaire publiée, sinon, pour un compte
@@ -327,8 +329,9 @@ export default function Cinema() {
       document.querySelector(`#cx-outils [data-tool="${id}"]`)?.focus({ preventScroll: true })
     })
   }
-  // Un format de la liste Vidéo : comme un outil des onglets Image et Audio, un format vivant ouvre tout de suite son panneau de projet.
-  const pickFormat = (id) => { const f = formatById(id); if (isLive(f)) openTool(f.project) }
+  // Une entrée de la liste Vidéo, comme un outil des onglets Image et Audio : son panneau de projet, ou le générateur sans préréglage.
+  // Le texte, les fichiers et le mode laissés par une vidéo à refaire ou par le menu d'une vidéo (`lent`) n'y restent pas ; ceux de la personne, si.
+  const pickFormat = (id) => { const f = formatById(id); if (f?.tool && lent.current) emptyScene(); if (f) openTool(f.project ?? f.tool) }
   const newCreation = () => { openTool(null); setView('creations') }
   useEffect(() => { // « Envoyer vers » un modèle : l'image arrive comme photo de départ, même si Cinéma est déjà ouvert
     if (pending?.target !== 'cinema.recipe') return
@@ -364,6 +367,7 @@ export default function Cinema() {
     const act = sentAct.current // une autre ouverture d'outil pendant la lecture : la vidéo n'y est pas jointe
     const refs = action.tool === 'video-refs'
     if (refs) {
+      lent.current = true
       setTpl(null); setStartTpl(null); setStyleId(null); clearAtt()
       setRefsRun((n) => n + 1) // les images « avec l'IA » encore en cours pour la scène d'avant ne viendront pas dans celle-ci
       setVideoId(CINEMA[0]); setTask(action.task); s.replacePlans([{ text: '', dur: 5 }])
@@ -608,7 +612,7 @@ export default function Cinema() {
   const logo = logoFor(model.id)
   const durations = s.picks.map((d) => ({ id: d, title: `${String(d).replace('.', ',')} s` }))
 
-  // Le formulaire des outils « Générateur d'images » et « Références et montage » : le modèle et ses réglages dans une carte, puis le
+  // Le formulaire des outils « Générateur d'images » et « Générer une vidéo » : le modèle et ses réglages dans une carte, puis le
   // texte, puis ce qui est facultatif (style, références) ; le bouton dit ce qu'il fait et son prix.
   const ask = askText(tool, activeTask)
   const pickItems = video
@@ -772,6 +776,12 @@ export default function Cinema() {
     if (phone) return setPview('creer')
     focusDemand()
   }
+  // Le formulaire vidéo repart de zéro (texte, fichiers, style, mode, réglages), avec le même modèle.
+  const emptyScene = () => {
+    lent.current = false
+    setRefsRun((n) => n + 1) // les images « avec l'IA » encore en cours ne viendront pas dans la nouvelle demande
+    clearAtt(); ai.close(); setStyleId(null); setTask('refs'); setTpl(null); setRedraft(null); s.reset()
+  }
   // « Nouvelle vidéo », « Nouvelle image » : la demande repart de zéro (texte, fichiers, style, réglages), avec le même modèle. Une vidéo à
   // refaire suivie reste ouverte, comme au premier clic. « Ta demande » d'une génération remet la sienne, le formulaire étant vide.
   const startFresh = () => {
@@ -779,9 +789,8 @@ export default function Cinema() {
     setFresh((n) => n + 1)
     if (tool === 'image') { setItext(''); setStyleId(null); setIRatio('Auto'); setIRes('2K'); setICount(1) }
     if (tool === 'video-refs') {
-      setRefsRun((n) => n + 1) // les images « avec l'IA » encore en cours ne viendront pas dans la nouvelle demande
-      clearAtt(); ai.close(); setStyleId(null); setTask('refs'); setRedraft(null); s.reset()
-      if (tplOn) setTpl(startTpl)
+      emptyScene()
+      if (tplOn) { lent.current = true; setTpl(startTpl) }
       else setStartTpl(null)
     }
     if (genTpl) setGenTpl({ ...genTpl, again: undefined })

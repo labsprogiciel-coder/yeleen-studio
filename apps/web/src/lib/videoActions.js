@@ -5,7 +5,7 @@
 import { findTool } from '@studio/catalog/tools'
 
 /**
- * Les cinq actions, dans l'ordre du menu. `tool` : l'outil de Cinéma qui s'ouvre ; `task` : le mode de « Références et montage » ;
+ * Les cinq actions, dans l'ordre du menu. `tool` : l'outil de Cinéma qui s'ouvre ; `task` : le mode de « Générer une vidéo » ;
  * `frame` : c'est cette image de la vidéo qui est jointe, pas la vidéo.
  */
 export const VIDEO_ACTIONS = [
@@ -37,7 +37,7 @@ const PLACEHOLDER = {
   edit: 'Ce qui doit changer : le décor, la lumière, un objet.',
 }
 /**
- * L'invite du champ de texte de « Références et montage » selon le mode (`task`). `token` : la pièce que le menu vient de joindre
+ * L'invite du champ de texte de « Générer une vidéo » selon le mode (`task`). `token` : la pièce que le menu vient de joindre
  * (« Vidéo 1 », « Image 1 »), citée dans l'invite. null : l'invite habituelle.
  */
 export const taskPlaceholder = (task, token) => PLACEHOLDER[task] ?? (token ? `La nouvelle scène. @ pour citer ${token}.` : null)

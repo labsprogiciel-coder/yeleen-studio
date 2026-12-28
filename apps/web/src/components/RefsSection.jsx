@@ -5,7 +5,7 @@ import { lostText, overLimit, overText } from '../lib/attachments.js'
 const FOLD = 8 // au-delà, la bande se replie : 7 vignettes et une case « + 43 »
 
 /**
- * Le contenu de la section « Références » d'un panneau vidéo à pièces jointes (« Références et montage », et « Générateur de vidéos »
+ * Le contenu de la section « Références » d'un panneau vidéo à pièces jointes (« Générer une vidéo », et « Générateur de vidéos »
  * avec un modèle à références) : les vignettes « Image 1 » (toucher en cite une, × la retire), la note
  * d'alerte seulement quand le modèle en prend moins, le bouton « Ajouter des références », puis `children` (« Créer les références
  * avec l’IA », voir components/RefsAI.jsx).

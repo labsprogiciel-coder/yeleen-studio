@@ -1,17 +1,17 @@
 /**
  * Logique pure de la liste des outils de Cinéma (components/cinema/tools.js) : quelles entrées chaque onglet du panneau montre selon
- * les drapeaux. L'onglet Vidéo porte les formats de projet (Série et short drama, Vidéo faceless, Podcast YouTube, Animation),
- * l'onglet Outils les outils vidéo. Sans React ni import d'asset : testé par `node --test` (test/cinemaTools.test.js).
+ * les drapeaux. L'onglet Vidéo porte les formats de projet (Série et short drama, Vidéo faceless, Podcast YouTube, Animation) et
+ * « Générer une vidéo », l'onglet Outils les autres outils vidéo. Sans React ni import d'asset : testé par `node --test` (test/cinemaTools.test.js).
  */
-import { VIDEO_FORMATS, isLive } from './videoFormats.js'
+import { FORMAT_TOOLS, VIDEO_FORMATS } from './videoFormats.js'
 
 /**
- * Formats de projet, par onglet : les formats vivants de lib/videoFormats.js, dans l'ordre de la liste. Un projet n'ouvre pas un
+ * Formats de projet, par onglet : ceux de lib/videoFormats.js, dans l'ordre de la liste. Un projet n'ouvre pas un
  * formulaire dans le panneau d'outils, il remplace le panneau et la zone principale par le panneau à étapes du kit
  * (components/project/ ; chaque `id` a sa vue dans PROJECT_VIEWS de pages/Cinema.jsx). Montrés à tous, quels que soient les drapeaux.
  */
 export const PROJECTS = {
-  video: VIDEO_FORMATS.filter(isLive).map((f) => ({ id: f.id, kind: 'project', icon: f.icon, yt: Boolean(f.yt), title: f.title, desc: f.desc })),
+  video: VIDEO_FORMATS.filter((f) => f.project).map((f) => ({ id: f.id, kind: 'project', icon: f.icon, yt: Boolean(f.yt), title: f.title, desc: f.desc })),
 }
 
 /** Vrai pour une entrée de la liste qui est un format de projet (pas un outil). */
@@ -20,16 +20,17 @@ export const isProject = (t) => t?.kind === 'project'
 /**
  * Les entrées affichées de chaque onglet, dans l'ordre des onglets : image, video, audio, outils, recipe. `all` : tous les outils,
  * rangés comme ALL_TOOLS (image, video, audio, recipe) ; `flags` : `{ tools }` (lib/features.js) ; `shown` : les outils montrés tant
- * que `tools` est éteint (l'onglet `recipe` reste complet). L'onglet `video` ne porte que les formats de projet ; les outils vidéo
- * passent dans `outils` tels quels : leur description courte (`brief`) ne sert qu'à la liste (ToolPanel), `desc` reste pour la visite.
+ * que `tools` est éteint (l'onglet `recipe` reste complet). L'onglet `video` porte les formats de projet et les outils ouverts depuis
+ * leur liste (FORMAT_TOOLS : le retour de l'outil ramène à cet onglet) ; les autres outils vidéo passent dans `outils` tels quels : leur description courte (`brief`) ne sert qu'à la liste (ToolPanel), `desc` reste pour la visite.
  */
 export function visibleTools(all, flags = {}, shown = new Set(), projects = PROJECTS) {
   const pick = (list = []) => (flags.tools ? list : list.filter((t) => shown.has(t.id)))
+  const listed = (t) => FORMAT_TOOLS.includes(t.id)
   return {
     image: pick(all.image),
-    video: projects.video ?? [],
+    video: [...(projects.video ?? []), ...pick(all.video).filter(listed)],
     audio: pick(all.audio),
-    outils: pick(all.video),
+    outils: pick(all.video).filter((t) => !listed(t)),
     recipe: all.recipe ?? [],
   }
 }

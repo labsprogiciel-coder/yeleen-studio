@@ -24,7 +24,7 @@ export const SHOWN = new Set([
 /**
  * Tous les outils, par type : l'outil ouvre son formulaire dans le panneau, et la zone principale présente sa visite guidée tant qu'il
  * n'y a pas de création. Seuls des outils qui fonctionnent figurent ici. Les outils `video` s'affichent dans l'onglet Outils (l'onglet
- * Vidéo porte les formats de projet, voir visibleTools) ; `brief` : description courte, sur une ligne, dans les listes.
+ * Vidéo porte les formats de projet et `video-refs`, voir visibleTools) ; `brief` : description courte, sur une ligne, dans les listes.
  */
 export const ALL_TOOLS = {
   image: [
@@ -43,7 +43,7 @@ export const ALL_TOOLS = {
     { id: 'photo-restore', icon: 'wand', title: 'Restaurer une photo', desc: 'Rayures, flou et couleurs passées : une vieille photo comme neuve', brief: 'Une vieille photo comme neuve' },
   ],
   video: [
-    { id: 'video-refs', icon: 'layers', title: 'Références et montage', desc: 'Citez images, vidéos et sons ; prolongez ou modifiez une vidéo', brief: 'Citez images, vidéos et sons' },
+    { id: 'video-refs', icon: 'layers', title: 'Générer une vidéo', desc: 'Citez images, vidéos et sons ; prolongez ou modifiez une vidéo', brief: 'Citez images, vidéos et sons' },
     { id: 'video-gen', icon: 'video', title: 'Générateur de vidéos', desc: 'Créez des vidéos à partir de descriptions textuelles', brief: 'Une vidéo à partir d’un texte' },
     { id: 'clip-editor', icon: 'edit', title: 'Éditeur de clips', desc: 'Réglez, coupez et éditez des clips vidéo' },
     { id: 'video-upscaler', icon: 'upscale', title: 'Améliorateur de vidéos', desc: 'Améliorez la résolution vidéo' },
@@ -73,7 +73,7 @@ export const ALL_TOOLS = {
 }
 /**
  * Les entrées affichées de chaque onglet (lib/cinemaTools.js) : outils filtrés par SHOWN sans le drapeau `tools` (les modèles restent
- * tous) ; l'onglet Vidéo porte les formats de projet (`kind: 'project'`, lib/videoFormats.js), l'onglet Outils les outils vidéo.
+ * tous) ; l'onglet Vidéo porte les formats de projet (`kind: 'project'`, lib/videoFormats.js) et le générateur, l'onglet Outils les autres outils vidéo.
  */
 export const TOOLS = visibleTools(ALL_TOOLS, features, SHOWN)
 /** L'onglet Outils se limite à ces deux outils, pour tous (même avec `tools`) : modifier une vidéo, remplacer un personnage. */

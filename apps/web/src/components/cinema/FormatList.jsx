@@ -1,14 +1,13 @@
 import Icon from '../../lib/icons.jsx'
-import { SOON_TEXT, formatGroups } from '../../lib/videoFormats.js'
+import { formatGroups } from '../../lib/videoFormats.js'
 import YouTubeBadge from '../project/YouTubeBadge.jsx'
 import ListGroup from './ListGroup.jsx'
 
-const { groups, soon } = formatGroups()
+const groups = formatGroups()
 
 /**
- * Liste de l'onglet Vidéo : les formats (lib/videoFormats.js) rangés par groupe, comme les outils des onglets Image et Audio. Un format
- * ouvre son panneau de projet (`onPick(id)`) ; son bouton porte `data-tool` (focus au retour d'un projet). Ceux qui n'ouvrent encore
- * rien sont de simples étiquettes en bas, sans titre à l'écran (« Bientôt disponible » nomme la liste pour les lecteurs d'écran).
+ * Liste de l'onglet Vidéo : les formats et « Générer une vidéo » (lib/videoFormats.js) rangés par groupe, comme les outils des onglets
+ * Image et Audio. Une entrée ouvre son panneau (`onPick(id)`) ; son bouton porte `data-tool` (focus au retour d'un projet).
  */
 export default function FormatList({ onPick }) {
   return (
@@ -25,11 +24,6 @@ export default function FormatList({ onPick }) {
           ))}
         </ListGroup>
       ))}
-      {soon.length > 0 && (
-        <ListGroup label={SOON_TEXT} className="cx-soon">
-          {soon.map((f) => <li key={f.id}><Icon name={f.icon} size={16} />{f.title}</li>)}
-        </ListGroup>
-      )}
     </>
   )
 }

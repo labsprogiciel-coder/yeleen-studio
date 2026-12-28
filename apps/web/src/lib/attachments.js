@@ -1,6 +1,6 @@
 /**
  * Pièces jointes numérotées (« @Image 1 », « @Audio 1 ») des modèles vidéo à références (Happy Wan, Seedance 2.5, Kling 4.5, Cinema Studio 4.0),
- * partagées par « Références et montage » (écran Cinéma) et « Générateur de vidéos ». Module pur, sans React ni DOM : la numérotation
+ * partagées par « Générer une vidéo » (écran Cinéma) et « Générateur de vidéos ». Module pur, sans React ni DOM : la numérotation
  * et les rôles viennent de lib/mentions.js (`labelAttachments`, `resolveAttachments`) ; ici, ce que l'on peut joindre, les plafonds
  * du modèle et les textes qui les annoncent.
  *
