@@ -83,12 +83,6 @@ const VIDEO_ITEMS = [...VIDEO_LIST]
   .sort((a, b) => rank(a.id) - rank(b.id))
   .map((m) => ({ ...modelItem(m, 'video'), group: CINEMA.includes(m.id) ? 'Modèles cinéma' : 'Autres modèles' }))
 const IMAGE_ITEMS = IMAGE_MODELS.map((m) => modelItem(m, 'image'))
-const MODES = [
-  { id: 'refs', icon: 'layers', title: 'Références' },
-  { id: 'next', icon: 'extend', title: 'Suite' },
-  { id: 'prev', icon: 'revert', title: 'Avant' },
-  { id: 'edit', icon: 'wand', title: 'Modifier la vidéo' },
-]
 // Téléphone et tablette : les deux vues de l'écran (une seule à la fois), choisies sous la barre du projet.
 const PHONE = `(max-width:${PHONE_MAX}px)`
 // Formats de projet de l'onglet Vidéo, par identifiant d'entrée (PROJECTS de lib/cinemaTools.js) : chargés à l'ouverture seulement,
@@ -101,7 +95,6 @@ const PROJECT_VIEWS = {
   pub: lazy(() => import('../components/project/PubProject.jsx')),
 }
 const PVIEWS = [{ id: 'creer', label: 'Créer', pane: 'cx-outils' }, { id: 'creations', label: 'Créations', pane: 'main' }] // `pane` : le panneau montré
-const MODE_WORD = { edit: 'Modifier' } // mot court du mode, dans sa ligne
 const COUNTS = [1, 2, 3, 4]
 
 export default function Cinema() {
@@ -110,7 +103,7 @@ export default function Cinema() {
   const { jobs, submit, balance, running, queued } = useJobs()
   const busy = running + queued // générations en file ou en cours
   const { assets, pool, adopt, addUpload, getFile, byJob } = useAssets()
-  const { pending, sendTo, take } = useHandoff()
+  const { pending, take } = useHandoff()
   const { brand: kit, style } = useBrand()
   const area = useRef(null)
   // Onglet du panneau (image, video, recipe), outil ouvert (null : la liste des outils) et vue de la zone principale.
@@ -177,13 +170,13 @@ export default function Cinema() {
   const mode = tab === 'recipe' ? 'recipe' : tool === 'image' ? 'image' : 'video'
   const [itext, setItext] = useState('') // texte de l'image ; en vidéo, chaque plan porte le sien (s.plans)
   const [error, setError] = useState('')
-  const [picking, setPicking] = useState(null) // 'recent' | 'video' | 'styles' : la fenêtre des références est ouverte (sur cet onglet)
+  const [picking, setPicking] = useState(null) // 'recent' | 'styles' : la fenêtre des références est ouverte (sur cet onglet)
   const [styleId, setStyleId] = useState(null) // style choisi dans l'onglet Styles : l'API ajoute sa consigne au texte (voir packages/catalog/src/styles.js)
   const pickedLook = findStyle(styleId)
 
   // Vidéo : le panneau de réglages partagé avec l'écran Vidéo (durées, résolutions, formats, son selon le modèle)
   const [videoId, setVideoId] = useState(CINEMA[0])
-  const [task, setTask] = useState('refs') // modèle à références : 'refs' (références), 'next' (prolonger la vidéo jointe), 'edit' (la modifier)
+  const [task, setTask] = useState('refs') // modèle à références : 'refs' (références), 'next' (prolonger la vidéo jointe), 'edit' (la modifier) ; choisi par le menu d'une vidéo (lib/videoActions.js), pas dans le formulaire
   const vmodel = findModel(VIDEO_LIST, videoId)
   const s = useGenSettings(vmodel)
   // Vidéos à refaire : un clic ouvre « Générer une vidéo » avec le modèle et les réglages de l'exemple. Ils sont appliqués une
@@ -331,7 +324,7 @@ export default function Cinema() {
   }
   // Une entrée de la liste Vidéo, comme un outil des onglets Image et Audio : son panneau de projet, ou le générateur sans préréglage.
   // Le texte, les fichiers et le mode laissés par une vidéo à refaire ou par le menu d'une vidéo (`lent`) n'y restent pas ; ceux de la personne, si.
-  const pickFormat = (id) => { const f = formatById(id); if (f?.tool && lent.current) emptyScene(); if (f) openTool(f.project ?? f.tool) }
+  const pickFormat = (id) => { const f = formatById(id); if (f?.tool && (lent.current || task !== 'refs')) emptyScene(); if (f) openTool(f.project ?? f.tool) }
   const newCreation = () => { openTool(null); setView('creations') }
   useEffect(() => { // « Envoyer vers » un modèle : l'image arrive comme photo de départ, même si Cinéma est déjà ouvert
     if (pending?.target !== 'cinema.recipe') return
@@ -405,8 +398,6 @@ export default function Cinema() {
   // Le modèle prolonge ou modifie lui-même une vidéo jointe (Seedance 2.5) ; des références seules (Cinema Studio 4.0) n'y suffisent pas.
   const native = Boolean(caps.references && caps.tasks?.some((t) => t !== 'reference'))
   const activeTask = native && !hasIn ? task : 'refs' // une vidéo à refaire part de ses entrées
-  // Suite, Avant et Modifier d'un modèle sans prise en charge native passent par l'écran Vidéo : sans lui, seul « Références » reste (et le menu disparaît).
-  const modeItems = native ? MODES.filter((m) => m.id !== 'prev') : features.video ? MODES : MODES.filter((m) => m.id === 'refs')
   const clips = hasIn ? [] : ref.references.filter((r) => r.kind === 'video')
   const clipSecs = hasIn // durée des vidéos jointes (ou fournies pour le modèle) : facturée en entrée
     ? tplIn.filter((i) => i.slot === 'reference' && i.kind === 'video').reduce((n, i) => n + (tin[i.idx]?.secs || 0), 0)
@@ -577,14 +568,6 @@ export default function Cinema() {
       : 'La création de l’image a été annulée : relancez-la quand vous voulez.')
   }, [tfailedKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Suite, Avant, Modifier : ces gestes partent d'une vidéo, ils reprennent l'outil de l'écran Vidéo avec celle que vous avez jointe.
-  const fromClip = (id) => {
-    if (id === 'refs') return
-    const clip = attached.find((x) => x.asset.kind === 'video')
-    if (!clip) { toast('Joignez d’abord une vidéo avec +.'); return setPicking('video') }
-    sendTo({ target: 'video.edit', tool: id === 'edit' ? 'edit' : 'extend', direction: id === 'prev' ? 'start' : undefined, assetId: clip.asset.id }, id === 'edit' ? 'Vidéo envoyée vers Modifier' : 'Vidéo envoyée vers Modifier · Prolonger')
-  }
-
   // Lance le workflow : un seul envoi ; les photos sont déposées chez le fournisseur par le moteur de générations.
   const runRecipe = async () => {
     setRerror('')
@@ -636,9 +619,6 @@ export default function Cinema() {
           <PickMenu items={pickItems} value={modelValue} onChange={onModel} label={`Modèle : ${model.name}`} title="Modèle" menuWidth={400} search="Rechercher un modèle…" className="ep-msel">{face}</PickMenu>
         )}
         <div className="ot-sets">
-          {video && !hasIn && modeItems.length > 1 && (
-            <PanelChoice label="Mode" items={modeItems.map((m) => ({ id: m.id, label: MODE_WORD[m.id] ?? m.title }))} value={activeTask} onChange={native ? setTask : fromClip} />
-          )}
           {video
             ? s.resolutions?.length > 0 && <PanelChoice label="Qualité" items={s.resolutions.map((r) => ({ id: r, label: r }))} value={s.res} onChange={s.setRes} />
             : <PanelChoice label="Qualité" items={imodel.caps.resolutions.map((r) => ({ id: r, label: r }))} value={iRes2} onChange={setIRes} />}
@@ -909,7 +889,7 @@ export default function Cinema() {
       </div>
     </div>
 
-      <AssetModal open={Boolean(picking)} initialSub={picking === 'video' ? 'video' : 'recent'} view={picking === 'styles' ? STYLES_VIEW : null} taken={att.map((x) => x.assetId)} onClose={() => setPicking(null)} onAdd={attach} style={styleId} onStyle={setStyleId} />
+      <AssetModal open={Boolean(picking)} initialSub="recent" view={picking === 'styles' ? STYLES_VIEW : null} taken={att.map((x) => x.assetId)} onClose={() => setPicking(null)} onAdd={attach} style={styleId} onStyle={setStyleId} />
     </div>
   )
 }

@@ -43,7 +43,7 @@ export const ALL_TOOLS = {
     { id: 'photo-restore', icon: 'wand', title: 'Restaurer une photo', desc: 'Rayures, flou et couleurs passées : une vieille photo comme neuve', brief: 'Une vieille photo comme neuve' },
   ],
   video: [
-    { id: 'video-refs', icon: 'layers', title: 'Générer une vidéo', desc: 'Citez images, vidéos et sons ; prolongez ou modifiez une vidéo', brief: 'Citez images, vidéos et sons' },
+    { id: 'video-refs', icon: 'layers', title: 'Générer une vidéo', desc: 'Citez images, vidéos et sons' },
     { id: 'video-gen', icon: 'video', title: 'Générateur de vidéos', desc: 'Créez des vidéos à partir de descriptions textuelles', brief: 'Une vidéo à partir d’un texte' },
     { id: 'clip-editor', icon: 'edit', title: 'Éditeur de clips', desc: 'Réglez, coupez et éditez des clips vidéo' },
     { id: 'video-upscaler', icon: 'upscale', title: 'Améliorateur de vidéos', desc: 'Améliorez la résolution vidéo' },
@@ -108,7 +108,7 @@ export const TOURS = {
   'video-refs': [
     { img: portrait, title: 'Joignez vos références', text: 'Images, vidéos et sons, avec + : chacun reçoit un nom, comme « Image 1 ».' },
     { img: montage, title: 'Citez-les dans le texte', text: 'Tapez @ pour placer une référence là où elle compte dans la scène.' },
-    { img: pubs, title: 'Prolongez ou modifiez une vidéo', text: 'Avec Seedance 2.5, choisissez Suite ou Modifier la vidéo dans le mode de création.' },
+    { img: pubs, title: 'Prolongez ou modifiez une vidéo', text: 'Sous une vidéo terminée, « Réutiliser » propose de faire la suite ou de modifier la vidéo.' },
     { img: scene, title: 'Retrouvez le résultat ici', text: 'Il apparaît dans Créations, puis dans votre bibliothèque.' },
   ],
   image: [

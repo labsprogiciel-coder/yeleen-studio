@@ -18,7 +18,7 @@ const KIND_WORD = { image: 'Image', video: 'Vidéo', audio: 'Audio' } // comme l
 
 /**
  * Ce que la bibliothèque propose pour ce modèle (« image/*,audio/* » pour Happy Wan, qui ne prend pas de vidéo). Sans références,
- * tous les types. Sert au Générateur ; Cinéma garde les vidéos, qu'il envoie vers Suite ou Modifier (voir `fromClip`).
+ * tous les types. Sert au Générateur ; Cinéma garde les vidéos.
  */
 export function acceptFor(caps) {
   const r = caps?.references
