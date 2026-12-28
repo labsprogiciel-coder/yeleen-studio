@@ -21,7 +21,7 @@ test('les onglets, dans l’ordre : Image, Vidéo, Audio, Outils, Modèles', () 
 
 test('sans drapeau : Vidéo porte les cinq formats de projet et le générateur, Outils les autres outils vidéo de SHOWN, description longue intacte', () => {
   const lists = visibleTools(ALL, parseFeatures(''), SHOWN)
-  assert.deepEqual(ids(lists.video), ['drama', 'pub', 'faceless', 'podcast', 'conte', 'video-refs'])
+  assert.deepEqual(ids(lists.video), ['video-refs', 'drama', 'pub', 'faceless', 'podcast', 'conte'])
   assert.deepEqual(ids(lists.outils), ['video-gen'])
   // `brief` ne remplace pas `desc` : la visite (Showcase) garde la description longue, la liste lit `brief ?? desc`
   assert.equal(toolIn(lists, 'video-refs').desc, 'Longue description')
@@ -66,7 +66,7 @@ test('les formats de projet : titres de la liste, icône, logo YouTube et onglet
 
 test('« all » : tous les autres outils vidéo dans Outils, les mêmes entrées dans Vidéo ; les outils ne sont pas des projets', () => {
   const lists = visibleTools(ALL, parseFeatures('all'), SHOWN)
-  assert.deepEqual(ids(lists.video), ['drama', 'pub', 'faceless', 'podcast', 'conte', 'video-refs'])
+  assert.deepEqual(ids(lists.video), ['video-refs', 'drama', 'pub', 'faceless', 'podcast', 'conte'])
   assert.deepEqual(ids(lists.outils), ['video-gen', 'clip-editor'])
   assert.deepEqual(ids(lists.image), ['image', 'relight'])
   assert.equal(isProject(toolIn(lists, 'video-gen')), false)

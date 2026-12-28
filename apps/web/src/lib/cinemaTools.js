@@ -28,7 +28,7 @@ export function visibleTools(all, flags = {}, shown = new Set(), projects = PROJ
   const listed = (t) => FORMAT_TOOLS.includes(t.id)
   return {
     image: pick(all.image),
-    video: [...(projects.video ?? []), ...pick(all.video).filter(listed)],
+    video: [...pick(all.video).filter(listed), ...(projects.video ?? [])],
     audio: pick(all.audio),
     outils: pick(all.video).filter((t) => !listed(t)),
     recipe: all.recipe ?? [],

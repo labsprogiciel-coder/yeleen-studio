@@ -12,12 +12,13 @@
  * (FORMAT_GROUPS).
  */
 export const VIDEO_FORMATS = [
+  // Toujours la première de la liste.
+  { id: 'libre', tool: 'video-refs', group: 'single', icon: 'video', title: 'Générer une vidéo', desc: 'Sans préréglage' },
   { id: 'drama', project: 'drama', group: 'series', icon: 'film', thumb: '/formats/serie.webp', title: 'Série et short drama', desc: 'Épisodes en 16:9 ou en vertical' },
   { id: 'pub', project: 'pub', group: 'single', icon: 'cube', thumb: '/formats/pub.webp', title: 'Pub produit', desc: 'Ton produit mis en scène' },
   { id: 'faceless', project: 'faceless', group: 'single', icon: 'speak', yt: true, title: 'Vidéo faceless', desc: 'Voix off, sans montrer de visage' },
   { id: 'podcast', project: 'podcast', group: 'series', icon: 'mic', yt: true, title: 'Podcast YouTube', desc: 'Une émission à deux voix' },
   { id: 'conte', project: 'conte', group: 'single', icon: 'book', thumb: '/formats/animation.webp', title: 'Animation', desc: 'Histoires animées en voix off' },
-  { id: 'libre', tool: 'video-refs', group: 'single', icon: 'video', title: 'Générer une vidéo', desc: 'Sans préréglage' },
 ]
 
 /** Le format `id` (undefined s'il n'existe pas). */

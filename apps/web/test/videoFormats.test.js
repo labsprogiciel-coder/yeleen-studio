@@ -7,7 +7,7 @@ const ids = (list) => list.map((f) => f.id)
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 test('les formats, dans l’ordre de la maquette', () => {
-  assert.deepEqual(ids(VIDEO_FORMATS), ['drama', 'pub', 'faceless', 'podcast', 'conte', 'libre'])
+  assert.deepEqual(ids(VIDEO_FORMATS), ['libre', 'drama', 'pub', 'faceless', 'podcast', 'conte'])
   assert.equal(formatById('drama').project, 'drama')
   assert.equal(formatById('inconnu'), undefined)
 })
@@ -58,7 +58,7 @@ test('« Générer une vidéo » ouvre le générateur sans préréglage, visibl
 
 test('formatGroups : une vidéo, puis une série, sans rien perdre', () => {
   const groups = formatGroups()
-  assert.deepEqual(groups.map((g) => [g.title, ids(g.items)]), [['Une vidéo', ['pub', 'faceless', 'conte', 'libre']], ['Une série d’épisodes', ['drama', 'podcast']]])
+  assert.deepEqual(groups.map((g) => [g.title, ids(g.items)]), [['Une vidéo', ['libre', 'pub', 'faceless', 'conte']], ['Une série d’épisodes', ['drama', 'podcast']]])
   assert.equal(groups.flatMap((g) => g.items).length, VIDEO_FORMATS.length) // une entrée sans groupe se perdrait
   assert.deepEqual(formatGroups([]), [])
 })
