@@ -16,13 +16,11 @@ export const SOON_TEXT = 'Bientôt disponible'
 export const VIDEO_FORMATS = [
   { id: 'drama', project: 'drama', group: 'series', icon: 'film', thumb: '/formats/serie.webp', title: 'Série et short drama', desc: 'Épisodes en 16:9 ou en vertical' },
   { id: 'pub', project: 'pub', group: 'single', icon: 'cube', thumb: '/formats/pub.webp', title: 'Pub produit', desc: 'Ton produit mis en scène' },
-  { id: 'clip', icon: 'music', title: 'Clip musical', desc: 'Un clip à partir de ton son' },
   { id: 'faceless', project: 'faceless', group: 'single', icon: 'speak', yt: true, title: 'Vidéo faceless', desc: 'Voix off, sans montrer de visage' },
   { id: 'podcast', project: 'podcast', group: 'series', icon: 'mic', yt: true, title: 'Podcast YouTube', desc: 'Une émission à deux voix' },
   { id: 'conte', project: 'conte', group: 'single', icon: 'book', thumb: '/formats/animation.webp', title: 'Animation', desc: 'Histoires animées en voix off' },
   { id: 'explic', icon: 'bulb', title: 'Vidéo explicative', desc: 'Tutoriel, formation, prévention' },
   { id: 'mocku', icon: 'video', title: 'Mockumentaire', desc: 'Un faux documentaire' },
-  { id: 'fairepart', icon: 'mail', title: 'Faire-part et vœux', desc: 'Mariage, baptême, anniversaire…' },
 ]
 
 /** Le format `id` (undefined s'il n'existe pas). */

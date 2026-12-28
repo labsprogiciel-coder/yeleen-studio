@@ -7,7 +7,7 @@ const ids = (list) => list.map((f) => f.id)
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 test('les formats, dans l’ordre de la maquette', () => {
-  assert.deepEqual(ids(VIDEO_FORMATS), ['drama', 'pub', 'clip', 'faceless', 'podcast', 'conte', 'explic', 'mocku', 'fairepart'])
+  assert.deepEqual(ids(VIDEO_FORMATS), ['drama', 'pub', 'faceless', 'podcast', 'conte', 'explic', 'mocku'])
   assert.ok(isLive(formatById('drama')))
   assert.equal(formatById('inconnu'), undefined)
 })
@@ -51,7 +51,7 @@ test('un format vivant ouvre son panneau au clic, sans parcours guidé interméd
 test('formatGroups : une vidéo, puis une série ; ce qui n’ouvre rien à part, sans rien perdre', () => {
   const { groups, soon } = formatGroups()
   assert.deepEqual(groups.map((g) => [g.title, ids(g.items)]), [['Une vidéo', ['pub', 'faceless', 'conte']], ['Une série d’épisodes', ['drama', 'podcast']]])
-  assert.deepEqual(ids(soon), ['clip', 'explic', 'mocku', 'fairepart'])
+  assert.deepEqual(ids(soon), ['explic', 'mocku'])
   assert.equal(groups.flatMap((g) => g.items).length + soon.length, VIDEO_FORMATS.length) // un format vivant sans groupe se perdrait
   assert.equal(SOON_TEXT, 'Bientôt disponible')
   assert.deepEqual(formatGroups([]), { groups: [], soon: [] })
