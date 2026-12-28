@@ -8,7 +8,7 @@ import {
 const newId = () => crypto.randomUUID()
 
 /**
- * Pièces jointes numérotées d'un panneau vidéo (« Références et montage », « Générateur de vidéos ») : ce qui est joint est ce qui est
+ * Pièces jointes numérotées d'un panneau vidéo (« Générer une vidéo », « Générateur de vidéos ») : ce qui est joint est ce qui est
  * envoyé, cité dans le texte par « @Image 1 ». L'état vit dans le composant qui appelle le hook : dans Cinéma, il survit au changement
  * d'outil ; dans le Générateur, il part avec le panneau (et ses plans).
  *

@@ -143,9 +143,6 @@
 .cx-li-ic.yt{background:var(--card)}
 .cx-formats button>span:nth-child(2){flex:1;min-width:0}
 .cx-formats b,.cx-formats small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* Formats à venir : des étiquettes, pas des boutons. */
-.cx-list.cx-soon{flex-flow:row wrap;gap:8px;padding:4px 10px 10px}
-.cx-soon>li{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:var(--fill);font-size:13px;color:var(--ink-3)}
 .cx-note{margin:0;padding:14px;border-radius:14px;background:var(--card);font-size:14px;line-height:1.5;color:var(--ink-2)}
 
 /* Le panneau partagé de l'écran Vidéo : sans son propre défilement, c'est la colonne qui défile ; Générer reste collé en bas. */

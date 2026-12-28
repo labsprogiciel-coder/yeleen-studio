@@ -1,14 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { SOON_TEXT, VIDEO_FORMATS, formatById, formatGroups, isLive } from '../src/lib/videoFormats.js'
+import { FORMAT_TOOLS, VIDEO_FORMATS, formatById, formatGroups } from '../src/lib/videoFormats.js'
 
 const ids = (list) => list.map((f) => f.id)
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 test('les formats, dans l’ordre de la maquette', () => {
-  assert.deepEqual(ids(VIDEO_FORMATS), ['drama', 'pub', 'clip', 'faceless', 'podcast', 'conte', 'explic', 'mocku', 'fairepart'])
-  assert.ok(isLive(formatById('drama')))
+  assert.deepEqual(ids(VIDEO_FORMATS), ['libre', 'drama', 'pub', 'faceless', 'podcast', 'conte'])
+  assert.equal(formatById('drama').project, 'drama')
   assert.equal(formatById('inconnu'), undefined)
 })
 
@@ -21,8 +21,8 @@ test('identifiants uniques, distincts de ceux des outils de components/cinema/to
   for (const id of all) assert.ok(!toolIds.includes(id), id)
 })
 
-test('formats vivants : la série, la pub, la faceless, le podcast et le conte animé, chacun avec son panneau de projet dans pages/Cinema.jsx', () => {
-  const live = VIDEO_FORMATS.filter(isLive)
+test('formats de projet : la série, la pub, la faceless, le podcast et le conte animé, chacun avec son panneau de projet dans pages/Cinema.jsx', () => {
+  const live = VIDEO_FORMATS.filter((f) => f.project)
   assert.deepEqual(ids(live), ['drama', 'pub', 'faceless', 'podcast', 'conte'])
   const src = read('../src/pages/Cinema.jsx')
   for (const f of live) {
@@ -31,28 +31,36 @@ test('formats vivants : la série, la pub, la faceless, le podcast et le conte a
   }
 })
 
-test('tuile d’un format vivant : le logo YouTube ou une image, présente dans public', () => {
-  for (const f of VIDEO_FORMATS.filter(isLive)) {
+test('tuile d’un format de projet : le logo YouTube ou une image, présente dans public', () => {
+  for (const f of VIDEO_FORMATS.filter((f) => f.project)) {
     assert.notEqual(Boolean(f.yt), Boolean(f.thumb), f.id)
     if (f.thumb) assert.ok(existsSync(new URL(`../public${f.thumb}`, import.meta.url)), f.thumb)
   }
 })
 
-test('un format vivant ouvre son panneau au clic, sans parcours guidé intermédiaire (comme les outils Image et Audio)', () => {
+test('chaque entrée ouvre son panneau au clic, sans parcours guidé intermédiaire (comme les outils Image et Audio)', () => {
   for (const f of VIDEO_FORMATS) {
     assert.ok(f.title && f.desc && f.icon, f.id)
+    assert.notEqual(Boolean(f.project), Boolean(f.tool), f.id) // un panneau de projet ou un outil : jamais une étiquette qui n'ouvre rien
     for (const k of ['intro', 'cta', 'steps']) assert.equal(f[k], undefined, `${f.id} ${k}`)
   }
   const src = read('../src/pages/Cinema.jsx')
   assert.doesNotMatch(src, /GuidedPath/)
-  assert.match(src, /const pickFormat = \(id\) => \{ const f = formatById\(id\); if \(isLive\(f\)\) openTool\(f\.project\) \}/)
+  assert.doesNotMatch(src, /label="Mode"/) // la suite et la modification partent du menu d'une vidéo (lib/videoActions.js)
+  assert.match(src, /if \(f\?\.tool && \(lent\.current === 'tpl' \|\| \(lent\.current && !written\) \|\| task !== 'refs'\)\) emptyScene\(\)\n\s+if \(f\) openTool\(f\.project \?\? f\.tool\)/)
+  assert.match(src, /lent\.current = d\.tpl \? 'tpl' : null/) // « Ta demande » d'une vidéo à refaire remet aussi son texte
 })
 
-test('formatGroups : une vidéo, puis une série ; ce qui n’ouvre rien à part, sans rien perdre', () => {
-  const { groups, soon } = formatGroups()
-  assert.deepEqual(groups.map((g) => [g.title, ids(g.items)]), [['Une vidéo', ['pub', 'faceless', 'conte']], ['Une série d’épisodes', ['drama', 'podcast']]])
-  assert.deepEqual(ids(soon), ['clip', 'explic', 'mocku', 'fairepart'])
-  assert.equal(groups.flatMap((g) => g.items).length + soon.length, VIDEO_FORMATS.length) // un format vivant sans groupe se perdrait
-  assert.equal(SOON_TEXT, 'Bientôt disponible')
-  assert.deepEqual(formatGroups([]), { groups: [], soon: [] })
+test('« Générer une vidéo » ouvre le générateur sans préréglage, visible sans drapeau, sous le même titre', () => {
+  assert.deepEqual(FORMAT_TOOLS, ['video-refs'])
+  const src = read('../src/components/cinema/tools.js')
+  assert.ok(src.match(/export const SHOWN = new Set\(\[([\s\S]*?)\]\)/)[1].includes("'video-refs'"))
+  assert.equal(src.match(/id: 'video-refs'.*?title: '([^']+)'/)[1], formatById('libre').title)
+})
+
+test('formatGroups : une vidéo, puis une série, sans rien perdre', () => {
+  const groups = formatGroups()
+  assert.deepEqual(groups.map((g) => [g.title, ids(g.items)]), [['Une vidéo', ['libre', 'pub', 'faceless', 'conte']], ['Une série d’épisodes', ['drama', 'podcast']]])
+  assert.equal(groups.flatMap((g) => g.items).length, VIDEO_FORMATS.length) // une entrée sans groupe se perdrait
+  assert.deepEqual(formatGroups([]), [])
 })

@@ -157,7 +157,7 @@
 .ep-msel.ep-locked>svg:last-child{flex:none;margin-left:6px;color:var(--ink-2)}
 .ep-lockn{margin:6px 2px 0;font-size:13px;color:var(--ink-2)}
 
-/* Références jointes (Générateur de vidéos, Références et montage) : alerte quand le modèle en prend moins,
+/* Références jointes (Générateur de vidéos, Générer une vidéo) : alerte quand le modèle en prend moins,
    case « + 43 » qui déplie la bande, ligne « texte seul ». Toujours visibles (pas de raison cachée dans un `title`). */
 .ep-refstat{display:flex;flex-direction:column;gap:4px}
 .ep-refinfo{margin:0;font-size:12.5px;line-height:1.4;color:var(--ink-2)}
