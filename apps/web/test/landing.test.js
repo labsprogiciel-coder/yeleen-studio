@@ -35,6 +35,9 @@ test('liste du haut de page : un seul passage de moins de 5 s, état final en mo
   assert.ok(jobs.every((l) => !l.includes('infinite')))
   assert.match(css, /\.jobs li:last-child\{color:#fff;animation:ld-last 4\.4s linear\}/)
   assert.match(css.slice(css.indexOf('prefers-reduced-motion')), /\.jobs li,[^{]*\{animation:none\}/)
+  // Bande des modèles d'IA : elle démarre seule, en boucle ; arrêtée si le visiteur a réduit les animations.
+  assert.match(css, /\.ms-r\{[^}]*animation:ms-go 40s linear infinite\}/)
+  assert.match(css.slice(css.indexOf('prefers-reduced-motion')), /\.ms-r\{animation:none\}/)
 })
 
 test('mosaïque : quatre colonnes de deux modèles distincts, au vrai prix', () => {

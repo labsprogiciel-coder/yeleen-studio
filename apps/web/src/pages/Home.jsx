@@ -187,6 +187,24 @@ function TemplatesSection({ list, start }) {
   )
 }
 
+/** Bande des modèles d'IA : elle défile seule et en boucle (liste doublée, voir home.css). Survol : pause ; clic ou toucher : arrêt ou reprise. */
+function ModelStrip() {
+  const [still, setStill] = useState(false)
+  const flip = () => setStill((v) => !v)
+  return (
+    <div className={'ms-b' + (still ? ' still' : '')} onClick={flip}>
+      <div className="ms-r">
+        {[false, true].map((copy) => (
+          <ul key={copy ? 'copie' : 'liste'} className="ms-t" aria-label={copy ? undefined : 'Modèles d’IA disponibles'} aria-hidden={copy || undefined}>
+            {AI_MODELS.map((m) => <li key={m.id}><ModelLogo logo={logoFor(m.id)} size={32} />{m.name}</li>)}
+          </ul>
+        ))}
+      </div>
+      <button type="button" className="ms-p" onClick={(e) => { e.stopPropagation(); flip() }}>{still ? 'Relancer le défilement' : 'Arrêter le défilement'}</button>
+    </div>
+  )
+}
+
 export default function Home() {
   useDocumentTitle(null)
   useHashScroll() // arrivée sur /#tarifs, /#faq ou /#modeles depuis une autre page
@@ -234,9 +252,7 @@ export default function Home() {
             <h2 id="ia-title" className="disp">Avec les derniers modèles</h2>
             <p>Les meilleurs modèles d’image et de vidéo au même endroit, sans abonnement à chacun.</p>
           </div>
-          <ul className="ms-t" aria-label="Modèles d’IA disponibles">
-            {AI_MODELS.map((m) => <li key={m.id}><ModelLogo logo={logoFor(m.id)} size={32} />{m.name}</li>)}
-          </ul>
+          <ModelStrip />
         </section>
 
         <OriginalsSection />
