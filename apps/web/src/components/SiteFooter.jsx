@@ -18,7 +18,7 @@ function At({ home, id, ...rest }) {
   return home ? <a href={`#${id}`} {...rest} /> : <Link to={`/#${id}`} {...rest} />
 }
 
-/** Bande décorative du bas du panneau : halos de la charte, ondes et un cauri stylisé. */
+/** Bande de formes abstraites, sur toute la largeur : halos de la charte, ondes et un cauri stylisé. */
 function Strip() {
   return (
     <div className="sf-strip" aria-hidden="true">
@@ -45,16 +45,16 @@ function Strip() {
   )
 }
 
-/** Pied de page public (accueil, /terms, /privacy) : un panneau Plum. `home` : les ancres de l'accueil restent sur place ; ailleurs, elles y ramènent. */
+/** Pied de page public (accueil, /terms, /privacy) : un aplat sombre pleine largeur. `home` : les ancres de l'accueil restent sur place ; ailleurs, elles y ramènent. */
 export default function SiteFooter({ home = false }) {
   const { signedIn } = useAuthState()
   return (
     <footer className="sf">
-      <div className="sf-panel">
+      <div className="sf-in">
         <div className="sf-top">
           <div className="sf-brand">
             <img className="sf-logo" src={lockup} alt="Qreativ" width="165" height="34" />
-            <p>Le studio IA qui donne vie à vos idées : images, vidéos et son, au même endroit.</p>
+            <p>Le studio IA des créateurs de contenu et des petits studios : images, vidéos et son, au même endroit.</p>
             {/* Seuls les réseaux renseignés à la construction : jamais une icône qui mène nulle part. */}
             {SOCIALS.length > 0 && (
               <ul className="sf-soc" aria-label="Réseaux sociaux">
@@ -79,7 +79,7 @@ export default function SiteFooter({ home = false }) {
             {features.home && (
               <div>
                 <h2>Produit</h2>
-                <At home={home} id="comment">Comment ça marche</At>
+                <At home={home} id="originals">Originals</At>
                 <At home={home} id="modeles">Modèles</At>
                 <At home={home} id="tarifs">Tarifs</At>
               </div>
@@ -102,7 +102,9 @@ export default function SiteFooter({ home = false }) {
             </div>
           </nav>
         </div>
-        <Strip />
+      </div>
+      <Strip />
+      <div className="sf-in">
         <div className="sf-bar">
           <small>© {new Date().getFullYear()} Qreativ · édité par PROGICIEL LABS, Ouagadougou, Burkina Faso</small>
           <small>Cauri : <a href="https://www.vecteezy.com" target="_blank" rel="noopener noreferrer">Vecteezy.com<span className="sr-only"> (nouvel onglet)</span></a></small>

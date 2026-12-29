@@ -43,11 +43,11 @@ export const serieById = (id) => SERIES.find((s) => s.id === id) ?? null
 /** « 1 épisode », « 3 épisodes » : ceux que l'on peut regarder. */
 export const episodesLabel = (serie) => { const n = playable(serie).length; return `${n} épisode${n > 1 ? 's' : ''}` }
 
-/** Libellé court (onglet de la vitrine, menu de l'en-tête) : « 3 épisodes » pour une série en ligne, sinon « Bientôt ». */
+/** Libellé court (carrousel, menu de l'en-tête) : « 3 épisodes » pour une série en ligne, sinon « Bientôt ». */
 export const shortLabel = (serie) => (serie.status === 'live' && playable(serie).length ? episodesLabel(serie) : 'Bientôt')
-
-/** Pastille d'une série (vitrine) : « Nouveau · 1 épisode » pour une série en ligne, sinon « Bientôt ». */
-export const tagLabel = (serie) => { const l = shortLabel(serie); return l === 'Bientôt' ? l : `${serie.tag} · ${l}` }
 
 /** Indice voisin dans une liste de n éléments, en boucle : après la dernière série, la première (et inversement). */
 export const wrapIndex = (i, n) => (n > 0 ? ((i % n) + n) % n : 0)
+
+/** Place d'une série dans le carrousel quand `cur` est au centre : 0 au centre, -1 à gauche, 1 à droite, au-delà hors de l'écran. */
+export const offsetOf = (k, cur, n) => { const d = wrapIndex(k - cur, n); return d > n / 2 ? d - n : d }

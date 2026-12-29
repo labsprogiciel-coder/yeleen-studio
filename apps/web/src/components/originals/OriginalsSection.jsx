@@ -1,103 +1,106 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
 import { useAuthState } from '../../lib/auth.jsx'
 import { startLink } from '../../lib/promptLink.js'
-import { track } from '../../lib/posthog.js'
-import { SERIES, playable, serieById } from './series.js'
-import Showcase from './Showcase.jsx'
-import OriginalsViewer from './OriginalsViewer.jsx'
-import { ArrowIcon, STARTER } from './shared.jsx'
+import SectionHead from '../landing/SectionHead.jsx'
+import { SERIES, offsetOf, playable, serieById, shortLabel, wrapIndex } from './series.js'
+import EpisodePlayer from './EpisodePlayer.jsx'
+import { ChevronIcon, STARTER, typo } from './shared.jsx'
+import '../../styles/originals.css'
 
-const MAKING = [
-  { src: '/originals/making/planche-guerriere.webp', w: 800, h: 340, alt: 'Planche de personnage : la guerrière, de face, de dos et en gros plan' },
-  { src: '/originals/making/planche-eclaireur.webp', w: 800, h: 446, alt: 'Planche de personnage : l’éclaireur, sous plusieurs angles, avec sa machette' },
-]
-const FINAL = { src: '/originals/making/plan-final.webp', w: 800, h: 450, alt: 'Plan final : la guerrière agenouillée sous l’orage, devant le chef et ses archers' }
-
-/** Élément encore là et visible, qui peut reprendre le focus. La liste de l'en-tête refermée compte comme cachée, même
- *  pendant son fondu de sortie : le focus rendu à l'un de ses liens la rouvrirait. */
-const focusable = (el) => Boolean(el?.isConnected && el !== document.body && el.getClientRects().length && !el.closest('.ld-nlw:not(.open) .ld-panel'))
+const dotId = (id) => `oc-dot-${id}`
 
 /**
- * Qreativ Originals : les séries faites avec le studio, montrées une à la fois dans une vitrine (Showcase : onglets, scène avec
- * bande-annonce, épisodes), comment on les a faites, et l'appel à créer son épisode. Le bouton « Regarder », une carte d'épisode,
- * ou l'événement `qreativ:open-serie` (detail.id, envoyé par l'en-tête) ouvre la fenêtre de lecture ; l'événement amène aussi la
- * vitrine sur cette série, comme le choix d'une autre série dans la fenêtre.
+ * Qreativ Originals : les séries faites avec le studio, dans un carrousel en boucle. La série du centre est un lecteur, ses voisines
+ * dépassent de chaque côté. On change de série par les flèches, les points (motif ARIA « tabs » : flèches du clavier, Début, Fin),
+ * un clic sur une voisine ou un balayage du doigt ; jamais tout seul. L'événement `qreativ:open-serie` (detail.id, envoyé par
+ * l'en-tête) amène une série au centre et la lance ; avec detail.play à false (lien du haut de page), elle est seulement montrée.
  */
 export default function OriginalsSection() {
   const { signedIn } = useAuthState()
-  // Même chemin que la barre de l'accueil : le studio avec l'idée en mode vidéo, ou l'inscription qui y ramène.
-  const create = startLink(STARTER, 'video', signedIn)
-  const [cur, setCur] = useState(SERIES[0].id) // série montrée par la vitrine
-  const [open, setOpen] = useState(null) // { id, n }
-  const opener = useRef(null)
-  const main = useRef(null) // bouton « Regarder » de la vitrine
+  const create = startLink(STARTER, 'video', signedIn) // le studio avec l'idée en mode vidéo, ou l'inscription qui y ramène
+  const n = SERIES.length
+  const [view, setView] = useState({ cur: 0, from: 0 })
+  const [auto, setAuto] = useState(null) // { id, at } : série demandée par l'en-tête
+  const [say, setSay] = useState('') // annonce des flèches et du balayage (les points s'annoncent seuls)
+  const touch = useRef(null)
+  const { cur, from } = view
 
-  const show = useCallback((id, n, from, via) => {
-    const s = serieById(id)
-    if (!s) return
-    setCur(id)
-    const ep = playable(s)[0]
-    if (!ep) return
-    opener.current = opener.current ?? from // déjà ouverte : garder le premier
-    setOpen({ id, n: n ?? ep.n })
-    track('originals_open', { serie: id, via })
-  }, [])
+  const show = (k) => { setAuto(null); setView((v) => (v.cur === k ? v : { cur: k, from: v.cur })) }
+  const go = (i, focus) => {
+    const k = wrapIndex(i, n)
+    show(k)
+    if (focus) { setSay(''); document.getElementById(dotId(SERIES[k].id))?.focus({ preventScroll: true }) } else setSay(`${SERIES[k].title}, série ${k + 1} sur ${n}`)
+  }
 
   useEffect(() => {
-    const onEvent = (e) => show(e.detail?.id, null, document.activeElement, 'header')
+    const onEvent = (e) => {
+      const s = serieById(e.detail?.id)
+      if (!s) return
+      go(SERIES.indexOf(s))
+      if (e.detail.play !== false && playable(s).length) setAuto({ id: s.id, at: Date.now() })
+    }
     window.addEventListener('qreativ:open-serie', onEvent)
     return () => window.removeEventListener('qreativ:open-serie', onEvent)
-  }, [show])
-
-  // Fermée : le focus revient à qui l'a ouverte, sinon au bouton « Regarder » de la vitrine, restée sur la dernière série vue
-  // (sans faire défiler la page). Un lien de la liste refermée de l'en-tête (cachée), ou une carte d'épisode d'une autre série,
-  // refuse le focus : le bouton le reprend.
-  const onClosed = useCallback(() => {
-    const el = opener.current
-    opener.current = null
-    if (focusable(el)) el.focus({ preventScroll: true })
-    if (!focusable(el) || document.activeElement !== el) main.current?.focus({ preventScroll: true })
   }, [])
 
-  const serie = open && serieById(open.id)
+  const onKey = (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return // Alt+flèche : page précédente du navigateur, pas une autre série
+    const k = { ArrowRight: cur + 1, ArrowLeft: cur - 1, Home: 0, End: n - 1 }[e.key]
+    if (k === undefined) return
+    e.preventDefault()
+    go(k, true)
+  }
+  // Balayage du doigt : à l'horizontale seulement, et pas depuis la barre de progression.
+  const onTouchStart = (e) => { touch.current = e.touches.length === 1 && e.target.tagName !== 'INPUT' ? [e.touches[0].clientX, e.touches[0].clientY] : null }
+  const onTouchEnd = (e) => {
+    const t = touch.current
+    touch.current = null
+    if (!t || n < 2 || document.fullscreenElement) return
+    const dx = e.changedTouches[0].clientX - t[0]
+    if (Math.abs(dx) > 48 && Math.abs(dx) > 1.5 * Math.abs(e.changedTouches[0].clientY - t[1])) go(cur + (dx < 0 ? 1 : -1))
+  }
+
   return (
-    <section id="originals" className="og" aria-labelledby="og-title">
-      <div className="wrap og-in">
-        <div className="og-head">
-          <span className="og-k">Qreativ Originals</span>
-          <h2 id="og-title" className="disp og-h">Des séries entières, faites avec Qreativ.</h2>
-          <p>Pas de tournage, pas d’équipe. Des personnages créés une fois, puis des épisodes courts, son compris.</p>
-        </div>
-
-        <Showcase id={cur} onPick={setCur} busy={Boolean(open)} mainRef={main}
-          onOpen={(n, el, via) => show(cur, n, el, via)} />
-
-        <div className="ob-more">
-          <div className="ob-mk">
-            <div className="ob-mk-t">
-              <h3>Comment on l’a fait</h3>
-              <ul className="og-facts" role="list"><li>Une planche par personnage</li><li>Épisodes courts, son compris</li></ul>
-            </div>
-            <div className="ob-mk-i">
-              {MAKING.map((m) => <img key={m.src} src={m.src} alt={m.alt} width={m.w} height={m.h} loading="lazy" decoding="async" />)}
-              <span className="og-arr" aria-hidden="true"><ArrowIcon /></span>
-              <img src={FINAL.src} alt={FINAL.alt} width={FINAL.w} height={FINAL.h} loading="lazy" decoding="async" />
-            </div>
-          </div>
-          <div className="ob-cta">
-            <h3 className="disp">Votre série, la prochaine ?</h3>
-            <p>Écrivez l’idée, Qreativ fait les plans.</p>
-            <Link className="cta" to={create}>Créez votre propre épisode</Link>
-          </div>
-        </div>
+    <section id="originals" className="sec" aria-labelledby="og-title">
+      <div className="wrap">
+        <SectionHead id="og-title" title="Fait avec Qreativ" sub="Des séries originales, réalisées de bout en bout dans le studio." />
       </div>
-
-      {serie && (
-        <OriginalsViewer serie={serie} n={open.n} create={create}
-          onEpisode={(n) => setOpen((o) => ({ ...o, n }))}
-          onSerie={(id) => { setCur(id); setOpen({ id, n: playable(serieById(id))[0].n }) }}
-          onClose={() => setOpen(null)} onClosed={onClosed} />
+      <div className="oc-trk" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={() => { touch.current = null }}>
+        {SERIES.map((s, k) => {
+          const off = offsetOf(k, cur, n)
+          const on = k === cur
+          // Passée d'un bord à l'autre (boucle) : elle réapparaît en fondu au lieu de traverser l'écran.
+          const jump = Math.abs(off - offsetOf(k, from, n)) > 1
+          return (
+            <article key={s.id} className={`oc${on ? ' on' : ''}${jump ? ' jump' : ''}${Math.abs(off) > 1 ? ' out' : ''}`} style={{ '--off': off }}
+              id={on ? 'oc-panel' : undefined} role={on && n > 1 ? 'tabpanel' : undefined} aria-labelledby={on && n > 1 ? dotId(s.id) : undefined}
+              aria-hidden={on ? undefined : true} onClick={on ? undefined : () => go(k)}>
+              <img src={s.poster} alt="" width="1280" height="720" loading="lazy" decoding="async" />
+              {on && playable(s).length > 0
+                ? <EpisodePlayer serie={s} create={create} auto={auto?.id === s.id ? auto.at : 0} />
+                : (
+                  <div className="pl-x">
+                    <span className="ol">Qreativ <i>Originals</i></span>
+                    <h3 className="disp">{s.title}</h3>
+                    <p>{on ? typo(s.pitch) : shortLabel(s)}</p>
+                  </div>
+                )}
+            </article>
+          )
+        })}
+      </div>
+      {n > 1 && (
+        <div className="oc-ctl">
+          <button type="button" className="oc-arr" aria-label={`Série précédente : ${SERIES[wrapIndex(cur - 1, n)].title}`} aria-controls="oc-panel" onClick={() => go(cur - 1)}><ChevronIcon back /></button>
+          <div className="oc-dots" role="tablist" aria-label="Séries Originals" onKeyDown={onKey}>
+            {SERIES.map((s, k) => (
+              <button key={s.id} id={dotId(s.id)} type="button" role="tab" aria-label={s.title} title={s.title} aria-selected={k === cur} aria-controls="oc-panel"
+                tabIndex={k === cur ? 0 : -1} onClick={() => { setSay(''); show(k) }} />
+            ))}
+          </div>
+          <button type="button" className="oc-arr" aria-label={`Série suivante : ${SERIES[wrapIndex(cur + 1, n)].title}`} aria-controls="oc-panel" onClick={() => go(cur + 1)}><ChevronIcon /></button>
+          <p className="sr-only" aria-live="polite">{say}</p>
+        </div>
       )}
     </section>
   )

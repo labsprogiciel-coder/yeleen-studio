@@ -116,40 +116,20 @@ function LandingAccount() {
 // :focus-visible inconnu (Safari < 15.4) : matches() lève une erreur. Repli : tout focus compte, car Safari
 // ne donne pas le focus à un lien cliqué à la souris (seul le clavier l'y met).
 const focusVisible = (el) => { try { return el.matches(':focus-visible') } catch { return true } }
-const SECTIONS = [['#modeles', 'Modèles'], ['#comment', 'Comment ça marche'], ['#tarifs', 'Tarifs'], ['#faq', 'Questions']]
+export const SECTIONS = [['#modeles', 'Modèles'], ['#tarifs', 'Tarifs'], ['#faq', 'Questions']]
 
 /**
- * Sections de la page, dans une pastille Plum : une capsule claire glisse sous le lien survolé ou focalisé (position mesurée).
+ * Sections de la page, en liens simples.
  * « Originals » ouvre la liste des séries au survol et au focus ; Échap ou la sortie la referme.
  * Au toucher (pas de survol), un premier appui sur « Originals » ouvre la liste sans quitter la place, un second mène à la section ;
  * un appui hors de la liste la referme.
  */
 function LandingNav() {
-  const nav = useRef(null)
   const origin = useRef(null)
-  const inside = useRef(false) // pointeur sur la pastille (ou sa liste)
   const shut = useRef(false) // fermée par Échap : le focus rendu au lien ne la rouvre pas
   const wrap = useRef(null)
   const tap = useRef(null) // appui en cours sur « Originals » : type de pointeur, et liste déjà ouverte ou non
-  const [ind, setInd] = useState({ x: 0, w: 0, on: false, snap: true })
   const [open, setOpen] = useState(false)
-
-  const place = (el) => {
-    const box = nav.current?.getBoundingClientRect()
-    if (!box || !el) return
-    const r = el.getBoundingClientRect()
-    // Première apparition : posée d'un coup, sans glisser depuis l'ancienne place.
-    setInd((p) => ({ x: r.left - box.left - nav.current.clientLeft, w: r.width, on: true, snap: !p.on }))
-  }
-  // Pointeur sorti : la capsule revient au lien focalisé au clavier, sinon disparaît.
-  const settle = () => {
-    const a = document.activeElement
-    const top = nav.current?.contains(a) && focusVisible(a) ? (a.closest('.ld-nlw')?.querySelector('.ld-nl') ?? a) : null
-    if (top) place(top)
-    else setInd((p) => ({ ...p, on: false }))
-  }
-  const onBlur = (e) => { if (!nav.current?.contains(e.relatedTarget) && !inside.current) setInd((p) => ({ ...p, on: false })) }
-  const hot = { onPointerEnter: (e) => place(e.currentTarget), onFocus: (e) => place(e.currentTarget) }
 
   useEffect(() => {
     if (!open) return undefined
@@ -183,9 +163,7 @@ function LandingNav() {
   }
 
   return (
-    <nav className="ld-nav" ref={nav} aria-label="Sections de la page" onBlur={onBlur}
-      onPointerEnter={() => { inside.current = true }} onPointerLeave={() => { inside.current = false; settle() }}>
-      <span className={`ld-ind${ind.on ? ' on' : ''}${ind.snap ? ' snap' : ''}`} style={{ left: ind.x, width: ind.w }} aria-hidden="true" />
+    <nav className="ld-nav" aria-label="Sections de la page">
       {/* Survol à la souris seulement (au toucher, l'appui décide). Pointeur sorti : la liste reste si le clavier y est. */}
       <div ref={wrap} className={`ld-nlw${open ? ' open' : ''}`}
         onPointerEnter={(e) => { if (e.pointerType !== 'touch') { shut.current = false; setOpen(true) } }}
@@ -196,7 +174,7 @@ function LandingNav() {
         onFocus={() => { if (!shut.current) setOpen(true) }}
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { shut.current = false; setOpen(false) } }}>
         <a ref={origin} className="ld-nl" href="#originals" aria-expanded={open} aria-controls="ld-series"
-          onPointerDown={(e) => { tap.current = { touch: e.pointerType === 'touch', open } }} onPointerCancel={() => { tap.current = null }} onClick={onOrigin} {...hot}>Originals</a>
+          onPointerDown={(e) => { tap.current = { touch: e.pointerType === 'touch', open } }} onPointerCancel={() => { tap.current = null }} onClick={onOrigin}>Originals</a>
         <div id="ld-series" className="ld-panel">
           <ul aria-label="Séries Originals">
             {SERIES.map((s) => (
@@ -211,7 +189,7 @@ function LandingNav() {
           <a className="ld-all" href="#originals" onClick={() => pick()}>Voir les Originals <span aria-hidden="true">→</span></a>
         </div>
       </div>
-      {SECTIONS.map(([href, label]) => <a key={href} className="ld-nl" href={href} {...hot}>{label}</a>)}
+      {SECTIONS.map(([href, label]) => <a key={href} className="ld-nl" href={href}>{label}</a>)}
     </nav>
   )
 }
