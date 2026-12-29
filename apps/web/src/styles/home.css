@@ -91,11 +91,19 @@
 .landing :is(.sh,.ms-h) h2{margin:0;font-size:44px}
 .landing :is(.sh,.ms-h) p{margin:12px 0 0;max-width:620px;font-size:18px;color:#4a5068}
 
-/* Modèles d'IA : une bande de cases blanches, bord à bord */
+/* Modèles d'IA : une bande de cases blanches, bord à bord, qui défile en boucle (deux listes identiques, la seconde prend la suite) */
 .landing .ms-h{text-align:center}
 .landing .ms-h p{margin:12px auto 0;max-width:640px}
-.landing .ms-t{display:flex;gap:8px;margin:40px 0 0;padding:0;list-style:none}
-.landing .ms-t li{flex:1 1 0;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:220px;padding:0 12px;background:#fff;font-weight:700;font-size:17px;line-height:1.3;text-align:center}
+.landing .ms-b{position:relative;margin-top:40px;overflow:hidden}
+.landing .ms-r{display:flex;width:max-content;animation:ms-go 40s linear infinite}
+.landing .ms-b.still .ms-r{animation-play-state:paused}
+@media (hover:hover){.landing .ms-b:hover .ms-r{animation-play-state:paused}}
+@keyframes ms-go{to{transform:translateX(-50%)}}
+.landing .ms-t{display:flex;flex:none;gap:8px;min-width:100vw;box-sizing:border-box;margin:0;padding:0 8px 0 0;list-style:none}
+.landing .ms-t li{flex:1 0 220px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:220px;padding:0 12px;background:#fff;font-weight:700;font-size:17px;line-height:1.3;text-align:center}
+/* Arrêt au clavier : visible au focus seulement */
+.landing .ms-p{position:absolute;right:16px;bottom:16px;padding:10px 16px;border:0;border-radius:10px;background:#2b0f4f;color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.landing .ms-p:not(:focus-visible){opacity:0;pointer-events:none}
 
 /* Blocs de couleur */
 .landing .bn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(320px,auto));gap:20px}
@@ -117,6 +125,8 @@
 .landing .av{display:flex;margin-top:auto;padding-top:12px}
 .landing .av span{display:grid;place-items:center;box-sizing:border-box;width:64px;height:64px;border:3px solid #3a1456;border-radius:50%;background:#fff;color:#3a1456;overflow:hidden}
 .landing .av span+span{margin-left:-16px}
+.landing .b3 .av svg{display:block;width:100%;height:100%}
+.landing .b3 .av span+span{margin-left:-10px} /* le logo du dessous reste entier */
 .landing .b4 .av span{width:80px;height:80px;border-color:#ffe6dc}
 .landing .b4 .av span+span{margin-left:-20px}
 .landing .b4 .av svg{width:100%;height:100%;transform:scale(1.1)}
@@ -242,9 +252,10 @@
   .landing .sh{margin-bottom:24px}
   .landing :is(.sh,.ms-h) h2{font-size:32px}
   .landing :is(.sh,.ms-h) p{font-size:16px}
-  .landing .ms-t{margin-top:24px;overflow-x:auto;scrollbar-width:none}
-  .landing .ms-t::-webkit-scrollbar,.landing .uc::-webkit-scrollbar{display:none}
-  .landing .ms-t li{flex:none;width:150px;height:140px;font-size:16px}
+  .landing .ms-b{margin-top:24px}
+  .landing .ms-r{animation-duration:24s}
+  .landing .uc::-webkit-scrollbar{display:none}
+  .landing .ms-t li{flex-basis:150px;height:140px;font-size:16px}
   .landing .bn{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
   .landing .bb{padding:24px}
   .landing .b1,.landing .b2{grid-row:auto;grid-column:auto}
@@ -320,4 +331,7 @@
   .landing .ld-panel{transform:none}
   .landing :is(.tile:hover>img,.uc>a:hover img){transform:none}
   .landing .vt:is(:hover,:focus-visible) .vt-v>video{transform:none}
+  .landing .ms-b{overflow-x:auto}
+  .landing .ms-r{animation:none}
+  .landing :is(.ms-t[aria-hidden],.ms-p){display:none}
 }

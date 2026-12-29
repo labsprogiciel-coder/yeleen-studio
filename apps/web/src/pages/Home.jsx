@@ -6,6 +6,7 @@ import useHashScroll from '../lib/useHashScroll.js'
 import { HomeHeader, SkipLink } from '../components/Headers.jsx'
 import SiteFooter from '../components/SiteFooter.jsx'
 import CreateBar from '../components/landing/CreateBar.jsx'
+import { NETWORKS } from '../components/landing/NetworkLogos.jsx'
 import SectionHead from '../components/landing/SectionHead.jsx'
 import OriginalsSection from '../components/originals/OriginalsSection.jsx'
 import { SERIES, episodesLabel } from '../components/originals/series.js'
@@ -42,14 +43,6 @@ const USAGES = [
   { title: 'Pubs pour vos clients', text: 'Du brief au fichier final. Pas de studio, pas d’équipe.', img: 'wf-fal-vton' },
   { title: 'Affiches et visuels', text: 'Pour un événement, un produit ou une miniature.', img: 'wf-replace-anything' },
   { title: 'Clips', text: 'Dix secondes avec le son, prêtes à poster.', img: 'wf-kling-multi-shot-creator' },
-]
-// Où publier : icônes dessinées pour ce bloc (celles du pied de page sont les comptes de Qreativ, voir lib/contact.js).
-const line = { viewBox: '0 0 24 24', width: 28, height: 28, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', focusable: false }
-const NETWORKS = [
-  ['TikTok', <><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5" /><path d="M14 3c.4 2.6 2.2 4.3 5 4.5" /></>],
-  ['Facebook', <path d="M14.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.6 1.6-1.6h1.6V4.3c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.3H9v3h2.5V21" />],
-  ['WhatsApp', <><path d="M4 20l1.2-3.6A8 8 0 1 1 8 19.2z" /><path d="M9 9.2c.2 2.4 2.4 4.6 4.8 4.8l1.2-1.2 1.8.8c-.2 1-1 1.6-2 1.6A6 6 0 0 1 8 9.2c0-1 .6-1.8 1.6-2l.8 1.8z" /></>],
-  ['YouTube', <><rect x="2.5" y="5.5" width="19" height="13" rx="4" /><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor" stroke="none" /></>],
 ]
 
 /** Un pack : prix en FCFA, puis le reçu (cauris, prix du cauri, ce qu'ils permettent de lancer), et l'achat. */
@@ -187,6 +180,24 @@ function TemplatesSection({ list, start }) {
   )
 }
 
+/** Bande des modèles d'IA : elle défile seule et en boucle (liste doublée, voir home.css). Survol : pause ; clic ou toucher : arrêt ou reprise. */
+function ModelStrip() {
+  const [still, setStill] = useState(false)
+  const flip = () => setStill((v) => !v)
+  return (
+    <div className={'ms-b' + (still ? ' still' : '')} onClick={flip}>
+      <div className="ms-r">
+        {[false, true].map((copy) => (
+          <ul key={copy ? 'copie' : 'liste'} className="ms-t" aria-label={copy ? undefined : 'Modèles d’IA disponibles'} aria-hidden={copy || undefined}>
+            {AI_MODELS.map((m) => <li key={m.id}><ModelLogo logo={logoFor(m.id)} size={32} />{m.name}</li>)}
+          </ul>
+        ))}
+      </div>
+      <button type="button" className="ms-p" onClick={(e) => { e.stopPropagation(); flip() }}>{still ? 'Relancer le défilement' : 'Arrêter le défilement'}</button>
+    </div>
+  )
+}
+
 export default function Home() {
   useDocumentTitle(null)
   useHashScroll() // arrivée sur /#tarifs, /#faq ou /#modeles depuis une autre page
@@ -234,9 +245,7 @@ export default function Home() {
             <h2 id="ia-title" className="disp">Avec les derniers modèles</h2>
             <p>Les meilleurs modèles d’image et de vidéo au même endroit, sans abonnement à chacun.</p>
           </div>
-          <ul className="ms-t" aria-label="Modèles d’IA disponibles">
-            {AI_MODELS.map((m) => <li key={m.id}><ModelLogo logo={logoFor(m.id)} size={32} />{m.name}</li>)}
-          </ul>
+          <ModelStrip />
         </section>
 
         <OriginalsSection />
@@ -265,7 +274,7 @@ export default function Home() {
               <div className="bb b3">
                 <h3 className="disp">Prêt à publier</h3>
                 <p>Vos vidéos sortent avec le son, prêtes à partager là où votre public regarde.</p>
-                <div className="av" role="img" aria-label={NETWORKS.map(([name]) => name).join(', ')}>{NETWORKS.map(([name, d]) => <span key={name}><svg {...line}>{d}</svg></span>)}</div>
+                <div className="av" role="img" aria-label={NETWORKS.map(([name]) => name).join(', ')}>{NETWORKS.map(([name, logo]) => <span key={name}>{logo}</span>)}</div>
               </div>
               <div className="bb b4">
                 <h3 className="disp">Payé en Mobile Money</h3>
