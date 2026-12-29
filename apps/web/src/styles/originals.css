@@ -24,6 +24,7 @@
 .landing .ol{display:block;margin-bottom:10px;font-size:13px;font-weight:700}
 .landing .ol i{font-style:normal;font-weight:500;color:#d8d3e4}
 .landing .pl-play{position:absolute;z-index:2;left:50%;top:50%;display:grid;place-items:center;width:84px;height:84px;margin:-42px 0 0 -42px;padding:0;border:0;border-radius:50%;background:#ff5a1f;color:#3a1456;cursor:pointer}
+.landing .pl-play:focus-visible{box-shadow:0 0 0 6px #1d0a2c} /* l'anneau blanc reste lisible sur une affiche claire */
 .landing .pl-play:hover{background:#ff6c35}
 .landing .pl-wait{position:absolute;z-index:2;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border:4px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;pointer-events:none;animation:pl-spin 1s linear infinite}
 @keyframes pl-spin{to{transform:rotate(1turn)}}
@@ -60,12 +61,23 @@
   .landing .pl-x{left:18px;right:18px}
   .landing .pl .pl-x{bottom:64px}
   .landing .pl .pl-x h3{font-size:32px}
-  .landing .pl:not(.shown) .pl-play{top:110px}
+  /* Le texte monte plus haut ici : le bouton passe au-dessus, le dégradé commence plus tôt. */
+  .landing .pl:not(.active) .pl-play{top:110px}
+  .landing .pl:not(.active)::after,.landing .oc:not(.on)::after{background:linear-gradient(180deg,rgba(29,10,44,0) 15%,rgba(29,10,44,.66) 50%,rgba(29,10,44,.92) 85%)}
+  .landing .ol i{color:#fff}
   .landing .pl-play{width:64px;height:64px;margin:-32px 0 0 -32px}
   .landing .pl-bar{left:8px;right:8px;bottom:8px;gap:2px}
   .landing .pl-bar input{margin:0 6px}
   .landing .pl-rx{margin:0 6px}
   .landing .oc-ctl{margin-top:14px}
+}
+/* Téléphone : la progression sur sa propre ligne, au-dessus des boutons */
+@media (max-width:480px){
+  .landing .pl-bar{flex-wrap:wrap;row-gap:0;bottom:4px}
+  .landing .pl-bar input{order:-1;flex:1 0 calc(100% - 20px);height:44px;margin:0 10px -6px}
+  .landing .pl-bar span{margin-right:auto}
+  .landing .pl .pl-x{bottom:96px}
+  .landing .pl.shown.active::after{background:linear-gradient(180deg,rgba(29,10,44,0) 70%,rgba(29,10,44,.85) 90%)}
 }
 /* Mouvement réduit : les cartes changent de place d'un coup, la lueur et le chargement ne bougent pas */
 @media (prefers-reduced-motion:reduce){

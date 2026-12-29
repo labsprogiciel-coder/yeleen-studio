@@ -13,7 +13,7 @@ const dotId = (id) => `oc-dot-${id}`
  * Qreativ Originals : les séries faites avec le studio, dans un carrousel en boucle. La série du centre est un lecteur, ses voisines
  * dépassent de chaque côté. On change de série par les flèches, les points (motif ARIA « tabs » : flèches du clavier, Début, Fin),
  * un clic sur une voisine ou un balayage du doigt ; jamais tout seul. L'événement `qreativ:open-serie` (detail.id, envoyé par
- * l'en-tête) amène une série au centre et la lance.
+ * l'en-tête) amène une série au centre et la lance ; avec detail.play à false (lien du haut de page), elle est seulement montrée.
  */
 export default function OriginalsSection() {
   const { signedIn } = useAuthState()
@@ -37,7 +37,7 @@ export default function OriginalsSection() {
       const s = serieById(e.detail?.id)
       if (!s) return
       go(SERIES.indexOf(s))
-      if (playable(s).length) setAuto({ id: s.id, at: Date.now() })
+      if (e.detail.play !== false && playable(s).length) setAuto({ id: s.id, at: Date.now() })
     }
     window.addEventListener('qreativ:open-serie', onEvent)
     return () => window.removeEventListener('qreativ:open-serie', onEvent)

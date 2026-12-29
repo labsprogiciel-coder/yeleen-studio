@@ -34,18 +34,28 @@ export default function EpisodePlayer({ serie, create, auto = 0 }) {
   const refused = (e) => {
     if (e?.name === 'AbortError') return // lecture interrompue par une pause ou l'épisode suivant
     setPlaying(false); setWait(false)
+    if (e?.name !== 'NotAllowedError') setFailed(true) // NotAllowedError : le navigateur attend un geste, un nouveau clic suffit
     if (!vid.current?.currentTime) setStarted(false)
   }
   const play = (via) => {
-    setStarted(true); setWait(true); setFailed(false)
-    vid.current.play().catch(refused)
+    const v = vid.current
+    setStarted(true); setFailed(false)
+    if (v.paused) setWait(true) // déjà en lecture : aucun événement ne viendrait retirer le chargement
+    if (v.error) v.load() // après un échec, la vidéo refuse de repartir sans être rechargée
+    v.play().catch(refused)
     if (!counted.current) { counted.current = true; track('originals_open', { serie: serie.id, via }) }
   }
   const toggle = () => { if (vid.current.paused) play('showcase'); else vid.current.pause() }
   // Le grand bouton disparaît à la lecture : le focus passe à celui de la barre.
-  const start = (via) => { play(via); toggleRef.current?.focus({ preventScroll: true }) }
+  const focusBar = () => toggleRef.current?.focus({ preventScroll: true })
+  const start = () => { play('showcase'); focusBar() }
 
-  useEffect(() => { if (auto) start('header') }, [auto]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!auto) return
+    play('header')
+    const t = setTimeout(focusBar, 60) // après le saut vers #originals, qui retire le focus
+    return () => clearTimeout(t)
+  }, [auto]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!chain.current) return
     chain.current = false
@@ -80,9 +90,9 @@ export default function EpisodePlayer({ serie, create, auto = 0 }) {
   }
   const onFull = () => {
     if (full) { document.exitFullscreen().catch(() => {}); return }
+    if (!started) play('showcase') // l'affiche est hors du lecteur : sans lecture, l'écran resterait vide
     if (box.current.requestFullscreen) { box.current.requestFullscreen().catch(() => {}); return }
     // iPhone : seule la vidéo passe en plein écran, une fois lancée.
-    if (!started) play('showcase')
     try { vid.current.webkitEnterFullscreen?.() } catch { /* vidéo pas encore prête */ }
   }
 
@@ -103,7 +113,7 @@ export default function EpisodePlayer({ serie, create, auto = 0 }) {
       </div>
       {wait && <span className="pl-wait" role="status"><span className="sr-only">Chargement de la vidéo</span></span>}
       {!active && (
-        <button type="button" className="pl-play" aria-label={`Lire ${label}`} onClick={() => start('showcase')}><PlayIcon size={30} /></button>
+        <button type="button" className="pl-play" aria-label={`Lire ${label}`} onClick={start}><PlayIcon size={30} /></button>
       )}
       <div className="pl-bar">
         <button ref={toggleRef} type="button" aria-label={active ? 'Pause' : 'Lire'} onClick={toggle}>{active ? <PauseIcon /> : <PlayIcon />}</button>

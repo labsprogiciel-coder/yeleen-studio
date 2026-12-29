@@ -197,6 +197,8 @@ export default function Home() {
   const [tk] = useState(() => fromTiktok(search, firstTouch()))
   const templates = useLandingTemplates()
   const hot = SERIES[0]
+  // La série annoncée revient au centre du carrousel, sans se lancer.
+  const showHot = () => window.dispatchEvent(new CustomEvent('qreativ:open-serie', { detail: { id: hot.id, play: false } }))
 
   return (
     <div className={`pg home landing${tk ? ' tk' : ''}`}>
@@ -209,7 +211,7 @@ export default function Home() {
           <img className="hx-bg" src={hot.poster} alt="" width="1280" height="720" {...(tk ? { loading: 'lazy' } : { fetchpriority: 'high' })} />
           <div className="wrap hx-m">
             <div className="hx-x">
-              <p className="hx-n">Nouveau : {hot.title}, {episodesLabel(hot)}. <a href="#originals">Voir la série</a></p>
+              <p className="hx-n">Nouveau : {hot.title}, {episodesLabel(hot)}. <a href="#originals" onClick={showHot}>Voir la série</a></p>
               <h1 id="hx-title" className="disp hx-h1">{tk ? TIKTOK_HERO.title : 'Le studio IA des créateurs indépendants.'}</h1>
               <p className="hx-s">{tk ? TIKTOK_HERO.sub : 'Pour les créateurs de contenu et les petits studios. Vous décrivez le plan en français, le studio le réalise, et le prix s’affiche avant de créer.'}</p>
               <div className="hx-acts">
