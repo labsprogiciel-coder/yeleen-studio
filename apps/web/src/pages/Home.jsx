@@ -274,7 +274,7 @@ export default function Home() {
               <div className="bb b3">
                 <h3 className="disp">Prêt à publier</h3>
                 <p>Vos vidéos sortent avec le son, prêtes à partager là où votre public regarde.</p>
-                <div className="nets" role="img" aria-label={NETWORKS.map(([name]) => name).join(', ')}>{NETWORKS.map(([name, logo]) => <span key={name}>{logo}</span>)}</div>
+                <div className="av" role="img" aria-label={NETWORKS.map(([name]) => name).join(', ')}>{NETWORKS.map(([name, logo]) => <span key={name}>{logo}</span>)}</div>
               </div>
               <div className="bb b4">
                 <h3 className="disp">Payé en Mobile Money</h3>
