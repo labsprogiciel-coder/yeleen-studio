@@ -122,6 +122,9 @@
 .landing .b3{background:#3a1456;color:#fff}
 .landing .b4{background:#ffe6dc}
 /* Pastilles empilées : réseaux et opérateurs */
+.landing .nets{display:flex;gap:20px;margin-top:auto;padding-top:12px}
+.landing .nets span{flex:0 1 56px;min-width:0}
+.landing .nets svg{display:block;width:100%;height:auto}
 .landing .av{display:flex;margin-top:auto;padding-top:12px}
 .landing .av span{display:grid;place-items:center;box-sizing:border-box;width:64px;height:64px;border:3px solid #3a1456;border-radius:50%;background:#fff;color:#3a1456;overflow:hidden}
 .landing .av span+span{margin-left:-16px}
@@ -259,7 +262,7 @@
   .landing .b1,.landing .b2{grid-row:auto;grid-column:auto}
   .landing .b2{flex-direction:column;align-items:stretch;gap:20px}
   .landing .b2>div,.landing .b2 .b2-i{flex:none}
-  .landing .av{padding-top:20px}
+  .landing :is(.av,.nets){padding-top:20px}
   .landing .uc{display:flex;gap:12px;margin:-4px -16px;padding:4px 16px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 16px;scrollbar-width:none}
   .landing .uc>a,.landing .uc>.w{flex:none;width:min(74vw,320px);height:400px;scroll-snap-align:start}
   .landing .uc span{left:20px;right:20px;bottom:20px}
