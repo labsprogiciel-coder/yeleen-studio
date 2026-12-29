@@ -59,6 +59,7 @@ export default function EpisodePlayer({ serie, create, auto = 0 }) {
   useEffect(() => {
     if (!chain.current) return
     chain.current = false
+    if (document.visibilityState === 'hidden') { setWait(false); return } // page masquée entre deux épisodes : on attend un clic
     vid.current.play().catch(refused)
   }, [k])
   useEffect(() => {
