@@ -1,7 +1,7 @@
-/* Pied de page public (accueil, /terms, /privacy) : un panneau Plum aux couleurs fixes (le même dans les deux thèmes), marque,
-   réseaux et paiement à gauche, colonnes de liens titrées, bande décorative, puis la barre du bas (droits, éditeur, crédit). */
-.sf{padding:24px 32px;font-family:var(--font-body);font-size:16px;line-height:1.5}
-.sf-panel{max-width:1136px;margin:0 auto;padding:56px 48px 0;border-radius:32px;background:#3a1456;color:#eef1f6;overflow:hidden}
+/* Pied de page public (accueil, /terms, /privacy) : un aplat sombre pleine largeur, aux couleurs fixes (le même dans les deux thèmes),
+   marque, réseaux et paiement à gauche, colonnes de liens titrées, bande de formes abstraites, puis la barre du bas (droits, éditeur, crédit). */
+.sf{padding-top:72px;background:#14081f;color:#eef1f6;font-family:var(--font-body);font-size:16px;line-height:1.5}
+.sf-in{box-sizing:border-box;max-width:1200px;margin:0 auto;padding:0 32px}
 .sf-top{display:flex;justify-content:space-between;gap:40px 48px;flex-wrap:wrap}
 .sf-brand{display:flex;flex-direction:column;align-items:flex-start;gap:18px;max-width:360px}
 .sf-logo{display:block;height:34px;width:auto}
@@ -11,29 +11,29 @@
 .sf-soc a:hover{color:#3a1456;background:#ff5a1f;border-color:#ff5a1f}
 .sf-pay{display:flex;align-items:center;gap:10px;font-size:14px;color:#d8d3e4}
 .sf-ops{display:inline-flex}
-.sf-op{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;border:2px solid #3a1456;overflow:hidden;font-style:normal}
+.sf-op{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;border:2px solid #14081f;overflow:hidden;font-style:normal}
 .sf-op+.sf-op{margin-left:-7px}
 .sf-cols{display:grid;grid-template-columns:repeat(3,minmax(140px,auto));gap:24px 48px}
 .sf-cols>div{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
-.sf .sf-cols h2{margin:0 0 6px;font:700 13px/1.4 var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:#ff8a5c} /* 6,3:1 sur Plum */
+.sf .sf-cols h2{margin:0 0 6px;font:700 13px/1.4 var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:#ff8a5c} /* 8,4:1 */
 .sf-cols a{display:flex;align-items:center;min-height:44px;padding:6px 0;color:#d8d3e4;font-weight:500;overflow-wrap:anywhere}
 .sf-cols a:hover{color:#fff}
 /* « Gérer les cookies » rouvre le bandeau de mesure publicitaire : un bouton, présenté comme les liens de sa colonne. */
 .sf-cols .sf-link{display:flex;align-items:center;min-height:44px;padding:6px 0;border:0;background:none;color:#d8d3e4;font:inherit;font-weight:500;text-align:left;cursor:pointer}
 .sf-cols .sf-link:hover{color:#fff}
 .sf :focus-visible{outline:2px solid #eef1f6;outline-offset:2px}
-/* La bande déborde des marges du panneau et s'efface vers le bas. */
-.sf-strip{margin:48px -48px 0;height:150px;-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent)}
+/* La bande va d'un bord à l'autre de l'écran et s'efface en haut et en bas. */
+.sf-strip{height:150px;margin-top:48px;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}
 .sf-strip svg{display:block}
-.sf-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0 24px;padding:6px 0 14px;border-top:1px solid rgba(238,241,246,.15);font-size:14px;color:#b9b1cc}
+.sf-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0 24px;padding:10px 0 18px;border-top:1px solid rgba(238,241,246,.15);font-size:14px;color:#b9b1cc}
 .sf-bar small{font-size:inherit}
 .sf-bar a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline;text-underline-offset:3px}
 .sf-bar a:hover{color:#fff}
 @media (max-width:900px){
-  .sf{padding:24px 16px}
-  .sf-panel{padding:40px 20px 0;border-radius:24px}
+  .sf{padding-top:48px}
+  .sf-in{padding:0 16px}
   .sf-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;width:100%}
-  .sf-strip{margin:32px -20px 0;height:110px}
+  .sf-strip{margin-top:32px;height:110px}
   .sf-bar{flex-direction:column;align-items:flex-start;padding-top:12px}
 }
 @media (prefers-reduced-motion:reduce){.sf-soc a{transition:none}}

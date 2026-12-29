@@ -1,224 +1,171 @@
-/* Accueil public. Couleurs fixes de la charte (Plum, Tangerine, Cobalt, Fog) dans les deux thèmes : c'est une page de marque,
-   claire, avec une première image sombre. Les pages /terms et /privacy n'utilisent pas ce fichier (public.css). */
-.pg.home.landing{position:relative;background:#eef1f6;color:#3a1456;font-size:16px;line-height:1.5}
+/* Accueil public. Couleurs fixes de la charte dans les deux thèmes : c'est une page de marque, claire, sombre en haut et en bas seulement.
+   Un seul style : fond #f5f3f8 partout, cartes blanches à filet #e4dfee sans ombre, rayons 20 (cartes, images) et 12 (boutons, puces, champs),
+   orange pour les actions. Les pages /terms et /privacy n'utilisent pas ce fichier (public.css). */
+.pg.home.landing{position:relative;background:#f5f3f8;color:#3a1456;font-size:16px;line-height:1.5}
 .landing .wrap{max-width:1200px;padding:0 32px}
 .landing :focus-visible{outline:2px solid #2b3bff;outline-offset:2px}
-/* Surfaces Plum (première image, pack Studio, dernier appel, pied de page) : anneau blanc, le Cobalt y tombe à 2,2:1. */
-.landing :is(.ld-head,.hx,.end-card,.price.top,.sf) :focus-visible{outline-color:#fff}
-/* Sauf dans la boîte blanche du dernier appel : anneau Plum (14,9:1), le blanc y serait invisible. */
-.landing .end-card .end-box :focus-visible{outline-color:#3a1456}
+/* Surfaces sombres : anneau blanc, le Cobalt y tombe à 2,2:1. */
+.landing :is(.ld-head,.hx,.oc,.cb,.sf) :focus-visible{outline-color:#fff}
 .landing .disp{font-family:var(--font-display);font-weight:800;letter-spacing:-.02em;line-height:1.05}
-.landing .k{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#a3370a} /* 5,6:1 sur Fog */
 
-/* Boutons : Tangerine (l'action), contour Plum (secondaire) */
-.landing .cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 24px;border:0;border-bottom:3px solid #c9420f;border-radius:14px;background:#ff5a1f;color:#3a1456;font:700 17px/1.2 var(--font-body);text-align:center;cursor:pointer;transition:background-color .15s}
+/* Boutons : orange (l'action), contour Plum (secondaire), sombre (tous les modèles) */
+.landing :is(.cta,.cta2,.cta-d){display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 24px;border-radius:12px;font:700 17px/1.2 var(--font-body);text-align:center;cursor:pointer;transition:background-color .15s,color .15s}
+.landing .cta{border:0;border-bottom:3px solid #c9420f;background:#ff5a1f;color:#3a1456}
 .landing .cta:hover{background:#ff6c35}
-.landing .cta2{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 24px;border:1.5px solid #3a1456;border-radius:14px;color:#3a1456;font-weight:700;font-size:17px;transition:background-color .15s,color .15s}
+.landing .cta2{border:1.5px solid #3a1456;background:transparent;color:#3a1456}
 .landing .cta2:hover{background:#3a1456;color:#fff}
+.landing .cta2.inv{border-color:rgba(255,255,255,.6);color:#fff}
+.landing .cta2.inv:hover{border-color:#fff;background:#fff;color:#3a1456}
+.landing .cta-d{background:#1d0a2c;color:#fff}
+.landing .cta-d:hover{background:#3a1456}
 
-/* En-tête (HomeHeader variant="landing") : transparent sur la première image, puis barre Plum flottante passé 24 px (classe float,
+/* En-tête (HomeHeader variant="landing") : transparent sur la première image, puis barre sombre flottante passé 24 px (classe float,
    posée en JS). Fixe dès le départ : l'en-tête ne bloque les clics que sur sa barre. */
 .landing .ld-head{position:fixed;top:0;left:0;right:0;z-index:var(--z-sticky);pointer-events:none}
-.landing .ld-bar{box-sizing:border-box;width:100%;max-width:1200px;height:76px;margin:0 auto;padding:0 32px;display:flex;align-items:center;gap:24px;border-radius:0;background:rgba(29,10,44,0);box-shadow:0 0 0 1px rgba(255,255,255,0);pointer-events:auto;transition:width .35s cubic-bezier(.25,1,.5,1),max-width .35s cubic-bezier(.25,1,.5,1),height .35s cubic-bezier(.25,1,.5,1),padding .35s cubic-bezier(.25,1,.5,1),transform .35s cubic-bezier(.25,1,.5,1),border-radius .35s,background-color .35s,box-shadow .35s}
-.landing .ld-head.float .ld-bar{width:calc(100% - 24px);max-width:1176px;height:64px;padding:0 10px 0 22px;transform:translateY(12px);border-radius:999px;background:rgba(29,10,44,.92);box-shadow:0 18px 50px rgba(10,2,20,.35),0 0 0 1px rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.landing .ld-bar{box-sizing:border-box;width:100%;max-width:1200px;height:76px;margin:0 auto;padding:0 32px;display:flex;align-items:center;gap:20px;border-radius:0;background:rgba(29,10,44,0);box-shadow:0 0 0 1px rgba(255,255,255,0);pointer-events:auto;transition:width .35s cubic-bezier(.25,1,.5,1),max-width .35s cubic-bezier(.25,1,.5,1),height .35s cubic-bezier(.25,1,.5,1),padding .35s cubic-bezier(.25,1,.5,1),transform .35s cubic-bezier(.25,1,.5,1),border-radius .35s,background-color .35s,box-shadow .35s}
+.landing .ld-head.float .ld-bar{width:calc(100% - 24px);max-width:1176px;height:64px;padding:0 10px 0 22px;transform:translateY(12px);border-radius:20px;background:#1d0a2c;box-shadow:0 0 0 1px rgba(255,255,255,.12)}
 .landing .ld-logo{display:flex;align-items:center;flex:none;min-height:44px}
 .landing .ld-logo img{display:block;height:26px;width:auto}
 .landing .ld-logo .ld-mark{display:none;height:28px}
-/* Sections dans leur propre pastille ; la capsule claire (ld-ind) glisse sous le lien survolé ou focalisé, position mesurée en JS. */
-.landing .ld-nav{position:relative;display:flex;gap:2px;flex:none;margin:0 auto;padding:4px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:#2e1443;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-.landing .ld-ind{position:absolute;z-index:0;top:4px;bottom:4px;border-radius:999px;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);opacity:0;pointer-events:none;transition:left .32s cubic-bezier(.25,1,.5,1),width .32s cubic-bezier(.25,1,.5,1),opacity .2s}
-.landing .ld-ind.on{opacity:1}
-.landing .ld-ind.snap{transition:opacity .2s}
-.landing .ld-nl{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border-radius:999px;color:#d8d3e4;font-weight:600;white-space:nowrap;transition:color .15s}
-.landing .ld-nl:hover,.landing .ld-nl[aria-expanded="true"]{color:#fff}
+/* Sections : des liens simples, à côté du logo */
+.landing .ld-nav{display:flex;gap:2px;flex:none}
+.landing .ld-nl{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border-radius:12px;color:#fff;font-weight:600;font-size:15px;white-space:nowrap;transition:background-color .15s}
+.landing .ld-nl:hover,.landing .ld-nl[aria-expanded="true"]{background:rgba(255,255,255,.14)}
 /* Liste des séries sous « Originals » ; le pont (::before) garde le survol entre le lien et la liste. Cartes vignette dessus, titre
    dessous, en colonnes d'au moins 150 px : trois par rangée dans les 520 px, les suivantes passent à la ligne, sans titre coupé. */
 .landing .ld-nlw{position:relative;display:flex}
-.landing .ld-panel{position:absolute;z-index:2;left:-4px;top:calc(100% + 12px);box-sizing:border-box;width:520px;padding:10px;border-radius:22px;background:#2e1443;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 30px 70px rgba(10,2,20,.5);opacity:0;visibility:hidden;transform:translateY(-6px) scale(.98);transform-origin:20% 0;transition:opacity .2s,transform .25s cubic-bezier(.25,1,.5,1),visibility .2s}
+.landing .ld-panel{position:absolute;z-index:2;left:-4px;top:calc(100% + 12px);box-sizing:border-box;width:520px;padding:10px;border-radius:20px;background:#1d0a2c;box-shadow:0 0 0 1px rgba(255,255,255,.18);opacity:0;visibility:hidden;transform:translateY(-6px) scale(.98);transform-origin:20% 0;transition:opacity .2s,transform .25s cubic-bezier(.25,1,.5,1),visibility .2s}
 .landing .ld-panel::before{content:"";position:absolute;left:0;right:0;top:-16px;height:16px}
 .landing .ld-nlw.open .ld-panel{opacity:1;visibility:visible;transform:none}
 .landing .ld-panel ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0;padding:0;list-style:none}
-.landing .ld-serie{display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:14px;color:#fff}
+.landing .ld-serie{display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:12px;color:#fff}
 .landing .ld-serie:hover{background:rgba(255,255,255,.08)}
-.landing .ld-serie img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#1d0a2c}
+.landing .ld-serie img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#3a1456}
 .landing .ld-serie span{display:flex;flex-direction:column;min-width:0;line-height:1.25}
 .landing .ld-serie b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .landing .ld-serie small{font-size:13px;color:#b9b1cc}
 .landing .ld-all{display:block;margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);color:#ff8a5c;font-weight:700;font-size:14px}
 .landing .ld-all:hover{background:rgba(255,255,255,.1)}
 .landing .ld-acct{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-left:auto;min-width:0}
-/* Se connecter : bouton contour, même hauteur que « Commencer » */
-.landing .ld-login{box-sizing:border-box;display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1.5px solid rgba(255,255,255,.35);border-radius:14px;color:#fff;font-weight:600;font-size:15px;white-space:nowrap;transition:border-color .2s,background-color .2s}
-.landing .ld-login:hover{border-color:#fff;background:rgba(255,255,255,.06)}
-.landing .ld-cta{box-sizing:border-box;display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-bottom:3px solid #c9420f;border-radius:14px;background:#ff5a1f;color:#3a1456;font-weight:700;font-size:15px;white-space:nowrap}
+.landing .ld-login{box-sizing:border-box;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;color:#fff;font-weight:600;font-size:15px;white-space:nowrap;transition:background-color .15s}
+.landing .ld-login:hover{background:rgba(255,255,255,.14)}
+.landing .ld-cta{box-sizing:border-box;display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-bottom:3px solid #c9420f;border-radius:12px;background:#ff5a1f;color:#3a1456;font-weight:700;font-size:15px;white-space:nowrap}
 .landing .ld-cta:hover{background:#ff6c35}
-/* Entre tablette et grand écran : liens resserrés, puis symbole seul jusqu'à 1040 px et liens encore resserrés jusqu'à 940 px,
-   pour que pastille et boutons tiennent sur la ligne (ld-acct a min-width:0 : sans place, « Se connecter » passerait sous la pastille).
-   Marges calculées sur la police de secours (Helvetica), plus large que Hanken Grotesk : au moins 12 px entre pastille et boutons. */
-@media (max-width:1180px) and (min-width:901px){
-  .landing .ld-nl{padding:0 11px}
-  .landing .ld-bar{gap:16px}
-}
-@media (max-width:1040px) and (min-width:901px){
-  .landing .ld-logo .ld-lock{display:none}
-  .landing .ld-logo .ld-mark{display:block}
-}
-@media (max-width:940px) and (min-width:901px){
-  .landing .ld-nl{padding:0 8px}
-}
 
-/* Première image : fond Plum profond, trame de points, halo Tangerine derrière le carrousel */
-.landing .hx{position:relative;overflow:hidden;padding-top:76px;background:#1d0a2c;color:#eef1f6}
-.landing .hx::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.09) 1px,transparent 1.4px);background-size:26px 26px;-webkit-mask-image:radial-gradient(90% 80% at 50% 40%,#000 30%,transparent);mask-image:radial-gradient(90% 80% at 50% 40%,#000 30%,transparent)}
-.landing .hx-main{position:relative;display:flex;flex-direction:column;align-items:center;gap:22px;padding-top:28px;padding-bottom:72px;text-align:center}
-.landing .hx-h1{margin:0;max-width:900px;font-size:60px;color:#fff}
-.landing .hx-note{margin:0;font-size:14px;color:#d8d3e4}
-/* Visiteur venu de TikTok (classe tk, posée par Home) : une phrase sous le titre ; sur téléphone, la barre de création seule (plus bas). */
-.landing .hx-sub{margin:-8px 0 0;max-width:640px;font-size:18px;line-height:1.45;color:#d8d3e4}
+/* Haut de page : l'affiche de la première série sous un voile Plum, le titre à gauche, la liste des usages à droite */
+.landing .hx{position:relative;display:flex;flex-direction:column;box-sizing:border-box;min-height:860px;padding-top:76px;overflow:hidden;background:#1d0a2c;color:#fff}
+.landing .hx-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;transform:scale(1.12);transform-origin:50% 0} /* le bas de l'affiche, avec son filigrane, sort du cadre */
+.landing .hx::before{content:"";position:absolute;inset:0;z-index:1;background:rgba(58,20,86,.78)}
+.landing .hx>.wrap{position:relative;z-index:1;width:100%}
+.landing .hx-m{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(32px,4.4vw,64px);align-items:center;padding-top:24px;padding-bottom:24px}
+.landing .hx-x{display:flex;flex-direction:column;align-items:flex-start;gap:20px}
+.landing .hx-n{margin:0;font-size:15px;font-weight:600;color:#e4dfee}
+.landing .hx-n a{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.landing .hx-h1{margin:0;font-size:clamp(38px,3.7vw,52px);color:#fff;text-wrap:balance}
+.landing .hx-s{margin:0;max-width:560px;font-size:18px;color:#e4dfee}
+.landing .hx-acts{display:flex;flex-wrap:wrap;gap:12px}
+.landing .hc-wrap{display:none} /* barre de création : visiteurs TikTok sur téléphone seulement (plus bas) */
+/* Un seul passage, moins de 5 s : pas de bouton pause nécessaire. La dernière ligne reste allumée. */
+.landing .jobs{display:flex;flex-direction:column;gap:12px;margin:0;padding:0;list-style:none}
+.landing .jobs li{position:relative;padding-left:40px;font-family:var(--font-display);font-weight:800;letter-spacing:-.01em;font-size:clamp(24px,2.3vw,32px);line-height:1.2;color:rgba(255,255,255,.5);animation:ld-job .8s linear}
+.landing .jobs li::before{content:"";position:absolute;left:0;top:.6em;margin-top:-10px;border-left:17px solid #ff5a1f;border-top:10px solid transparent;border-bottom:10px solid transparent;opacity:0;animation:ld-mark .8s linear;animation-delay:inherit}
+.landing .jobs li:nth-child(2){animation-delay:.8s}
+.landing .jobs li:nth-child(3){animation-delay:1.6s}
+.landing .jobs li:nth-child(4){animation-delay:2.4s}
+.landing .jobs li:nth-child(5){animation-delay:3.2s}
+.landing .jobs li:last-child{color:#fff;animation:ld-last 4.4s linear}
+.landing .jobs li:last-child::before{opacity:1;animation:ld-lastm 4.4s linear}
+@keyframes ld-job{0%,100%{color:rgba(255,255,255,.5)}12%,88%{color:#fff}}
+@keyframes ld-mark{0%,100%{opacity:0}12%,88%{opacity:1}}
+@keyframes ld-last{0%,91%{color:rgba(255,255,255,.5)}100%{color:#fff}}
+@keyframes ld-lastm{0%,91%{opacity:0}100%{opacity:1}}
+.landing .facts{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 40px;padding-top:20px;padding-bottom:36px;list-style:none;font-size:15px;font-weight:600;color:#e4dfee}
 
-/* Carrousel : six cartes, un cran toutes les 4 s (24 s le tour). Chaque carte part d'une position (k0 à k5) par un délai négatif ;
-   sans animation (navigateur, préférence de mouvement réduit), ces mêmes classes posent l'éventail fixe, k2 au centre. */
-.landing .hx-stage{position:relative;width:100%}
-.landing .hx-fan{position:relative;width:100%;height:340px;margin:6px 0 10px}
-.landing .hx-fan::before{content:"";position:absolute;left:50%;top:50%;width:760px;height:420px;transform:translate(-50%,-50%);background:radial-gradient(closest-side,rgba(255,90,31,.42),rgba(90,33,131,.35) 55%,transparent);filter:blur(10px)}
-.landing .fc{position:absolute;left:50%;top:50%;width:380px;height:320px;margin:-160px 0 0 -190px;border-radius:18px;overflow:hidden;background:#2a1240;animation:ld-fan 24s cubic-bezier(.6,0,.3,1) infinite both}
-.landing .fc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.landing .fc span{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);white-space:nowrap;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:rgba(29,10,44,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;font-size:14px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
-.landing .fc span::before{content:"";width:7px;height:7px;border-radius:50%;background:#ff5a1f}
-.landing .fc,.landing .fc.k0,.landing .fc.k1,.landing .fc.k3,.landing .fc.k4{box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
-.landing .fc.k0{transform:translateX(458px) scale(.58);z-index:1}
-.landing .fc.k1{transform:translateX(262px) scale(.74);z-index:2}
-.landing .fc.k2{transform:none;z-index:3;box-shadow:0 40px 80px -24px rgba(0,0,0,.8),0 0 0 2px rgba(255,90,31,.75)}
-.landing .fc.k3{transform:translateX(-262px) scale(.74);z-index:2}
-.landing .fc.k4{transform:translateX(-458px) scale(.58);z-index:1}
-.landing .fc.k5{transform:translateX(600px) scale(.5);z-index:0;opacity:0}
-@keyframes ld-fan{
-  0%,13.5%{transform:translateX(458px) scale(.58);z-index:1;opacity:1;box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
-  16.67%,30.2%{transform:translateX(262px) scale(.74);z-index:2;opacity:1;box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
-  33.33%,46.8%{transform:translateX(0) scale(1);z-index:3;opacity:1;box-shadow:0 40px 80px -24px rgba(0,0,0,.8),0 0 0 2px rgba(255,90,31,.75)}
-  50%,63.5%{transform:translateX(-262px) scale(.74);z-index:2;opacity:1;box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
-  66.67%,80.2%{transform:translateX(-458px) scale(.58);z-index:1;opacity:1;box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
-  83.33%{transform:translateX(-600px) scale(.5);z-index:0;opacity:0}
-  83.4%,96.6%{transform:translateX(600px) scale(.5);z-index:0;opacity:0}
-  100%{transform:translateX(458px) scale(.58);z-index:1;opacity:1;box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
-}
-/* Ce qui suit la carte du centre (demande, emplacement, prix) : visible pendant que sa carte y est, même délai, même durée. */
-@keyframes ld-sync{0%,33.6%{opacity:0;transform:translateY(6px)}35.5%,48.5%{opacity:1;transform:none}50.3%,100%{opacity:0;transform:translateY(-6px)}}
-.landing .sync{opacity:0;animation:ld-sync 24s infinite both}
-.landing .sync.k2{opacity:1}
-/* Le mode bascule d'un coup quand la carte arrive au centre (33,33 % à 50 % de son tour), sans fondu ni trou entre deux cartes. */
-@keyframes ld-swap{0%{opacity:0}33.33%{opacity:1}50%{opacity:0}}
-.landing .swap{opacity:0;animation:ld-swap 24s step-end infinite both}
-.landing .swap.k2{opacity:1}
-.landing .k0{animation-delay:0s}
-.landing .k1{animation-delay:-4s}
-.landing .k2{animation-delay:-8s}
-.landing .k3{animation-delay:-12s}
-.landing .k4{animation-delay:-16s}
-.landing .k5{animation-delay:-20s}
-.landing .hx:has(.hx-fan:hover) :is(.fc,.sync,.swap),.landing .hx.paused :is(.fc,.sync,.swap){animation-play-state:paused}
-.landing .hx-pause{position:absolute;right:0;bottom:6px;z-index:4;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid rgba(255,255,255,.25);border-radius:50%;background:rgba(29,10,44,.6);color:#eef1f6;cursor:pointer}
-.landing .hx-pause:hover{background:rgba(255,255,255,.14)}
+/* Sections : le même fond et le même en-tête. L'ancre laisse la place de la barre flottante (76 px). */
+.landing .sec{padding:104px 0;scroll-margin-top:0}
+.landing .sec+.sec{padding-top:0;scroll-margin-top:112px}
+.landing .sh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:24px;margin-bottom:40px}
+.landing .sh>div{max-width:100%}
+.landing :is(.sh,.ms-h) h2{margin:0;font-size:44px}
+.landing :is(.sh,.ms-h) p{margin:12px 0 0;max-width:620px;font-size:18px;color:#4a5068}
 
-/* Barre de création : mode, idée, formats, emplacements d'envoi, puis « Créer » et son prix */
-.landing .hc-wrap{display:flex;align-items:stretch;gap:12px;width:100%;max-width:1100px;margin-top:10px}
-.landing .hc,.landing .hc-mode{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);box-shadow:0 30px 80px -30px rgba(0,0,0,.8)}
-.landing .hc{flex:1;min-width:0;display:flex;align-items:stretch;gap:10px;padding:8px;border-radius:26px;text-align:left}
-.landing .hc-mode{flex:none;display:grid;padding:6px;border-radius:26px}
-.landing .hc-modes{grid-area:1/1;display:flex;flex-direction:column;gap:4px}
-.landing .hc-modes>span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex:1;width:76px;padding:5px 0;border-radius:13px;font-size:13px;font-weight:700;color:#cfc6df}
-.landing .hc-modes>span.on{background:#fff;color:#3a1456}
-/* Vrais boutons Image / Vidéo, posés sur les copies animées : transparents tant que rien n'est choisi, puis seuls visibles. */
-.landing .hc-pick>label{display:flex;flex:1;width:76px;border-radius:13px;font-size:13px;font-weight:700;color:#cfc6df;cursor:pointer}
-.landing .hc-pick>label:has(:focus-visible){outline:2px solid #fff;outline-offset:2px}
-.landing .hc-ml{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex:1;padding:5px 0;opacity:0}
-.landing .hc-mode.picked .swap{visibility:hidden}
-.landing .hc-mode.picked .hc-ml{opacity:1}
-.landing .hc-mode.picked .hc-pick>label:not(.on):hover{background:rgba(255,255,255,.1);color:#fff}
-.landing .hc-pick>label.on{background:#fff;color:#3a1456}
-.landing .hc-in{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:13px;padding:14px;border-radius:18px;background:#fff;color:#3a1456;cursor:text}
-.landing .hc-in:focus-within{outline:2px solid #fff;outline-offset:2px}
-/* Le champ et les exemples dans la même case : la case prend la hauteur du plus grand, le champ s'y étire. */
-.landing .hc-field{display:grid;min-width:0}
-.landing .hc-field>:not(.sr-only){grid-area:1/1}
-.landing .hc-ta{display:block;width:100%;min-height:24px;max-height:120px;margin:0;padding:0;border:0;background:transparent;color:#3a1456;font:400 17px/1.5 var(--font-body);resize:none;field-sizing:content;overflow-y:auto}
-.landing .hc-ta:focus{outline:none} /* l'anneau est sur la case blanche */
-.landing .hx-prs{position:relative;min-width:0;height:24px;font-size:17px;color:#6c6581;pointer-events:none} /* 5,7:1 sur blanc */
-.landing .hc-field:focus-within .hx-prs,.landing .hc-in.filled .hx-prs{visibility:hidden}
-.landing .hx-pr{position:absolute;inset:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.landing .hc-chips{display:flex;flex-wrap:wrap;gap:8px}
-.landing .hc-chips span{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:10px;background:#f1eff6;font-size:14px;font-weight:600}
-.landing .hc-slot{flex:none;width:104px;display:flex;flex-direction:column;justify-content:space-between;padding:10px;border-radius:16px;background:rgba(255,255,255,.06);border:1px dashed rgba(255,255,255,.35);font-size:13px;font-weight:700;color:#fff;line-height:1.25}
-.landing .hc-slot b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(255,255,255,.6);font-weight:500}
-.landing .hc-ws{position:relative;display:block;height:1.25em}
-.landing .hc-w{position:absolute;left:0;top:0;white-space:nowrap}
-.landing .hc-go{flex:none;flex-direction:column;gap:4px;min-width:150px;padding:0 22px;border-radius:18px}
-.landing .hc-costs{position:relative;display:block;width:100%;height:18px;font-size:13px;font-weight:700}
-.landing .hc-wrap.picked .hc-costs{visibility:hidden} /* mode choisi : le prix de la carte du centre ne vaut plus */
-.landing .hc-cost{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+/* Modèles d'IA : une bande de cases blanches, bord à bord */
+.landing .ms-h{text-align:center}
+.landing .ms-h p{margin:12px auto 0;max-width:640px}
+.landing .ms-t{display:flex;gap:8px;margin:40px 0 0;padding:0;list-style:none}
+.landing .ms-t li{flex:1 1 0;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:220px;padding:0 12px;background:#fff;font-weight:700;font-size:17px;line-height:1.3;text-align:center}
 
-/* Sections claires */
-.landing .sec{padding:96px 0}
-.landing .sec-white{background:#fff;border-top:1px solid #e1ddeb;border-bottom:1px solid #e1ddeb}
-.landing .sec-in{display:flex;flex-direction:column;gap:40px}
-.landing .sh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px}
-.landing .sh-t{display:flex;flex-direction:column;gap:12px}
-.landing .sh-t h2{margin:0;max-width:640px;font-size:48px}
-.landing .sh>p,.landing .sh-t>p{margin:0;max-width:380px;color:#4a5068}
-.landing .sh-narrow{max-width:680px}
-.landing .sh-narrow :is(h2,p){max-width:none}
+/* Blocs de couleur */
+.landing .bn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(320px,auto));gap:20px}
+.landing .bb{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;padding:32px;border-radius:20px;overflow:hidden}
+.landing .bb h3{margin:0;font-size:26px;line-height:1.15;letter-spacing:-.01em}
+.landing .bb p{margin:0;font-size:17px}
+.landing .bb img{display:block;width:100%;border-radius:12px;object-fit:cover}
+.landing .b1{grid-row:1/3;background:#e9e4f1}
+.landing .b1-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:auto;padding-top:12px}
+.landing .b1-g img{height:150px}
+.landing .b2{grid-column:2/4;flex-direction:row;align-items:center;gap:32px;background:#1d0a2c;color:#fff}
+.landing .b2>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
+.landing .b2 p{color:#e4dfee}
+.landing .b2 .b2-i{flex:0 1 330px}
+.landing .b2-i img{height:122px}
+.landing .b3{background:#3a1456;color:#fff}
+.landing .b4{background:#ffe6dc}
+/* Pastilles empilées : réseaux et opérateurs */
+.landing .av{display:flex;margin-top:auto;padding-top:12px}
+.landing .av span{display:grid;place-items:center;box-sizing:border-box;width:64px;height:64px;border:3px solid #3a1456;border-radius:50%;background:#fff;color:#3a1456;overflow:hidden}
+.landing .av span+span{margin-left:-16px}
+.landing .b4 .av span{width:80px;height:80px;border-color:#ffe6dc}
+.landing .b4 .av span+span{margin-left:-20px}
+.landing .b4 .av svg{width:100%;height:100%;transform:scale(1.1)}
+
+/* Usages : image pleine, texte dessus */
+.landing .uc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.landing .uc>a{position:relative;display:block;height:480px;border-radius:20px;overflow:hidden;background:#e4dfee;color:#fff}
+.landing .uc>.w{grid-column:1/-1;height:420px}
+.landing .uc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.25,1,.5,1)}
+.landing .uc>a:hover img{transform:scale(1.03)}
+.landing .uc>a::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(29,10,44,0) 30%,rgba(29,10,44,.92) 85%)}
+/* Affiche déjà sombre : un voile plus léger suffit */
+.landing .uc>.w::after{background:linear-gradient(180deg,rgba(29,10,44,0) 40%,rgba(29,10,44,.92) 95%)}
+.landing .uc span{position:absolute;z-index:1;left:28px;right:28px;bottom:24px;display:flex;flex-direction:column;gap:8px}
+.landing .uc b{font-size:28px;line-height:1.1;letter-spacing:-.01em}
+.landing .uc em{max-width:520px;font-style:normal;font-size:17px;color:#e4dfee}
 
 /* Modèles : mosaïque pleine, quatre colonnes de deux tuiles de hauteurs différentes */
 .landing .mas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;height:560px}
 .landing .mas-c{display:flex;flex-direction:column;gap:16px;min-height:0}
-.landing .tile{position:relative;display:block;flex:1 1 0;min-height:0;border-radius:18px;overflow:hidden;background:#d6dbe5}
+.landing .tile{position:relative;display:block;flex:1 1 0;min-height:0;border-radius:20px;overflow:hidden;background:#e4dfee}
 .landing .tile>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.25,1,.5,1)}
 .landing .tile:hover>img{transform:scale(1.04)}
 .landing .mas-c:nth-child(1) .tile:nth-child(1),.landing .mas-c:nth-child(2) .tile:nth-child(2){flex-grow:1.26}
 .landing .mas-c:nth-child(1) .tile:nth-child(2),.landing .mas-c:nth-child(3) .tile:nth-child(1),.landing .mas-c:nth-child(4) .tile:nth-child(1){flex-grow:.8}
 .landing .mas-c:nth-child(2) .tile:nth-child(1),.landing .mas-c:nth-child(4) .tile:nth-child(2){flex-grow:.56}
 .landing .mas-c:nth-child(3) .tile:nth-child(2){flex-grow:.65}
-.landing .pill{position:absolute;left:8px;bottom:8px;display:inline-flex;align-items:center;padding:2px 8px 2px 6px;border-radius:999px;background:rgba(36,12,54,.7);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;font-size:11.5px;font-weight:700;line-height:18px}
+.landing .pill{position:absolute;left:8px;bottom:8px;display:inline-flex;align-items:center;padding:2px 8px 2px 6px;border-radius:999px;background:rgba(29,10,44,.82);color:#fff;font-size:11.5px;font-weight:700;line-height:18px}
 .landing .pill .amt{gap:4px}
 .landing .pill .cauri{height:12px}
-.landing .cta2{align-self:center}
 /* Modèles publiés : chaque vidéo à son format, en colonnes de même hauteur (lot et répartition dans lib/landing.js) */
 .landing .mv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start}
 .landing .mv-c{display:flex;flex-direction:column;gap:20px;min-width:0}
-.landing .vt{display:block;min-width:0;border-radius:18px}
-.landing .vt-v{position:relative;display:block;width:100%;border-radius:18px;overflow:hidden;background:#d6dbe5}
+.landing .vt{display:block;min-width:0;border-radius:20px}
+.landing .vt-v{position:relative;display:block;width:100%;border-radius:20px;overflow:hidden;background:#e4dfee}
 .landing .vt-v>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.25,1,.5,1)}
 .landing .vt:is(:hover,:focus-visible) .vt-v>video{transform:scale(1.04)}
 
-/* Comment ça marche : trois étapes, éclairées tour à tour, une seule fois (classe lit posée à leur arrivée à l'écran) */
-.landing .steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
-.landing .step{display:flex;flex-direction:column;gap:14px;padding:24px;border:1px solid #e1ddeb;border-radius:22px;background:#f6f5fa}
-.landing .steps.lit .step{animation:ld-lit 6s}
-.landing .steps.lit .step:nth-child(2){animation-delay:2s}
-.landing .steps.lit .step:nth-child(3){animation-delay:4s}
-@keyframes ld-lit{0%,30%{box-shadow:0 0 0 3px #ff5a1f;border-color:#ff5a1f}34%,100%{box-shadow:0 0 0 0 rgba(255,90,31,0);border-color:#e1ddeb}}
-.landing .num{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#ffe6dc;color:#a3370a;font-weight:800}
-.landing .step-img{position:relative;display:block;height:200px;border-radius:18px;overflow:hidden;background:#d6dbe5}
-.landing .step-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.landing .step h3{margin:0;font-size:22px;font-weight:700}
-.landing .step p{margin:0;color:#4a5068}
-
 /* Tarifs : trois cartes alignées (sous-grille : en-tête, prix, reçu, bouton), le reçu de cauris, le bandeau paiement */
-.landing .prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,auto);column-gap:20px;row-gap:0;align-items:start;padding-top:14px}
-.landing .price{position:relative;display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:18px;padding:28px;border:1px solid #e1ddeb;border-radius:24px;background:#fff;transition:border-color .2s,box-shadow .2s}
-.landing .price:is(:hover,:has(:focus-visible)){border-color:#cbc3dc;box-shadow:0 18px 40px -24px rgba(58,20,86,.35)}
-.landing .price.top{background:#3a1456;border-color:#3a1456;color:#fff;box-shadow:0 28px 56px -28px rgba(58,20,86,.6)}
-.landing .price.top:is(:hover,:has(:focus-visible)){border-color:#3a1456;box-shadow:0 32px 64px -28px rgba(58,20,86,.75)}
+.landing .prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,auto);column-gap:20px;row-gap:0;align-items:start}
+.landing .price{display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:18px;padding:28px;border:1px solid #e4dfee;border-radius:20px;background:#fff}
+.landing .price.top{padding:27px;border:2px solid #3a1456}
 .landing .price p{margin:0}
 .landing .pr-head{display:flex;flex-direction:column;gap:6px}
-.landing .pr-name{margin:0;font:700 18px/1.25 var(--font-body)}
+.landing .pr-name{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;min-height:30px;margin:0;font:700 18px/1.25 var(--font-body)}
 .landing .pr-sub{font-size:14px;color:#4a5068}
-/* Badge posé sur le bord haut ; l'anneau Fog le détache de la carte */
-.landing .pr-tag{position:absolute;top:-14px;left:28px;padding:5px 12px;border-radius:999px;background:#ff5a1f;color:#3a1456;font:800 13px/1.2 var(--font-body);letter-spacing:.01em;box-shadow:0 0 0 4px #eef1f6}
+.landing .pr-tag{padding:7px 12px;border-radius:12px;background:#3a1456;color:#fff;font:700 14px/1.2 var(--font-body)}
 .landing .pr-fcfa{display:flex;align-items:baseline;gap:8px;font-size:48px;line-height:1;letter-spacing:-.03em;color:#3a1456;font-variant-numeric:tabular-nums;white-space:nowrap}
 .landing .pr-fcfa>span{font:700 18px/1 var(--font-body);letter-spacing:0;color:#4a5068}
 /* Reçu : ce que l'on reçoit, au prix de, de quoi lancer */
-.landing .pr-rc{align-self:stretch;display:flex;flex-direction:column;border-radius:16px;background:#f6f5fa;padding:0 16px}
+.landing .pr-rc{align-self:stretch;display:flex;flex-direction:column;border-radius:12px;background:#f5f3f8;padding:0 16px}
 .landing .pr-rc>p{padding:14px 0}
 .landing .pr-rc>p+p{border-top:1px dashed #d9d3e6}
 .landing .pr-amt{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
@@ -226,126 +173,149 @@
 .landing .pr-per{font-size:14px;font-weight:600;color:#4a5068;font-variant-numeric:tabular-nums}
 .landing .pr-use{display:flex;flex-direction:column;gap:2px;font-size:15px;font-weight:600;line-height:1.4;color:#3a1456}
 .landing .pr-use>span{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#4a5068}
-.landing .top .pr-sub,.landing .top .pr-fcfa>span{color:#d8d3e4}
-.landing .top .pr-fcfa{color:#fff}
-.landing .top .pr-rc{background:rgba(255,255,255,.08)}
-.landing .top .pr-rc>p+p{border-top-color:rgba(255,255,255,.18)}
-.landing .top :is(.pr-amt .amt,.pr-use){color:#fff}
-.landing .top .pr-use>span{color:#d8d3e4}
-/* Le chiffre qui justifie « Meilleur prix », dans la même couleur que le badge */
-.landing .top .pr-per{padding:3px 10px;border-radius:999px;background:#ff5a1f;color:#3a1456;font-weight:700}
-.landing .price .cta{width:100%}
-.landing .cta-o{background:transparent;border:1.5px solid #3a1456;border-bottom-width:3px}
-.landing .cta-o:hover{background:#3a1456;color:#fff}
+.landing .price :is(.cta,.cta2){width:100%;box-sizing:border-box}
 /* Bandeau sous les cartes : opérateurs à gauche, avantages à droite */
-.landing .pay{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px 40px;margin-top:-16px;padding:16px 24px;border:1px solid #e1ddeb;border-radius:20px;background:#fff}
+.landing .pay{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px 40px;margin-top:20px;padding:16px 24px;border:1px solid #e4dfee;border-radius:20px;background:#fff}
 .landing .pay-ops{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .landing .pay-k{font-size:14px;font-weight:600;color:#4a5068}
 .landing .pay-ops ul{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
-.landing .pay-ops li{padding:6px 12px;border:1px solid #e1ddeb;border-radius:999px;background:#f6f5fa;color:#3a1456;font-size:14px;font-weight:700;line-height:1.2}
+.landing .pay-ops li{padding:6px 12px;border-radius:12px;background:#f5f3f8;color:#3a1456;font-size:14px;font-weight:700;line-height:1.2}
 .landing .perks{list-style:none;padding:0;display:flex;flex-wrap:wrap;color:#4a5068}
 .landing .pay .perks{margin:0;justify-content:flex-end;gap:8px 24px;font-size:14px}
 .landing .perks li::before{content:"✓";margin-right:8px;color:#a3370a;font-weight:700}
-.landing .costs{padding:8px 24px 10px;border:1px solid #e1ddeb;border-radius:22px;background:#fff}
+.landing .costs{margin-top:20px;padding:8px 24px 10px;border:1px solid #e4dfee;border-radius:20px;background:#fff}
 .landing .costs table{width:100%;border-collapse:collapse}
 .landing .costs th,.landing .costs td{padding:14px 0;text-align:left;vertical-align:middle}
 .landing .costs thead th{font-weight:700}
 .landing .costs thead th+th{text-align:right;color:#4a5068;font-weight:600}
-.landing .costs tbody th,.landing .costs tbody td{border-top:1px solid #e1ddeb}
+.landing .costs tbody th,.landing .costs tbody td{border-top:1px solid #e4dfee}
 .landing .costs tbody th{font-weight:400}
 .landing .cs-kind{color:#4a5068}
 .landing .costs td{text-align:right;font-weight:700;white-space:nowrap}
 .landing .cs-cost{display:inline-flex;align-items:baseline;justify-content:flex-end;flex-wrap:wrap;gap:2px 16px}
 .landing .costs td small{font-size:13px;font-weight:500;color:#4a5068}
-.landing .pfoot{margin:-24px 0 0;font-size:13px;color:#4a5068}
+.landing .pfoot{margin:16px 0 0;font-size:13px;color:#4a5068}
 
-/* Questions */
-.landing .faq-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:40px;align-items:start}
-.landing .faqs{display:flex;flex-direction:column;gap:12px}
-.landing .faq{border:1px solid #e1ddeb;border-radius:18px;background:#fff}
-.landing .faq summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:68px;padding:18px 22px;border-radius:18px;font-weight:700;font-size:17px;line-height:1.3;cursor:pointer;list-style:none}
+/* Questions : une carte, des filets */
+.landing .faqs{padding:4px 24px;border:1px solid #e4dfee;border-radius:20px;background:#fff}
+.landing .faq+.faq{border-top:1px solid #e4dfee}
+.landing .faq summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:64px;padding:12px 0;border-radius:12px;font-weight:700;font-size:17px;line-height:1.3;cursor:pointer;list-style:none;box-sizing:border-box}
 .landing .faq summary::-webkit-details-marker{display:none}
 .landing .faq summary::after{content:"+";flex:none;font-size:22px;font-weight:500;line-height:1;color:#4a5068}
-.landing .faq[open] summary::after{content:"–"}
-.landing .faq p{margin:-8px 0 0;padding:0 22px 20px;color:#4a5068}
+.landing .faq[open] summary::after{content:"−"}
+.landing .faq p{margin:-4px 0 0;padding-bottom:20px;max-width:720px;color:#4a5068}
 
-/* Dernier appel : carte Plum sur une bande pêche */
-.landing .end{padding:88px 0;background:linear-gradient(180deg,#fff 0%,#ffe6dc 100%);border-bottom:1px solid #f3c9b6}
-.landing .end-card{display:flex;flex-direction:column;align-items:center;gap:20px;padding:64px 48px;border-radius:32px;background:radial-gradient(120% 140% at 50% 0%,#5a2183 0%,#3a1456 60%);box-shadow:0 24px 60px -24px rgba(58,20,86,.45);color:#eef1f6;text-align:center}
-.landing .end-card h2{margin:0;max-width:760px;font-size:52px;color:#fff}
-.landing .end-card>p{margin:0;max-width:560px;font-size:18px;color:#d8d3e4}
-.landing .end-box{display:flex;align-items:center;gap:12px;width:100%;max-width:680px;margin-top:4px;padding:10px 10px 10px 14px;border-radius:20px;background:#fff;color:#3a1456;box-shadow:0 24px 70px rgba(10,2,20,.45);text-align:left}
-.landing .end-plus{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#f1eff6;font-size:22px;font-weight:600}
-.landing .end-ph{flex:1;min-width:0;font-size:17px;color:#6c6581;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.landing .end-go{flex:none;min-height:48px}
+/* Dernier appel : bande image pleine largeur, au-dessus du pied de page */
+.landing .cb{position:relative;display:flex;align-items:center;justify-content:center;min-height:620px;overflow:hidden;background:#3a1456;color:#fff;text-align:center}
+.landing .cb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.7);transform-origin:80% 22%}
+.landing .cb::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(58,20,86,.7),rgba(58,20,86,.62) 50%,rgba(29,10,44,.8))}
+.landing .cb-x{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:24px;padding:96px 32px}
+.landing .cb-x h2{margin:0;max-width:900px;font-size:64px;color:#fff;text-wrap:balance}
+.landing .cb-x p{margin:0;max-width:560px;font-size:18px;color:#fff}
 
-/* Tablette et téléphone : carrousel en défilement horizontal (carte du centre en premier), champ d'exemple empilé */
+/* Entre tablette et grand écran : blocs et lecteur plus étroits */
+@media (max-width:1100px) and (min-width:901px){
+  .landing .bb{padding:24px}
+  .landing .bb h3{font-size:23px}
+  .landing .bb p{font-size:16px}
+  .landing .b2 .b2-i{flex-basis:260px}
+  .landing .pr-fcfa{font-size:38px}
+  .landing .price,.landing .price.top{padding:22px}
+}
+/* Tablette et téléphone */
 @media (max-width:900px){
-  .landing .wrap,.landing .ld-bar{padding:0 16px}
+  .landing .wrap,.landing .ld-bar{padding-left:16px;padding-right:16px}
   .landing .ld-nav,.landing .ld-login{display:none}
-  .landing .ld-head.float .ld-bar{padding:0 6px 0 16px}
-  .landing .hx-main{padding-top:20px;padding-bottom:48px}
-  .landing .hx-h1{font-size:44px}
-  .landing .hx-fan{display:flex;gap:12px;height:auto;margin:0 -16px;padding:8px 16px 16px;width:calc(100% + 32px);overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
-  .landing .hx-fan::-webkit-scrollbar{display:none}
-  .landing .hx-fan::before{width:100%;height:100%}
-  .landing .hx-fan .fc{position:relative;left:auto;top:auto;flex:none;width:230px;height:270px;margin:0;z-index:1;transform:none;opacity:1;animation:none;scroll-snap-align:center}
-  .landing .hx-fan .fc.c{order:-1}
-  /* La bande ne tourne pas : la demande (et le liseré) suit la carte retenue au doigt (classe cur, posée par Home), k2 au départ. */
-  .landing .hx-fan .fc{box-shadow:0 30px 60px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
-  .landing .hx-fan .fc.cur{box-shadow:0 40px 80px -24px rgba(0,0,0,.8),0 0 0 2px rgba(255,90,31,.75)}
-  .landing .hx-pause{display:none}
-  .landing :is(.sync,.swap){animation:none}
-  .landing .hx :is(.sync,.swap){opacity:0}
-  .landing .hx :is(.sync,.swap).cur{opacity:1}
-  .landing .hc-wrap{flex-direction:column}
-  .landing .hc{flex-wrap:wrap}
-  .landing .hc-mode{width:100%;border-radius:20px}
-  .landing .hc-modes{flex-direction:row}
-  .landing .hc-modes>span{flex-direction:row;width:auto;padding:8px}
-  .landing .hc-pick>label{width:auto}
-  .landing .hc-ml{flex-direction:row;padding:8px}
-  .landing .hc-in{flex-basis:100%}
-  .landing .hx-prs{height:auto;min-height:48px}
-  .landing .hx-pr{position:static;display:none;white-space:normal}
-  .landing .hx-pr.cur{display:block}
-  .landing .hc-slot{flex:1;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;width:auto}
-  .landing .hc-go{width:100%;min-height:62px}
+  .landing .ld-head.float .ld-bar{padding:0 10px 0 16px}
+  .landing .hx{min-height:0}
+  .landing .hx-m{grid-template-columns:minmax(0,1fr);gap:32px;padding-top:32px}
+  .landing .hx-h1{font-size:30px}
+  .landing .hx-s{font-size:16px}
+  .landing .jobs{gap:8px;margin-bottom:16px}
+  .landing .jobs li{padding-left:28px;font-size:22px}
+  .landing .jobs li::before{margin-top:-7px;border-left-width:12px;border-top-width:7px;border-bottom-width:7px}
+  .landing .facts{flex-direction:column}
+  .landing .sec{padding:64px 0}
+  .landing .sec+.sec{scroll-margin-top:96px}
+  .landing .sh{margin-bottom:24px}
+  .landing :is(.sh,.ms-h) h2{font-size:32px}
+  .landing :is(.sh,.ms-h) p{font-size:16px}
+  .landing .ms-t{margin-top:24px;overflow-x:auto;scrollbar-width:none}
+  .landing .ms-t::-webkit-scrollbar,.landing .uc::-webkit-scrollbar{display:none}
+  .landing .ms-t li{flex:none;width:150px;height:140px;font-size:16px}
+  .landing .bn{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  .landing .bb{padding:24px}
+  .landing .b1,.landing .b2{grid-row:auto;grid-column:auto}
+  .landing .b2{flex-direction:column;align-items:stretch;gap:20px}
+  .landing .b2>div,.landing .b2 .b2-i{flex:none}
+  .landing .av{padding-top:20px}
+  .landing .uc{display:flex;gap:12px;margin:0 -16px;padding:0 16px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 16px;scrollbar-width:none}
+  .landing .uc>a,.landing .uc>.w{flex:none;width:min(74vw,320px);height:400px;scroll-snap-align:start}
+  .landing .uc span{left:20px;right:20px;bottom:20px}
+  .landing .uc b{font-size:24px}
+  .landing .uc em{font-size:16px}
   .landing .mas{grid-template-columns:repeat(2,minmax(0,1fr));height:auto;grid-auto-rows:380px}
   .landing .mv{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .landing .mv-c{gap:16px}
-  .landing .steps,.landing .prices{grid-template-columns:minmax(0,1fr)}
-  .landing .prices{grid-template-rows:none;row-gap:28px} /* place pour le badge au-dessus de Studio */
-  .landing .price{grid-row:auto;grid-template-rows:auto;row-gap:16px;padding:24px 20px 20px;border-radius:20px}
-  .landing .pr-tag{left:20px}
+  .landing .prices{grid-template-columns:minmax(0,1fr);grid-template-rows:none;row-gap:20px}
+  .landing .price{grid-row:auto;grid-template-rows:auto;row-gap:16px;padding:24px 20px 20px}
+  .landing .price.top{padding:23px 19px 19px}
   .landing .pr-fcfa{font-size:40px}
   .landing .pay{grid-template-columns:minmax(0,1fr);padding:16px 20px}
   .landing .pay .perks{flex-direction:column;gap:8px;justify-content:flex-start}
   .landing .pay-ops{flex-direction:column;align-items:flex-start}
-  .landing .end-card{padding:48px 24px}
-  .landing .end-card h2{font-size:44px}
-  .landing .end-box{flex-wrap:wrap}
-  .landing .end-ph{flex-basis:calc(100% - 56px);white-space:normal}
-  .landing .end-go{width:100%}
-  /* TikTok : la barre de création seule, sans carrousel, phrase ni note ; le titre reste lu par les lecteurs d'écran (il nomme la
-     section). Son « Créer » est le seul bouton d'inscription : « Commencer » de l'en-tête revient avec la barre flottante. */
-  .landing.tk :is(.hx-stage,.hx-sub,.hx-note){display:none}
+  .landing .faqs{padding:4px 20px}
+  .landing .cb{min-height:460px}
+  .landing .cb-x{padding:64px 16px}
+  .landing .cb-x h2{font-size:36px}
+  /* TikTok : la barre de création seule, sur un aplat sombre ; le titre reste lu par les lecteurs d'écran (il nomme la section).
+     Son « Créer » est le seul bouton d'inscription : « Commencer » de l'en-tête revient avec la barre flottante. */
+  .landing.tk .hx::before,.landing.tk :is(.hx-bg,.hx-n,.hx-s,.hx-acts,.jobs,.facts){display:none}
   .landing.tk .hx-h1{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
   .landing.tk .ld-head:not(.float) .ld-cta{visibility:hidden}
+  .landing.tk .hx-m{display:block;padding-top:20px;padding-bottom:48px}
+  .landing.tk .hc-wrap{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+  /* Barre de création : mode, idée, formats, emplacements d'envoi, puis « Créer » et son prix */
+  .landing .hc,.landing .hc-mode{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07)}
+  .landing .hc-mode{display:flex;gap:4px;padding:6px;border-radius:20px}
+  .landing .hc-mode label{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px;border-radius:12px;font-size:13px;font-weight:700;color:#cfc6df;cursor:pointer}
+  .landing .hc-mode label.on{background:#fff;color:#3a1456}
+  .landing .hc-mode label:has(:focus-visible){outline:2px solid #fff;outline-offset:2px}
+  .landing .hc{display:flex;flex-wrap:wrap;gap:10px;padding:8px;border-radius:20px;text-align:left}
+  .landing .hc-in{flex:1 0 100%;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;gap:13px;padding:14px;border-radius:12px;background:#fff;color:#3a1456;cursor:text}
+  .landing .hc-in:focus-within{outline:2px solid #fff;outline-offset:2px}
+  /* Le champ et l'exemple dans la même case : la case prend la hauteur du plus grand, le champ s'y étire. */
+  .landing .hc-field{display:grid;min-width:0}
+  .landing .hc-field>:not(.sr-only){grid-area:1/1}
+  .landing .hc-ta{display:block;width:100%;min-height:24px;max-height:120px;margin:0;padding:0;border:0;background:transparent;color:#3a1456;font:400 17px/1.5 var(--font-body);resize:none;field-sizing:content;overflow-y:auto}
+  .landing .hc-ta:focus{outline:none} /* l'anneau est sur la case blanche */
+  .landing .hc-ex{min-height:48px;font-size:17px;color:#6c6581;pointer-events:none} /* 5,7:1 sur blanc */
+  .landing .hc-field:focus-within .hc-ex,.landing .hc-in.filled .hc-ex{visibility:hidden}
+  .landing .hc-chips{display:flex;flex-wrap:wrap;gap:8px}
+  .landing .hc-chips span{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:12px;background:#f5f3f8;font-size:14px;font-weight:600}
+  .landing .hc-slot{flex:1;display:flex;align-items:center;gap:8px;padding:10px;border:1px dashed rgba(255,255,255,.35);border-radius:12px;background:rgba(255,255,255,.06);font-size:13px;font-weight:700;line-height:1.25;color:#fff}
+  .landing .hc-slot b{display:grid;place-items:center;width:26px;height:26px;border:1.5px solid rgba(255,255,255,.6);border-radius:50%;font-weight:500}
+  .landing .hc-go{flex-direction:column;gap:4px;width:100%;min-height:62px}
+  .landing .hc-cost{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:700}
+}
+@media (max-width:900px) and (min-width:601px){
+  .landing .b1-g{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .landing .b2 .b2-i{flex-direction:row}
+  .landing .b2-i img{width:auto;min-width:0;flex:1}
+}
+@media (max-width:600px){
+  .landing .hx-acts,.landing .hx-acts>*,.landing .cta-d{width:100%;box-sizing:border-box}
 }
 @media (max-width:420px){
   .landing .costs{padding:8px 16px 10px}
   .landing .cs-kind{display:block}
   .landing .cs-sep{display:none}
 }
-/* Mouvement réduit : l'éventail fixe (k2 au centre) et sa demande, sans rien qui bouge. */
+/* Mouvement réduit : la liste du haut dans son état final, rien qui bouge */
 @media (prefers-reduced-motion:reduce){
-  .landing :is(.fc,.sync,.swap,.step){animation:none!important}
-  .landing .hx-pause{display:none}
-  .landing :is(.cta,.cta2,.tile>img,.ld-cta,.price){transition:none}
-  .landing :is(.ld-bar,.ld-ind,.ld-nl,.ld-panel,.ld-login){transition:none}
+  .landing .jobs li,.landing .jobs li::before,.landing .jobs li:last-child,.landing .jobs li:last-child::before{animation:none}
+  .landing :is(.cta,.cta2,.cta-d,.tile>img,.uc img,.vt-v>video,.ld-cta,.ld-bar,.ld-nl,.ld-panel,.ld-login){transition:none}
   .landing .ld-panel{transform:none}
-  .landing .tile:hover>img{transform:none}
-  .landing .vt-v>video{transition:none}
+  .landing :is(.tile:hover>img,.uc>a:hover img){transform:none}
   .landing .vt:is(:hover,:focus-visible) .vt-v>video{transform:none}
 }

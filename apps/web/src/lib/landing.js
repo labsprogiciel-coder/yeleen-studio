@@ -1,8 +1,9 @@
 /**
- * Accueil public : ce que la page montre (carrousel, mosaïque, tarifs, questions), tiré du catalogue. Aucun prix ni aucune
+ * Accueil public : ce que la page montre (modèles d'IA, mosaïque, tarifs, questions), tiré du catalogue. Aucun prix ni aucune
  * promesse écrits à la main : coûts des modèles, packs et opérateurs viennent des mêmes sources que l'API.
  * Sans React ni navigateur (testé par node --test) : les vignettes (PREVIEW, des imports d'images) sont jointes dans la page.
  */
+import { IMAGE_MODELS, VIDEO_MODELS } from '@studio/catalog'
 import { PACKS } from '@studio/catalog/packs'
 import { RECIPES, recipeById, recipeCost } from '@studio/catalog/recipes'
 
@@ -56,40 +57,18 @@ export const TIKTOK_HERO = {
 }
 
 /**
- * Carrousel de la première image : six modèles qui ont une vignette, chacun avec son usage (étiquette), une demande
- * d'exemple et le mot de l'emplacement d'envoi, d'après ses vraies entrées (photo du lieu, deux personnes, un vêtement…).
- * Un modèle sans champ texte (Retrouvailles, Essayage) : la demande dit ce que donnent les photos, sans détail qu'on ne peut pas régler.
- * Position de départ = rang dans la liste (classes k0 à k5) : la carte k2 est au centre, et c'est elle que montre la page
- * quand les animations ne tournent pas.
+ * Barre de création des visiteurs TikTok, sur téléphone : l'exemple montré tant que rien n'est écrit (demande, emplacement d'envoi),
+ * avec la sortie et le prix du vrai modèle.
  */
-export const CAROUSEL = [
-  { id: 'wf-weather', tag: 'Météo', slot: 'Lieu', prompt: 'Mon quartier sous une forte pluie, avec l’orage au loin' },
-  { id: 'wf-photo-to-video', tag: 'Retrouvailles', slot: 'Photos', prompt: 'Deux photos de proches qui se retrouvent et s’étreignent' },
-  { id: 'wf-replace-anything', tag: 'Retouche', slot: 'Photo', prompt: 'Remplacez le sac sur la table par un sac en cuir rouge' },
-  { id: 'wf-fan-cam', tag: 'Fan-cam', slot: 'Selfie', prompt: 'Moi sur scène, filmé depuis la foule d’un concert en plein air' },
-  { id: 'wf-fal-vton', tag: 'Essayage', slot: 'Vêtement', prompt: 'Ma robe en wax portée par une cliente' },
-  { id: 'wf-city-journey', tag: 'Voyage', slot: 'Portrait', prompt: 'Moi à Dakar, Abidjan, Marrakech puis Paris, en une seule vidéo' },
-]
-export const CENTER = 2
-/** Les cartes du carrousel : nom, coût et sortie (image ou vidéo) réels du modèle, et la classe de leur position de départ. */
-export const carouselCards = () => CAROUSEL.map((c, i) => ({ ...c, name: recipeById(c.id).name, cost: recipeCost(c.id), video: isVideo(c.id), step: `k${i}`, center: i === CENTER }))
-/**
- * Téléphone : l'éventail devient une bande qui défile au doigt, et la demande suit la carte retenue : celle que la bande
- * centrerait avec le moins de défilement. Le défilement est borné (before : ce qu'il reste vers le début, after : vers la fin),
- * donc une carte qu'il ne peut pas centrer est retenue au bout où elle s'arrête. Si plusieurs s'arrêtent au même bout
- * (bande large), la plus près du milieu, qui est bien celle qu'on y voit au centre ; sinon, à égalité, la première.
- * centers : milieux des cartes dans l'ordre de CAROUSEL, mesurés à l'écran (k2 y passe en tête). -1 sans carte.
- */
-export const nearestIndex = (centers, mid, before = Infinity, after = Infinity) => {
-  const move = (c) => Math.abs(Math.min(Math.max(c - mid, -before), after))
-  const off = (c) => Math.abs(c - mid)
-  return centers.reduce((best, c, i) => {
-    if (best < 0) return i
-    const m = move(c), b = move(centers[best])
-    return m < b || (m === b && off(c) < off(centers[best])) ? i : best
-  }, -1)
-}
+const TIKTOK_EXAMPLE = { id: 'wf-replace-anything', slot: 'Photo', prompt: 'Remplacez le sac sur la table par un sac en cuir rouge' }
+export const tiktokExample = () => ({ ...TIKTOK_EXAMPLE, mode: isVideo(TIKTOK_EXAMPLE.id) ? 'video' : 'image', cost: recipeCost(TIKTOK_EXAMPLE.id) })
 
+/** Modèles d'IA de la bande « Avec les derniers modèles » : leur nom vient du catalogue ; un modèle retiré du catalogue disparaît de la bande. */
+export const AI_MODEL_IDS = ['nano-banana-pro', 'seedance-2-5', 'kling-4-5', 'krea-3', 'h3-max', 'h3-max-turbo']
+export const aiModels = () => AI_MODEL_IDS
+  .map((id) => [...IMAGE_MODELS, ...VIDEO_MODELS].find((m) => m.id === id))
+  .filter(Boolean)
+  .map(({ id, name }) => ({ id, name }))
 
 /** Mosaïque des modèles : quatre colonnes de deux tuiles (une haute, une basse), toutes avec une vignette et leur prix. */
 export const MOSAIC = [
@@ -188,7 +167,7 @@ export function masonry(list, n, extra = 0) {
 /** Hauteur de chaque colonne (mêmes unités que `masonry`). */
 export const columnHeights = (cols, extra = 0) => cols.map((c) => c.reduce((h, t) => h + ratioHeight(t.ratio) + extra, 0))
 
-/** Lien sous la mosaïque : le nombre réel de modèles publiés. */
+/** Bouton de la section Modèles : le nombre réel de modèles publiés. */
 export const allTemplatesLabel = (n) => (n >= 2 ? `Voir les ${fcfa(n)} modèles` : 'Voir tous les modèles')
 /** Ce qu'il faut apporter, en une ligne courte, ou null quand il n'y a rien à fournir (on n'invente rien). */
 export const needLine = (needs) => (Array.isArray(needs) && needs.length ? needs.join(' · ') : null)

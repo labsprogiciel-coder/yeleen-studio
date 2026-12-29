@@ -1,26 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { PACKS } from '@studio/catalog/packs'
 import useDocumentTitle from '../lib/useDocumentTitle.js'
 import useHashScroll from '../lib/useHashScroll.js'
 import { HomeHeader, SkipLink } from '../components/Headers.jsx'
 import SiteFooter from '../components/SiteFooter.jsx'
+import CreateBar from '../components/landing/CreateBar.jsx'
+import SectionHead from '../components/landing/SectionHead.jsx'
 import OriginalsSection from '../components/originals/OriginalsSection.jsx'
-import Cauri, { Amount } from '../components/Cauri.jsx'
+import { SERIES, episodesLabel } from '../components/originals/series.js'
+import ModelLogo from '../components/ModelLogo.jsx'
+import { OPERATOR_LOGOS } from '../components/OperatorLogos.jsx'
+import { Amount } from '../components/Cauri.jsx'
 import { useAuthState } from '../lib/auth.jsx'
 import { RechargeButton } from '../lib/rechargeDialog.jsx'
-import { jetonLabel } from '../lib/jobs.jsx'
+import { logoFor } from '../lib/modelLogos.js'
 import { PREVIEW } from '../lib/templatePreviews.js'
 import { OPERATORS, operatorsText, topupOperators } from '../lib/topups.js'
-import { CENTER, PACK_INFO, PERKS, SKELETON, TIKTOK_HERO, allTemplatesLabel, carouselCards, cauris, costRows, faq, fcfa, fromTiktok, masonry, mosaicColumns, nearestIndex, needLine, perCauri, ratioHeight, templateBatch, usage, welcomeText } from '../lib/landing.js'
+import { PACK_INFO, PERKS, SKELETON, TIKTOK_HERO, aiModels, allTemplatesLabel, cauris, costRows, faq, fcfa, fromTiktok, masonry, mosaicColumns, needLine, perCauri, ratioHeight, templateBatch, usage, welcomeText } from '../lib/landing.js'
 import { categoryLabel, loadTemplates, templateCost } from '../lib/templates.js'
 import { needsShort } from '../lib/templateRun.js'
-import { PROMPT_MAX, cleanPrompt } from '../lib/promptLink.js'
-import { sendIdea } from '../lib/landingPrompt.js'
 import { firstTouch } from '../lib/share.js'
+import '../styles/menu.css' // logos des modèles (.ml)
 import '../styles/public.css'
 import '../styles/home.css'
-import '../styles/originals.css'
 
 // Crédit offert à l'inscription : à régler sur WELCOME_JETONS côté API (0 par défaut). Tant qu'il est à 0, la page n'en parle pas.
 const WELCOME = Number(import.meta.env?.VITE_WELCOME_CAURIS) || 0
@@ -28,35 +31,38 @@ const GIFT = welcomeText(WELCOME)
 const OPS = topupOperators(import.meta.env.VITE_TOPUP_COUNTRIES)
 const PAY = operatorsText(OPS)
 
-const CARDS = carouselCards()
+const AI_MODELS = aiModels()
 const COLUMNS = mosaicColumns()
 const COSTS = costRows()
 const FAQ = faq(PAY)
-const STEPS = [
-  { title: 'Décrivez', poster: 'wf-kling-multi-shot-creator', text: 'Écrivez votre idée en français, ou partez d’un modèle prêt à refaire avec votre photo ou votre produit.' },
-  { title: 'Générez', poster: 'wf-weather', text: 'Le studio crée votre image ou votre vidéo au prix affiché avant de lancer, et l’avancement s’affiche pendant l’attente.' },
-  { title: 'Partagez', poster: 'wf-photo-to-video', text: 'Téléchargez en haute qualité, ou partagez sur WhatsApp, TikTok et Facebook : vos amis verront l’œuvre !' },
+// Ce que l'on peut faire dans le studio : chaque ligne s'allume à son tour, une seule fois, et la dernière reste allumée.
+const JOBS = ['Créer une affiche', 'Animer une photo', 'Ajouter le son', 'Monter un clip', 'Tourner la pub d’un client', 'Réaliser une série']
+const READY = ['wf-weather', 'wf-photo-to-video', 'wf-city-journey', 'wf-documentary']
+const USAGES = [
+  { title: 'Pubs pour vos clients', text: 'Du brief au fichier final. Pas de studio, pas d’équipe.', img: 'wf-fal-vton' },
+  { title: 'Affiches et visuels', text: 'Pour un événement, un produit ou une miniature.', img: 'wf-replace-anything' },
+  { title: 'Clips', text: 'Dix secondes avec le son, prêtes à poster.', img: 'wf-kling-multi-shot-creator' },
 ]
-
-// Icônes de la barre de création : mode, format d'affiche, format vertical (ces deux derniers décoratifs).
-const svg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false }
-const ImageIcon = () => <svg {...svg} width="20" height="20" strokeWidth="1.8"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="m21 16-5-5-9 9" /></svg>
-const VideoIcon = () => <svg {...svg} width="20" height="20" strokeWidth="1.8"><rect x="3" y="6" width="13" height="12" rx="2.5" /><path d="m16 10 5-3v10l-5-3" /></svg>
-const PosterIcon = () => <svg {...svg} width="16" height="16" strokeWidth="1.9"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 7h8M8 11h5" /><path d="m5 18 4-4 3 3 2-2 5 5" /></svg>
-const PortraitIcon = () => <svg {...svg} width="16" height="16" strokeWidth="1.9"><rect x="7" y="3" width="10" height="18" rx="2" /></svg>
-const MODES = [{ id: 'image', label: 'Image', Icon: ImageIcon }, { id: 'video', label: 'Vidéo', Icon: VideoIcon }]
+// Où publier : icônes dessinées pour ce bloc (celles du pied de page sont les comptes de Qreativ, voir lib/contact.js).
+const line = { viewBox: '0 0 24 24', width: 28, height: 28, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', focusable: false }
+const NETWORKS = [
+  ['TikTok', <><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5" /><path d="M14 3c.4 2.6 2.2 4.3 5 4.5" /></>],
+  ['Facebook', <path d="M14.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.6 1.6-1.6h1.6V4.3c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.3H9v3h2.5V21" />],
+  ['WhatsApp', <><path d="M4 20l1.2-3.6A8 8 0 1 1 8 19.2z" /><path d="M9 9.2c.2 2.4 2.4 4.6 4.8 4.8l1.2-1.2 1.8.8c-.2 1-1 1.6-2 1.6A6 6 0 0 1 8 9.2c0-1 .6-1.8 1.6-2l.8 1.8z" /></>],
+  ['YouTube', <><rect x="2.5" y="5.5" width="19" height="13" rx="4" /><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor" stroke="none" /></>],
+]
 
 /** Un pack : prix en FCFA, puis le reçu (cauris, prix du cauri, ce qu'ils permettent de lancer), et l'achat. */
 function Pack({ pack, signedIn }) {
   const info = PACK_INFO[pack.id] ?? { name: pack.id, sub: '' }
   const top = Boolean(info.tag)
-  const cls = top ? 'cta' : 'cta cta-o'
+  const cls = top ? 'cta' : 'cta2'
   const label = <>Recharger<span className="sr-only"> : pack {info.name}</span></>
   return (
     <article className={`price${top ? ' top' : ''}`}>
       <div className="pr-head">
-        {/* Le badge reste dans le titre (nom accessible « Studio Meilleur prix ») ; posé sur le bord de la carte en CSS */}
-        <h3 className="pr-name">{info.name}{info.tag && <span className="pr-tag">{info.tag}</span>}</h3>
+        {/* Le badge reste dans le titre (nom accessible « Studio Meilleur prix ») */}
+        <h3 className="pr-name">{info.name} {info.tag && <span className="pr-tag">{info.tag}</span>}</h3>
         <p className="pr-sub">{info.sub}</p>
       </div>
       <p className="disp pr-fcfa">{fcfa(pack.fcfa)} <span>FCFA</span></p>
@@ -140,54 +146,44 @@ function VideoTile({ t, to }) {
 }
 
 /**
- * Modèles : un premier lot de vraies vidéos à refaire (catégories mêlées), en mosaïque à leur format, et le lien vers toutes.
+ * Modèles : un premier lot de vraies vidéos à refaire (catégories mêlées), en mosaïque à leur format, et le bouton vers toutes, dans l'en-tête.
  * Pendant le chargement, des cadres d'attente ; si la liste ne vient pas ou est vide, la mosaïque fixe d'avant, sans message d'erreur.
  */
-function TemplatesSection({ start }) {
-  const list = useLandingTemplates()
+function TemplatesSection({ list, start }) {
   const n = useMasonryCols()
   const extra = n === 2 ? 0.09 : 0.08 // espace sous chaque tuile, en largeurs de colonne
   if (list === undefined) {
     return (
-      <>
-        <div className="mv" aria-hidden="true">
-          {masonry(SKELETON, n, extra).map((col, i) => (
-            <div key={i} className="mv-c">{col.map((t) => <span key={t.id} className="vt vt-sk"><span className="vt-v" style={{ aspectRatio: `1 / ${ratioHeight(t.ratio)}` }} /></span>)}</div>
-          ))}
-        </div>
-        <Link className="cta2" to={start}>Voir tous les modèles</Link>
-      </>
+      <div className="mv" aria-hidden="true">
+        {masonry(SKELETON, n, extra).map((col, i) => (
+          <div key={i} className="mv-c">{col.map((t) => <span key={t.id} className="vt vt-sk"><span className="vt-v" style={{ aspectRatio: `1 / ${ratioHeight(t.ratio)}` }} /></span>)}</div>
+        ))}
+      </div>
     )
   }
   if (!list.length) {
     return (
-      <>
-        <div className="mas">
-          {COLUMNS.map((col) => (
-            <div key={col[0].id} className="mas-c">
-              {col.map((t) => (
-                <Link key={t.id} to={start} className="tile">
-                  <img src={PREVIEW[t.id].poster} alt="" width="640" height="640" loading="lazy" />
-                  <span className="sr-only">{t.name}, </span>
-                  <span className="pill"><Amount n={t.cost} /></span>
-                </Link>
-              ))}
-            </div>
-          ))}
-        </div>
-        <Link className="cta2" to={start}>Voir tous les modèles</Link>
-      </>
+      <div className="mas">
+        {COLUMNS.map((col) => (
+          <div key={col[0].id} className="mas-c">
+            {col.map((t) => (
+              <Link key={t.id} to={start} className="tile">
+                <img src={PREVIEW[t.id].poster} alt="" width="640" height="640" loading="lazy" />
+                <span className="sr-only">{t.name}, </span>
+                <span className="pill"><Amount n={t.cost} /></span>
+              </Link>
+            ))}
+          </div>
+        ))}
+      </div>
     )
   }
   return (
-    <>
-      <div className="mv">
-        {masonry(templateBatch(list), n, extra).map((col, i) => (
-          <div key={i} className="mv-c">{col.map((t) => <VideoTile key={t.id} t={t} to={start} />)}</div>
-        ))}
-      </div>
-      <Link className="cta2" to={start}>{allTemplatesLabel(list.length)}</Link>
-    </>
+    <div className="mv">
+      {masonry(templateBatch(list), n, extra).map((col, i) => (
+        <div key={i} className="mv-c">{col.map((t) => <VideoTile key={t.id} t={t} to={start} />)}</div>
+      ))}
+    </div>
   )
 }
 
@@ -199,89 +195,8 @@ export default function Home() {
   // Venu de TikTok (adresse ou première source) : première image pour TikTok, lue une fois à l'arrivée.
   const { search } = useLocation()
   const [tk] = useState(() => fromTiktok(search, firstTouch()))
-  // Le carrousel tourne sans fin : ce bouton l'arrête (et la demande qui le suit), pour qui ne peut pas survoler.
-  const [paused, setPaused] = useState(false)
-  // Téléphone : la bande défile au doigt, sans animation ; la demande suit la carte retenue (classe cur), k2 au départ.
-  const fanRef = useRef(null)
-  const [active, setActive] = useState(CENTER)
-  useEffect(() => {
-    const fan = fanRef.current
-    if (!fan || typeof matchMedia === 'undefined') return
-    const mq = matchMedia('(max-width:900px)')
-    let raf = 0
-    const pick = () => {
-      raf = 0
-      if (!fan.clientWidth) return // bande masquée (TikTok sur téléphone) : la demande garde la carte du centre
-      const r = fan.getBoundingClientRect()
-      const centers = [...fan.children].map((el) => { const b = el.getBoundingClientRect(); return b.left + b.width / 2 })
-      const left = fan.scrollLeft
-      const i = nearestIndex(centers, r.left + r.width / 2, left, fan.scrollWidth - fan.clientWidth - left)
-      if (i >= 0) setActive(i)
-    }
-    const onScroll = () => { if (!raf) raf = requestAnimationFrame(pick) }
-    const stop = () => { fan.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); raf = 0 }
-    const sync = () => {
-      stop()
-      if (mq.matches) { fan.addEventListener('scroll', onScroll, { passive: true }); pick() } else setActive(CENTER)
-    }
-    sync()
-    mq.addEventListener('change', sync)
-    return () => { mq.removeEventListener('change', sync); stop() }
-  }, [])
-  const step = (c, i) => (i === active ? `${c.step} cur` : c.step)
-  // Barre de création : l'idée tapée et le mode choisi partent vers le studio (lib/promptLink.js). Tant que personne n'a choisi
-  // ni écrit, le mode suit la carte du centre ; ensuite il reste celui de la personne.
-  const navigate = useNavigate()
-  const [idea, setIdea] = useState('')
-  const [pick, setPick] = useState(null)
-  const modeRef = useRef(null)
-  const ideaRef = useRef(null)
-  // Le mode montré en ce moment : la copie animée visible (CSS seul, rien dans l'état React sur grand écran), sinon la carte retenue.
-  const shownMode = () => {
-    const copies = [...(modeRef.current?.querySelectorAll('.swap') ?? [])]
-    const i = copies.findIndex((el) => Number(getComputedStyle(el).opacity) > 0.5)
-    return CARDS[i >= 0 ? i : active].video ? 'video' : 'image'
-  }
-  const onIdea = (v) => { setIdea(v); if (v && !pick) setPick(shownMode()) }
-  const hasIdea = cleanPrompt(idea) !== ''
-  // Sans idée, « Créer » reste le lien d'avant (nouvel onglet, copie du lien) ; avec une idée, il envoie le formulaire.
-  const go = () => {
-    const text = cleanPrompt(idea)
-    if (!text) return navigate(start)
-    const mode = pick ?? shownMode()
-    sendIdea(navigate, text, mode, signedIn) // mesure sans le texte, puis le studio
-  }
-  const create = (e) => { e.preventDefault(); go() }
-  // Le prix du modèle au centre, le même que dans le studio ; caché une fois le mode choisi (il ne dirait plus le bon prix).
-  const costs = (
-    <small className="hc-costs" aria-hidden="true">
-      {CARDS.map((c, i) => <span key={c.id} className={`hc-cost sync ${step(c, i)}`}><Cauri size={14} />{jetonLabel(c.cost)}</span>)}
-    </small>
-  )
-  // Entrée crée, Maj+Entrée va à la ligne ; Entrée dans un champ vide ne fait rien (le bouton, lui, mène au studio).
-  // go() direct plutôt que form.requestSubmit(), absent avant Safari 16.
-  const onKey = (e) => {
-    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return // 229 : saisie en cours (Safari)
-    e.preventDefault()
-    if (hasIdea) go()
-  }
-  // Sans field-sizing (Firefox, anciens Safari), le champ grandit en JS jusqu'à 120 px, comme la règle CSS.
-  useEffect(() => {
-    const el = ideaRef.current
-    if (!el || (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content'))) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 120)}px`
-  }, [idea])
-  // Les étapes s'éclairent une seule fois, à leur arrivée à l'écran : un clignotement sans fin ne se met pas en pause.
-  const stepsRef = useRef(null)
-  const [lit, setLit] = useState(false)
-  useEffect(() => {
-    const el = stepsRef.current
-    if (!el || typeof IntersectionObserver === 'undefined') { setLit(true); return }
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setLit(true); io.disconnect() } }, { threshold: 0.4 })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [])
+  const templates = useLandingTemplates()
+  const hot = SERIES[0]
 
   return (
     <div className={`pg home landing${tk ? ' tk' : ''}`}>
@@ -289,123 +204,108 @@ export default function Home() {
       <HomeHeader home variant="landing" />
 
       <main id="main" tabIndex={-1}>
-        <section className={`hx${paused ? ' paused' : ''}`} aria-labelledby="hx-title">
-          <div className="wrap hx-main">
-            <div className="hx-stage">
-              {/* Exemples décoratifs : six vrais modèles, un cran toutes les 4 s, en CSS seul (classes k0 à k5). */}
-              {/* tabIndex -1 : une fois défilable (téléphone), Chromium le rendrait focalisable alors qu'il est masqué aux lecteurs d'écran. */}
-              <div className="hx-fan" ref={fanRef} aria-hidden="true" tabIndex={-1}>
-                {CARDS.map((c, i) => (
-                  <figure key={c.id} className={`fc ${step(c, i)}${c.center ? ' c' : ''}`}>
-                    <img src={PREVIEW[c.id].poster} alt="" width="640" height="640" {...(c.center ? { fetchpriority: 'high' } : { loading: 'lazy' })} />
-                    <span>{c.tag}</span>
-                  </figure>
-                ))}
+        <section id="top" className="hx" aria-labelledby="hx-title">
+          {/* Venu de TikTok : l'image est cachée sur téléphone, où `lazy` évite de la télécharger. */}
+          <img className="hx-bg" src={hot.poster} alt="" width="1280" height="720" {...(tk ? { loading: 'lazy' } : { fetchpriority: 'high' })} />
+          <div className="wrap hx-m">
+            <div className="hx-x">
+              <p className="hx-n">Nouveau : {hot.title}, {episodesLabel(hot)}. <a href="#originals">Voir la série</a></p>
+              <h1 id="hx-title" className="disp hx-h1">{tk ? TIKTOK_HERO.title : 'Le studio IA des créateurs indépendants.'}</h1>
+              <p className="hx-s">{tk ? TIKTOK_HERO.sub : 'Pour les créateurs de contenu et les petits studios. Vous décrivez le plan en français, le studio le réalise, et le prix s’affiche avant de créer.'}</p>
+              <div className="hx-acts">
+                <Link className="cta" to={start}>Commencer à créer</Link>
+                <a className="cta2 inv" href="#modeles">Voir les modèles</a>
               </div>
-              <button type="button" className="hx-pause" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
-                <span className="sr-only">Mettre en pause l’animation</span>
-                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
-                  {paused ? <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" /> : <path d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor" />}
-                </svg>
-              </button>
             </div>
-
-            <h1 id="hx-title" className="disp hx-h1">{tk ? TIKTOK_HERO.title : 'Tout ce que vous imaginez, en images et en vidéos.'}</h1>
-            {/* TikTok : une phrase sous le titre (grand écran ; sur téléphone, la barre de création seule, voir home.css). */}
-            {tk && <p className="hx-sub">{TIKTOK_HERO.sub}</p>}
-
-            <form className={`hc-wrap${pick ? ' picked' : ''}`} onSubmit={create}>
-              {/* Image ou Vidéo : tant que rien n'est choisi, les copies animées montrent le mode de la carte du centre (une par carte,
-                  montrée pendant son tour) et les vrais boutons, posés dessus, restent transparents. */}
-              <div ref={modeRef} className={`hc-mode${pick ? ' picked' : ''}`} role="radiogroup" aria-label="Type de création" aria-describedby="hc-mode-hint">
-                <span id="hc-mode-hint" className="sr-only">Sans choix de votre part, le mode de l’exemple affiché.</span>
-                {CARDS.map((c, i) => (
-                  <span key={c.id} className={`hc-modes swap ${step(c, i)}`} aria-hidden="true">
-                    <span className={c.video ? '' : 'on'}><ImageIcon />Image</span>
-                    <span className={c.video ? 'on' : ''}><VideoIcon />Vidéo</span>
-                  </span>
-                ))}
-                <span className="hc-modes hc-pick">
-                  {MODES.map(({ id, label, Icon }) => (
-                    <label key={id} className={pick === id ? 'on' : ''}>
-                      <input type="radio" className="sr-only" name="hc-mode" value={id} checked={pick === id} onChange={() => setPick(id)} />
-                      <span className="hc-ml"><Icon />{label}</span>
-                    </label>
-                  ))}
-                </span>
-              </div>
-              <div className="hc">
-                {/* Un clic n'importe où dans la case blanche place le curseur dans le champ. */}
-                <div className={`hc-in${idea ? ' filled' : ''}`} onClick={(e) => { if (e.target !== ideaRef.current) ideaRef.current?.focus() }}>
-                  <div className="hc-field">
-                    <label htmlFor="hc-idea" className="sr-only">Décrivez votre idée</label>
-                    <textarea ref={ideaRef} id="hc-idea" className="hc-ta" rows={1} maxLength={PROMPT_MAX} value={idea}
-                      onChange={(e) => onIdea(e.target.value)} onKeyDown={onKey} enterKeyHint="go" aria-describedby="hc-keys" />
-                    <span id="hc-keys" className="sr-only">Entrée pour créer, Maj+Entrée pour aller à la ligne.</span>
-                    {/* Exemples qui suivent la carte du centre, en guise d'indication : cachés dès que l'on écrit (ou que le champ a le
-                        focus), masqués aux lecteurs d'écran qui les entendraient en boucle, et transparents aux clics. */}
-                    <div className="hx-prs" aria-hidden="true">
-                      {CARDS.map((c, i) => <span key={c.id} className={`hx-pr sync ${step(c, i)}`}>{c.prompt}</span>)}
-                    </div>
-                  </div>
-                  <div className="hc-chips" aria-hidden="true"><span><PosterIcon />Affiche</span><span><PortraitIcon />9:16</span></div>
-                </div>
-                <div className="hc-slot" aria-hidden="true">
-                  <b>+</b>
-                  <span className="hc-ws">{CARDS.map((c, i) => <span key={c.id} className={`hc-w sync ${step(c, i)}`}>{c.slot}</span>)}</span>
-                </div>
-                <div className="hc-slot" aria-hidden="true"><b>+</b><span>Avatar</span></div>
-                {hasIdea ? <button type="submit" className="cta hc-go">Créer{costs}</button> : <Link className="cta hc-go" to={start}>Créer{costs}</Link>}
-              </div>
-            </form>
-            <p className="hx-note">{GIFT ? `${GIFT} pour vos premières créations. ` : ''}Compte gratuit, sans abonnement.</p>
+            <ul className="jobs" aria-label="Ce que vous pouvez faire">{JOBS.map((j) => <li key={j}>{j}</li>)}</ul>
+            {tk && <CreateBar start={start} signedIn={signedIn} />}
           </div>
+          <ul className="wrap facts">
+            <li>Paiement par Mobile Money, en FCFA</li>
+            <li>Prix affiché avant chaque création</li>
+            <li>{GIFT ?? 'Compte gratuit, sans abonnement'}</li>
+          </ul>
+        </section>
+
+        <section id="ia" className="sec" aria-labelledby="ia-title">
+          <div className="wrap ms-h">
+            <h2 id="ia-title" className="disp">Avec les derniers modèles</h2>
+            <p>Les meilleurs modèles d’image et de vidéo au même endroit, sans abonnement à chacun.</p>
+          </div>
+          <ul className="ms-t" aria-label="Modèles d’IA disponibles">
+            {AI_MODELS.map((m) => <li key={m.id}><ModelLogo logo={logoFor(m.id)} size={32} />{m.name}</li>)}
+          </ul>
         </section>
 
         <OriginalsSection />
 
-        <section id="modeles" className="sec" aria-labelledby="mod-title">
-          <div className="wrap sec-in">
-            <div className="sh">
-              <div className="sh-t">
-                <span className="k">Modèles</span>
-                <h2 id="mod-title" className="disp">Une vidéo qui marche. Votre visage dedans.</h2>
+        <section id="outils" className="sec" aria-labelledby="tools-title">
+          <div className="wrap">
+            <SectionHead id="tools-title" title={<>Commencez simple.<br />Passez à la série quand vous êtes prêt.</>} sub="D’un seul visuel à une série complète, à votre rythme.">
+              <Link className="cta" to={start}>Commencer à créer</Link>
+            </SectionHead>
+            <div className="bn">
+              <div className="bb b1">
+                <h3 className="disp">Des modèles prêts à refaire</h3>
+                <p>Plan, modèle d’IA et réglages sont déjà faits. Ajoutez votre photo ou le produit de votre client.</p>
+                <div className="b1-g">{READY.map((id) => <img key={id} src={PREVIEW[id].poster} alt="" width="640" height="640" loading="lazy" decoding="async" />)}</div>
               </div>
-              <p>Plan, modèle et réglages sont déjà faits. Ajoutez votre photo ou votre produit, le prix est sur chaque modèle.</p>
+              <div className="bb b2">
+                <div>
+                  <h3 className="disp">Des personnages qui restent les mêmes</h3>
+                  <p>Une planche par personnage, faite une fois. Citez-la dans chaque plan : le visage ne change pas d’un épisode à l’autre.</p>
+                </div>
+                <div className="b2-i">
+                  <img src="/originals/making/planche-guerriere.webp" alt="Planche de personnage : la guerrière, de face, de dos et en gros plan" width="800" height="340" loading="lazy" decoding="async" />
+                  <img src="/originals/making/planche-eclaireur.webp" alt="Planche de personnage : l’éclaireur, sous plusieurs angles, avec sa machette" width="800" height="446" loading="lazy" decoding="async" />
+                </div>
+              </div>
+              <div className="bb b3">
+                <h3 className="disp">Prêt à publier</h3>
+                <p>Vos vidéos sortent avec le son, prêtes à partager là où votre public regarde.</p>
+                <div className="av" role="img" aria-label={NETWORKS.map(([name]) => name).join(', ')}>{NETWORKS.map(([name, d]) => <span key={name}><svg {...line}>{d}</svg></span>)}</div>
+              </div>
+              <div className="bb b4">
+                <h3 className="disp">Payé en Mobile Money</h3>
+                <p>En FCFA, sans carte bancaire. Vous rechargez des cauris, puis vous créez.</p>
+                <div className="av" role="img" aria-label={PAY}>{OPS.filter((o) => OPERATOR_LOGOS[o]).map((o) => <span key={o}>{OPERATOR_LOGOS[o]}</span>)}</div>
+              </div>
             </div>
-            <TemplatesSection start={start} />
           </div>
         </section>
 
-        <section id="comment" className="sec sec-white" aria-labelledby="how-title">
-          <div className="wrap sec-in">
-            <div className="sh">
-              <div className="sh-t">
-                <span className="k">Comment ça marche</span>
-                <h2 id="how-title" className="disp">D’une phrase à une vidéo que vous pouvez poster.</h2>
-              </div>
-              <p>Pas de logiciel à installer ni de réglages à apprendre : vous apportez l’idée, le studio s’occupe du reste.</p>
-            </div>
-            <ol ref={stepsRef} className={`steps${lit ? ' lit' : ''}`}>
-              {STEPS.map((s, i) => (
-                <li key={s.title} className="step">
-                  <span className="num" aria-hidden="true">{i + 1}</span>
-                  <span className="step-img"><img src={PREVIEW[s.poster].poster} alt="" width="640" height="640" loading="lazy" /></span>
-                  <h3>{s.title}</h3>
-                  <p>{s.text}</p>
-                </li>
+        <section id="usages" className="sec" aria-labelledby="use-title">
+          <div className="wrap">
+            <SectionHead id="use-title" title="De la pub d’un client à votre propre série" sub="Ce que vous pouvez créer dans le studio, sans tournage ni équipe." />
+            <div className="uc">
+              {USAGES.map((u) => (
+                <Link key={u.title} to={start}>
+                  <img src={PREVIEW[u.img].poster} alt="" width="640" height="640" loading="lazy" decoding="async" />
+                  <span><b className="disp">{u.title}</b><em>{u.text}</em></span>
+                </Link>
               ))}
-            </ol>
+              <a className="w" href="#originals">
+                <img src="/originals/making/plan-final.webp" alt="" width="800" height="450" loading="lazy" decoding="async" />
+                <span><b className="disp">Séries</b><em>Des personnages, des épisodes, une histoire qui tient d’un plan à l’autre.</em></span>
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <section id="modeles" className="sec" aria-labelledby="mod-title">
+          <div className="wrap">
+            <SectionHead id="mod-title" title="Partez d’un modèle qui marche" sub="Plan, modèle et réglages sont déjà faits. Ajoutez votre photo ou le produit de votre client ; le prix est sur chaque modèle.">
+              <Link className="cta-d" to={start}>{allTemplatesLabel(templates?.length ?? 0)} <span aria-hidden="true">→</span></Link>
+            </SectionHead>
+            <TemplatesSection list={templates} start={start} />
           </div>
         </section>
 
         <section id="tarifs" className="sec" aria-labelledby="price-title">
-          <div className="wrap sec-in">
-            <div className="sh-t sh-narrow">
-              <span className="k">Tarifs</span>
-              <h2 id="price-title" className="disp">Payez ce que vous créez, rien de plus.</h2>
-              <p>Vous rechargez des cauris en FCFA par Mobile Money ({PAY}), puis chaque création coûte un nombre de cauris affiché avant de la lancer. Pas d’abonnement.</p>
-            </div>
+          <div className="wrap">
+            <SectionHead id="price-title" title="Payez ce que vous créez" sub="Vous rechargez des cauris en FCFA par Mobile Money. Chaque création coûte un nombre de cauris affiché avant de générer.">
+              <Link className="cta" to={start}>Commencer à créer</Link>
+            </SectionHead>
             <div className="prices">
               {PACKS.map((p) => <Pack key={p.id} pack={p} signedIn={signedIn} />)}
             </div>
@@ -431,12 +331,9 @@ export default function Home() {
           </div>
         </section>
 
-        <section id="faq" className="sec sec-white" aria-labelledby="faq-title">
-          <div className="wrap faq-g">
-            <div className="sh-t">
-              <span className="k">Questions</span>
-              <h2 id="faq-title" className="disp">Avant de commencer</h2>
-            </div>
+        <section id="faq" className="sec" aria-labelledby="faq-title">
+          <div className="wrap">
+            <SectionHead id="faq-title" title="Avant de commencer" />
             <div className="faqs">
               {FAQ.map(([q, a], i) => (
                 <details key={q} className="faq" open={i === 0}>
@@ -448,17 +345,12 @@ export default function Home() {
           </div>
         </section>
 
-        <section id="inscription" className="end" aria-labelledby="end-title">
-          <div className="wrap">
-            <div className="end-card">
-              <h2 id="end-title" className="disp">Votre idée mérite d’exister. Donnez-lui vie maintenant.</h2>
-              <p>{GIFT ? `${GIFT} : de quoi tester vos premières idées.` : 'Compte gratuit, sans abonnement : vous ne payez que ce que vous créez.'}</p>
-              <div className="end-box">
-                <span className="end-plus" aria-hidden="true">+</span>
-                <span className="end-ph" aria-hidden="true">Décrivez votre idée : une affiche, un clip, une pub…</span>
-                <Link className="cta end-go" to={start}>Commencer à créer</Link>
-              </div>
-            </div>
+        <section id="inscription" className="cb" aria-labelledby="end-title">
+          <img src={hot.poster} alt="" width="1280" height="720" loading="lazy" decoding="async" />
+          <div className="cb-x">
+            <h2 id="end-title" className="disp">Votre prochaine création commence par une phrase.</h2>
+            <p>{GIFT ?? 'Compte gratuit, sans abonnement'}. Le prix s’affiche avant chaque création.</p>
+            <Link className="cta" to={start}>Commencer à créer <span aria-hidden="true">→</span></Link>
           </div>
         </section>
       </main>
