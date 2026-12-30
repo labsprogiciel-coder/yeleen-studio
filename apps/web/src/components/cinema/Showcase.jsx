@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../lib/icons.jsx'
 import icon from '../../assets/brand/qreativ-icon-tangerine.svg'
 import GenerationTray from '../GenerationTray.jsx'
@@ -9,7 +9,8 @@ import useTabKeys from '../../lib/useTabKeys.js'
 import { inProject, useProjects } from '../../lib/projects.js'
 import { RECIPES, recipeById, recipeCost } from '@studio/catalog/recipes'
 import { THUMBS, TOURS, toolById } from './tools.js'
-import VideoTemplates, { PickedTemplate, TemplatesSkeleton, TemplateTile, TemplatesBanner } from './VideoTemplates.jsx'
+import { allModels, fromTemplate } from '../../lib/modelGroups.js'
+import ModelLibrary, { ModelTile, PickedTemplate, TemplatesSkeleton, TemplatesBanner } from './VideoTemplates.jsx'
 import { SkImg } from '../Skeleton.jsx'
 
 const VIEWS = [{ id: 'creations', icon: 'sparkle', label: 'Créations' }, { id: 'templates', icon: 'layers', label: 'Modèles' }]
@@ -72,9 +73,9 @@ function Tour({ tool }) {
 
 /**
  * Zone principale : Créations (les générations en cours et terminées, ou la visite guidée de l'outil tant qu'il n'y en a pas)
- * et Modèles (les vidéos à refaire, puis les workflows en cartes). `top` : bandeau au-dessus des créations (avancement d'un modèle
+ * et Modèles (vidéos à refaire et workflows ensemble, par thème ; la loupe y cherche un modèle). `top` : bandeau au-dessus des créations (avancement d'un modèle
  * lancé). `templates` : les vidéos à refaire (`templatesLoading` : pas encore lues) ; `onRecreate` en ouvre une dans le générateur. `picked` : la vidéo à refaire choisie,
- * lue en tête de Créations ; tant qu'il y en a une, les cartes « Commencer à créer » et « Modèles en vedette » s'effacent.
+ * lue en tête de Créations ; tant qu'il y en a une, les cartes « Commencer à créer » s'effacent.
  * `hideModels` (téléphone, génération en file ou en cours) : la section « Modèles » de Créations laisse la place aux générations.
  */
 export default function Showcase({ view, onView, tool, hideModels = false, onPickTemplate, templates = [], templatesLoading = false, onRecreate, picked = null, onUnpick, top = null, head = null, result = null }) {
@@ -82,6 +83,12 @@ export default function Showcase({ view, onView, tool, hideModels = false, onPic
   const { openLibrary } = useLibrary()
   const onTabKeys = useTabKeys()
   const { current } = useProjects()
+  const models = useMemo(() => allModels(templates), [templates])
+  const [group, setGroup] = useState(null) // thème ouvert par « Voir tout »
+  const [query, setQuery] = useState(null) // recherche d'un modèle ; null : champ fermé
+  const lens = useRef(null)
+  useEffect(() => { if (view !== 'templates') setQuery(null) }, [view]) // onglet quitté : champ refermé (il prendrait le focus au retour)
+  const closeSearch = () => { setQuery(null); lens.current?.focus() }
   const kinds = KINDS.filter((k) => jobs.some((j) => j.kind === k && inProject(j, current)))
   if (result && view === 'creations') {
     return (
@@ -96,7 +103,7 @@ export default function Showcase({ view, onView, tool, hideModels = false, onPic
   }
   return (
     <main className="cx-main" id="main" tabIndex={-1}>
-      {view === 'templates' && <div className="cx-mtop"><TemplatesBanner /></div>}
+      {view === 'templates' && !group && query === null && <div className="cx-mtop"><TemplatesBanner /></div>}
       <div className="cx-mbar">
         <div className="cx-views" role="tablist" aria-label="Affichage" onKeyDown={onTabKeys}>
           {VIEWS.map((v) => (
@@ -105,10 +112,19 @@ export default function Showcase({ view, onView, tool, hideModels = false, onPic
             </button>
           ))}
         </div>
-        <div className="cx-tools">
-          <button type="button" className="cx-ib" aria-haspopup="dialog" aria-label="Mes favoris" title="Mes favoris" onClick={() => openLibrary({ tab: 'favs' })}><Icon name="star" size={18} /></button>
-          <button type="button" className="cx-ib" aria-haspopup="dialog" aria-label="Chercher dans la bibliothèque" title="Chercher dans la bibliothèque" onClick={() => openLibrary()}><Icon name="search" size={18} /></button>
-        </div>
+        {view === 'templates' ? (
+          <>
+            {query !== null && <input type="search" id="cx-find" className="cx-find" value={query} autoFocus autoComplete="off" enterKeyHint="search" aria-label="Chercher un modèle" placeholder="Chercher un modèle" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); closeSearch() } }} />}
+            <div className="cx-tools">
+              <button ref={lens} type="button" className="cx-ib" aria-expanded={query !== null} aria-controls={query !== null ? 'cx-find' : undefined} aria-label={query === null ? 'Chercher un modèle' : 'Fermer la recherche'} title={query === null ? 'Chercher un modèle' : 'Fermer la recherche'} onClick={() => (query === null ? setQuery('') : closeSearch())}><Icon name={query === null ? 'search' : 'close'} size={18} /></button>
+            </div>
+          </>
+        ) : (
+          <div className="cx-tools">
+            <button type="button" className="cx-ib" aria-haspopup="dialog" aria-label="Mes favoris" title="Mes favoris" onClick={() => openLibrary({ tab: 'favs' })}><Icon name="star" size={18} /></button>
+            <button type="button" className="cx-ib" aria-haspopup="dialog" aria-label="Chercher dans la bibliothèque" title="Chercher dans la bibliothèque" onClick={() => openLibrary()}><Icon name="search" size={18} /></button>
+          </div>
+        )}
       </div>
 
       <div className="cx-view" id="cx-view" role="tabpanel" aria-labelledby={`cx-view-${view}`}>
@@ -131,19 +147,13 @@ export default function Showcase({ view, onView, tool, hideModels = false, onPic
                   <h2 id="cx-vt-new-h">Vidéos à refaire</h2>
                   <button type="button" className="cx-all" onClick={() => onView('templates')}>Tout voir<Icon name="chevR" size={14} /></button>
                 </div>
-                {templatesLoading ? <TemplatesSkeleton /> : <ul className="cx-tts">{templates.slice(0, 4).map((t) => <TemplateTile key={t.id} t={t} onPick={onRecreate} selected={t.id === picked?.id} />)}</ul>}
+                {templatesLoading ? <TemplatesSkeleton /> : <ul className="cx-tts">{templates.slice(0, 4).map((t) => <ModelTile key={t.id} m={fromTemplate(t)} onPick={() => onRecreate(t)} selected={t.id === picked?.id} />)}</ul>}
               </section>
             )}
           </>
         ) : (
-          <>
-            {templatesLoading && <TemplatesSkeleton />}
-            {templates.length > 0 && <VideoTemplates templates={templates} onPick={onRecreate} selectedId={picked?.id ?? null} />}
-            {!picked && <section className="cx-sec" aria-labelledby="cx-tpl-h">
-              <div className="cx-sec-h"><h2 id="cx-tpl-h">Modèles en vedette</h2></div>
-              <ul className="cx-cards">{RECIPES.map((r) => <TemplateCard key={r.id} r={r} onPick={onPickTemplate} />)}</ul>
-            </section>}
-          </>
+          <ModelLibrary models={models} loading={templatesLoading} group={group} onGroup={setGroup} query={query ?? ''}
+            selectedId={picked?.id ?? (tool?.startsWith('wf-') ? tool : null)} onPick={(m) => (m.recipe ? onPickTemplate(m.id) : onRecreate(m.src))} />
         )}
       </div>
     </main>

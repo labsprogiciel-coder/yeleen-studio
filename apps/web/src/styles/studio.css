@@ -252,7 +252,6 @@
 .cx-cats{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 .cx-cats button{flex:none;min-height:36px;padding:0 14px;border:1px solid var(--line-strong);border-radius:999px;background:none;color:var(--ink-3);font-size:14px;font-weight:600;cursor:pointer}
 .cx-cats button[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
-.cx-more{align-self:center;min-height:40px;padding:0 20px;border:1px solid var(--line-strong);border-radius:999px;background:none;color:var(--ink);font-size:14.5px;font-weight:600;cursor:pointer}
 
 /* L'avancement d'un modèle lancé, en tête des créations */
 .cx-view .rc-runbar{width:100%}
@@ -387,29 +386,23 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
 .cx-am-retry{flex:none;display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:999px;background:var(--card);color:var(--danger-ink);cursor:pointer}
 .cx-am-retry:hover,.cx-am-retry:focus-visible{background:var(--edge)}
 
-/* Onglet Modèles (planche Modèles) : bandeau d'accueil, rangées par catégorie (tuiles de même hauteur, sur une ligne), catégorie ouverte. */
+/* Onglet Modèles : bandeau d'accueil et tuiles. */
 .cx-tban{position:relative;display:flex;flex-direction:column;gap:6px;padding:20px 56px 20px 24px;border-radius:18px;color:#fff;background:radial-gradient(120% 140% at 85% 20%,#ff7a45 0%,rgba(255,90,31,0) 45%),linear-gradient(120deg,#3a1456 0%,#5a1f6e 55%,#8a2f5a 100%)}
-.cx-tban-k{font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.8}
 .cx-main .cx-tban h2{margin:0;font-size:clamp(22px,2.2vw,30px);line-height:1.1;color:#fff}
-.cx-tban p{margin:0;max-width:560px;font-size:15px;line-height:1.45;opacity:.85}
+.cx-tban p{margin:0 -32px 0 0;font-size:15px;line-height:1.45;opacity:.9} /* toute la largeur : seul le titre laisse sa place à la croix */
+.cx-tban .cx-tban-s{display:none}
 .cx-tban-steps{display:flex;flex-wrap:wrap;gap:12px 28px;margin:10px 0 0;padding:0;list-style:none}
 .cx-tban-steps li{display:grid;grid-template-columns:38px auto;column-gap:10px;align-items:center}
 .cx-tban-steps li>span{grid-row:span 2;display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22)}
 .cx-tban-steps b{font-size:14px;line-height:1.2}
 .cx-tban-steps small{font-size:12px;opacity:.75}
-.cx-tban-x{position:absolute;top:12px;right:12px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:#fff;opacity:.8;cursor:pointer}
+.cx-tban-x{position:absolute;top:6px;right:6px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:#fff;opacity:.8;cursor:pointer}
 .cx-tban-x:hover{opacity:1;background:rgba(255,255,255,.14)}
 .cx-tban-x:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .cx-sec-h h2 small{margin-left:4px;font-size:14px;font-weight:500;color:var(--ink-3)}
-.cx-tfil{display:flex;gap:4px;margin:-4px 0 2px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
-.cx-tfil::-webkit-scrollbar{display:none}
-.cx-tfil button{flex:none;min-height:40px;padding:0 10px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:var(--ink-3);font-size:14.5px;font-weight:500;cursor:pointer;white-space:nowrap}
-.cx-tfil button:hover{color:var(--ink)}
-.cx-tfil button[aria-pressed="true"]{border-bottom-color:var(--ink);color:var(--ink);font-weight:600}
-.cx-tfil button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .cx-tts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0;padding:0;list-style:none}
 @container (max-width:720px){.cx-tts{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:640px){.cx-tts{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cx-tban{padding:16px 48px 16px 16px}.cx-tban-steps{flex-direction:column}}
+@media (max-width:640px){.cx-tts{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cx-tban{padding:16px 48px 16px 16px}.cx-tban-steps,.cx-tban .cx-tban-l{display:none}.cx-tban .cx-tban-s{display:block}}
 /* La tuile est positionnée : son libellé caché (.sr-only, en absolu) s'y accroche. Sans elle, il s'accrochait à la page, échappait au
    rognage de la zone principale et allongeait le document de la hauteur des tuiles plus bas (bureau : la page entière glissait vers le
    haut d'un glisser de sélection ou de la molette, une bande vide en bas). */
@@ -427,11 +420,33 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
 .cx-tt .sk.cx-tt-v{background:var(--fill)}
 @media (hover:none){.cx-tt-over{opacity:1;background:linear-gradient(180deg,rgba(36,12,54,0) 55%,rgba(36,12,54,.8))}.cx-tt-over>span:first-child{display:none}.cx-tt-cta{min-height:36px}}
 @media (prefers-reduced-motion:reduce){.cx-tt-over{transition:none}}
-/* Mosaïque de l'onglet Modèles : des colonnes (réparties par VideoTemplates), chaque tuile au format de sa vidéo (aspect-ratio posé par TemplateTile). */
-.cx-mas{display:flex;gap:14px;align-items:flex-start}
-.cx-mas-c{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px;margin:0;padding:0;list-style:none}
-.cx-mas .cx-tt-v{width:100%;height:auto;max-height:520px}
-@media (max-width:640px){.cx-mas,.cx-mas-c{gap:10px}.cx-mas .cx-tt-v{height:auto}.cx-mas .cx-tt-over{padding:8px}.cx-mas .cx-tt-over>span:first-child{display:none}.cx-mas .cx-tt-cta{min-height:32px;font-size:13px}}
+/* Onglet Modèles : une rangée par thème, quatre tuiles sur la largeur (trois sous 720 px) ; téléphone : huit, au défilement de côté. */
+.cx-mods{display:flex;flex-direction:column;gap:18px;scroll-margin-top:72px}
+.cx-mrow{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cx-main .cx-mrow h2{font-family:inherit;font-size:17px;font-weight:700;letter-spacing:0}
+.cx-mrow .cx-all{min-height:44px;margin:-6px 0;padding:0 0 0 8px}
+.cx-mrow:first-of-type .cx-all{margin:0} /* tout en haut, son contour de focus serait rogné */
+.cx-mstrip,.cx-mgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0;padding:0;list-style:none}
+.cx-mstrip>:nth-child(n+5){display:none}
+.cx-mods .cx-tt-v{width:100%;height:auto;aspect-ratio:360/338}
+.cx-tt-v>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cx-mback{align-self:flex-start;display:flex;align-items:center;gap:8px;min-height:44px;margin:0 0 -6px;padding:0 8px 0 0;border:0;background:none;color:var(--ink);font-size:17px;font-weight:700;cursor:pointer}
+.cx-none{margin:12px 0;font-size:15px;color:var(--ink-3)}
+.cx-find{flex:1 1 200px;min-width:0;height:44px;box-sizing:border-box;margin:0 4px;padding:0 14px;border:1px solid var(--line-strong);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+.cx-find::-webkit-search-cancel-button{display:none} /* la croix à côté ferme le champ */
+@media (max-width:640px){.cx-find{order:1;flex:1 0 100%;margin:0}}
+@container (max-width:720px){
+  .cx-mstrip,.cx-mgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .cx-mstrip>:nth-child(4){display:none}
+}
+@container (max-width:480px){
+  .cx-mstrip{display:flex;margin:-4px -20px;padding:4px 20px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-left:20px;scrollbar-width:none}
+  .cx-mstrip::-webkit-scrollbar{display:none}
+  .cx-mstrip>.cx-tt{display:flex;flex:0 0 156px;scroll-snap-align:start}
+  .cx-mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Au doigt : l'image et son prix, sans voile. */
+@media (hover:none){.cx-mods .cx-tt-over{display:none}}
 
 /* Format de projet ouvert (Podcast YouTube, components/project/PodcastProject.jsx) : le panneau à étapes du kit (pk-panel, project-kit.css)
    prend la place du panneau d'outils, sa scène (pk-stage) celle de la zone principale, qui garde son cadre (.cx-main) et défile.
