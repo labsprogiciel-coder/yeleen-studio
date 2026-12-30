@@ -122,6 +122,9 @@ test('outil « Parler » : payé au texte et dit à voix haute, jamais traduit ;
   const said = await prepareJob(ctx, { kind: 'tool', modelId: 'speak-text', inputs: { image, text: 'Oui', resolution: '720p' }, english: [{ from: 'Oui', to: 'yes '.repeat(90) }] })
   assert.equal(said.error, undefined, JSON.stringify(said.error))
   assert.equal(said.sent.inputs.text, 'Oui')
+  // Musique, ambiances, effets : le texte est une description, elle part en anglais
+  const song = await prepareJob(ctx, { kind: 'tool', modelId: 'music-generator', inputs: { prompt: FR, length: '60', vocals: 'instrumental' }, english: [{ from: FR, to: EN }] })
+  assert.equal(song.sent.inputs.prompt, EN)
   const made = await prepareJob(ctx, { kind: 'tool', modelId: 'template-image', inputs: { model: 'krea-3', images: [image], prompt: FR, ratio: '1:1' }, english: [{ from: FR, to: EN }] })
   assert.equal(made.error, undefined, JSON.stringify(made.error))
   assert.deepEqual([made.req.inputs.prompt, made.sent.inputs.prompt], [FR, EN])

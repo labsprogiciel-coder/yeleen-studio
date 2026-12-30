@@ -40,6 +40,11 @@ test('du moins cher au plus cher, vidéos et workflows mêlés, rien ne se perd'
   assert.deepEqual(costs, [...costs].sort((a, b) => a - b))
 })
 
+test('un workflow se trouve aussi par l’intitulé de ses entrées, sans allonger sa tuile', () => {
+  const hit = searchModels(allModels([]), 'vêtement').find((m) => m.id === 'wf-fal-vton')
+  assert.equal(hit?.need, '2 photos')
+})
+
 test('la recherche ignore accents, casse et ordre des mots, et cherche aussi la catégorie et le thème', () => {
   const list = allModels([tpl({ id: 'a', name: 'Scène d’action', category: 'cinema' }), tpl({ id: 'b', name: 'Trio', category: 'danse' })])
   const ids = (q) => searchModels(list, q).map((m) => m.id)

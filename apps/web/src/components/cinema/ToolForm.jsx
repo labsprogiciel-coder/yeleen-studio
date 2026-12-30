@@ -54,12 +54,17 @@ function MediaTile({ field, file, asset, onFile, onInfo, limited }) {
   return <DropTile icon={ICON[field.type]} label={field.label} accept={limited ? MEASURED[kind] : `${kind}/*`} file={file} asset={file && kind === 'video' ? asset : null} onFile={onFile} required />
 }
 
-/** Liste de fichiers : une tuile par fichier posé, plus une tuile vide tant que le maximum n'est pas atteint. */
-function FileList({ field, files = [], onFiles }) {
-  const set = (i) => (f) => onFiles(f ? Object.assign([...files], { [i]: f }) : files.filter((_, j) => j !== i))
-  const shown = files.length < field.max ? [...files, null] : files
+/** Liste de fichiers : une tuile par fichier posé, plus une tuile vide (ou autant qu'il en manque pour `min`) tant que le maximum n'est pas atteint. */
+function FileList({ field, min, files = [], onFiles }) {
+  // `cur` : la liste au moment où le fichier arrive ; deux cases remplies en même temps (fichiers lus sur le réseau) gardent leurs deux photos.
+  const set = (i) => (f) => onFiles((cur = []) => {
+    const at = files[i] ? cur.indexOf(files[i]) : -1
+    if (!f) return cur.filter((_, j) => j !== at)
+    return at < 0 ? [...cur, f].slice(0, field.max) : cur.map((x, j) => (j === at ? f : x))
+  })
+  const shown = files.length < field.max ? [...files, ...Array(Math.max(1, min - files.length)).fill(null)] : files
   return shown.map((f, i) => (
-    <DropTile key={i} icon={ICON[field.type]} label={f ? field.label : `${field.label} (${i + 1})`} accept={`${one(field.type)}/*`} file={f} onFile={set(i)} required={i < field.min} />
+    <DropTile key={i} icon={ICON[field.type]} label={f ? field.label : `${field.label} (${i + 1})`} accept={`${one(field.type)}/*`} file={f} onFile={set(i)} required={i < min} />
   ))
 }
 
@@ -97,9 +102,11 @@ function ModelChoice({ field, value, onChange, costOf }) {
  * puis une génération `tool` (les fichiers sont déposés chez fal avant l'envoi, voir lib/jobs.jsx). `onDone` : après l'envoi.
  * `sent` ({ asset, file }) : une vidéo envoyée depuis Créations (« Remplacer un personnage ») remplit la case `video` ; sans `file`, elle
  * est encore en cours de lecture et la case attend. `again` : la demande d'une génération passée, reprise si le formulaire est vide ;
+ * `start` : l'image ou le son à refaire choisi (lib/imageModels.js, lib/audioModels.js) : son texte et ses réglages remplacent ceux du formulaire, les
+ * photos déjà posées restent ; tant que son texte est là, toutes ses photos sont requises.
  * `onTemplate(again)` : la même chose quand elle venait d'une vidéo à refaire, qui a son propre formulaire (GenjutsuForm).
  */
-export default function ToolForm({ tool: uiTool, sent = null, again = null, fresh = 0, onTemplate, onDone }) {
+export default function ToolForm({ tool: uiTool, sent = null, again = null, start = null, fresh = 0, onTemplate, onDone }) {
   const variants = toolJobs(uiTool)
   const [variant, setVariant] = useState(variants[0].id)
   const tool = findTool(variant)
@@ -113,7 +120,7 @@ export default function ToolForm({ tool: uiTool, sent = null, again = null, fres
   const set = (key) => (v) => { setValues((o) => ({ ...o, [key]: v })); setError('') }
   // « Nouvelle vidéo », « Nouvelle photo » : tout à zéro sauf le modèle et la version de l'outil.
   const kept = useFresh(fresh, () => { setValues(({ model }) => (model ? { model } : {})); setFiles({}); setFrom({}); setMedia({}); setError('') })
-  const setFile = (key) => (f, a = null) => { if (!kept()) return; setFiles((o) => ({ ...o, [key]: f })); setFrom((o) => ({ ...o, [key]: a })); setError('') }
+  const setFile = (key) => (f, a = null) => { if (!kept()) return; setFiles((o) => ({ ...o, [key]: typeof f === 'function' ? f(o[key]) : f })); setFrom((o) => ({ ...o, [key]: a })); setError('') }
   // Dès l'envoi, la vidéo d'avant quitte sa case : pendant la lecture de la nouvelle, Générer ne doit pas partir avec l'ancienne.
   useEffect(() => {
     if (!sent) return
@@ -129,6 +136,8 @@ export default function ToolForm({ tool: uiTool, sent = null, again = null, fres
     if (again.template) return onTemplate?.(again)
     setVariant(again.modelId); setValues({ ...again.inputs }); setFiles({ ...again.inputFiles }); setFrom({})
   }, [again]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (start?.values) { setValues({ ...start.values }); setError('') } }, [start])
 
   // Éditeur de clips : la fin se cale sur la durée du clip dès qu'elle est connue.
   const clip = secs.video
@@ -146,7 +155,8 @@ export default function ToolForm({ tool: uiTool, sent = null, again = null, fres
   const cost = toolCost(tool, priced, tool.bySecs ? secs[tool.bySecs] : undefined) // à la seconde de la source : sa durée mesurée
   const modelField = fields.find((f) => f.type === 'model')
 
-  const lacking = fields.find((f) => isFileField(f) && (f.type.endsWith('s') ? (files[f.key]?.filter(Boolean).length ?? 0) < f.min : !files[f.key]))
+  const minOf = (f) => (start?.photos && values.prompt === start.text ? Math.max(f.min, start.photos) : f.min)
+  const lacking = fields.find((f) => isFileField(f) && (f.type.endsWith('s') ? (files[f.key]?.filter(Boolean).length ?? 0) < minOf(f) : !files[f.key]))
   const blocker = (() => {
     for (const f of fields) {
       if (f === lacking) return `Ajoutez : ${lower(f.label)}.`
@@ -191,7 +201,7 @@ export default function ToolForm({ tool: uiTool, sent = null, again = null, fres
   const fileFields = fields.filter(isFileField)
   // Une seule photo à donner : une grande case. Les choix courts (taille, qualité) tiennent sur une ligne, dans la carte du haut.
   const solo = tool.output === 'image' && fileFields.length === 1 && fileFields[0].type === 'image' ? fileFields[0] : null
-  const rows = fields.filter((f) => f.type === 'select' && f.options.length <= 4 && f.options.reduce((n, o) => n + o.label.length, 0) <= 16)
+  const rows = fields.filter((f) => f.type === 'select' && f.options.length <= 5 && f.options.reduce((n, o) => n + o.label.length, 0) <= 18)
   // « Améliorer » dans les textes des outils image : une retouche quand l'outil part d'une image (pour le modèle choisi), sinon une
   // image à créer. Les autres outils (vidéo, audio) n'en ont pas.
   const enhanceFor = (f) => (tool.output !== 'image' ? null : {
@@ -224,7 +234,7 @@ export default function ToolForm({ tool: uiTool, sent = null, again = null, fres
         <Section id="tf-files" title={tool.maxSecs ? `Fichiers · ${[`${tool.maxSecs} s`, tool.maxP && `${tool.maxP}p`].filter(Boolean).join(', ')} au maximum` : 'Fichiers'}>
           <div className={`ep-tiles${fileFields.length === 1 && !fileFields[0].type.endsWith('s') ? ' one' : ''}`}>
             {fileFields.map((f) => (f.type.endsWith('s')
-              ? <FileList key={f.key} field={f} files={files[f.key]} onFiles={setFile(f.key)} />
+              ? <FileList key={f.key} field={f} min={minOf(f)} files={files[f.key]} onFiles={setFile(f.key)} />
               : f.type === 'image'
                 ? <DropTile key={f.key} icon="img" label={f.label} accept="image/*" file={files[f.key] ?? null} onFile={setFile(f.key)} required />
                 : f.key === 'video' && sent && !sent.file ? <LoadingTile key={f.key} label={f.label} />

@@ -48,7 +48,7 @@ export const fromTemplate = (t) => ({
 export const fromRecipe = (r) => ({
   id: r.id, name: r.name, cost: recipeCost(r.id), group: RECIPE[r.id]?.[0] ?? 'reseaux',
   need: RECIPE[r.id]?.[1] ?? ([...r.photos, ...r.texts.filter((x) => x.min)].map((x) => x.label).join(' · ') || 'Rien à fournir'),
-  words: '', recipe: true,
+  words: [...r.photos, ...r.texts].map((x) => x.label).join(' '), recipe: true, // l'intitulé complet des entrées : cherché, pas montré
 })
 
 /** Tous les modèles, du moins cher au plus cher (sans prix connu : à la fin). */
@@ -56,8 +56,11 @@ export const allModels = (templates, recipes = RECIPES) => [...recipes.map(fromR
   .sort((a, b) => (a.cost ?? Infinity) - (b.cost ?? Infinity) || 0)
 
 const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ')
-/** Modèles dont le nom, la catégorie, le thème ou ce qu'il faut fournir contient chaque mot cherché (sans tenir compte des accents). */
-export function searchModels(models, query) {
+/**
+ * Modèles dont le nom, la catégorie, le thème ou ce qu'il faut fournir contient chaque mot cherché (sans tenir compte des accents).
+ * `groups` : les thèmes de ces modèles (ceux des vidéos ; IMAGE_GROUPS et AUDIO_GROUPS ailleurs).
+ */
+export function searchModels(models, query, groups = GROUPS) {
   const words = plain(query).split(/\s+/).filter(Boolean)
-  return models.filter((m) => { const hay = plain([m.name, m.need, m.words, GROUPS.find((g) => g.id === m.group)?.name].join(' ')); return words.every((w) => hay.includes(w)) })
+  return models.filter((m) => { const hay = plain([m.name, m.need, m.words, groups.find((g) => g.id === m.group)?.name].join(' ')); return words.every((w) => hay.includes(w)) })
 }

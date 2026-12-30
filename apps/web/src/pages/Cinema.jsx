@@ -46,7 +46,7 @@ import { useBrand } from '../lib/brand.jsx'
 import { useHandoff } from '../lib/handoff.jsx'
 import { taskPlaceholder, videoAction } from '../lib/videoActions.js'
 import { jetons, useJobs } from '../lib/jobs.jsx'
-import { englishPairs } from '../lib/english.js'
+import { englishPairs, rememberEnglish } from '../lib/english.js'
 import { ATTACH_PATTERN } from '../lib/mentions.js'
 import { lostCitedText } from '../lib/attachments.js'
 import { logoFor } from '../lib/modelLogos.js'
@@ -242,10 +242,14 @@ export default function Cinema() {
   const sentAct = useRef(0)
   const [fresh, setFresh] = useState(0) // compteur de « Nouvelle vidéo » : les formulaires des outils se vident quand il change
   const [again, setAgain] = useState(null) // demande d'un outil du catalogue à remettre dans son formulaire (« Ta demande », ToolForm.jsx)
+  const [start, setStart] = useState(null) // image ou son à refaire (lib/imageModels.js, lib/audioModels.js) tant que l'outil qu'il a rempli est ouvert
+  const clearImage = () => { setItext(''); setStyleId(null); setIRatio('Auto'); setIRes('2K'); setICount(1) }
+  // L'outil quitté : le texte d'un modèle, laissé tel quel, et son réglage ne restent pas dans le Générateur d'images ; celui de la personne, si.
+  const dropStart = () => { if (start?.tool === 'image' && itext === start.text) { clearImage(); setImageId(IMAGE_MODELS[0].id) } setStart(null) }
   const dropSent = () => { sentAct.current += 1; setSent(null) }
   // Un outil s'ouvre dans son onglet ; un modèle (workflow) prépare aussi son formulaire.
   const openTool = (id) => {
-    setError(''); dropSent(); setAgain(null)
+    setError(''); dropSent(); dropStart(); setAgain(null)
     if (id !== 'video-refs') setStartTpl(null) // l'image de départ d'une vidéo à refaire ne vaut que pour elle
     setGenTpl(null) // une vidéo à refaire par Genjutsu ne vaut que tant que son outil est ouvert (recreate la remet)
     setPview('creer') // la liste des outils comme un formulaire sont dans le panneau
@@ -264,6 +268,16 @@ export default function Cinema() {
     if (t.genjutsu) { openTool(t.genjutsu.tool); setGenTpl(t); setView('creations'); return } // la vidéo est la source : seulement des photos
     lent.current = 'tpl'
     openTool('video-refs'); setTask('refs'); clearAtt(); setStyleId(null); setVideoId(t.modelId); setTpl(t); setView('creations') // la vidéo à refaire a déjà son rendu
+  }
+  // Image ou son à refaire : son outil s'ouvre déjà rempli. Les modèles restent affichés à côté, celui-ci marqué « Modèle choisi ».
+  const startModel = (m) => {
+    track('template_used', { template: m.id, genjutsu: false, model: m.model ?? m.tool })
+    openTool(m.tool)
+    setStart({ ...m }) // un nouvel objet à chaque clic : le même modèle, recliqué, remet son texte et ses réglages ; photos et texte à lire restent
+    if (m.en) rememberEnglish(m.text, m.en)
+    if (m.tool === 'image') { clearImage(); setItext(m.text); setImageId(m.model); setIRes(m.res); setIRatio(m.ratio) }
+    setView('templates')
+    toast(`« ${m.name} » est prêt. ${m.need ? `Ajoutez ${m.photos > 1 ? `vos ${m.need}` : m.need.replace(/^Votre/, 'votre').replace(/^Une/, 'une')}.` : 'Il n’y a plus qu’à générer.'}`)
   }
   // Lien direct `?tpl=<id>` (« Essayer sur mon compte » de l'administration) : la vidéo à refaire publiée, sinon, pour un compte
   // administrateur, le modèle non publié tel que Cinéma le recevrait (marqué `preview`). Le paramètre est retiré une fois appliqué.
@@ -313,7 +327,7 @@ export default function Cinema() {
     setParams((p) => { const n = new URLSearchParams(p); n.delete('p'); n.delete('m'); return n }, { replace: true })
   }, [landingKey]) // eslint-disable-line react-hooks/exhaustive-deps
   // Changer d'onglet montre la liste de ses outils (les formats pour l'onglet Vidéo).
-  const openTab = (t) => { setError(''); dropSent(); setTab(t); setTool(null); setStartTpl(null); setGenTpl(null); setPview('creer') }
+  const openTab = (t) => { setError(''); dropSent(); dropStart(); setTab(t); setTool(null); setStartTpl(null); setGenTpl(null); setPview('creer') }
   // « Vidéo » d'un projet : retour à la liste, le focus sur l'entrée du projet (le bouton cliqué a disparu avec le panneau du projet).
   const backFromProject = () => {
     const id = tool
@@ -774,7 +788,8 @@ export default function Cinema() {
   const startFresh = () => {
     setError(''); dropSent(); setAgain(null)
     setFresh((n) => n + 1)
-    if (tool === 'image') { setItext(''); setStyleId(null); setIRatio('Auto'); setIRes('2K'); setICount(1) }
+    setStart(null)
+    if (tool === 'image') clearImage()
     if (tool === 'video-refs') {
       emptyScene()
       if (tplOn) { lent.current = 'tpl'; setTpl(startTpl) }
@@ -865,10 +880,10 @@ export default function Cinema() {
       <GenerateLabel.Provider value={cta}>
       {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" again={again} fresh={fresh} onDone={launched} />}
       {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} again={again} fresh={fresh} onDone={launched} />}
-      {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} onTool={openTool} onDone={launched} />}
+      {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} start={start} onTool={openTool} onDone={launched} />}
       {tool && genTpl?.genjutsu.tool === tool
         ? <GenjutsuForm key={`${genTpl.id}|${fresh}`} template={genTpl} again={again} onClose={() => { setAgain(null); setGenTpl(null) }} onDone={() => { setView('creations'); launched() }} />
-        : tool && toolJobs(tool) && <ToolForm key={tool} tool={tool} again={again} fresh={fresh} onTemplate={(a) => { setAgain(null); setGenTpl({ ...a.tpl, again: a }) }} sent={sent?.action === 'swap' ? sent : null} onDone={() => { setView('creations'); launched() }} />}
+        : tool && toolJobs(tool) && <ToolForm key={tool} tool={tool} again={again} start={start} fresh={fresh} onTemplate={(a) => { setAgain(null); setGenTpl({ ...a.tpl, again: a }) }} sent={sent?.action === 'swap' ? sent : null} onDone={() => { setView('creations'); launched() }} />}
       {(tool === 'image' || tool === 'video-refs') && composer}
         {recipe && recipeId && (runBusy
           ? <p className="cx-note">Le modèle « {recipeById(recipeId).name} » est en cours : suivez-le dans Créations.</p>
@@ -879,7 +894,11 @@ export default function Cinema() {
       <Showcase
         view={view}
         onView={setView}
+        tab={tab}
         tool={tool}
+        onStart={startModel}
+        startId={start?.id}
+        shown={!phone || pview === 'creations'}
         hideModels={phone && busy > 0}
         onPickTemplate={(id) => { openTool(id); setView('creations') }}
         templates={templates}
