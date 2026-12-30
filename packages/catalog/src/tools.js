@@ -67,8 +67,9 @@ export const TOOLS = [
       { key: 'images', type: 'images', min: 1, max: 4, label: 'Vos images' },
       { key: 'prompt', type: 'text', required: true, max: 1000, label: 'La modification', placeholder: 'Ex. : remplace le fond par une plage au coucher du soleil' },
       { key: 'resolution', type: 'select', label: 'Résolution', options: [opt('1K', '1K'), opt('2K', '2K'), opt('4K', '4K')] },
+      { key: 'ratio', type: 'select', label: 'Format', options: [opt('auto', 'Auto'), ...['1:1', '4:5', '9:16', '16:9'].map((r) => opt(r, r))] }, // Auto : celui de la photo ; les images à refaire ont le leur
     ],
-    request: (v) => ({ prompt: v.prompt, images: v.images, ratio: 'auto', size: v.resolution, count: 1 }),
+    request: (v) => ({ prompt: v.prompt, images: v.images, ratio: v.ratio, size: v.resolution, count: 1 }),
   }),
   {
     id: 'upscaler',

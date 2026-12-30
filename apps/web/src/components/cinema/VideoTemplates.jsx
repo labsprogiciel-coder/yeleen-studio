@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import SoundTile, { Need, READY } from './SoundTile.jsx'
 import Icon from '../../lib/icons.jsx'
 import { jetons } from '../../lib/jobs.jsx'
 import { Amount } from '../Cauri.jsx'
@@ -16,28 +17,41 @@ const BANNER_KEY = 'qv.tpl-banner' // bandeau d'accueil fermé (pour ce navigate
 const readFlag = (k) => { try { return window.localStorage.getItem(k) === '1' } catch { return false } }
 const writeFlag = (k) => { try { window.localStorage.setItem(k, '1') } catch { /* sans stockage, le bandeau reviendra */ } }
 
-const STEPS = [
-  { icon: 'layers', title: '1. Choisissez un modèle', text: 'Le prix est affiché' },
-  { icon: 'upload', title: '2. Ajoutez votre photo', text: 'Le reste est déjà réglé' },
-  { icon: 'sparkle', title: '3. Générez', text: 'Payez en cauris' },
-]
+const PHOTO_STEPS = [['layers', 'Choisissez un modèle', 'Le prix est affiché'], ['upload', 'Ajoutez votre photo', 'Le reste est déjà réglé']]
+/** Le bandeau de chaque onglet du studio ; Vidéo sert aussi aux outils. */
+const BANNERS = {
+  video: {
+    key: BANNER_KEY, title: 'Une vidéo qui marche. Votre visage dedans.', steps: PHOTO_STEPS,
+    long: 'Choisissez une vidéo déjà réussie, ajoutez votre photo : plan, modèle et réglages sont repris tels quels.', short: 'Choisissez un modèle, ajoutez votre photo, générez.',
+  },
+  image: {
+    key: `${BANNER_KEY}.image`, title: 'Une image qui marche. Votre visage dedans.', steps: PHOTO_STEPS,
+    long: 'Choisissez une image déjà réussie, ajoutez votre photo : texte, modèle et réglages sont repris tels quels.', short: 'Choisissez un modèle, ajoutez votre photo, générez.',
+  },
+  audio: {
+    key: `${BANNER_KEY}.audio`, title: 'Un son qui marche. Vos mots dedans.', steps: [['play', 'Écoutez un modèle', 'Le prix est affiché'], ['pencil', 'Ajoutez vos mots', 'Le reste est déjà réglé']],
+    long: 'Écoutez un modèle, gardez celui qui vous plaît : voix, durée et réglages sont repris tels quels.', short: 'Écoutez un modèle, ajoutez vos mots, générez.',
+  },
+}
+const LAST = ['sparkle', 'Générez', 'Payez en cauris']
 
 /**
  * Bandeau d'accueil de l'onglet Modèles (planche Modèles), au-dessus des onglets Créations / Modèles (voir Showcase) : la promesse et les
- * trois étapes (sur téléphone, une phrase courte sans les étapes) ; se ferme (et reste fermé sur ce navigateur).
+ * trois étapes (sur téléphone, une phrase courte sans les étapes) ; se ferme (et reste fermé sur ce navigateur, pour cet onglet du studio).
  */
-export function TemplatesBanner() {
-  const [closed, setClosed] = useState(() => readFlag(BANNER_KEY))
+export function TemplatesBanner({ kind = 'video' }) {
+  const b = BANNERS[kind]
+  const [closed, setClosed] = useState(() => readFlag(b.key))
   if (closed) return null
   return (
     <section className="cx-tban" aria-labelledby="cx-tban-h">
-      <h2 id="cx-tban-h">Une vidéo qui marche. Votre visage dedans.</h2>
-      <p className="cx-tban-l">Choisissez une vidéo déjà réussie, ajoutez votre photo : plan, modèle et réglages sont repris tels quels.</p>
-      <p className="cx-tban-s">Choisissez un modèle, ajoutez votre photo, générez.</p>
+      <h2 id="cx-tban-h">{b.title}</h2>
+      <p className="cx-tban-l">{b.long}</p>
+      <p className="cx-tban-s">{b.short}</p>
       <ol className="cx-tban-steps">
-        {STEPS.map((st) => <li key={st.title}><span aria-hidden="true"><Icon name={st.icon} size={18} /></span><b>{st.title}</b><small>{st.text}</small></li>)}
+        {[...b.steps, LAST].map(([ic, title, text], i) => <li key={title}><span aria-hidden="true"><Icon name={ic} size={18} /></span><b>{i + 1}. {title}</b><small>{text}</small></li>)}
       </ol>
-      <button type="button" className="cx-tban-x" aria-label="Fermer le bandeau" onClick={() => { writeFlag(BANNER_KEY); setClosed(true) }}><Icon name="close" size={16} /></button>
+      <button type="button" className="cx-tban-x" aria-label="Fermer le bandeau" onClick={() => { writeFlag(b.key); setClosed(true) }}><Icon name="close" size={16} /></button>
     </section>
   )
 }
@@ -75,7 +89,12 @@ function TileVideo({ m, box, playing }) {
  * et son prix en pastille ; ni titre ni description dessous (le nom reste lu par les lecteurs d'écran). Toute l'image est le bouton
  * « Utiliser ce modèle » : au survol (et sur la tuile choisie), un voile le dit avec ce qu'il faut fournir.
  */
-export function ModelTile({ m, onPick, selected = false }) {
+export function ModelTile({ m, onPick, selected = false, player }) {
+  if (m.kind === 'audio') return <SoundTile m={m} onPick={onPick} selected={selected} player={player} />
+  return <PictureTile m={m} onPick={onPick} selected={selected} />
+}
+
+function PictureTile({ m, onPick, selected }) {
   const box = useRef(null)
   const [playing, setPlaying] = useState(false)
   const on = () => setPlaying(true)
@@ -86,14 +105,14 @@ export function ModelTile({ m, onPick, selected = false }) {
     <li className={`cx-tt${selected ? ' on' : ''}`}>
       <button ref={box} type="button" className="cx-tt-v" onClick={() => onPick(m)} onMouseEnter={on} onMouseLeave={off} onFocus={on} onBlur={off}
         aria-pressed={selected} aria-describedby={id} aria-label={`${selected ? 'Modèle choisi' : 'Utiliser ce modèle'} : ${m.name}${price}`}>
-        {m.video ? <TileVideo m={m} box={box} playing={playing} /> : <SkImg src={THUMBS[m.id]} loading="lazy" />}
+        {m.video ? <TileVideo m={m} box={box} playing={playing} /> : <SkImg src={m.img ?? THUMBS[m.id]} loading="lazy" />}
         {m.cost != null && <span className="cx-tt-price"><Amount n={m.cost} /></span>}
         <span className="cx-tt-over" aria-hidden="true">
-          <span>Il vous faut : <b>{m.need}</b></span>
+          <Need m={m} />
           <span className="cx-tt-cta">{selected ? 'Modèle choisi' : 'Utiliser ce modèle'}</span>
         </span>
       </button>
-      <span id={id} className="sr-only">{m.need}</span>
+      <span id={id} className="sr-only">{m.need || READY}</span>
     </li>
   )
 }
@@ -111,10 +130,10 @@ export function TemplatesSkeleton() {
 }
 
 /**
- * Onglet Modèles : une rangée par thème (les moins chers d'abord ; sur téléphone elle défile de côté) avec « Voir tout », qui ouvre le thème
+ * Onglet Modèles : une rangée par thème (`groups` ; les moins chers d'abord ; sur téléphone elle défile de côté) avec « Voir tout », qui ouvre le thème
  * entier (`group`, `onGroup`) ; une recherche (`query`) montre ce qu'elle trouve dans tous les thèmes. `loading` : la même page en gris.
  */
-export default function ModelLibrary({ models, loading = false, group = null, onGroup, query = '', selectedId = null, onPick }) {
+export default function ModelLibrary({ models, groups = GROUPS, player, loading = false, group = null, onGroup, query = '', selectedId = null, onPick }) {
   const box = useRef(null)
   const was = useRef(group)
   // Thème ouvert : on repart du haut, sur son bouton de retour ; refermé : retour à son « Voir tout ».
@@ -126,19 +145,19 @@ export default function ModelLibrary({ models, loading = false, group = null, on
     box.current.querySelector('.cx-mback')?.focus({ preventScroll: true })
     box.current.scrollIntoView({ block: 'start' })
   }, [group])
-  const tiles = (list) => list.map((m) => <ModelTile key={m.id} m={m} onPick={onPick} selected={m.id === selectedId} />)
+  const tiles = (list) => list.map((m) => <ModelTile key={m.id} m={m} onPick={onPick} selected={m.id === selectedId} player={player} />)
   const q = query.trim()
   // Recherche modifiée : ses résultats se lisent depuis le haut (sur téléphone, c'est la page qui défile et le champ est déjà en haut).
   useEffect(() => { if (q) box.current?.closest('.cx-view')?.scrollTo(0, 0) }, [q])
   // Vidéos pas encore lues : la recherche montre déjà les workflows trouvés, sans conclure trop tôt qu'il n'y a rien.
-  const found = q ? searchModels(models, q) : []
+  const found = q ? searchModels(models, q, groups) : []
   if (found.length || (!loading && (q || group))) {
     const list = q ? found : models.filter((m) => m.group === group)
     return (
-      <section className="cx-mods" aria-label={q ? 'Modèles trouvés' : GROUPS.find((g) => g.id === group)?.name} ref={box}>
+      <section className="cx-mods" aria-label={q ? 'Modèles trouvés' : groups.find((g) => g.id === group)?.name} ref={box}>
         {q
           ? <p className={list.length ? 'sr-only' : 'cx-none'} role="status">{list.length ? `${list.length} modèle${list.length > 1 ? 's' : ''}` : 'Aucun modèle à ce nom.'}</p>
-          : <button type="button" className="cx-mback" aria-label={`${GROUPS.find((g) => g.id === group)?.name} : revenir à tous les modèles`} onClick={() => onGroup(null)}><Icon name="chevL" size={18} />{GROUPS.find((g) => g.id === group)?.name}</button>}
+          : <button type="button" className="cx-mback" aria-label={`${groups.find((g) => g.id === group)?.name} : revenir à tous les modèles`} onClick={() => onGroup(null)}><Icon name="chevL" size={18} />{groups.find((g) => g.id === group)?.name}</button>}
         <ul className="cx-mgrid">{tiles(list)}</ul>
       </section>
     )
@@ -146,7 +165,7 @@ export default function ModelLibrary({ models, loading = false, group = null, on
   return (
     <div className="cx-mods" ref={box}>
       {loading && <p className="sr-only" role="status">Chargement des modèles…</p>}
-      {GROUPS.map((g) => {
+      {groups.map((g) => {
         const list = loading ? [] : models.filter((m) => m.group === g.id)
         if (!loading && !list.length) return null
         return (
