@@ -59,7 +59,7 @@
 .landing .hx>.wrap{position:relative;z-index:1;width:100%}
 .landing .hx-m{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(32px,4.4vw,64px);align-items:center;padding-top:24px;padding-bottom:24px}
 .landing .hx-x{display:flex;flex-direction:column;align-items:flex-start;gap:20px}
-.landing .hx-n{margin:0;font-size:15px;font-weight:600;color:#e4dfee}
+.landing .hx-n{margin:0;padding:8px 16px;border:1px solid rgba(255,255,255,.4);border-radius:999px;font-size:15px;line-height:1.4;font-weight:600;color:#e4dfee}
 .landing .hx-n a{position:relative;color:#fff;text-decoration:underline;text-underline-offset:3px}
 .landing .hx-n a::before{content:"";position:absolute;inset:-14px -8px} /* cible de 44 px */
 .landing .hx-h1{margin:0;font-size:clamp(38px,3.7vw,52px);color:#fff;text-wrap:balance}
@@ -243,6 +243,7 @@
   .landing .hx-m{grid-template-columns:minmax(0,1fr);gap:32px;padding-top:32px}
   .landing .hx-h1{font-size:clamp(26px,7.6vw,30px)}
   .landing .hx-s{font-size:16px}
+  .landing .hx-n{padding:7px 12px;font-size:clamp(12.5px,3.55vw,15px)} /* sur une ligne dès 360 px */
   .landing .jobs{gap:8px;margin-bottom:16px}
   .landing .jobs li{padding-left:28px;font-size:22px}
   .landing .jobs li::before{margin-top:-7px;border-left-width:12px;border-top-width:7px;border-bottom-width:7px}
