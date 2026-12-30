@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Icon from '../../lib/icons.jsx'
+import { jetons } from '../../lib/jobs.jsx'
 import { Amount } from '../Cauri.jsx'
-import { categoryLabel, templateCost } from '../../lib/templates.js'
-import { needsShort, todoText } from '../../lib/templateRun.js'
-import { Sk, useSkVideo } from '../Skeleton.jsx'
+import { GROUPS, ROW, searchModels } from '../../lib/modelGroups.js'
+import { todoText } from '../../lib/templateRun.js'
+import { THUMBS } from './tools.js'
+import { Sk, SkImg, useSkVideo } from '../Skeleton.jsx'
 
-const PAGE = 12 // cartes montrées avant « Voir plus »
 /** Proportions de la vidéo (« 9:16 » → [9, 16]) ; 16:9 si le format est « auto » ou inconnu. */
 const dims = (ratio) => (/^\d+:\d+$/.test(ratio ?? '') ? ratio.split(':').map(Number) : [16, 9])
 const aspect = (ratio) => dims(ratio).join(' / ')
@@ -23,16 +24,16 @@ const STEPS = [
 
 /**
  * Bandeau d'accueil de l'onglet Modèles (planche Modèles), au-dessus des onglets Créations / Modèles (voir Showcase) : la promesse et les
- * trois étapes ; se ferme (et reste fermé sur ce navigateur).
+ * trois étapes (sur téléphone, une phrase courte sans les étapes) ; se ferme (et reste fermé sur ce navigateur).
  */
 export function TemplatesBanner() {
   const [closed, setClosed] = useState(() => readFlag(BANNER_KEY))
   if (closed) return null
   return (
     <section className="cx-tban" aria-labelledby="cx-tban-h">
-      <small className="cx-tban-k">Modèles</small>
       <h2 id="cx-tban-h">Une vidéo qui marche. Votre visage dedans.</h2>
-      <p>Choisissez une vidéo déjà réussie, ajoutez votre photo : plan, modèle et réglages sont repris tels quels.</p>
+      <p className="cx-tban-l">Choisissez une vidéo déjà réussie, ajoutez votre photo : plan, modèle et réglages sont repris tels quels.</p>
+      <p className="cx-tban-s">Choisissez un modèle, ajoutez votre photo, générez.</p>
       <ol className="cx-tban-steps">
         {STEPS.map((st) => <li key={st.title}><span aria-hidden="true"><Icon name={st.icon} size={18} /></span><b>{st.title}</b><small>{st.text}</small></li>)}
       </ol>
@@ -41,113 +42,124 @@ export function TemplatesBanner() {
   )
 }
 
-/**
- * Tuile d'une vidéo à refaire, dans la grille de l'onglet Modèles et l'aperçu de Créations (planche Modèles) : la vidéo dans un cadre de hauteur fixe
- * (première image au repos, lue sans le son au survol ou au focus) et son prix en pastille ; avec `natural` (grille de l'onglet Modèles, en mosaïque), le cadre garde le format de la vidéo au lieu
- * d'une hauteur fixe ; ni titre ni description
- * sous la vidéo (le nom reste lu par les lecteurs d'écran). Toute la vidéo est le
- * bouton « Utiliser ce modèle » : au survol (et sur la tuile choisie), un voile le dit avec ce qu'il faut fournir.
- */
-export function TemplateTile({ t, onPick, selected = false, natural = false, onRatio }) {
+/** Vrai dès que l'élément approche de l'écran : une vidéo hors champ ne se télécharge pas. */
+function useNear(ref) {
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || near) return undefined
+    if (typeof IntersectionObserver === 'undefined') { setNear(true); return undefined }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setNear(true) }, { rootMargin: '200px', scrollMargin: '200px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [ref, near])
+  return near
+}
+
+/** Vidéo d'une tuile : une image fixe au repos, lue sans le son tant que `playing`. */
+function TileVideo({ m, box, playing }) {
   const v = useRef(null)
+  const near = useNear(box)
   const [sk, onVideo] = useSkVideo()
-  const [real, setReal] = useState(null) // proportions lues sur la vidéo (format « auto » ou mal renseigné)
-  const meta = (e) => { const { videoWidth: w, videoHeight: h } = e.currentTarget; if (natural && w && h) { setReal(`${w} / ${h}`); onRatio?.(t.id, h / w) } }
-  const play = () => { const el = v.current; if (el && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) el.play().catch(() => {}) }
-  const stop = () => { const el = v.current; if (el) { el.pause(); el.currentTime = 0.1 } }
-  const needs = needsShort(t)
-  const needText = needs.length ? needs.join(' · ') : 'Rien à fournir'
-  const id = `cx-tt-${t.id}`
+  useEffect(() => {
+    const el = v.current
+    if (!el || !near || !playing || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined
+    el.play().catch(() => {})
+    return () => { el.pause(); el.currentTime = m.still }
+  }, [near, playing, m.still])
+  return <>{sk}<video ref={v} src={near ? `${m.video}#t=${m.still}` : undefined} muted loop playsInline preload="metadata" aria-hidden="true" tabIndex={-1} {...onVideo} /></>
+}
+
+/**
+ * Tuile d'un modèle (voir lib/modelGroups.js), dans l'onglet Modèles et l'aperçu de Créations : la vidéo (lue au survol ou au focus) ou la vignette,
+ * et son prix en pastille ; ni titre ni description dessous (le nom reste lu par les lecteurs d'écran). Toute l'image est le bouton
+ * « Utiliser ce modèle » : au survol (et sur la tuile choisie), un voile le dit avec ce qu'il faut fournir.
+ */
+export function ModelTile({ m, onPick, selected = false }) {
+  const box = useRef(null)
+  const [playing, setPlaying] = useState(false)
+  const on = () => setPlaying(true)
+  const off = () => setPlaying(false)
+  const id = `cx-tt-${m.id}`
+  const price = m.cost == null ? '' : `, ${jetons(m.cost)} cauri${m.cost >= 2 ? 's' : ''}`
   return (
     <li className={`cx-tt${selected ? ' on' : ''}`}>
-      <button type="button" className="cx-tt-v" style={natural ? { aspectRatio: real ?? aspect(t.ratio) } : undefined} onClick={() => onPick(t)} onMouseEnter={play} onMouseLeave={stop} onFocus={play} onBlur={stop}
-        aria-pressed={selected} aria-describedby={id} aria-label={`${selected ? 'Sélectionnée' : 'Utiliser ce modèle'} : ${t.name}`}>
-        {sk}
-        <video ref={v} src={`${t.video}#t=0.1`} muted loop playsInline preload="metadata" aria-hidden="true" tabIndex={-1} onLoadedMetadata={meta} {...onVideo} />
-        <span className="cx-tt-price"><Amount n={templateCost(t)} /></span>
+      <button ref={box} type="button" className="cx-tt-v" onClick={() => onPick(m)} onMouseEnter={on} onMouseLeave={off} onFocus={on} onBlur={off}
+        aria-pressed={selected} aria-describedby={id} aria-label={`${selected ? 'Modèle choisi' : 'Utiliser ce modèle'} : ${m.name}${price}`}>
+        {m.video ? <TileVideo m={m} box={box} playing={playing} /> : <SkImg src={THUMBS[m.id]} loading="lazy" />}
+        {m.cost != null && <span className="cx-tt-price"><Amount n={m.cost} /></span>}
         <span className="cx-tt-over" aria-hidden="true">
-          <span>Il vous faut : <b>{needText}</b></span>
-          <span className="cx-tt-cta">{selected ? 'Sélectionnée' : 'Utiliser ce modèle'}</span>
+          <span>Il vous faut : <b>{m.need}</b></span>
+          <span className="cx-tt-cta">{selected ? 'Modèle choisi' : 'Utiliser ce modèle'}</span>
         </span>
       </button>
-      <span id={id} className="sr-only">{needText}</span>
+      <span id={id} className="sr-only">{m.need}</span>
     </li>
   )
 }
 
-/** Quatre tuiles grises, à la place des vidéos à refaire pas encore lues. */
+const GREY = [0, 1, 2, 3].map((i) => <li key={i} className="cx-tt" aria-hidden="true"><Sk className="cx-tt-v" /></li>)
+
+/** Quatre tuiles grises, à la place des vidéos à refaire pas encore lues (aperçu de Créations). */
 export function TemplatesSkeleton() {
   return (
     <ul className="cx-tts">
       <li className="sr-only" role="status">Chargement des vidéos à refaire…</li>
-      {[0, 1, 2, 3].map((i) => <li key={i} className="cx-tt" aria-hidden="true"><Sk className="cx-tt-v" /></li>)}
+      {GREY}
     </ul>
   )
 }
 
-/** Nombre de colonnes de la mosaïque d'après la largeur de son conteneur (4, ou 2 sous 720 px). */
-function useCols(ref) {
-  const [n, setN] = useState(4)
-  useEffect(() => {
-    const el = ref.current
-    if (!el || typeof ResizeObserver === 'undefined') return undefined
-    const ro = new ResizeObserver(([e]) => setN(e.contentRect.width < 720 ? 2 : 4))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [ref])
-  return n
-}
-
 /**
- * Répartit les tuiles en `n` colonnes, chacune dans la plus courte, dans l'ordre de la liste. Hauteur relative d'une tuile : celle lue
- * sur sa vidéo (`seen`, par id) ou, en attendant, celle du format annoncé.
+ * Onglet Modèles : une rangée par thème (les moins chers d'abord ; sur téléphone elle défile de côté) avec « Voir tout », qui ouvre le thème
+ * entier (`group`, `onGroup`) ; une recherche (`query`) montre ce qu'elle trouve dans tous les thèmes. `loading` : la même page en gris.
  */
-export function splitCols(list, n, seen = {}) {
-  const cols = Array.from({ length: n }, () => ({ h: 0, items: [] }))
-  for (const t of list) {
-    const [w, h] = dims(t.ratio)
-    const c = cols.reduce((a, b) => (b.h < a.h ? b : a))
-    c.items.push(t); c.h += seen[t.id] ?? h / w
-  }
-  return cols.map((c) => c.items)
-}
-
-/**
- * Onglet Modèles (planche Modèles) : une seule grille de tuiles en mosaïque (chaque vidéo à son format), sans titre de catégorie. Au-dessus, des filtres en onglets
- * (« Tous », puis les catégories, les plus fournies d'abord) ; « Voir plus » montre la page suivante.
- */
-export default function VideoTemplates({ templates, onPick, selectedId = null }) {
-  const cats = useMemo(() => {
-    const n = new Map()
-    for (const t of templates) n.set(t.category ?? null, (n.get(t.category ?? null) ?? 0) + 1)
-    return [...n].sort((a, b) => b[1] - a[1]).map(([c]) => c)
-  }, [templates])
-  const [cat, setCat] = useState(undefined) // undefined : tous
-  const [shown, setShown] = useState(PAGE)
-  const pick = (c) => { setCat(c); setShown(PAGE) }
-  const active = cat === undefined || cats.includes(cat) ? cat : undefined
-  const list = active === undefined ? templates : templates.filter((t) => (t.category ?? null) === active)
+export default function ModelLibrary({ models, loading = false, group = null, onGroup, query = '', selectedId = null, onPick }) {
   const box = useRef(null)
-  const [seen, setSeen] = useState({}) // hauteurs relatives lues sur les vidéos
-  const onRatio = (id, r) => setSeen((m) => (m[id] === r ? m : { ...m, [id]: r }))
-  const cols = splitCols(list.slice(0, shown), useCols(box), seen)
-  const tabs = [[undefined, 'Tous'], ...cats.map((c) => [c, categoryLabel(c)])]
+  const was = useRef(group)
+  // Thème ouvert : on repart du haut, sur son bouton de retour ; refermé : retour à son « Voir tout ».
+  useEffect(() => {
+    const from = was.current
+    was.current = group
+    if (from === group || !box.current) return
+    if (!group) { box.current.querySelector(`[data-group="${from}"]`)?.focus(); return }
+    box.current.querySelector('.cx-mback')?.focus({ preventScroll: true })
+    box.current.scrollIntoView({ block: 'start' })
+  }, [group])
+  const tiles = (list) => list.map((m) => <ModelTile key={m.id} m={m} onPick={onPick} selected={m.id === selectedId} />)
+  const q = query.trim()
+  // Recherche modifiée : ses résultats se lisent depuis le haut (sur téléphone, c'est la page qui défile et le champ est déjà en haut).
+  useEffect(() => { if (q) box.current?.closest('.cx-view')?.scrollTo(0, 0) }, [q])
+  // Vidéos pas encore lues : la recherche montre déjà les workflows trouvés, sans conclure trop tôt qu'il n'y a rien.
+  const found = q ? searchModels(models, q) : []
+  if (found.length || (!loading && (q || group))) {
+    const list = q ? found : models.filter((m) => m.group === group)
+    return (
+      <section className="cx-mods" aria-label={q ? 'Modèles trouvés' : GROUPS.find((g) => g.id === group)?.name} ref={box}>
+        {q
+          ? <p className={list.length ? 'sr-only' : 'cx-none'} role="status">{list.length ? `${list.length} modèle${list.length > 1 ? 's' : ''}` : 'Aucun modèle à ce nom.'}</p>
+          : <button type="button" className="cx-mback" aria-label={`${GROUPS.find((g) => g.id === group)?.name} : revenir à tous les modèles`} onClick={() => onGroup(null)}><Icon name="chevL" size={18} />{GROUPS.find((g) => g.id === group)?.name}</button>}
+        <ul className="cx-mgrid">{tiles(list)}</ul>
+      </section>
+    )
+  }
   return (
-    <section className="cx-sec cx-tlib" aria-label="Modèles" ref={box}>
-      {cats.length > 1 && (
-        <div className="cx-tfil" role="group" aria-label="Filtrer par catégorie">
-          {tabs.map(([c, label]) => (
-            <button key={c ?? (c === null ? 'autres' : 'tous')} type="button" aria-pressed={active === c} onClick={() => pick(c)}>{label}</button>
-          ))}
-        </div>
-      )}
-      <div className="cx-mas">
-        {cols.map((col, i) => (
-          <ul key={i} className="cx-mas-c">{col.map((t) => <TemplateTile key={t.id} t={t} onPick={onPick} selected={t.id === selectedId} natural onRatio={onRatio} />)}</ul>
-        ))}
-      </div>
-      {list.length > shown && <button type="button" className="cx-more" onClick={() => setShown((n) => n + PAGE)}>Voir plus</button>}
-    </section>
+    <div className="cx-mods" ref={box}>
+      {loading && <p className="sr-only" role="status">Chargement des modèles…</p>}
+      {GROUPS.map((g) => {
+        const list = loading ? [] : models.filter((m) => m.group === g.id)
+        if (!loading && !list.length) return null
+        return (
+          <section key={g.id} className="cx-mrow" aria-labelledby={`cx-mg-${g.id}`}>
+            <div className="cx-sec-h">
+              <h2 id={`cx-mg-${g.id}`}>{g.name}</h2>
+              {list.length > 3 && <button type="button" className="cx-all" data-group={g.id} aria-label={`Voir tout : ${g.name}`} onClick={() => onGroup(g.id)}>Voir tout<Icon name="chevR" size={14} /></button>}
+            </div>
+            <ul className="cx-mstrip">{loading ? GREY : tiles(list.slice(0, ROW))}</ul>
+          </section>
+        )
+      })}
+    </div>
   )
 }
 
