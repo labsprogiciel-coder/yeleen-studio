@@ -128,8 +128,8 @@ const costOf = (m) => (m.tool === 'editor'
   ? toolCost(findTool('editor'), { model: m.model, resolution: m.res, ratio: m.ratio, prompt: m.text, images: Array(m.photos).fill('fichier') })
   : imageCost(findModel(IMAGE_MODELS, m.model), m.res, 1))
 
-/** Tuiles des images à refaire : { id, name, group, need, cost, img, kind: 'image', tool, model, res, ratio, text, en, photos }. */
+/** Tuiles des images à refaire : { id, name, group, need, cost, img, kind: 'image', tool, model, res, ratio, text, en, photos } ; `values` : les champs de l'Éditeur. */
 export const IMAGE_STARTS = LIST.map(([id, group, name, need, img, text, en, more]) => {
   const m = { id, name, group, need, img, text, en, kind: 'image', words: '', photos: need ? 1 : 0, ...SET[group], ...more }
-  return { ...m, cost: costOf(m) }
+  return { ...m, cost: costOf(m), ...(m.tool === 'editor' ? { values: { model: m.model, prompt: text, resolution: m.res, ratio: m.ratio } } : {}) }
 })

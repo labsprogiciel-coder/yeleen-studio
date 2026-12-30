@@ -261,10 +261,10 @@ export async function prepareJob(ctx, input, { trusted: serverTrusted = [] } = {
       : req.kind === 'workflow' ? Object.values(req.inputs ?? {}).filter((v) => typeof v === 'string') : [req.prompt ?? '']
   if (isBlocked(checkedText(req, texts))) return { error: out(422, { error: 'moderation' }) }
   // Ce que reçoit le modèle : le texte en anglais, contrôlé comme l'autre. Trop long pour le modèle : le texte de l'utilisateur part.
-  // Outils : ceux d'image seulement (les autres disent leur texte à voix haute, voir « Parler »). Le prix est celui du texte de l'utilisateur : une
+  // Outils : ceux d'image et de son (musique, ambiances, effets : une description) ; une vidéo peut dire son texte à voix haute, voir « Parler ». Le prix est celui du texte de l'utilisateur : une
   // traduction qui coûterait autre chose (prix au caractère) ne part pas.
   // Champs : les textes que l'on peut améliorer, jamais un fichier ni un texte à garder tel quel (`enhance: false`).
-  const fields = !tpl && (req.kind === 'workflow' || (req.kind === 'tool' && price.model.output === 'image')) ? price.model.inputs : []
+  const fields = !tpl && (req.kind === 'workflow' || (req.kind === 'tool' && ['image', 'audio'].includes(price.model.output))) ? price.model.inputs : []
   const keys = fields.filter((f) => f.type === 'text' && f.enhance !== false).map((f) => f.key)
   const translated = tpl || req.kind === 'audio' ? null : englishRequest(req, englishPairs(english), keys)
   const inEn = translated ? priceJob(translated, priced) : null

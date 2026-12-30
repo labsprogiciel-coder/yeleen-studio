@@ -243,7 +243,6 @@ export default function Cinema() {
   const [fresh, setFresh] = useState(0) // compteur de « Nouvelle vidéo » : les formulaires des outils se vident quand il change
   const [again, setAgain] = useState(null) // demande d'un outil du catalogue à remettre dans son formulaire (« Ta demande », ToolForm.jsx)
   const [start, setStart] = useState(null) // image ou son à refaire (lib/imageModels.js, lib/audioModels.js) tant que l'outil qu'il a rempli est ouvert
-  const [startRun, setStartRun] = useState(0) // un formulaire neuf à chaque modèle choisi
   const clearImage = () => { setItext(''); setStyleId(null); setIRatio('Auto'); setIRes('2K'); setICount(1) }
   // L'outil quitté : le texte d'un modèle, laissé tel quel, et son réglage ne restent pas dans le Générateur d'images ; celui de la personne, si.
   const dropStart = () => { if (start?.tool === 'image' && itext === start.text) { clearImage(); setImageId(IMAGE_MODELS[0].id) } setStart(null) }
@@ -274,11 +273,9 @@ export default function Cinema() {
   const startModel = (m) => {
     track('template_used', { template: m.id, genjutsu: false, model: m.model ?? m.tool })
     openTool(m.tool)
-    setStart(m); setStartRun((n) => n + 1)
+    setStart({ ...m }) // un nouvel objet à chaque clic : le même modèle, recliqué, remet son texte et ses réglages ; photos et texte à lire restent
     if (m.en) rememberEnglish(m.text, m.en)
     if (m.tool === 'image') { clearImage(); setItext(m.text); setImageId(m.model); setIRes(m.res); setIRatio(m.ratio) }
-    else if (m.tool === 'editor') setAgain({ modelId: m.tool, inputs: { model: m.model, prompt: m.text, resolution: m.res, ratio: m.ratio }, inputFiles: {} })
-    else if (m.values) setAgain({ modelId: m.tool, inputs: m.values, inputFiles: {} })
     setView('templates')
     toast(`« ${m.name} » est prêt. ${m.need ? `Ajoutez ${m.photos > 1 ? `vos ${m.need}` : m.need.replace(/^Votre/, 'votre').replace(/^Une/, 'une')}.` : 'Il n’y a plus qu’à générer.'}`)
   }
@@ -883,10 +880,10 @@ export default function Cinema() {
       <GenerateLabel.Provider value={cta}>
       {tool === 'video-gen'   && <CreateLeft key="generate" mode="generate" banner={false} addLabel="Ajouter un média" again={again} fresh={fresh} onDone={launched} />}
       {tool === 'modify-video' && <CreateLeft key="edit"    mode="edit"     banner={false} again={again} fresh={fresh} onDone={launched} />}
-      {tool === 'voice-generator' && <AudioPanel key={`${tool}|${startRun}`} tool={tool} startVoice={start?.voice} onTool={openTool} onDone={launched} />}
+      {tool === 'voice-generator' && <AudioPanel key={tool} tool={tool} start={start} onTool={openTool} onDone={launched} />}
       {tool && genTpl?.genjutsu.tool === tool
         ? <GenjutsuForm key={`${genTpl.id}|${fresh}`} template={genTpl} again={again} onClose={() => { setAgain(null); setGenTpl(null) }} onDone={() => { setView('creations'); launched() }} />
-        : tool && toolJobs(tool) && <ToolForm key={`${tool}|${startRun}`} tool={tool} again={again} start={start} fresh={fresh} onTemplate={(a) => { setAgain(null); setGenTpl({ ...a.tpl, again: a }) }} sent={sent?.action === 'swap' ? sent : null} onDone={() => { setView('creations'); launched() }} />}
+        : tool && toolJobs(tool) && <ToolForm key={tool} tool={tool} again={again} start={start} fresh={fresh} onTemplate={(a) => { setAgain(null); setGenTpl({ ...a.tpl, again: a }) }} sent={sent?.action === 'swap' ? sent : null} onDone={() => { setView('creations'); launched() }} />}
       {(tool === 'image' || tool === 'video-refs') && composer}
         {recipe && recipeId && (runBusy
           ? <p className="cx-note">Le modèle « {recipeById(recipeId).name} » est en cours : suivez-le dans Créations.</p>
@@ -901,6 +898,7 @@ export default function Cinema() {
         tool={tool}
         onStart={startModel}
         startId={start?.id}
+        shown={!phone || pview === 'creations'}
         hideModels={phone && busy > 0}
         onPickTemplate={(id) => { openTool(id); setView('creations') }}
         templates={templates}

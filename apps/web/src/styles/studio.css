@@ -442,6 +442,7 @@ dialog.cx-drawer[open]::backdrop{animation:cx-drawer-fade .2s ease-out}
 .cx-snd-p>span>svg{fill:currentColor}
 .cx-snd-p:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
 @media (hover:hover){.cx-snd .cx-tt-v:hover .cx-snd-n,.cx-snd .cx-tt-v:focus-visible .cx-snd-n,.cx-snd.on .cx-snd-n{visibility:hidden}} /* le voile prend sa place */
+@media (hover:none){.cx-snd .cx-tt-over{display:none}}
 .cx-mback{align-self:flex-start;display:flex;align-items:center;gap:8px;min-height:44px;margin:0 0 -6px;padding:0 8px 0 0;border:0;background:none;color:var(--ink);font-size:17px;font-weight:700;cursor:pointer}
 .cx-none{margin:12px 0;font-size:15px;color:var(--ink-3)}
 .cx-find{flex:1 1 200px;min-width:0;height:44px;box-sizing:border-box;margin:0 4px;padding:0 14px;border:1px solid var(--line-strong);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:16px}

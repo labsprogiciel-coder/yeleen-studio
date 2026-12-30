@@ -82,10 +82,10 @@ function Tour({ tool }) {
  * et Modèles (vidéos à refaire et workflows ensemble, par thème ; la loupe y cherche un modèle). `top` : bandeau au-dessus des créations (avancement d'un modèle
  * lancé). `templates` : les vidéos à refaire (`templatesLoading` : pas encore lues) ; `onRecreate` en ouvre une dans le générateur. `picked` : la vidéo à refaire choisie,
  * lue en tête de Créations ; tant qu'il y en a une, les cartes « Commencer à créer » s'effacent. `tab` : l'onglet du studio ; Image et Audio ont
- * leurs propres modèles, ouverts par `onStart` dans leur outil (`startId` : celui du formulaire) ; les autres onglets montrent les vidéos.
+ * leurs propres modèles, ouverts par `onStart` dans leur outil (`startId` : celui du formulaire ; `shown` : faux quand le téléphone montre le panneau) ; les autres onglets montrent les vidéos.
  * `hideModels` (téléphone, génération en file ou en cours) : la section « Modèles » de Créations laisse la place aux générations.
  */
-export default function Showcase({ view, onView, tab, tool, onStart, startId = null, hideModels = false, onPickTemplate, templates = [], templatesLoading = false, onRecreate, picked = null, onUnpick, top = null, head = null, result = null }) {
+export default function Showcase({ view, onView, tab, tool, onStart, startId = null, shown = true, hideModels = false, onPickTemplate, templates = [], templatesLoading = false, onRecreate, picked = null, onUnpick, top = null, head = null, result = null }) {
   const { jobs } = useJobs()
   const { openLibrary } = useLibrary()
   const onTabKeys = useTabKeys()
@@ -102,7 +102,7 @@ export default function Showcase({ view, onView, tab, tool, onStart, startId = n
   if (was !== kind) { setWas(kind); setGroup(null); setQuery(null) } // autre onglet du studio : ses modèles, depuis leur début
   useEffect(() => { body.current?.scrollTo(0, 0) }, [kind])
   const player = useSamples(() => toast('Extrait indisponible pour le moment. Réessayez.'))
-  useEffect(() => player.stop, [view, kind, group, query]) // eslint-disable-line react-hooks/exhaustive-deps -- la tuile qui jouait n'est peut-être plus là
+  useEffect(() => player.stop, [view, kind, group, query, shown]) // eslint-disable-line react-hooks/exhaustive-deps -- la tuile qui jouait n'est peut-être plus à l'écran
   useEffect(() => { if (view !== 'templates') setQuery(null) }, [view]) // onglet quitté : champ refermé (il prendrait le focus au retour)
   const closeSearch = () => { setQuery(null); lens.current?.focus() }
   const kinds = KINDS.filter((k) => jobs.some((j) => j.kind === k && inProject(j, current)))

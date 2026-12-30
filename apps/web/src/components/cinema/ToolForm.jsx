@@ -56,7 +56,12 @@ function MediaTile({ field, file, asset, onFile, onInfo, limited }) {
 
 /** Liste de fichiers : une tuile par fichier posé, plus une tuile vide (ou autant qu'il en manque pour `min`) tant que le maximum n'est pas atteint. */
 function FileList({ field, min, files = [], onFiles }) {
-  const set = (i) => (f) => onFiles(f ? Object.assign([...files], { [i]: f }).filter(Boolean) : files.filter((_, j) => j !== i))
+  // `cur` : la liste au moment où le fichier arrive ; deux cases remplies en même temps (fichiers lus sur le réseau) gardent leurs deux photos.
+  const set = (i) => (f) => onFiles((cur = []) => {
+    const at = files[i] ? cur.indexOf(files[i]) : -1
+    if (!f) return cur.filter((_, j) => j !== at)
+    return at < 0 ? [...cur, f].slice(0, field.max) : cur.map((x, j) => (j === at ? f : x))
+  })
   const shown = files.length < field.max ? [...files, ...Array(Math.max(1, min - files.length)).fill(null)] : files
   return shown.map((f, i) => (
     <DropTile key={i} icon={ICON[field.type]} label={f ? field.label : `${field.label} (${i + 1})`} accept={`${one(field.type)}/*`} file={f} onFile={set(i)} required={i < min} />
@@ -97,7 +102,8 @@ function ModelChoice({ field, value, onChange, costOf }) {
  * puis une génération `tool` (les fichiers sont déposés chez fal avant l'envoi, voir lib/jobs.jsx). `onDone` : après l'envoi.
  * `sent` ({ asset, file }) : une vidéo envoyée depuis Créations (« Remplacer un personnage ») remplit la case `video` ; sans `file`, elle
  * est encore en cours de lecture et la case attend. `again` : la demande d'une génération passée, reprise si le formulaire est vide ;
- * `start` : l'image ou le son à refaire qui a rempli le formulaire (lib/imageModels.js) ; tant que son texte est là, toutes ses photos sont requises.
+ * `start` : l'image ou le son à refaire choisi (lib/imageModels.js, lib/audioModels.js) : son texte et ses réglages remplacent ceux du formulaire, les
+ * photos déjà posées restent ; tant que son texte est là, toutes ses photos sont requises.
  * `onTemplate(again)` : la même chose quand elle venait d'une vidéo à refaire, qui a son propre formulaire (GenjutsuForm).
  */
 export default function ToolForm({ tool: uiTool, sent = null, again = null, start = null, fresh = 0, onTemplate, onDone }) {
@@ -114,7 +120,7 @@ export default function ToolForm({ tool: uiTool, sent = null, again = null, star
   const set = (key) => (v) => { setValues((o) => ({ ...o, [key]: v })); setError('') }
   // « Nouvelle vidéo », « Nouvelle photo » : tout à zéro sauf le modèle et la version de l'outil.
   const kept = useFresh(fresh, () => { setValues(({ model }) => (model ? { model } : {})); setFiles({}); setFrom({}); setMedia({}); setError('') })
-  const setFile = (key) => (f, a = null) => { if (!kept()) return; setFiles((o) => ({ ...o, [key]: f })); setFrom((o) => ({ ...o, [key]: a })); setError('') }
+  const setFile = (key) => (f, a = null) => { if (!kept()) return; setFiles((o) => ({ ...o, [key]: typeof f === 'function' ? f(o[key]) : f })); setFrom((o) => ({ ...o, [key]: a })); setError('') }
   // Dès l'envoi, la vidéo d'avant quitte sa case : pendant la lecture de la nouvelle, Générer ne doit pas partir avec l'ancienne.
   useEffect(() => {
     if (!sent) return
@@ -130,6 +136,8 @@ export default function ToolForm({ tool: uiTool, sent = null, again = null, star
     if (again.template) return onTemplate?.(again)
     setVariant(again.modelId); setValues({ ...again.inputs }); setFiles({ ...again.inputFiles }); setFrom({})
   }, [again]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (start?.values) { setValues({ ...start.values }); setError('') } }, [start])
 
   // Éditeur de clips : la fin se cale sur la durée du clip dès qu'elle est connue.
   const clip = secs.video

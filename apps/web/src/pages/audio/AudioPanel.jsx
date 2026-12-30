@@ -32,8 +32,8 @@ const NORMALIZATION = [
   { id: 'off', title: 'Texte brut' },
 ]
 
-/** `startVoice` : la voix à refaire choisie dans l'onglet Modèles ; sinon celle de la marque. */
-export default function AudioPanel({ tool = 'voice-generator', startVoice = null, onTool, onDone }) {
+/** `start` : la voix choisie dans l'onglet Modèles (`start.voice`) ; sinon celle de la marque. Le texte déjà écrit reste. */
+export default function AudioPanel({ tool = 'voice-generator', start = null, onTool, onDone }) {
   const currentTool = tool || 'voice-generator'
   const tInfo = TOOLS.audio.find((x) => x.id === currentTool) ?? TOOLS.audio[0]
 
@@ -42,7 +42,7 @@ export default function AudioPanel({ tool = 'voice-generator', startVoice = null
   const [error, setError] = useState('')
 
   // Voix & échantillon
-  const [voiceId, setVoiceId] = useState(() => findVoice(startVoice ?? brand?.voice).id)
+  const [voiceId, setVoiceId] = useState(() => findVoice(start?.voice ?? brand?.voice).id)
   const voice = findVoice(voiceId)
   const voiceIdx = VOICES.findIndex((v) => v.id === voiceId)
   const [previewing, setPreviewing] = useState(false)
@@ -60,9 +60,11 @@ export default function AudioPanel({ tool = 'voice-generator', startVoice = null
   const togglePreview = () => {
     if (previewing) return stopSample()
     const el = new window.Audio(voiceSample(voiceId) ?? URL.createObjectURL(new Blob([synthWav(voiceIdx * 3 + 1, 3)], { type: 'audio/wav' })))
-    el.onended = stopSample
+    const end = () => { if (sample.current === el) stopSample() }
+    el.onended = end
     sample.current = el
-    el.play().then(() => setPreviewing(true)).catch(stopSample)
+    setPreviewing(true) // dès le clic : un second clic pendant le chargement arrête
+    el.play().catch(end)
   }
 
   useEffect(() => stopSample, [voiceId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -72,6 +74,8 @@ export default function AudioPanel({ tool = 'voice-generator', startVoice = null
     stopSample()
     setVoiceId(id)
   }
+
+  useEffect(() => { if (start?.voice) pickVoice(start.voice) }, [start]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Modèle TTS
   const [modelId, setModelId] = useState(AUDIO_MODELS[0].id)
